@@ -2,6 +2,10 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.9.0
+
+Übersicht als Cockpit (Wochenplan Ist/Plan, Belastung 90 Tage, Umfang 12 Wochen, Erholungstrends 28 Tage, letzte Einheiten, Erholung der letzten Nacht) für 390 bis 1800 Punkte und 160 % Schrift mit einer Kopie des Live-Archivs gerendert. Der Plan-Tab und der Monatskalender enthalten die Coach-Tage der nächsten Woche. Prüfung der Wochensumme „10,7 h in acht Wochen“ am Live-Archiv: Der Wert stimmt für die vorhandenen Aufzeichnungen (Ercolina, Garmin ab 22.11.); Strava endet am 04.10. und ist für Coach und Analyse gesperrt, Garmin lehnt die historische Lieferung mit HTTP 412 ab. Leere Wochen werden jetzt schraffiert und mit Quelle benannt. Neu ist der Import des Garmin-Datenexports (`importGarminExport`): Tageswerte, Schlaf, HRV, VO₂max, Gewicht und FIT-Aktivitäten, synthetisch geprüft (garmin_export_import_test) einschließlich erneutem Import ohne Doppelung. Die Feldnamen sind gegen einen echten Export dieses Kontos noch zu bestätigen.
+
 ## Aktualisierung mit der privaten Mac-Version 0.6.0
 
 Ein Feldtest am 26. November bestätigte die erneute Zustellung einer bestehenden Garmin-Aktivitätsdatei über das offizielle Partnerwerkzeug. Die laufende App übernahm die Datei automatisch in das richtige Trainingsbuch. Der Vergleich der Tagesberechnung mit und ohne genau diese Einheit verwendete eine schreibgeschützte Datenbank. Die Anzahl der Einheiten, Bewegungszeit und Strecke unterschieden sich exakt um den verifizierten Beitrag. Eine neu mit der Uhr aufgezeichnete Einheit und ein mehrjähriger Vollabgleich bleiben eigene Abnahmen. Garmin lehnte den historischen Export mit HTTP 412 ab. Der Status ist im Coach sichtbar. Der klassische GIULIA-Import ist weiterhin ausgeschaltet.

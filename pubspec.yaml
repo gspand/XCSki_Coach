@@ -1,7 +1,7 @@
 name: xc_ski_coach
 description: Privater Langlaufcoach für Jan und Karina.
 publish_to: none
-version: 0.8.0+9
+version: 0.9.0+10
 environment:
   sdk: ^3.12.2
 workspace:
@@ -17,6 +17,7 @@ dependencies:
   sqlite3_flutter_libs: 0.5.42
   flutter_secure_storage: ^10.3.1
   crypto: ^3.0.0
+  archive: ^4.0.0
   http: ^1.2.0
   url_launcher: ^6.3.3
   flutter_web_auth_2: ^5.1.0
@@ -26,6 +27,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  fit_sdk: 0.3.0
 flutter:
   uses-material-design: true
   assets:

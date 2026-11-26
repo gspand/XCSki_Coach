@@ -1,7 +1,9 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'garmin_export_import.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'giulia_garmin_panel.dart';
@@ -32,6 +34,8 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
     vault,
   );
   bool stop = false;
+  bool exportBusy = false, exportStop = false;
+  String exportStatus = '';
   int days = 1;
   DateTime? from;
   bool skipLoaded = true;
@@ -214,9 +218,113 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
     }
   }
 
+  Future<void> importExport() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'Garmin-Datenexport', extensions: ['zip']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    setState(() {
+      exportBusy = true;
+      exportStop = false;
+      exportStatus = 'Export wird gelesen …';
+    });
+    try {
+      final report = await importGarminExport(
+        widget.archive.store,
+        widget.archive.athlete,
+        file.path,
+        progress: (text) {
+          if (mounted) setState(() => exportStatus = text);
+        },
+        cancelled: () => exportStop,
+      );
+      if (mounted) {
+        setState(
+          () => exportStatus =
+              '${exportStop ? 'Abgebrochen. ' : ''}${report.summary}',
+        );
+      }
+    } on FormatException catch (e) {
+      if (mounted) setState(() => exportStatus = e.message);
+    } catch (e) {
+      if (mounted) {
+        setState(() => exportStatus = 'Export konnte nicht gelesen werden: $e');
+      }
+    } finally {
+      if (mounted) setState(() => exportBusy = false);
+    }
+  }
+
+  Widget exportSection(BuildContext context) => Card(
+    margin: const EdgeInsets.only(top: 16),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Gesamte Garmin-Historie',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Garmin liefert über die Verbindung nur Daten ab dem Verbindungstag. '
+            'Für alle früheren Jahre fordere bei Garmin deinen Datenexport an '
+            '(Konto › Datenverwaltung › Daten exportieren). Die ZIP-Datei kommt '
+            'per E-Mail – hier auswählen, dann landen Schlaf, HRV, Ruhepuls, '
+            'Stress, Body Battery, VO2max, Gewicht und alle Aktivitäten im '
+            'Trainingsbuch. Vorhandene Daten werden nicht überschrieben.',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.open_in_new, size: 17),
+                label: const Text('Export bei Garmin anfordern'),
+                onPressed: () => launchUrl(
+                  Uri.parse(garminExportPage),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.folder_zip_outlined),
+                label: const Text('Export-ZIP importieren'),
+                onPressed: exportBusy || busy || businessBusy
+                    ? null
+                    : importExport,
+              ),
+            ],
+          ),
+          if (exportBusy) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: exportStop
+                    ? null
+                    : () => setState(() => exportStop = true),
+                child: Text(exportStop ? 'Wird beendet …' : 'Import beenden'),
+              ),
+            ),
+          ],
+          if (exportStatus.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Semantics(liveRegion: true, child: Text(exportStatus)),
+            ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !busy && !businessBusy,
+    canPop: !busy && !businessBusy && !exportBusy,
     child: Scaffold(
       appBar: AppBar(title: const Text('Garmin Connect')),
       body: Align(
@@ -248,6 +356,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   value: widget.archive.setting('pushCycleAllowed') == '1',
                   onChanged: busy || businessBusy ? null : changeCycle,
                 ),
+              exportSection(context),
               const SizedBox(height: 16),
               ExpansionTile(
                 initiallyExpanded: saved,

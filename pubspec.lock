@@ -2,7 +2,7 @@
 # See https://dart.dev/tools/pub/glossary#lockfile
 packages:
   archive:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: archive
       sha256: de5ac590b8155e4e676088d714bd41ea620449a6adc0f7950c5073874b287ddb
@@ -194,7 +194,7 @@ packages:
     source: hosted
     version: "0.9.3+6"
   fit_sdk:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: fit_sdk
       sha256: "3f286ad4d946ffbc2d6e4b5188ad69b012fb0757360c5152cf99e871a40b5184"
