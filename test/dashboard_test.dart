@@ -105,14 +105,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Übersicht anpassen'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Nach oben').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Nach oben').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Checkbox).last);
       await tester.tap(find.text('Speichern'));
       await tester.pumpAndSettle();
       final jan = GarminArchive(store, 'own-athlete');
-      expect(jan.setting('dashboardOrder'), 'training,garmin,recovery');
-      expect(jan.setting('dashboardHidden'), 'recovery');
+      expect(
+        jan.setting('dashboardOrder'),
+        'training,outlook,checkin,load,intensity,recovery,sports,ercolina,'
+        'diagnostics,months,records,garmin,coverage',
+      );
+      expect(jan.setting('dashboardHidden'), 'coverage');
       expect(
         GarminArchive(store, 'karina-puercher').setting('dashboardOrder'),
         isNull,
@@ -120,6 +126,56 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  test('cards added later join a saved order after their predecessor', () {
+    expect(
+      mergeDashboardOrder(
+        ['garmin', 'training', 'unknown', 'recovery'],
+        ['training', 'outlook', 'recovery', 'sports', 'garmin'],
+      ),
+      ['garmin', 'training', 'outlook', 'recovery', 'sports'],
+    );
+    expect(mergeDashboardOrder([''], ['training', 'load']), [
+      'training',
+      'load',
+    ]);
+  });
+  testWidgets('every data card names missing inputs for a new profile', (
+    tester,
+  ) async {
+    final store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    addTearDown(store.db.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 9000);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: CoachHome(store: store)));
+    await tester.pumpAndSettle();
+    for (final card in [
+      'load',
+      'intensity',
+      'sports',
+      'ercolina',
+      'diagnostics',
+      'records',
+      'months',
+      'outlook',
+      'checkin',
+      'coverage',
+    ]) {
+      expect(find.byKey(ValueKey('insight-$card')), findsOneWidget);
+    }
+    expect(find.textContaining('Noch keine Lastreihe'), findsOneWidget);
+    expect(find.text('Noch keine Ercolina-Einheit aufgezeichnet.'), findsOne);
+    expect(find.text('Kein ausgewerteter Stufentest vorhanden.'), findsOne);
+    expect(find.textContaining('Noch kein Check-in'), findsOneWidget);
+    expect(find.text('fehlt'), findsNWidgets(3));
+    await tester.tap(find.text('Diagnostik öffnen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leistungsdiagnostik'), findsWidgets);
+    expect(find.byType(SkiDashboard), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   final path = Platform.environment['XC_PREVIEW_ARCHIVE'];
   testWidgets(
     'real archive renders both dashboards and opens the correct planning day',

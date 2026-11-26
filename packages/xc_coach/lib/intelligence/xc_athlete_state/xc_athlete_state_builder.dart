@@ -363,7 +363,14 @@ class XCAthleteStateBuilder {
       return const DoublePolingState();
     }
 
-    final latest = dpSessions.first;
+    // Idle or aborted recordings (seconds long, a few strokes per minute)
+    // would otherwise replace the last real workout as "recent" performance.
+    final latest = dpSessions.firstWhere(
+      (s) =>
+          s.movingTimeSeconds >= 120 &&
+          (s.externalMetrics.strokeOrCadenceRate ?? 10) >= 10,
+      orElse: () => dpSessions.first,
+    );
     var totalWorkJoule28d = 0.0;
     final recentIds = <String>[];
 

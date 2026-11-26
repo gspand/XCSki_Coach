@@ -9,6 +9,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/ui/today/today_view_model.dart';
 
 import 'coach_store.dart';
+import 'dashboard_insights.dart';
 import 'workout_header.dart';
 import 'dashboard_history.dart';
 import 'health_trend.dart';
@@ -66,6 +67,23 @@ BoxDecoration _surface({Color color = Colors.white}) => BoxDecoration(
   border: Border.all(color: _border),
 );
 
+/// Keeps a saved card order and places cards added in a later version right
+/// after their predecessor in the default order.
+List<String> mergeDashboardOrder(List<String> saved, List<String> defaults) {
+  final result = [
+    for (final key in saved)
+      if (defaults.contains(key)) key,
+  ].toSet().toList();
+  for (final (i, key) in defaults.indexed) {
+    if (result.contains(key)) continue;
+    final before = defaults
+        .take(i)
+        .lastWhere(result.contains, orElse: () => '');
+    result.insert(before.isEmpty ? 0 : result.indexOf(before) + 1, key);
+  }
+  return result;
+}
+
 class SkiDashboard extends StatefulWidget {
   const SkiDashboard({
     super.key,
@@ -79,12 +97,16 @@ class SkiDashboard extends StatefulWidget {
     required this.onGoals,
     required this.onSchedule,
     required this.onChanged,
+    this.onState,
+    this.onAnalysis,
+    this.onDiagnostics,
   });
   final CoachStore store;
   final String athlete, name;
   final CalendarDay day;
   final CanonicalToday today;
   final VoidCallback onWorkout, onPlan, onGoals, onChanged;
+  final VoidCallback? onState, onAnalysis, onDiagnostics;
   final ValueChanged<CalendarDay> onSchedule;
   @override
   State<SkiDashboard> createState() => _SkiDashboardState();
@@ -94,17 +116,26 @@ class _SkiDashboardState extends State<SkiDashboard> {
   late CalendarDay selected = widget.day;
   int weekOffset = 0;
   GarminArchive get archive => GarminArchive(widget.store, widget.athlete);
+  static const wide = {'training', 'recovery', 'garmin'};
   static const panels = {
     'training': 'Trainingswoche und Umfang',
+    'outlook': 'Nächste Einheiten',
+    'checkin': 'Befinden und Check-in',
+    'load': 'Belastung und Form',
+    'intensity': 'Intensität und Trainingsreize',
     'recovery': 'Erholung',
+    'sports': 'Sportarten und Techniken',
+    'ercolina': 'Ercolina und Doppelstock',
+    'diagnostics': 'Leistungsdiagnostik und Körperwerte',
+    'months': 'Monatsverlauf',
+    'records': 'Bestleistungen',
+    'coverage': 'Datenstand',
     'garmin': 'Letzte Garmin-Einheit',
   };
-  late List<String> layout = [
-    ...(archive.setting('dashboardOrder') ?? '')
-        .split(',')
-        .where(panels.containsKey),
-    ...panels.keys,
-  ].toSet().toList();
+  late List<String> layout = mergeDashboardOrder(
+    (archive.setting('dashboardOrder') ?? '').split(','),
+    panels.keys.toList(),
+  );
   late Set<String> hidden = (archive.setting('dashboardHidden') ?? '')
       .split(',')
       .where(panels.containsKey)
@@ -118,46 +149,48 @@ class _SkiDashboardState extends State<SkiDashboard> {
           title: const Text('Übersicht anpassen'),
           content: SizedBox(
             width: 390,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < order.length; i++)
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: !off.contains(order[i]),
-                        onChanged: (v) => refresh(() {
-                          if (v == true) {
-                            off.remove(order[i]);
-                          } else {
-                            off.add(order[i]);
-                          }
-                        }),
-                      ),
-                      Expanded(child: Text(panels[order[i]]!)),
-                      IconButton(
-                        tooltip: 'Nach oben',
-                        onPressed: i == 0
-                            ? null
-                            : () => refresh(() {
-                                final item = order.removeAt(i);
-                                order.insert(i - 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_up),
-                      ),
-                      IconButton(
-                        tooltip: 'Nach unten',
-                        onPressed: i == order.length - 1
-                            ? null
-                            : () => refresh(() {
-                                final item = order.removeAt(i);
-                                order.insert(i + 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                    ],
-                  ),
-              ],
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < order.length; i++)
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: !off.contains(order[i]),
+                          onChanged: (v) => refresh(() {
+                            if (v == true) {
+                              off.remove(order[i]);
+                            } else {
+                              off.add(order[i]);
+                            }
+                          }),
+                        ),
+                        Expanded(child: Text(panels[order[i]]!)),
+                        IconButton(
+                          tooltip: 'Nach oben',
+                          onPressed: i == 0
+                              ? null
+                              : () => refresh(() {
+                                  final item = order.removeAt(i);
+                                  order.insert(i - 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                        IconButton(
+                          tooltip: 'Nach unten',
+                          onPressed: i == order.length - 1
+                              ? null
+                              : () => refresh(() {
+                                  final item = order.removeAt(i);
+                                  order.insert(i + 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -409,6 +442,43 @@ class _SkiDashboardState extends State<SkiDashboard> {
       ),
     );
     final goalDay = goal?.day;
+    final upcoming =
+        widget.store.plans
+            .planOf(widget.athlete, from: now.addDays(1), to: now.addDays(7))
+            .workouts
+            .where((w) => w.isOpen)
+            .toList()
+          ..sort((a, b) => a.day.compareTo(b.day));
+    final lastGarmin = [
+      ...widget.store.db.raw
+          .select(
+            "SELECT MAX(started_at_utc_us) AS at FROM xc_normalized_session WHERE athlete_id=? AND source='garmin'",
+            [widget.athlete],
+          )
+          .map((r) => r['at'] as int?)
+          .nonNulls
+          .map((us) => DateTime.fromMicrosecondsSinceEpoch(us)),
+      ...archive.dates().take(1).map(DateTime.parse),
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final insights = DashboardInsights(
+      state: widget.today.state,
+      today: now,
+      checkIn: widget.store.storage.latestCheckIn(widget.athlete),
+      upcoming: upcoming,
+      testCount:
+          widget.store.db.raw.select(
+                'SELECT COUNT(*) AS n FROM xc_performance_test WHERE athlete_id=?',
+                [widget.athlete],
+              ).single['n']
+              as int,
+      lastGarminPush: lastGarmin,
+      onState: widget.onState,
+      onAnalysis: widget.onAnalysis,
+      onDiagnostics: widget.onDiagnostics,
+      onPlan: widget.onPlan,
+      onCheckIn: widget.onWorkout,
+      onConnect: connect,
+    );
     final goalCard = DecoratedBox(
       decoration: BoxDecoration(
         color: const Color(0xff123b3c),
@@ -555,21 +625,40 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         goalCard,
                       ],
                       const SizedBox(height: 16),
-                      for (final panel in layout.where(
-                        (name) => !hidden.contains(name),
+                      for (final group in _groups(
+                        layout.where((name) => !hidden.contains(name)),
                       )) ...[
-                        switch (panel) {
-                          'training' =>
-                            box.maxWidth >= 820
-                                ? Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(flex: 6, child: weekly),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        flex: 5,
-                                        child: TrainingHistory(
+                        if (group.length == 1 && wide.contains(group.single))
+                          switch (group.single) {
+                            'training' =>
+                              box.maxWidth >= 820
+                                  ? Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(flex: 6, child: weekly),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          flex: 5,
+                                          child: TrainingHistory(
+                                            store: widget.store,
+                                            athlete: widget.athlete,
+                                            week: first,
+                                            onWeek: (w) => setState(() {
+                                              weekOffset =
+                                                  now.weekStart.daysUntil(w) ~/
+                                                  7;
+                                              selected = w;
+                                            }),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      children: [
+                                        weekly,
+                                        const SizedBox(height: 12),
+                                        TrainingHistory(
                                           store: widget.store,
                                           athlete: widget.athlete,
                                           week: first,
@@ -579,36 +668,28 @@ class _SkiDashboardState extends State<SkiDashboard> {
                                             selected = w;
                                           }),
                                         ),
-                                      ),
-                                    ],
-                                  )
-                                : Column(
-                                    children: [
-                                      weekly,
-                                      const SizedBox(height: 12),
-                                      TrainingHistory(
-                                        store: widget.store,
-                                        athlete: widget.athlete,
-                                        week: first,
-                                        onWeek: (w) => setState(() {
-                                          weekOffset =
-                                              now.weekStart.daysUntil(w) ~/ 7;
-                                          selected = w;
-                                        }),
-                                      ),
-                                    ],
-                                  ),
-                          'recovery' => _Recovery(
-                            archive: archive,
-                            today: now,
-                            onConnect: connect,
+                                      ],
+                                    ),
+                            'recovery' => _Recovery(
+                              archive: archive,
+                              today: now,
+                              onConnect: connect,
+                            ),
+                            _ => GarminTrainingStatus(
+                              archive: archive,
+                              state: widget.today.state,
+                              onConnect: connect,
+                            ),
+                          }
+                        else
+                          _columns(
+                            [for (final p in group) insights.build(p)],
+                            box.maxWidth >= 1100
+                                ? 3
+                                : box.maxWidth >= 720
+                                ? 2
+                                : 1,
                           ),
-                          _ => GarminTrainingStatus(
-                            archive: archive,
-                            state: widget.today.state,
-                            onConnect: connect,
-                          ),
-                        },
                         const SizedBox(height: 16),
                       ],
                     ],
@@ -619,6 +700,65 @@ class _SkiDashboardState extends State<SkiDashboard> {
           );
         },
       ),
+    );
+  }
+
+  /// Wide panels stand alone; consecutive cards share one masonry block.
+  static List<List<String>> _groups(Iterable<String> visible) {
+    final groups = <List<String>>[];
+    for (final panel in visible) {
+      if (wide.contains(panel) ||
+          groups.isEmpty ||
+          wide.contains(groups.last.first)) {
+        groups.add([panel]);
+      } else {
+        groups.last.add(panel);
+      }
+    }
+    return groups;
+  }
+
+  Widget _columns(List<Widget> cards, int count) {
+    if (count == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, card) in cards.indexed) ...[
+            if (i > 0) const SizedBox(height: 12),
+            card,
+          ],
+        ],
+      );
+    }
+    final columns = List.generate(count, (_) => <Widget>[]);
+    final heights = List.filled(count, 0.0);
+    for (final card in cards) {
+      var shortest = 0;
+      for (var c = 1; c < count; c++) {
+        if (heights[c] < heights[shortest] - 1) shortest = c;
+      }
+      columns[shortest].add(card);
+      heights[shortest] +=
+          (card is InsightCard ? card.estimatedHeight : 300) + 14;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var c = 0; c < count; c++) ...[
+          if (c > 0) const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, card) in columns[c].indexed) ...[
+                  if (i > 0) const SizedBox(height: 14),
+                  card,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 

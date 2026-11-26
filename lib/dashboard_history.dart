@@ -127,7 +127,7 @@ class _TrainingHistoryState extends State<TrainingHistory> {
             ),
           ),
           Text(
-            '${weeks.fold(0, (int sum, week) => sum + week.length)} Einheiten in acht Wochen',
+            '${weeks.fold(0, (int sum, week) => sum + week.length)} Aufzeichnungen in acht Wochen',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -202,8 +202,8 @@ class _TrainingHistoryState extends State<TrainingHistory> {
           ),
           Text(
             sessions.isEmpty
-                ? 'Keine Einheit erfasst.'
-                : '${sessions.length} ${sessions.length == 1 ? 'Einheit' : 'Einheiten'} · ${measured[selected] ? '${fmt(values[selected])} $unit' : 'Distanz fehlt'}',
+                ? 'Keine Aufzeichnung erfasst.'
+                : '${sessions.length} ${sessions.length == 1 ? 'Aufzeichnung' : 'Aufzeichnungen'} · ${measured[selected] ? '${fmt(values[selected])} $unit' : 'Distanz fehlt'}',
             style: const TextStyle(fontSize: 13),
           ),
           if (selected != 7)

@@ -475,6 +475,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           refresh: true,
         ),
         onChanged: changed,
+        onState: () => setState(() => section = 2),
+        onAnalysis: () => setState(() => section = 3),
+        onDiagnostics: diagnostics,
       ),
       4 => TodayScreen(
         key: ValueKey('$id-$revision'),

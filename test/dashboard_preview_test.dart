@@ -1,0 +1,152 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/dashboard.dart';
+
+/// Renders the dashboard of every real profile to PNG files for visual review.
+/// Set XC_PREVIEW_ARCHIVE to a copy of the archive and XC_PREVIEW_OUT to the
+/// output folder.
+void main() {
+  final archive = Platform.environment['XC_PREVIEW_ARCHIVE'];
+  final out = Platform.environment['XC_PREVIEW_OUT'];
+  testWidgets('dashboard preview with real data', (tester) async {
+    await _loadFonts();
+    final s = CoachStore(GiuliaDatabase.readOnly(archive!));
+    addTearDown(s.db.dispose);
+    final engine = CanonicalTodayService(
+      stateService: s.state,
+      goalRepository: s.goals,
+      planRepository: s.plans,
+    );
+    final day = CalendarDay.ofLocal(DateTime.now());
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final (label, width, scale) in [
+      ('desktop', 1280.0, 1.0),
+      ('phone', 390.0, 1.0),
+      ('phone-large-text', 390.0, 1.6),
+    ]) {
+      for (final a in s.athletes) {
+        tester.view.physicalSize = Size(width, width < 600 ? 24000 : 6000);
+        final key = GlobalKey();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(fontFamily: 'Roboto'),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            locale: const Locale('de', 'AT'),
+            supportedLocales: const [Locale('de', 'AT')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: RepaintBoundary(
+              key: key,
+              child: Scaffold(
+                body: SkiDashboard(
+                  key: ValueKey('$label-${a.id}'),
+                  store: s,
+                  athlete: a.id,
+                  name: a.name,
+                  day: day,
+                  today: engine.of(a.id),
+                  onWorkout: () {},
+                  onPlan: () {},
+                  onGoals: () {},
+                  onSchedule: (_) {},
+                  onChanged: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.runAsync(
+          () => precacheImage(
+            const AssetImage('assets/nordic-dawn.jpg'),
+            key.currentContext!,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final content = tester.getRect(
+          find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Column),
+              )
+              .first,
+        );
+        final height = math.min(
+          content.bottom + 30,
+          width < 600 ? 24000.0 : 6000.0,
+        );
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          const slice = 1500.0;
+          for (var top = 0.0, part = 1; top < height; top += slice, part++) {
+            final h = math.min(slice, height - top);
+            final recorder = ui.PictureRecorder();
+            Canvas(recorder).drawImageRect(
+              image,
+              Rect.fromLTWH(0, top, width, h),
+              Rect.fromLTWH(0, 0, width, h),
+              Paint(),
+            );
+            final cropped = await recorder.endRecording().toImage(
+              width.toInt(),
+              h.toInt(),
+            );
+            final png = await cropped.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            File(
+              '$out/dashboard-$label-${a.id}-$part.png',
+            ).writeAsBytesSync(png!.buffer.asUint8List());
+          }
+        });
+      }
+    }
+  }, skip: archive == null || out == null);
+}
+
+Future<void> _loadFonts() async {
+  final fonts =
+      '${Platform.environment['FLUTTER_ROOT'] ?? _flutterRoot()}'
+      '/bin/cache/artifacts/material_fonts';
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final file in files) {
+      final bytes = File('$fonts/$file').readAsBytesSync();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  }
+
+  await load('Roboto', [
+    'Roboto-Regular.ttf',
+    'Roboto-Medium.ttf',
+    'Roboto-Bold.ttf',
+    'Roboto-Light.ttf',
+  ]);
+  await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+String _flutterRoot() {
+  final dart = File(Platform.resolvedExecutable).parent;
+  return dart.parent.parent.parent.parent.path;
+}

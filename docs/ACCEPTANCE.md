@@ -6,6 +6,10 @@ Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem M
 
 Ein Feldtest am 26. November bestätigte die erneute Zustellung einer bestehenden Garmin-Aktivitätsdatei über das offizielle Partnerwerkzeug. Die laufende App übernahm die Datei automatisch in das richtige Trainingsbuch. Der Vergleich der Tagesberechnung mit und ohne genau diese Einheit verwendete eine schreibgeschützte Datenbank. Die Anzahl der Einheiten, Bewegungszeit und Strecke unterschieden sich exakt um den verifizierten Beitrag. Eine neu mit der Uhr aufgezeichnete Einheit und ein mehrjähriger Vollabgleich bleiben eigene Abnahmen. Garmin lehnte den historischen Export mit HTTP 412 ab. Der Status ist im Coach sichtbar. Der klassische GIULIA-Import ist weiterhin ausgeschaltet.
 
+## Aktualisierung mit der privaten Mac-Version 0.7.0
+
+Die Übersicht enthält zehn zusätzliche Karten für Belastung, Intensität, Sportarten, Ercolina, Diagnostik, Bestleistungen, Monate, Plan, Check-in und Datenstand. Sie wurden mit einer Kopie des Live-Archivs für beide Profile auf 1280 und 390 Punkten sowie mit 160 % Schrift gerendert und visuell geprüft, ohne Layoutüberlauf. Dabei fielen zwei Datenprobleme auf: Leerlauf-Aufzeichnungen der Ercolina (68 s, 0,3 W) überschrieben die zuletzt gemessene Doppelstockleistung im Athletenzustand; jetzt gilt die jüngste Aufzeichnung ab 2 Minuten mit mindestens 10 Zügen/min. Wochenzähler nennen Aufzeichnungen statt Einheiten, weil kurze Geräteaufzeichnungen mitzählen. Die Lastreihen TRIMP und Session-RPE fehlen bei beiden Profilen mangels HFmax, Ruhepuls und RPE; die Karte benennt das. 32 App-Tests und 276 Kerntests bestanden, macOS-Release 0.7.0 (Build 7) ad-hoc signiert gebaut und gestartet.
+
 ## Durchgeführte Läufe
 
 | Prüfung | Beobachtetes Ergebnis |
