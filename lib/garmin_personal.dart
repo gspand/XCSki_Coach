@@ -31,7 +31,19 @@ class GarminArchive {
     value: value,
     nowUtcUs: DateTime.now().microsecondsSinceEpoch,
   );
-  bool get cycleEnabled => setting('cycleEnabled') == '1';
+
+  /// Cycle data is only offered for profiles that are not recorded as male.
+  bool get cycleApplies {
+    final sex = store.db.raw
+        .select('SELECT sex FROM athlete WHERE id = ?', [athlete])
+        .firstOrNull?['sex']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+    return !const {'m', 'male', 'mann', 'männlich'}.contains(sex);
+  }
+
+  bool get cycleEnabled => setting('cycleEnabled') == '1' && cycleApplies;
   void setCycle(bool enabled) {
     store.db.transaction(() {
       set('cycleEnabled', enabled ? '1' : '0');
@@ -111,6 +123,7 @@ const garminSeries = <String, String>{
 class GarminSyncResult {
   int activities = 0;
   int records = 0;
+  int skippedDays = 0;
   final unavailable = <String>{};
 }
 
@@ -273,6 +286,7 @@ class GarminPersonal {
     required bool extended,
     bool fullActivityHistory = true,
     bool checkpointActivities = false,
+    bool skipLoadedDays = false,
     void Function(String)? progress,
     bool Function()? cancelled,
   }) async {
@@ -377,9 +391,21 @@ class GarminPersonal {
         archive.set('activityCheckedThrough', activityEnd);
       });
     }
+    final total = start.daysUntil(end) + 1;
     for (var day = end; !day.isBefore(start); day = day.addDays(-1)) {
       final d = day.key;
-      progress?.call('Gesundheitsdaten · $d');
+      if (skipLoadedDays &&
+          (archive.setting('healthChecked.$d') == '1' ||
+              const [
+                'summary',
+                'dailyV2',
+              ].any((s) => archive.read(d, s) != null))) {
+        result.skippedDays++;
+        continue;
+      }
+      progress?.call(
+        'Gesundheitsdaten · $d · Tag ${day.daysUntil(end) + 1} von $total',
+      );
       final date = {'date': d};
       final range = {'startDate': d, 'endDate': d};
       final requests = <String, (String, Map<String, String>?)>{
@@ -479,6 +505,10 @@ class GarminPersonal {
           if (error.status != 403) rethrow;
           result.unavailable.add(e.key);
         }
+      }
+      // Garmin may still complete today's and yesterday's summaries.
+      if (day.daysUntil(CalendarDay.ofLocal(DateTime.now())) > 2) {
+        archive.set('healthChecked.$d', '1');
       }
     }
     archive.set('lastSync', DateTime.now().toUtc().toIso8601String());

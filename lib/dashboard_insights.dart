@@ -26,6 +26,7 @@ class DashboardInsights {
     required this.upcoming,
     required this.testCount,
     this.lastGarminPush,
+    this.garminBody = const [],
     this.onState,
     this.onAnalysis,
     this.onDiagnostics,
@@ -40,6 +41,9 @@ class DashboardInsights {
   final List<PlannedWorkout> upcoming;
   final int testCount;
   final DateTime? lastGarminPush;
+
+  /// Latest Garmin body readings, e.g. ('Ruhepuls', (value: '41 bpm', day)).
+  final List<(String, ({String value, DateTime day}))> garminBody;
   final VoidCallback? onState,
       onAnalysis,
       onDiagnostics,
@@ -318,6 +322,13 @@ class DashboardInsights {
               ? 'fehlt'
               : '${p.restingHeartRateBpm} bpm',
         ),
+        for (final (label, reading) in garminBody)
+          _Row('$label laut Garmin', '${reading.value} · ${_day(reading.day)}'),
+        if (garminBody.isNotEmpty &&
+            (p.restingHeartRateBpm == null || p.bodyMassKg == null))
+          const _Note(
+            'Garmin-Messwerte sind kein Profilwert. Erst im Profil eingetragene Werte nutzt der Coach für Herzfrequenz- und Lastmodelle.',
+          ),
       ],
     );
   }

@@ -472,6 +472,14 @@ class _SkiDashboardState extends State<SkiDashboard> {
               ).single['n']
               as int,
       lastGarminPush: lastGarmin,
+      garminBody: [
+        for (final (label, measure) in [
+          ('Ruhepuls', HealthMeasure.pulse),
+          ('Gewicht', HealthMeasure.weight),
+          ('VO₂max-Schätzung', HealthMeasure.vo2),
+        ])
+          if (_latest(measure, now) case final reading?) (label, reading),
+      ],
       onState: widget.onState,
       onAnalysis: widget.onAnalysis,
       onDiagnostics: widget.onDiagnostics,
@@ -703,6 +711,17 @@ class _SkiDashboardState extends State<SkiDashboard> {
     );
   }
 
+  ({String value, DateTime day})? _latest(HealthMeasure m, CalendarDay end) {
+    final values = m.series(archive, end, days: 90);
+    for (var i = values.length - 1; i >= 0; i--) {
+      final v = values[i];
+      if (v == null) continue;
+      final d = end.addDays(i - values.length + 1);
+      return (value: m.show(v), day: DateTime(d.year, d.month, d.day));
+    }
+    return null;
+  }
+
   /// Wide panels stand alone; consecutive cards share one masonry block.
   static List<List<String>> _groups(Iterable<String> visible) {
     final groups = <List<String>>[];
@@ -802,6 +821,14 @@ class _Recovery extends StatefulWidget {
 
 class _RecoveryState extends State<_Recovery> {
   String? selected;
+  int range = 7;
+  static const ranges = {
+    7: '7 T',
+    30: '30 T',
+    90: '90 T',
+    365: '1 J',
+    0: 'Alles',
+  };
   @override
   Widget build(BuildContext context) {
     final a = widget.archive, dates = a.dates();
@@ -809,9 +836,55 @@ class _RecoveryState extends State<_Recovery> {
         ? selected!
         : dates.firstOrNull ?? widget.today.key;
     final end = CalendarDay.parse(day);
-    final metrics = HealthMeasure.values.where(
-      (m) => m != HealthMeasure.cycle || a.cycleEnabled,
-    );
+    final days = range > 0
+        ? range
+        : dates.isEmpty
+        ? 7
+        : math.max(7, CalendarDay.parse(dates.last).daysUntil(end) + 1);
+    final metrics = HealthMeasure.values
+        .where((m) => m != HealthMeasure.cycle || a.cycleEnabled)
+        .map((m) => (m, m.series(a, end, days: days)))
+        .toList();
+    Widget tiles(HealthGroup group, String title) {
+      final shown = metrics.where((e) => e.$1.group == group).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(title),
+          const SizedBox(height: 9),
+          LayoutBuilder(
+            builder: (ctx, box) {
+              final cols = box.maxWidth >= 1100
+                  ? 7
+                  : box.maxWidth >= 820
+                  ? 5
+                  : box.maxWidth >= 600
+                  ? 4
+                  : box.maxWidth >= 420
+                  ? 3
+                  : 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (m, values) in shown)
+                    SizedBox(
+                      width: (box.maxWidth - 8 * (cols - 1)) / cols,
+                      child: HealthTrendTile(
+                        metric: m,
+                        values: values,
+                        end: end,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      );
+    }
+
+    final period = range == 0 ? 'GESAMTER ZEITRAUM' : 'LETZTE ${ranges[range]}';
     return Container(
       decoration: _surface(),
       padding: const EdgeInsets.all(20),
@@ -846,44 +919,52 @@ class _RecoveryState extends State<_Recovery> {
                     onChanged: (d) => setState(() => selected = d),
                   ),
                 ),
+              if (dates.isNotEmpty)
+                SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  segments: [
+                    for (final e in ranges.entries)
+                      ButtonSegment(value: e.key, label: Text(e.value)),
+                  ],
+                  selected: {range},
+                  onSelectionChanged: (s) => setState(() => range = s.single),
+                ),
             ],
           ),
           const SizedBox(height: 8),
           if (dates.isEmpty)
             Text(
-              'Nach dem ersten Gesundheitsabruf siehst du hier Schlaf, HRV und weitere Messwerte im Wochenverlauf.',
+              'Nach dem ersten Gesundheitsabruf siehst du hier Schlaf, HRV und weitere Messwerte im Verlauf.',
               style: _type(14, color: _muted, weight: FontWeight.w400),
+            )
+          else
+            Text(
+              'Gesundheitsdaten an ${dates.length} ${dates.length == 1 ? 'Tag' : 'Tagen'} '
+              'zwischen ${_date(CalendarDay.parse(dates.last))} ${dates.last.substring(0, 4)} '
+              'und ${_date(CalendarDay.parse(dates.first))} ${dates.first.substring(0, 4)}.',
+              style: _type(13, color: _muted, weight: FontWeight.w400),
+            ),
+          if (dates.isNotEmpty && dates.length < 60)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Ältere Garmin-Gesundheitsdaten fehlen noch. Garmin gibt die Historie über die laufende Verbindung nicht frei. '
+                'Unter Garmin-Verbindung → Optionaler Direktabruf lässt sie sich ab einem frei gewählten Datum laden.',
+                style: _type(
+                  13,
+                  color: const Color(0xff9a5b13),
+                  weight: FontWeight.w400,
+                ),
+              ),
             ),
           const SizedBox(height: 14),
           if (dates.isNotEmpty) ...[
-            _label('VERLAUF · LETZTE 7 TAGE'),
-            const SizedBox(height: 9),
-            LayoutBuilder(
-              builder: (ctx, box) {
-                final cols = box.maxWidth >= 990
-                    ? metrics.length
-                    : box.maxWidth >= 670
-                    ? 4
-                    : box.maxWidth >= 440
-                    ? 3
-                    : 2;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in metrics)
-                      SizedBox(
-                        width: (box.maxWidth - 8 * (cols - 1)) / cols,
-                        child: HealthTrendTile(
-                          metric: m,
-                          values: m.series(a, end),
-                          end: end,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+            tiles(HealthGroup.recovery, 'ERHOLUNG UND SCHLAF · $period'),
+            const SizedBox(height: 16),
+            tiles(HealthGroup.activity, 'AKTIVITÄT UND FITNESS · $period'),
           ],
           const SizedBox(height: 12),
           Wrap(

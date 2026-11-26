@@ -707,7 +707,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
               PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
               PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
-              PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
+              if (GarminArchive(s, id).cycleApplies)
+                PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
             ],
           ),
         ],

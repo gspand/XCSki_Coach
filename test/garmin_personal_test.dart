@@ -178,4 +178,26 @@ void main() {
       expect(g.archive.series(date.key), contains('hrv'));
     },
   );
+  test('a resumed long pull skips loaded and already checked days', () async {
+    final g = connection(karina);
+    await g.identify('test', date);
+    g.bind();
+    await g.sync(start: date, end: date, extended: false);
+    final before = paths.length;
+    g.archive.set('healthChecked.${date.addDays(-1).key}', '1');
+    final again = await g.sync(
+      start: date.addDays(-1),
+      end: date,
+      extended: false,
+      fullActivityHistory: false,
+      skipLoadedDays: true,
+    );
+    expect(again.skippedDays, 2);
+    expect(
+      paths
+          .skip(before)
+          .where((p) => !p.endsWith('/activities') && !p.endsWith('/token')),
+      isEmpty,
+    );
+  });
 }

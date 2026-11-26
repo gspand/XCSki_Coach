@@ -33,6 +33,8 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
   );
   bool stop = false;
   int days = 1;
+  DateTime? from;
+  bool skipLoaded = true;
   bool fullHistory = true;
   bool extended = true,
       busy = false,
@@ -133,11 +135,14 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         });
       }
       final result = await personal.sync(
-        start: endDay.addDays(1 - days),
+        start: from != null
+            ? CalendarDay.ofLocal(from!)
+            : endDay.addDays(1 - days),
         end: endDay,
         extended: extended,
         fullActivityHistory: fullHistory,
         checkpointActivities: fullHistory && endDay == today,
+        skipLoadedDays: skipLoaded,
         cancelled: () => stop,
         progress: (message) {
           if (mounted) setState(() => status = message);
@@ -151,6 +156,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         setState(
           () => status =
               '${result.activities} Aktivitäten und ${result.records} Gesundheitsdatensätze abgerufen.'
+              '${result.skippedDays == 0 ? '' : ' ${result.skippedDays} bereits geladene Tage übersprungen.'}'
               '${unavailable.isEmpty ? '' : ' Ohne Freigabe: $unavailable.'}$keyNote',
         );
       }
@@ -233,14 +239,15 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   onBusy: (v) => setState(() => businessBusy = v),
                 ),
               ),
-              SwitchListTile(
-                title: const Text('Zyklusdaten von Garmin'),
-                subtitle: Text(
-                  'Mit deiner Zustimmung im Profil von ${widget.name} automatisch empfangen und anzeigen.',
+              if (widget.archive.cycleApplies)
+                SwitchListTile(
+                  title: const Text('Zyklusdaten von Garmin'),
+                  subtitle: Text(
+                    'Mit deiner Zustimmung im Profil von ${widget.name} automatisch empfangen und anzeigen.',
+                  ),
+                  value: widget.archive.setting('pushCycleAllowed') == '1',
+                  onChanged: busy || businessBusy ? null : changeCycle,
                 ),
-                value: widget.archive.setting('pushCycleAllowed') == '1',
-                onChanged: busy || businessBusy ? null : changeCycle,
-              ),
               const SizedBox(height: 16),
               ExpansionTile(
                 initiallyExpanded: saved,
@@ -353,18 +360,64 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                         ),
                         Wrap(
                           spacing: 8,
+                          runSpacing: 6,
                           children: [
-                            for (final count in [1, 7, 30])
+                            for (final (count, label) in const [
+                              (1, 'Ein Tag'),
+                              (7, '7 Tage'),
+                              (30, '30 Tage'),
+                              (90, '90 Tage'),
+                              (365, '1 Jahr'),
+                            ])
                               ChoiceChip(
-                                label: Text(
-                                  count == 1 ? 'Ein Tag' : '$count Tage',
-                                ),
-                                selected: days == count,
+                                label: Text(label),
+                                selected: from == null && days == count,
                                 onSelected: busy
                                     ? null
-                                    : (_) => setState(() => days = count),
+                                    : (_) => setState(() {
+                                        days = count;
+                                        from = null;
+                                      }),
                               ),
+                            ChoiceChip(
+                              label: Text(
+                                from == null
+                                    ? 'Ab Datum …'
+                                    : 'Ab ${CalendarDay.ofLocal(from!).key}',
+                              ),
+                              selected: from != null,
+                              onSelected: busy
+                                  ? null
+                                  : (_) async {
+                                      final day = await showDatePicker(
+                                        context: context,
+                                        initialDate:
+                                            from ??
+                                            end.subtract(
+                                              const Duration(days: 365),
+                                            ),
+                                        firstDate: DateTime(2000),
+                                        lastDate: end,
+                                      );
+                                      if (day != null && mounted) {
+                                        setState(() => from = day);
+                                      }
+                                    },
+                            ),
                           ],
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Bereits geladene Tage überspringen',
+                          ),
+                          subtitle: const Text(
+                            'Ein abgebrochener Langzeitabruf setzt beim nächsten Start fort.',
+                          ),
+                          value: skipLoaded,
+                          onChanged: busy
+                              ? null
+                              : (v) => setState(() => skipLoaded = v == true),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
