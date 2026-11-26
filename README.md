@@ -18,7 +18,7 @@ Die Trainingsübersicht zeigt die heutige Coach-Empfehlung, die geplanten und ab
 
 Über das Uhr-Symbol öffnet **Mit Garmin verbinden** die Kontofreigabe. Garmin liefert neue freigegebene Aktivitäten und Gesundheitsdaten über den XC-Eingang. Die App bestätigt eine Lieferung nach dem lokalen Speichern und aktualisiert die Grundlage der Tagesentscheidung. Der Server fordert historische Daten mit derselben Verbindung an. Bei einer Ablehnung durch Garmin zeigt die App den Status an. Unter **Optionaler Direktabruf** bleibt ein separater persönlicher Zugang verfügbar.
 
-Über **Übersicht anpassen** lassen sich Karten je Profil anordnen und einblenden. **Trainingsbuch** filtert nach Quelle. **Zuletzt von Garmin** zeigt, ob die letzte Aktivität im Trainingsumfang der aktuellen Empfehlung enthalten ist. [Abnahmestand](docs/ACCEPTANCE.md) · [Funktionsmatrix](docs/FEATURE_MATRIX.md)
+Über **Übersicht anpassen** lassen sich Karten je Profil anordnen und einblenden. **Trainingsbuch** filtert nach Quelle. **Zuletzt von Garmin** zeigt, ob die letzte Aktivität im Trainingsumfang der aktuellen Empfehlung enthalten ist. [Abnahmestand](docs/ACCEPTANCE.md) · [Funktionsmatrix](docs/FEATURE_MATRIX.md) · [Neuplanung und Budget](docs/NEUPLANUNG_BUDGET.md)
 
 Die Strava-Anbindung ist bis zur fachbezogenen Partnerfreigabe gesperrt. Der FIT-Import fragt nach der direkten Bezugsquelle. Einzelheiten stehen im [Herkunftsnachweis](docs/PROVENANCE.md).
 
