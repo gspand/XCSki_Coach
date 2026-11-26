@@ -9,6 +9,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/ui/today/today_view_model.dart';
 
 import 'coach_store.dart';
+import 'dashboard_cockpit.dart';
 import 'dashboard_insights.dart';
 import 'workout_header.dart';
 import 'dashboard_history.dart';
@@ -451,6 +452,12 @@ class _SkiDashboardState extends State<SkiDashboard> {
       ),
     );
     final goalDay = goal?.day;
+    final recoveryTile = RecoveryTile(
+      recovery: widget.today.objectiveRecovery,
+      archive: archive,
+      day: now,
+      onConnect: connect,
+    );
     final lastGarmin = [
       ...widget.store.db.raw
           .select(
@@ -545,6 +552,9 @@ class _SkiDashboardState extends State<SkiDashboard> {
                           if (goal.distanceKm != null)
                             '${goal.distanceKm!.toStringAsFixed(goal.distanceKm! % 1 == 0 ? 0 : 1)} km',
                           'Priorität ${goal.priority.name.toUpperCase()}',
+                          if (goal.targetSeconds case final t?)
+                            'Zielzeit ${t ~/ 3600}:${((t % 3600) ~/ 60).toString().padLeft(2, '0')} h',
+                          if (coachWeek.isNotEmpty) coachWeek.first.phase.label,
                         ].join(' · '),
                   style: _type(
                     14,
@@ -576,7 +586,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
               Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1300),
+                  constraints: const BoxConstraints(maxWidth: 1800),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -605,13 +615,13 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      if (box.maxWidth >= 780)
+                      if (box.maxWidth >= 1100)
                         IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(
-                                flex: 7,
+                                flex: 2,
                                 child: WorkoutHeader(
                                   workout: vm,
                                   planNote: widget.today.dayNote,
@@ -620,7 +630,9 @@ class _SkiDashboardState extends State<SkiDashboard> {
                                 ),
                               ),
                               const SizedBox(width: 14),
-                              Expanded(flex: 4, child: goalCard),
+                              Expanded(child: goalCard),
+                              const SizedBox(width: 14),
+                              Expanded(child: recoveryTile),
                             ],
                           ),
                         )
@@ -632,9 +644,50 @@ class _SkiDashboardState extends State<SkiDashboard> {
                           onPressed: widget.onWorkout,
                         ),
                         const SizedBox(height: 12),
-                        goalCard,
+                        if (box.maxWidth >= 600)
+                          SizedBox(
+                            height:
+                                250 *
+                                MediaQuery.textScalerOf(
+                                  context,
+                                ).scale(1).clamp(1.0, 2.0),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: goalCard),
+                                const SizedBox(width: 12),
+                                Expanded(child: recoveryTile),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          goalCard,
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height:
+                                240 *
+                                MediaQuery.textScalerOf(
+                                  context,
+                                ).scale(1).clamp(1.0, 2.0),
+                            child: recoveryTile,
+                          ),
+                        ],
                       ],
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
+                      DashboardCockpit(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        today: widget.today,
+                        week: coachWeek,
+                        day: now,
+                        onPlan: widget.onPlan,
+                        onState: widget.onState,
+                        onAnalysis: widget.onAnalysis,
+                        onConnect: connect,
+                      ),
+                      const SizedBox(height: 26),
+                      _label('DETAILS'),
+                      const SizedBox(height: 10),
                       for (final group in _groups(
                         layout.where((name) => !hidden.contains(name)),
                       )) ...[

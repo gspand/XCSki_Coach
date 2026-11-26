@@ -21,7 +21,7 @@ void main() {
   final out = Platform.environment['XC_PREVIEW_OUT'];
   testWidgets('dashboard preview with real data', (tester) async {
     await _loadFonts();
-    final s = CoachStore(GiuliaDatabase.readOnly(archive!));
+    final s = CoachStore(GiuliaDatabase.open(archive!));
     addTearDown(s.db.dispose);
     final engine = CanonicalTodayService(
       stateService: s.state,
@@ -33,6 +33,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final (label, width, scale) in [
+      ('window', 1680.0, 1.0),
       ('desktop', 1280.0, 1.0),
       ('phone', 390.0, 1.0),
       ('phone-large-text', 390.0, 1.6),

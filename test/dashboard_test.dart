@@ -52,7 +52,7 @@ void main() {
       await tester.tap(find.text('Übersicht').last);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('73 ms'),
+        find.text('73 ms').last,
         300,
         scrollable: find.byType(Scrollable).last,
       );
@@ -164,7 +164,7 @@ void main() {
     ]) {
       expect(find.byKey(ValueKey('insight-$card')), findsOneWidget);
     }
-    expect(find.textContaining('Noch keine Lastreihe'), findsOneWidget);
+    expect(find.textContaining('Noch keine Lastreihe'), findsWidgets);
     expect(find.text('Noch keine Ercolina-Einheit aufgezeichnet.'), findsOne);
     expect(find.text('Kein ausgewerteter Stufentest vorhanden.'), findsOne);
     expect(find.textContaining('Noch kein Check-in'), findsOneWidget);
@@ -214,7 +214,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byTooltip('Nächste Woche'));
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Nächste Woche'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Einheit planen'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Einheit planen'));
         expect(picked, day.addDays(7));

@@ -547,6 +547,19 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           needs: today.needs,
           state: today.state,
           todayDecision: today.decision,
+          coachPlan: {
+            for (final d in s.today.week(id))
+              d.day: (
+                title: d.title,
+                minutes: d.minutes,
+                modality:
+                    d.prescription?.modality.label ??
+                    (d.minutes == 0 ? 'Regeneration' : d.phase.label),
+                intensity: d.isIntense ? 'intensiv' : null,
+                rest: d.minutes == 0,
+                note: '${d.phase.label} · Coach-Plan, täglich neu gerechnet',
+              ),
+          },
         ),
         onEditGoal: goals,
         showAppBar: false,

@@ -50,6 +50,10 @@ class _MonthPlanState extends State<MonthPlan> {
     final decision = selected == today
         ? widget.store.today.of(widget.athlete.id).decision
         : null;
+    final coach = {
+      for (final c in widget.store.today.week(widget.athlete.id))
+        if (c.day != today && c.fixed == null) c.day: c,
+    };
     final agenda = <Widget>[
       for (final g in goals.where((g) => g.day == selected))
         ListTile(
@@ -63,6 +67,15 @@ class _MonthPlanState extends State<MonthPlan> {
           title: Text(decision.displayTitle),
           subtitle: Text(
             'Tagesempfehlung · ${decision.displayMinutes} min\n${decision.decisionId} · ${decision.decisionVersion.substring(0, 10)}',
+          ),
+        ),
+      if (coach[selected] case final c?)
+        ListTile(
+          leading: const Icon(Icons.auto_awesome_outlined),
+          title: Text(c.title),
+          subtitle: Text(
+            'Coach-Plan · ${c.minutes > 0 ? '${c.minutes} min · ' : ''}${c.phase.label}'
+            '${c.isIntense ? ' · intensiv' : ''}\nWird täglich aus Training und Erholung neu gerechnet.',
           ),
         ),
       for (final p in planned.where((p) => p.day == selected))
@@ -142,7 +155,9 @@ class _MonthPlanState extends State<MonthPlan> {
                               );
                               if (d.month != first.month)
                                 return const SizedBox(height: 52);
-                              final hasPlan = planned.any((p) => p.day == d);
+                              final hasPlan =
+                                  planned.any((p) => p.day == d) ||
+                                  coach.containsKey(d);
                               final hasActivity = measured.any(
                                 (s) =>
                                     CalendarDay.ofUtcUs(s.startedAtUtcUs) == d,
