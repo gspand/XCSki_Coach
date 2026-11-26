@@ -203,13 +203,10 @@ void main() {
       expect(ModalityDoseModel.entryMinutesFor(XcModality.running), 45);
     });
 
-    test('9. Rad hat genau eine Stufe — CONTENT_GAP_CYCLING', () {
-      expect(
-        variantsOf(XcModality.cycling).toSet(),
-        {60},
-        reason:
-            'Belastbarkeit von 368 min, Angebot 60 min. CONTENT_GAP_CYCLING.',
-      );
+    test('9. Rad bietet Grundlage und lange Einheiten (Lücke geschlossen)', () {
+      // CONTENT_GAP_CYCLING am 26.11.2026 geschlossen: Ohne Schnee und
+      // Skiroller braucht ein Langlaufziel lange Einheiten auf dem Rad.
+      expect(variantsOf(XcModality.cycling).toSet(), {60, 90, 120, 150});
     });
 
     test('10. Rollski hat keine Familie — CONTENT_GAP_ROLLERSKI', () {

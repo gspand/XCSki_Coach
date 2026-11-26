@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/coach_decision.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+
+const _jan = 'own-athlete';
+
+void main() {
+  final now = DateTime(2026, 11, 26, 8);
+  final today = CalendarDay.ofLocal(now);
+
+  CoachStore store({required int raceInDays}) {
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Steiralauf',
+        day: today.addDays(raceInDays),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 8100,
+      ),
+      id: 'goal',
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    return s;
+  }
+
+  test('the coach always plans seven days with a polarized structure', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    final week = s.today.week(_jan, now: now);
+    expect(week, hasLength(7));
+    expect(
+      [for (final d in week) d.day],
+      [for (var i = 0; i < 7; i++) today.addDays(i)],
+    );
+    expect(week.every((d) => d.phase == CoachPhase.base), isTrue);
+    expect(week.every((d) => d.title.isNotEmpty), isTrue);
+    expect(week.where((d) => d.isIntense).length, lessThanOrEqualTo(2));
+    for (var i = 1; i < week.length; i++) {
+      expect(week[i].isIntense && week[i - 1].isIntense, isFalse);
+    }
+    expect(identical(s.today.week(_jan, now: now), week), isTrue);
+    s.today.invalidate(_jan);
+    expect(identical(s.today.week(_jan, now: now), week), isFalse);
+  });
+
+  test('race week tapers, activates the day before and races to the target '
+      'time', () {
+    final s = store(raceInDays: 5);
+    addTearDown(s.db.dispose);
+    final week = s.today.week(_jan, now: now);
+    expect(week.take(4).every((d) => d.phase == CoachPhase.taper), isTrue);
+    expect(week[4].title, 'Aktivierung vor dem Wettkampf');
+    expect(week[5].phase, CoachPhase.race);
+    expect(week[5].title, 'Wettkampf: Steiralauf');
+    expect(week[5].minutes, 135);
+    expect(week[5].reason, contains('Zielzeit 2:15 h'));
+    expect(week[6].phase, CoachPhase.recovery);
+    expect(week[6].isIntense, isFalse);
+    final relaxed = store(raceInDays: 65);
+    addTearDown(relaxed.db.dispose);
+    final normal = relaxed.today.week(_jan, now: now);
+    for (var i = 1; i < 4; i++) {
+      expect(week[i].minutes, lessThanOrEqualTo(normal[i].minutes));
+    }
+  });
+
+  test('a workout entered by the athlete stays fixed in the week', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    final day = today.addDays(2);
+    final workout = PlannedWorkout(
+      id: 'own',
+      organizationId: organization,
+      athleteId: _jan,
+      day: day,
+      sport: 'ercolina',
+      goal: 'Ercolina Technik',
+      durationSeconds: 2700,
+      createdByUserId: owner,
+      createdAtUtcUs: now.microsecondsSinceEpoch,
+      updatedAtUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.plans.plan(
+      workout,
+      decision: CoachDecision(
+        id: 'd',
+        organizationId: organization,
+        athleteId: _jan,
+        decidedAtUtcUs: now.microsecondsSinceEpoch,
+        type: CoachDecisionType.planned,
+        author: CoachDecisionAuthor.user,
+        decidedByUserId: owner,
+        plannedWorkoutIds: const ['own'],
+        change: {'added': workout.toJson()},
+        reason: 'Test',
+      ),
+    );
+    final week = s.today.week(_jan, now: now);
+    expect(week[2].fixed?.id, 'own');
+    expect(week[2].title, 'Ercolina Technik');
+    expect(week[2].minutes, 45);
+  });
+}

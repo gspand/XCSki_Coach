@@ -90,8 +90,12 @@ class WorkoutHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 500),
+              // FractionallySizedBox passes the reduced width to intrinsic
+              // height measurement as well; a ConstrainedBox would let the
+              // dashboard row measure one line and then lay out two.
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: compact ? 1 : .72,
                 child: Text(
                   title,
                   key: const ValueKey('daily-workout-title'),

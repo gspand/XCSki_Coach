@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/load/ewma_load_tracker.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/diagnostics_state.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/evidence_model.dart';
@@ -23,7 +25,7 @@ class DashboardInsights {
     required this.state,
     required this.today,
     required this.checkIn,
-    required this.upcoming,
+    required this.week,
     required this.testCount,
     this.lastGarminPush,
     this.garminBody = const [],
@@ -38,7 +40,9 @@ class DashboardInsights {
   final XCAthleteState state;
   final CalendarDay today;
   final SubjectiveReadinessState? checkIn;
-  final List<PlannedWorkout> upcoming;
+
+  /// Der vom Coach täglich neu gerechnete Plan der nächsten sieben Tage.
+  final List<CoachDay> week;
   final int testCount;
   final DateTime? lastGarminPush;
 
@@ -133,9 +137,9 @@ class DashboardInsights {
       icon: Icons.speed,
       onOpen: onState,
       children: [
-        _Row('Grundlage 7 Tage', _dur(a.lowIntensityDurationSeconds7d)),
-        _Row('Grundlage 28 Tage', _dur(a.lowIntensityDurationSeconds28d)),
-        _Row('Grundlage 90 Tage', _dur(a.lowIntensityDurationSeconds90d)),
+        _Row('Grundlage laut Puls 7 Tage', _dur(a.lowIntensityDurationSeconds7d)),
+        _Row('Grundlage laut Puls 28 Tage', _dur(a.lowIntensityDurationSeconds28d)),
+        _Row('Grundlage laut Puls 90 Tage', _dur(a.lowIntensityDurationSeconds90d)),
         _Row('Grundlageneinheiten', '${a.aerobicSessionCount28d}'),
         _Row('Schwelleneinheiten', '${t.thresholdSessionCount28d}'),
         if (t.observedThresholdPowerWatt != null)
@@ -482,25 +486,52 @@ class DashboardInsights {
     );
   }
 
-  Widget _outlook() => InsightCard(
-    key: const ValueKey('insight-outlook'),
-    kicker: 'PLAN · 7 TAGE',
-    title: 'Nächste Einheiten',
-    icon: Icons.event_note_outlined,
-    onOpen: onPlan,
-    openLabel: 'Zum Plan',
-    children: [
-      if (upcoming.isEmpty)
+  Widget _outlook() {
+    final recovery = week.firstOrNull?.objectiveRecovery;
+    final goal = state.goal;
+    final raceDay = goal?.raceDate;
+    return InsightCard(
+      key: const ValueKey('insight-outlook'),
+      kicker: 'COACH · NÄCHSTE 7 TAGE',
+      title: 'Wochenplan',
+      icon: Icons.event_note_outlined,
+      onOpen: onPlan,
+      openLabel: 'Zum Plan',
+      children: [
+        if (goal != null && raceDay != null)
+          _Note(
+            '${goal.name} in ${today.daysUntil(CalendarDay(raceDay.year, raceDay.month, raceDay.day))} Tagen'
+            '${goal.targetDurationSeconds == null ? '' : ' · Zielzeit ${_dur(goal.targetDurationSeconds!)}'}'
+            '${week.isEmpty ? '' : ' · ${week.first.phase.label}'}',
+          )
+        else
+          const _Note(
+            'Kein Wettkampfziel gesetzt. Mit Ziel und Datum plant der Coach Aufbau und Tapering.',
+            warn: true,
+          ),
+        if (recovery != null)
+          _Note(
+            recovery.explanation,
+            warn:
+                recovery.status == ObjectiveRecoveryStatus.strained ||
+                recovery.status == ObjectiveRecoveryStatus.severe,
+          ),
+        for (final d in week) ...[
+          _Row(
+            '${d.day == today ? 'Heute' : _weekday(d.day)} ${d.day.day}.${d.day.month}. · ${d.title}',
+            [
+              if (d.minutes > 0) _dur(d.minutes * 60),
+              if (d.isIntense) 'intensiv',
+              if (d.fixed != null) 'fix',
+            ].join(' · '),
+          ),
+        ],
         const _Note(
-          'Für die nächsten sieben Tage ist keine Einheit eingetragen. Der Coach empfiehlt jeweils am Tag selbst.',
+          'Der Plan wird jeden Tag neu gerechnet: Training, Check-in, HRV, Schlaf und Ruhepuls verändern die ganze Woche. Selbst eingetragene Einheiten bleiben fix.',
         ),
-      for (final w in upcoming)
-        _Row(
-          '${_weekday(w.day)} ${w.day.day}.${w.day.month}. · ${w.goal}',
-          '${_dur(w.durationSeconds)}${w.intensity == null ? '' : ' · ${w.intensity}'}',
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _checkIn() {
     final c = checkIn;

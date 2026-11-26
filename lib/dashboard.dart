@@ -274,12 +274,17 @@ class _SkiDashboardState extends State<SkiDashboard> {
             )
             .fold(0, (sum, s) => sum + s.movingTimeSeconds),
     ];
+    final coachWeek = widget.store.today.week(widget.athlete);
+    CoachDay? coachOn(CalendarDay day) =>
+        coachWeek.where((d) => d.day == day && d.fixed == null).firstOrNull;
     final plan = [
       for (int i = 0; i < 7; i++)
         workouts
-            .where((w) => w.day == first.addDays(i))
-            .fold(0, (sum, w) => sum + w.durationSeconds),
+                .where((w) => w.day == first.addDays(i))
+                .fold(0, (sum, w) => sum + w.durationSeconds) +
+            (coachOn(first.addDays(i))?.minutes ?? 0) * 60,
     ];
+    final coachSelected = coachOn(selected);
     final dayWorkouts = workouts.where((w) => w.day == selected);
     final daySessions = sessions.where(
       (s) => CalendarDay.ofUtcUs(s.startedAtUtcUs) == selected,
@@ -409,11 +414,15 @@ class _SkiDashboardState extends State<SkiDashboard> {
                 .toUpperCase(),
           ),
           const SizedBox(height: 6),
-          if (dayWorkouts.isEmpty && daySessions.isEmpty)
+          if (coachSelected != null)
             Text(
-              selected == now
-                  ? 'Kein fester Planeintrag. Heute empfiehlt dein Coach: ${vm.heroTitle}.'
-                  : 'Keine Einheit eingetragen.',
+              'Coach-Plan: ${coachSelected.title}'
+              '${coachSelected.minutes > 0 ? ' · ${_duration(coachSelected.minutes * 60)}' : ''}'
+              ' · ${coachSelected.phase.label}',
+            )
+          else if (dayWorkouts.isEmpty && daySessions.isEmpty)
+            Text(
+              'Keine Einheit eingetragen.',
               style: _type(14, color: _muted, weight: FontWeight.w400),
             ),
           for (final w in dayWorkouts)
@@ -442,13 +451,6 @@ class _SkiDashboardState extends State<SkiDashboard> {
       ),
     );
     final goalDay = goal?.day;
-    final upcoming =
-        widget.store.plans
-            .planOf(widget.athlete, from: now.addDays(1), to: now.addDays(7))
-            .workouts
-            .where((w) => w.isOpen)
-            .toList()
-          ..sort((a, b) => a.day.compareTo(b.day));
     final lastGarmin = [
       ...widget.store.db.raw
           .select(
@@ -464,7 +466,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
       state: widget.today.state,
       today: now,
       checkIn: widget.store.storage.latestCheckIn(widget.athlete),
-      upcoming: upcoming,
+      week: coachWeek,
       testCount:
           widget.store.db.raw.select(
                 'SELECT COUNT(*) AS n FROM xc_performance_test WHERE athlete_id=?',

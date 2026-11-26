@@ -56,7 +56,9 @@ class XCAthleteStateBuilder {
     DateTime? completeTrainingHistoryThrough,
   }) {
     // Inputs may also arrive directly from an in-memory archive reader.
-    sessions = sessions.where((s) => s.eligibleForCoach).toList(growable: false);
+    sessions = sessions
+        .where((s) => s.eligibleForCoach)
+        .toList(growable: false);
     // 1. Diagnostik aufbauen
     final diagState = _buildDiagnosticsState(diagnostics, asOf);
     final resolvedPhysiology = _resolvePhysiology(physiology, diagState);
@@ -327,16 +329,71 @@ class XCAthleteStateBuilder {
         stat.count28d += 1;
         if (distM != null) stat.dist28d = (stat.dist28d ?? 0) + distM;
         if (elevM != null) stat.elev28d = (stat.elev28d ?? 0) + elevM;
-        if (durSec > stat.longestSec28d) stat.longestSec28d = durSec;
       }
       if (ageDays <= 90) {
         stat.duration90d += durSec;
         stat.count90d += 1;
         if (distM != null) stat.dist90d = (stat.dist90d ?? 0) + distM;
         if (elevM != null) stat.elev90d = (stat.elev90d ?? 0) + elevM;
-        if (durSec > stat.longestSec90d) stat.longestSec90d = durSec;
-        stat.durationsSec90d.add(durSec);
+        // Geplante, noch nicht absolvierte Einheiten belegen keine Dosis.
+        if (session.rawMetadata['projected'] != true) {
+          stat.recordings.add((
+            start: session.startedAtUtcUs,
+            end:
+                session.startedAtUtcUs +
+                session.durationSeconds * Duration.microsecondsPerSecond,
+            moving: durSec,
+          ));
+        }
       }
+    }
+
+    // Dauer und Wiederholbarkeit gelten je Trainingsblock, nicht je
+    // Aufzeichnung. Ercolina-Einheiten bestehen oft aus vielen kurzen
+    // Aufzeichnungen (Intervalle, Neustarts, Gerätetests). Aufzeichnungen
+    // mit weniger als 20 Minuten Pause gehören zu einem Block; Blöcke unter
+    // fünf Minuten sind kein Training und tragen keine Dosis.
+    for (final stat in modStats.values) {
+      stat.recordings.sort((a, b) => a.start.compareTo(b.start));
+      ({int start, int end, int moving})? block;
+      void close() {
+        final open = block;
+        if (open == null) return;
+        // Gleichzeitige Aufzeichnungen zählen nicht doppelt.
+        final span = (open.end - open.start) ~/ Duration.microsecondsPerSecond;
+        final b = (
+          start: open.start,
+          end: open.end,
+          moving: open.moving < span ? open.moving : span,
+        );
+        if (b.moving < 300) return;
+        final age = asOf
+            .difference(
+              DateTime.fromMicrosecondsSinceEpoch(b.start, isUtc: true),
+            )
+            .inDays;
+        if (age <= 28 && b.moving > stat.longestSec28d) {
+          stat.longestSec28d = b.moving;
+        }
+        if (b.moving > stat.longestSec90d) stat.longestSec90d = b.moving;
+        stat.durationsSec90d.add(b.moving);
+      }
+
+      for (final r in stat.recordings) {
+        final current = block;
+        if (current != null &&
+            r.start - current.end <= 20 * Duration.microsecondsPerMinute) {
+          block = (
+            start: current.start,
+            end: r.end > current.end ? r.end : current.end,
+            moving: current.moving + r.moving,
+          );
+        } else {
+          close();
+          block = r;
+        }
+      }
+      close();
     }
 
     final immutableMap = modStats.map(
@@ -1233,7 +1290,10 @@ class XCAthleteStateBuilder {
       physiology: physiology,
       historyStart: historyStart,
       historyEnd: historyEnd,
-      latestGarminSessionId: eligible.reversed.where((s) => s.source == NormalizedSessionSource.garmin).firstOrNull?.id,
+      latestGarminSessionId: eligible.reversed
+          .where((s) => s.source == NormalizedSessionSource.garmin)
+          .firstOrNull
+          ?.id,
       windows: [
         rolling(7, '7d', '7 Tage'),
         current28,
@@ -1617,6 +1677,7 @@ class _MutableModalityExposure {
   /// 364 Minuten nebeneinander sind ein Plateau, 229 neben einem Median von
   /// 57 ist ein Ausreisser. Beides unterscheidet nur die Verteilung.
   final List<int> durationsSec90d = [];
+  final List<({int start, int end, int moving})> recordings = [];
   DateTime? lastSessionDate;
 
   SkiModalityExposure toImmutable({DateTime? asOf}) {

@@ -80,20 +80,24 @@ class AthleteStateService {
   XCAthleteState buildCurrentState({
     required String athleteId,
     DateTime? asOf,
+    List<NormalizedSession> projected = const [],
   }) {
     final now = asOf ?? DateTime.now();
     final nowUtc = now.toUtc();
     final nowUtcUs = nowUtc.microsecondsSinceEpoch;
 
     // 1. Echte persistierte Sessions laden (vollständige Historie für Profil & Chronic Load)
-    final sessions = trainingSessions(storage.loadNormalizedSessions(
-      athleteId,
-      toUtcUs: nowUtcUs,
-      // Die Vollauswertung darf nicht am Repository-Standardlimit enden.
-      // SQLite interpretiert LIMIT -1 als unlimitiert; der Bestand ist lokal
-      // und wird hier bewusst vollständig für die Langzeitanalyse gelesen.
-      limit: null,
-    ));
+    final sessions = trainingSessions([
+      ...projected.where((s) => s.startedAtUtcUs <= nowUtcUs),
+      ...storage.loadNormalizedSessions(
+        athleteId,
+        toUtcUs: nowUtcUs,
+        // Die Vollauswertung darf nicht am Repository-Standardlimit enden.
+        // SQLite interpretiert LIMIT -1 als unlimitiert; der Bestand ist lokal
+        // und wird hier bewusst vollständig für die Langzeitanalyse gelesen.
+        limit: null,
+      ),
+    ]);
 
     // 2. Diagnostik-Ergebnisse laden und in DiagnosticReference umwandeln
     final diagnostics = _loadDiagnostics(athleteId);
@@ -127,7 +131,8 @@ class AthleteStateService {
 
     // 4. Subjektiven Check-in laden
     final checkIn =
-        storage.latestCheckIn(athleteId, onDay:now) ?? const SubjectiveReadinessState();
+        storage.latestCheckIn(athleteId, onDay: now) ??
+        const SubjectiveReadinessState();
 
     final physiology = _loadPhysiology(athleteId, nowUtcUs);
     final ercolinaSessions = sessions
@@ -233,12 +238,14 @@ class AthleteStateService {
         .toUtc()
         .subtract(const Duration(days: 365))
         .microsecondsSinceEpoch;
-    final sessions = trainingSessions(storage.loadNormalizedSessions(
-      athleteId,
-      fromUtcUs: oneYearAgoUs,
-      limit:null,
-      toUtcUs: now.toUtc().microsecondsSinceEpoch,
-    ));
+    final sessions = trainingSessions(
+      storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: oneYearAgoUs,
+        limit: null,
+        toUtcUs: now.toUtc().microsecondsSinceEpoch,
+      ),
+    );
 
     final evidence = _cycleEngine.analyzePatterns(
       athleteId: athleteId,

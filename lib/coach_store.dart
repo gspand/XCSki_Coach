@@ -11,6 +11,10 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
+import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
+
+import 'garmin_personal.dart';
+import 'health_trend.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
@@ -33,6 +37,14 @@ class CoachStore {
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
+    recoveryOf: (athlete, day) {
+      final garmin = GarminArchive(this, athlete);
+      return ObjectiveRecoveryContext.fromSeries(
+        hrvMs: HealthMeasure.hrv.series(garmin, day, days: 29),
+        restingHeartRate: HealthMeasure.pulse.series(garmin, day, days: 29),
+        sleepSeconds: HealthMeasure.sleep.series(garmin, day, days: 29),
+      );
+    },
   );
 
   List<AthleteSummary> get athletes => platform

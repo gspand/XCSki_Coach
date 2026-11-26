@@ -391,8 +391,10 @@ void main() {
         ModalityDoseModel.nextVariantAbove(XcModality.running, 45),
         isNull,
       );
+      // Rad hat seit dem 26.11.2026 lange Stufen (CONTENT_GAP_CYCLING).
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.cycling, 60), 90);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.cycling, 60),
+        ModalityDoseModel.nextVariantAbove(XcModality.cycling, 150),
         isNull,
       );
 

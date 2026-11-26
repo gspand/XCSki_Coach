@@ -29,6 +29,7 @@ import '../xc_athlete_state/xc_athlete_state.dart';
 import 'availability_context.dart';
 import 'daily_coaching_decision.dart';
 import 'intensity_prescription.dart';
+import 'objective_recovery.dart';
 import 'user_override_context.dart';
 import '../training_need/transfer_model.dart';
 import 'modality_dose.dart';
@@ -140,15 +141,25 @@ class DailyDecisionEngine {
     UserOverrideContext? userOverride,
     FemaleAthleteContext? femaleContext,
     PlannedWorkout? plannedWorkout,
+    ObjectiveRecoveryContext? objectiveRecovery,
+    String? intensityBlockReason,
+    String? longBlockReason,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
     final safetyConstraints = List<SafetyConstraint>.from(
       needResult.safetyConstraints,
     );
-    final dataLimitations = <String>[if (availability.assumption != null) availability.assumption!];
+    final dataLimitations = <String>[
+      if (availability.assumption != null) availability.assumption!,
+    ];
     final backwardTrace = <String, String>{};
     final rejectedAlternatives = <RejectedAlternative>[];
+    final recoveryStatus =
+        objectiveRecovery?.status ?? ObjectiveRecoveryStatus.unknown;
+    if (objectiveRecovery != null) {
+      backwardTrace['Erholung objektiv'] = objectiveRecovery.explanation;
+    }
 
     // Effektives Zeitbudget unter Berücksichtigung von User Override
     final effectiveAvailableMinutes =
@@ -208,7 +219,8 @@ class DailyDecisionEngine {
         .toList();
     if (state.subjectiveReadiness.hasIllnessSymptoms ||
         severeConstraints.isNotEmpty) {
-      backwardTrace['Regel'] = 'XC-SCHUTZ-1 · Vorrang einer gemeldeten Einschränkung (Produktregel)';
+      backwardTrace['Regel'] =
+          'XC-SCHUTZ-1 · Vorrang einer gemeldeten Einschränkung (Produktregel)';
       final symptomList = state.subjectiveReadiness.illnessSymptoms.join(', ');
       final reason = symptomList.isNotEmpty
           ? 'Athlet berichtet über Infekt-/Krankheitssymptome ($symptomList). Körperliche Ruhe hat absolute Priorität zum Schutz vor myokardialen und systemischen Risiken.'
@@ -232,9 +244,12 @@ class DailyDecisionEngine {
     // -------------------------------------------------------------------------
     // 1b. AKUTE SCHWERE ZYKLUSSYMPTOME (STÄRKER ALS JEDER PLAN)
     // -------------------------------------------------------------------------
-    final activeSymptoms = femaleContext?.isTrackingActive == true ? femaleContext?.todaysSymptoms : null;
+    final activeSymptoms = femaleContext?.isTrackingActive == true
+        ? femaleContext?.todaysSymptoms
+        : null;
     if (activeSymptoms != null && activeSymptoms.isSevere) {
-      backwardTrace['Regel'] = 'XC-SYMPTOM-1 · Heute gemeldete Beschwerden (vorsorgliche Produktregel)';
+      backwardTrace['Regel'] =
+          'XC-SYMPTOM-1 · Heute gemeldete Beschwerden (vorsorgliche Produktregel)';
       final symptomDesc = activeSymptoms.describeActiveSymptoms().join(', ');
       final reason =
           'Akute ausgeprägte Beschwerden gemeldet ($symptomDesc). Zum Schutz des Körpers steht Erholung an erster Stelle.';
@@ -302,19 +317,33 @@ class DailyDecisionEngine {
             (activeSymptoms.energyLevel != null &&
                 activeSymptoms.energyLevel! <= 3.0));
 
-    if (hasCriticalRecovery || isSeverelyFatigued) {
-      backwardTrace['Regel'] = 'XC-ERHOLUNG-1 · Zeitfenster und subjektive Erholung (Trainerheuristik)';
+    final objectiveSevere = recoveryStatus == ObjectiveRecoveryStatus.severe;
+
+    if (hasCriticalRecovery || isSeverelyFatigued || objectiveSevere) {
+      backwardTrace['Regel'] =
+          objectiveSevere && !hasCriticalRecovery && !isSeverelyFatigued
+          ? 'XC-ERHOLUNG-2 · Objektive Erholungssignale unter der persönlichen Basis (Praxisheuristik)'
+          : 'XC-ERHOLUNG-1 · Zeitfenster und subjektive Erholung (Trainerheuristik)';
       final recNeed = needResult.immediateOpportunities.firstWhere(
         (n) => n.type == TrainingNeedType.recovery,
-        orElse: () => const TrainingNeed(
+        orElse: () => TrainingNeed(
           id: 'need_rec_adhoc',
           type: TrainingNeedType.recovery,
           category: NeedCategory.immediateOpportunity,
           priority: NeedPriority.high,
-          reasons: ['Subjektive Erschöpfung oder hohe Vorbelastung'],
+          reasons: [
+            if (objectiveSevere)
+              'Deutlich unter der persönlichen Basis: ${objectiveRecovery!.flagged.map((s) => s.summary).join(', ')}'
+            else
+              'Subjektive Erschöpfung oder hohe Vorbelastung',
+          ],
           confidence: NeedConfidence.high,
         ),
       );
+      final recoveryReason = objectiveSevere
+          ? 'Deine Erholungswerte der letzten Nacht liegen deutlich unter deiner Basis '
+                '(${objectiveRecovery!.flagged.map((s) => s.summary).join(', ')}).'
+          : 'Hohe Vorbelastung oder verminderte Erholung gemeldet.';
 
       final canActiveRec =
           effectiveAvailableMinutes >= 20 &&
@@ -338,7 +367,7 @@ class DailyDecisionEngine {
           prescribedWorkout: recPrescription,
           primaryNeed: recNeed,
           coachingReason:
-              'Hohe Vorbelastung oder verminderte Erholung gemeldet. Der Coach schlägt für heute aktive Erholung vor.',
+              '$recoveryReason Der Coach schlägt für heute aktive Erholung vor.',
           safetyConstraintsApplied: safetyConstraints,
           dataLimitations: dataLimitations,
           confidence: decisionConfidence,
@@ -353,7 +382,7 @@ class DailyDecisionEngine {
           athleteId: athleteId,
           actionType: CoachingActionType.restDay,
           coachingReason:
-              'Hohe Vorbelastung oder verminderte Erholung gemeldet. Der Coach schlägt für heute einen Ruhetag vor.',
+              '$recoveryReason Der Coach schlägt für heute einen Ruhetag vor.',
           primaryNeed: recNeed,
           safetyConstraintsApplied: safetyConstraints,
           dataLimitations: dataLimitations,
@@ -429,7 +458,8 @@ class DailyDecisionEngine {
 
     for (final candidate in candidates) {
       final fam = WorkoutFamily.standardFamilies.firstWhere(
-        (f) => f.type == candidate.prescription.family &&
+        (f) =>
+            f.type == candidate.prescription.family &&
             f.modality == candidate.prescription.modality,
         orElse: () => WorkoutFamily.standardFamilies.first,
       );
@@ -536,14 +566,32 @@ class DailyDecisionEngine {
       // ein Loch im Angebot. Die Dauertoleranz beschreibt lange Arbeit, nicht
       // die Struktur eines Intervalls.
       final maxSafe = _ceilingForPrescription(p, state);
+      // Bei Intervallen ist ein Teil der Gesamtdauer lockeres Ein- und
+      // Ausfahren. Bis zu 15 min davon gelten nicht als belegte Dauerarbeit.
+      final isInterval =
+          const {
+            WorkoutFamilyType.thresholdIntervals,
+            WorkoutFamilyType.vo2maxIntervals,
+            WorkoutFamilyType.speedNeuromuscular,
+          }.contains(p.family) ||
+          (p.family == WorkoutFamilyType.doublePolingSpecific &&
+              p.intendedStimuli.any(
+                (s) =>
+                    s == StimulusType.vo2max ||
+                    s == StimulusType.threshold ||
+                    s == StimulusType.doublePolingPower ||
+                    s == StimulusType.muscularEndurance,
+              ) &&
+              !p.intendedStimuli.contains(StimulusType.aerobicBase));
+      final allowed = isInterval ? maxSafe + 15 : maxSafe;
 
-      if (p.totalDurationMinutes > maxSafe) {
+      if (p.totalDurationMinutes > allowed) {
         final exp = state.skiExposure.exposureOf(p.modality);
         final reason =
-            'Aufgrund deiner geringen ${p.modality.label}-Exposition '
-            '(${exp.sessionCount90d} Einheiten in 90 Tagen) ist eine Dauer von '
-            '${p.totalDurationMinutes} min orthopädisch unzulässig '
-            '(maximal zulässig: $maxSafe min).';
+            '${p.totalDurationMinutes} min ${p.modality.label} liegen über dem, '
+            'was deine Trainingsblöcke der letzten 90 Tage belegen '
+            '(längster ${exp.longestMinutes90d} min, wiederholt belegt bis '
+            '$maxSafe min). Die Dauer wird schrittweise gesteigert.';
         candidate.reject(
           stage: RejectionStage.exposureTolerance,
           reason: reason,
@@ -599,7 +647,8 @@ class DailyDecisionEngine {
     for (final candidate in candidates.where((c) => !c.isRejected)) {
       final p = candidate.prescription;
       final fam = WorkoutFamily.standardFamilies.firstWhere(
-        (f) => f.type == candidate.prescription.family &&
+        (f) =>
+            f.type == candidate.prescription.family &&
             f.modality == candidate.prescription.modality,
         orElse: () => WorkoutFamily.standardFamilies.first,
       );
@@ -632,6 +681,48 @@ class DailyDecisionEngine {
             stage: RejectionStage.recoveryContext,
             reason:
                 'Schwellenreiz vor < 24 h ($hoursSinceThresh h her) absolviert. Ohne Blocktraining-Vorgabe wird ein zweiter harter Reiz zur Vermeidung von Überlastung vermieden.',
+          );
+        }
+      }
+    }
+
+    // XC-ERHOLUNG-2: erhöhte objektive Belastung erlaubt lockeres Training,
+    // aber keinen intensiven Reiz. Dieselbe Sperre setzt die Wochenplanung,
+    // um Reizabstände über mehrere Tage einzuhalten.
+    final blockReasons = <String>[
+      if (recoveryStatus == ObjectiveRecoveryStatus.strained)
+        'Erholungswerte der letzten Nacht unter deiner Basis '
+            '(${objectiveRecovery!.flagged.map((s) => s.summary).join(', ')}). Heute kein intensiver Reiz.',
+      ?intensityBlockReason,
+    ];
+    if (recoveryStatus == ObjectiveRecoveryStatus.strained) {
+      backwardTrace['Regel XC-ERHOLUNG-2'] =
+          'Erhöhte objektive Belastung: ${objectiveRecovery!.flagged.map((s) => s.summary).join(', ')}';
+    }
+    if (intensityBlockReason != null) {
+      backwardTrace['Wochenplanung'] = intensityBlockReason;
+    }
+    if (longBlockReason != null) {
+      backwardTrace['Wochenplanung lang'] = longBlockReason;
+      for (final candidate in candidates.where((c) => !c.isRejected)) {
+        if (candidate.prescription.family == WorkoutFamilyType.longEndurance) {
+          candidate.reject(
+            stage: RejectionStage.recoveryContext,
+            reason: longBlockReason,
+          );
+        }
+      }
+    }
+    if (blockReasons.isNotEmpty) {
+      for (final candidate in candidates.where((c) => !c.isRejected)) {
+        final stimuli = candidate.prescription.intendedStimuli;
+        if (stimuli.contains(StimulusType.vo2max) ||
+            stimuli.contains(StimulusType.threshold) ||
+            stimuli.contains(StimulusType.speedNeuromuscular) ||
+            stimuli.contains(StimulusType.raceSpecific)) {
+          candidate.reject(
+            stage: RejectionStage.recoveryContext,
+            reason: blockReasons.join(' '),
           );
         }
       }

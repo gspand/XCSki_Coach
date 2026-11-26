@@ -307,6 +307,38 @@ void main() {
       expect(onlyIdle.doublePoling.recentSessionAveragePowerWatt, .3);
     });
 
+    test('8c. Kurze Aufzeichnungen einer Einheit zählen als ein Block', () {
+      NormalizedSession part(String id, DateTime start, int seconds) =>
+          NormalizedSession(
+            id: id,
+            athleteId: athleteId,
+            source: NormalizedSessionSource.ercolina,
+            sourceId: id,
+            startedAtUtcUs: start.microsecondsSinceEpoch,
+            durationSeconds: seconds,
+            movingTimeSeconds: seconds,
+            modality: XcModality.ercolinaDoublePoling,
+            isIndoor: true,
+            title: id,
+          );
+      final evening = asOf.subtract(const Duration(days: 2));
+      final state = builder.buildState(
+        athleteId: athleteId,
+        asOf: asOf,
+        sessions: [
+          for (var i = 0; i < 5; i++)
+            part('set$i', evening.add(Duration(minutes: i * 8)), 360),
+          part('idle', asOf.subtract(const Duration(days: 1)), 70),
+        ],
+      );
+      final exposure = state.skiExposure.exposureOf(
+        XcModality.ercolinaDoublePoling,
+      );
+      expect(exposure.sessionCount90d, 6);
+      expect(exposure.longestMinutes90d, 30);
+      expect(exposure.durationsSeconds90d, [1800]);
+    });
+
     test(
       '9. Ercolina ohne valide Kalibrierung erzeugt keine hochsichere absolute DP-Leistungsfähigkeit',
       () {
