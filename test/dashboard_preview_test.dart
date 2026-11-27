@@ -44,6 +44,8 @@ void main() {
       'dunkel',
       'tagebuch',
       'plan',
+      'plan-offen',
+      'dunkel-plan',
       'analyse',
       'kalender',
       'daten',
@@ -90,7 +92,7 @@ void main() {
               day: day,
               onList: () {},
             ),
-            'plan' => CoachPlanView(
+            'plan' || 'plan-offen' || 'dunkel-plan' => CoachPlanView(
               store: s,
               athlete: a.id,
               name: a.name,
@@ -122,9 +124,9 @@ void main() {
           };
           await tester.pumpWidget(
             MaterialApp(
-              theme: xcTheme(dark: page == 'dunkel').copyWith(
+              theme: xcTheme(dark: page.startsWith('dunkel')).copyWith(
                 textTheme: xcTheme(
-                  dark: page == 'dunkel',
+                  dark: page.startsWith('dunkel'),
                 ).textTheme.apply(fontFamily: 'Roboto'),
               ),
               builder: (context, child) => MediaQuery(
@@ -150,6 +152,16 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          if (page == 'plan-offen') {
+            // Open the first two days to show targets, studies and changes.
+            for (final i in [1, 0]) {
+              final more = find.byIcon(Icons.expand_more);
+              if (more.evaluate().length > i) {
+                await tester.tap(more.at(i));
+                await tester.pumpAndSettle();
+              }
+            }
+          }
           expect(tester.takeException(), isNull);
           final columns = find.descendant(
             of: find.byType(ListView),

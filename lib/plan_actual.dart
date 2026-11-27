@@ -22,6 +22,7 @@ import 'training_targets.dart';
 
 enum DayState {
   done('Durchgeführt'),
+  different('Anders als geplant'),
   partial('Teilweise durchgeführt'),
   skipped('Ausgelassen'),
   noRecord('Keine Aufzeichnung'),
@@ -139,6 +140,27 @@ class DayPlanActual {
 
 const _unitGap = Duration(minutes: 20);
 
+/// Coarse sport of a planned modality label; null if unknown.
+String? _sportOf(String? label) {
+  final l = (label ?? '').toLowerCase();
+  if (l.contains('ercolina') || l.contains('doppelstock')) return 'ercolina';
+  if (l.contains('langlauf') || l.contains('ski')) return 'ski';
+  if (l.contains('rad')) return 'bike';
+  if (l.contains('lauf')) return 'run';
+  return null;
+}
+
+String _unitSport(TrainingUnit u) {
+  final m = u.records.first.modality;
+  if (m.isErcolina) return 'ercolina';
+  return switch (m.sportGroup) {
+    'skiing' => 'ski',
+    'cycling' => 'bike',
+    'running' => 'run',
+    _ => 'other',
+  };
+}
+
 List<TrainingUnit> trainingUnits(List<NormalizedSession> sessions) {
   final sorted = [...sessions]
     ..sort((a, b) => a.startedAtUtcUs.compareTo(b.startedAtUtcUs));
@@ -214,6 +236,11 @@ List<DayPlanActual> planActual(
               : watchDays.contains(day.key)
               ? DayState.skipped
               : DayState.noRecord;
+        } else if (_sportOf(planned.modality) case final want?
+            when units.every((u) => _unitSport(u) != want)) {
+          // Trained, but another sport than planned (e.g. bike instead of
+          // Ercolina): not «done», the stimulus differs.
+          state = DayState.different;
         } else {
           state = done >= planned.minutes * .8
               ? DayState.done

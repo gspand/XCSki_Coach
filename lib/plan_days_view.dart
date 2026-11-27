@@ -2,14 +2,27 @@
 library;
 
 import 'package:flutter/material.dart';
-
-import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_plan.dart';
 import 'coach_store.dart';
+import 'plan_evidence.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
+import 'xc_design.dart';
+
+/// Theme-aware color of a plan day (light and dark).
+Color planTone(PlanDay d, XcColors c) => switch (d.kind) {
+  PlanDayKind.rest => c.planned,
+  PlanDayKind.unplanned => c.warn,
+  PlanDayKind.race => c.alert,
+  PlanDayKind.training =>
+    d.intense
+        ? c.alert
+        : d.minutes >= 90
+        ? c.power
+        : c.accent,
+};
 
 class CoachPlanView extends StatelessWidget {
   const CoachPlanView({
@@ -34,16 +47,12 @@ class CoachPlanView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     final plan = store.plan.days(athlete);
-    final weeks = <String, List<PlanDay>>{};
+    final weeks = <CalendarDay, List<PlanDay>>{};
     for (final d in plan) {
-      final label = d.day.weekStart == day.weekStart
-          ? 'Diese Woche'
-          : d.day.weekStart == day.weekStart.addDays(7)
-          ? 'Nächste Woche'
-          : 'Übernächste Woche';
-      weeks.putIfAbsent(label, () => []).add(d);
+      weeks.putIfAbsent(d.day.weekStart, () => []).add(d);
     }
     final rest = plan.where((d) => d.isRest).length;
+    final intense = plan.where((d) => d.intense).length;
     final open = plan.where((d) => d.isUnplanned).length;
     final minutes = plan.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
     final computed = plan.first.computedFor;
@@ -52,153 +61,371 @@ class CoachPlanView extends StatelessWidget {
     );
     return ColoredBox(
       color: c.page,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-        children: [
-          Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 980),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '$name · 14 Tage ab heute',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: c.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Trainingsplan',
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -1.2,
-                      color: c.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${budget == null ? '' : 'Wochenbudget ${formatMinutes(budget)}, geplant im Mittel ${formatMinutes(minutes ~/ 2)} pro Woche. '}'
-                    '${formatMinutes(minutes)} Training · $rest Ruhetage'
-                    '${open > 0 ? ' · $open Tage noch nicht geplant' : ''}. '
-                    'Berechnet am ${computed.day}.${computed.month}. aus Ziel, Zeitbudget, bisherigem Training und Erholung; '
-                    'neue Daten passen die kommenden Tage an, jede Änderung bleibt sichtbar.',
-                    style: TextStyle(color: c.muted, height: 1.35),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final narrow = box.maxWidth < 640;
+          final pad = narrow ? Gap.m : Gap.l;
+          return ListView(
+            padding: EdgeInsets.fromLTRB(pad, Gap.l, pad, Gap.xl),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: onCalendar,
-                        icon: Icon(Icons.calendar_month, size: 17),
-                        label: Text('Monatskalender'),
+                      Text(
+                        '$name · 14 Tage ab heute',
+                        style: XcType.small(
+                          c,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => onSchedule(day),
-                        icon: Icon(Icons.add, size: 17),
-                        label: Text('Eigene Einheit eintragen'),
+                      Text(
+                        'Trainingsplan',
+                        style: XcType.title(
+                          c,
+                        ).copyWith(fontSize: narrow ? 30 : 36),
                       ),
-                      if (onWeekDetail != null)
-                        OutlinedButton.icon(
-                          onPressed: onWeekDetail,
-                          icon: Icon(Icons.analytics_outlined, size: 17),
-                          label: Text('Wochenauswertung'),
+                      const SizedBox(height: Gap.xs),
+                      Text(
+                        'Berechnet am ${computed.day}.${computed.month}. aus Ziel, Zeitbudget, '
+                        'Training und Erholung. Jede neue Einheit passt die kommenden Tage an.',
+                        style: XcType.small(c),
+                      ),
+                      const SizedBox(height: Gap.m),
+                      Wrap(
+                        spacing: Gap.s,
+                        runSpacing: Gap.s,
+                        children: [
+                          _Stat('Training', formatMinutes(minutes), '14 Tage'),
+                          _Stat(
+                            'Pro Woche',
+                            formatMinutes(minutes ~/ 2),
+                            budget == null
+                                ? 'im Mittel'
+                                : 'Budget ${formatMinutes(budget)}',
+                          ),
+                          _Stat(
+                            'Intensiv',
+                            '$intense',
+                            'mind. 2 lockere Tage dazwischen',
+                            color: c.alert,
+                          ),
+                          _Stat('Ruhetage', '$rest', 'bewusst frei'),
+                          if (open > 0)
+                            _Stat(
+                              'Offen',
+                              '$open',
+                              'noch nicht geplant',
+                              color: c.warn,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: Gap.m),
+                      Wrap(
+                        spacing: Gap.s,
+                        runSpacing: Gap.xs,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: onCalendar,
+                            icon: const Icon(Icons.calendar_month, size: 17),
+                            label: const Text('Monatskalender'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => onSchedule(day),
+                            icon: const Icon(Icons.add, size: 17),
+                            label: const Text('Eigene Einheit eintragen'),
+                          ),
+                          if (onWeekDetail != null)
+                            OutlinedButton.icon(
+                              onPressed: onWeekDetail,
+                              icon: const Icon(
+                                Icons.analytics_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Wochenauswertung'),
+                            ),
+                        ],
+                      ),
+                      for (final MapEntry(key: monday, value: days)
+                          in weeks.entries) ...[
+                        const SizedBox(height: Gap.l),
+                        _WeekCard(
+                          label: monday == day.weekStart
+                              ? 'Diese Woche'
+                              : monday == day.weekStart.addDays(7)
+                              ? 'Nächste Woche'
+                              : 'Übernächste Woche',
+                          monday: monday,
+                          days: days,
+                          today: day,
+                          narrow: narrow,
+                          history: (d) => store.plan.history(athlete, d),
+                          onSchedule: onSchedule,
                         ),
+                      ],
                     ],
                   ),
-                  for (final MapEntry(key: label, value: days)
-                      in weeks.entries) ...[
-                    const SizedBox(height: 20),
-                    Text(
-                      label.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: c.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final d in days)
-                      _PlanDayCard(
-                        key: ValueKey('plan-${d.day.key}'),
-                        day: d,
-                        isToday: d.day == day,
-                        history: () => store.plan.history(athlete, d.day),
-                        onSchedule: () => onSchedule(d.day),
-                      ),
-                  ],
-                ],
+                ),
               ),
-            ),
-          ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.label, this.value, this.note, {this.color});
+  final String label, value, note;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 150),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card - 4),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label.toUpperCase(), style: XcType.label(c)),
+          const SizedBox(height: 2),
+          Text(value, style: XcType.figure(c, size: 22, color: color ?? c.ink)),
+          Text(note, style: XcType.small(c).copyWith(fontSize: 12)),
         ],
       ),
     );
   }
 }
 
-class _PlanDayCard extends StatefulWidget {
-  const _PlanDayCard({
+class _WeekCard extends StatelessWidget {
+  const _WeekCard({
+    required this.label,
+    required this.monday,
+    required this.days,
+    required this.today,
+    required this.narrow,
+    required this.history,
+    required this.onSchedule,
+  });
+  final String label;
+  final CalendarDay monday;
+  final List<PlanDay> days;
+  final CalendarDay today;
+  final bool narrow;
+  final List<PlanDay> Function(CalendarDay) history;
+  final ValueChanged<CalendarDay> onSchedule;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final sunday = monday.addDays(6);
+    final minutes = days.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
+    final hard = days.where((d) => d.intense).length;
+    final rest = days.where((d) => d.isRest).length;
+    final longest = days.fold(0, (a, d) => d.minutes > a ? d.minutes : a);
+    // Changes are summed up here; the details sit in each expanded day.
+    final changedOn = <CalendarDay, int>{};
+    for (final d in days) {
+      if (d.revision > 1 && d.changeNote != null && !d.day.isBefore(today)) {
+        changedOn.update(d.computedFor, (v) => v + 1, ifAbsent: () => 1);
+      }
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.line),
+      ),
+      padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: Gap.m,
+            runSpacing: Gap.xs,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              Text(label, style: XcType.section(c)),
+              Text(
+                '${monday.day}.${monday.month}. – ${sunday.day}.${sunday.month}.',
+                style: XcType.small(c),
+              ),
+              Text(
+                '${formatMinutes(minutes)} · $hard intensiv · $rest Ruhetag${rest == 1 ? '' : 'e'}',
+                style: XcType.number(c),
+              ),
+              for (final e in changedOn.entries)
+                Text(
+                  '${e.value} ${e.value == 1 ? 'Tag' : 'Tage'} am ${e.key.day}.${e.key.month}. angepasst',
+                  style: XcType.small(c).copyWith(color: c.warn),
+                ),
+            ],
+          ),
+          const SizedBox(height: Gap.s),
+          // Mini timeline: one bar per day, height = planned minutes.
+          SizedBox(
+            height: 64,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: () {
+                        final d = days
+                            .where((x) => x.day == monday.addDays(i))
+                            .firstOrNull;
+                        final tone = d == null ? c.line : planTone(d, c);
+                        final h = d == null || d.isRest || longest == 0
+                            ? 4.0
+                            : 8 + 30 * d.minutes / longest;
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              height: h,
+                              decoration: BoxDecoration(
+                                color: d == null
+                                    ? c.surfaceMuted
+                                    : tone.withValues(
+                                        alpha: d.day.isBefore(today) ? .35 : .9,
+                                      ),
+                                borderRadius: BorderRadius.circular(4),
+                                border: d?.day == today
+                                    ? Border.all(color: c.ink, width: 1.5)
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              weekdayOf(monday.addDays(i)).substring(0, 2),
+                              style: XcType.small(c).copyWith(
+                                fontSize: 11,
+                                fontWeight: d?.day == today
+                                    ? FontWeight.w800
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        );
+                      }(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.s),
+          for (final (i, d) in days.indexed) ...[
+            if (i > 0) Divider(height: 1, color: c.line),
+            _PlanDayRow(
+              key: ValueKey('plan-${d.day.key}'),
+              day: d,
+              isToday: d.day == today,
+              narrow: narrow,
+              history: () => history(d.day),
+              onSchedule: () => onSchedule(d.day),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(this.text, this.color, {this.icon});
+  final String text;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _PlanDayRow extends StatefulWidget {
+  const _PlanDayRow({
     super.key,
     required this.day,
     required this.isToday,
+    required this.narrow,
     required this.history,
     required this.onSchedule,
   });
   final PlanDay day;
-  final bool isToday;
+  final bool isToday, narrow;
   final List<PlanDay> Function() history;
   final VoidCallback onSchedule;
 
   @override
-  State<_PlanDayCard> createState() => _PlanDayCardState();
+  State<_PlanDayRow> createState() => _PlanDayRowState();
 }
 
-class _PlanDayCardState extends State<_PlanDayCard> {
+class _PlanDayRowState extends State<_PlanDayRow> {
   bool open = false;
 
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     final d = widget.day;
-    final color = planColor(d);
+    final tone = planTone(d, c);
     final date = d.day;
+    final targets = mainTargetSummary(d.targets);
+    final changed = d.revision > 1 && d.changeNote != null;
+    final studies = studiesFor(d);
+    final intensityLabel = d.isRest
+        ? 'Ruhetag'
+        : d.isUnplanned
+        ? 'Offen'
+        : (d.intensity ?? '');
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: widget.isToday ? c.accent.withValues(alpha: .1) : c.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: widget.isToday ? c.accent : c.line),
-      ),
+      color: widget.isToday ? c.accent.withValues(alpha: .07) : null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() => open = !open),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 4,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   SizedBox(
-                    width: 74,
+                    width: 52,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -206,62 +433,72 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                           widget.isToday
                               ? 'Heute'
                               : weekdayOf(date).substring(0, 2),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
+                          style: XcType.number(c).copyWith(
+                            color: widget.isToday ? c.accent : c.ink,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         Text(
                           '${date.day}.${date.month}.',
-                          style: TextStyle(color: c.muted, fontSize: 13),
+                          style: XcType.small(c).copyWith(fontSize: 12),
                         ),
                       ],
                     ),
                   ),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: tone.withValues(alpha: .14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      d.isRest ? Icons.bedtime_outlined : sportIcon(d.modality),
+                      size: 19,
+                      color: tone,
+                    ),
+                  ),
+                  const SizedBox(width: Gap.s + 4),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           d.title,
-                          style: TextStyle(
-                            fontSize: 16,
+                          style: XcType.number(c).copyWith(
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w700,
-                            color: d.isUnplanned ? c.warn : c.ink,
+                            color: d.isRest ? c.muted : c.ink,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          [
-                            planSummary(d),
-                            if (d.modality != null) d.modality!,
-                            if (d.fixed) 'selbst eingetragen',
-                          ].join(' · '),
-                          style: TextStyle(color: color, fontSize: 13.5),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (!d.isRest && !d.isUnplanned)
+                              _Chip(
+                                formatMinutes(d.minutes),
+                                tone,
+                                icon: Icons.schedule,
+                              ),
+                            if (intensityLabel.isNotEmpty && !d.isRest)
+                              _Chip(intensityLabel, tone),
+                            if (d.modality != null && !d.isRest)
+                              _Chip(d.modality!, c.muted),
+                            if (d.fixed) _Chip('selbst eingetragen', c.power),
+                          ],
                         ),
-                        if (mainTargetSummary(d.targets) case final t?
-                            when t.isNotEmpty)
+                        if (targets != null && targets.isNotEmpty) ...[
+                          const SizedBox(height: 4),
                           Text(
-                            t,
-                            style: TextStyle(
+                            targets,
+                            style: XcType.small(c).copyWith(
                               color: c.ink,
-                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        if (d.purpose != null)
-                          Text(
-                            'Zweck: ${d.purpose}',
-                            style: TextStyle(color: c.muted, fontSize: 13),
-                          ),
-                        if (d.revision > 1 && d.changeNote != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              d.changeNote!,
-                              style: TextStyle(color: c.warn, fontSize: 12.5),
-                            ),
-                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -271,47 +508,112 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                   ),
                 ],
               ),
-              if (open) ...[
-                Divider(height: 20),
-                if (d.targets case final t?) ...[
-                  TrainingTargetsView(targets: t, framed: false),
-                  Divider(height: 20),
-                ],
-                if ((d.reason ?? '').isNotEmpty)
-                  Text(
-                    'Warum: ${d.reason}',
-                    style: TextStyle(color: c.ink, height: 1.35),
+              if (open)
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: widget.narrow ? 0 : 100,
+                    top: Gap.s,
                   ),
-                if (d.phase != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Phase: ${d.phase}',
-                      style: TextStyle(color: c.muted),
-                    ),
-                  ),
-                for (final old in widget.history().skip(1))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Version ${old.revision} vom ${old.computedFor.day}.${old.computedFor.month}.: '
-                      '${old.title}${old.minutes > 0 ? ' · ${formatMinutes(old.minutes)}' : ''}',
-                      style: TextStyle(color: c.muted, fontSize: 12.5),
-                    ),
-                  ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: widget.onSchedule,
-                    icon: Icon(Icons.edit_calendar_outlined, size: 17),
-                    label: Text('Diesen Tag selbst planen'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (d.purpose != null) _Line('Zweck', d.purpose!, c),
+                      if ((d.reason ?? '').isNotEmpty)
+                        _Line('Warum', d.reason!, c),
+                      if (d.phase != null) _Line('Phase', d.phase!, c),
+                      if (d.targets case final t?) ...[
+                        const SizedBox(height: Gap.s),
+                        TrainingTargetsView(targets: t, framed: false),
+                      ],
+                      if (studies.isNotEmpty) ...[
+                        const SizedBox(height: Gap.s),
+                        Text('GRUNDLAGE AUS STUDIEN', style: XcType.label(c)),
+                        for (final s in studies)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${s.cite}: ',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  TextSpan(text: '${s.finding} '),
+                                  TextSpan(
+                                    text: s.consequence,
+                                    style: TextStyle(color: c.accent),
+                                  ),
+                                ],
+                              ),
+                              style: XcType.small(c).copyWith(color: c.ink),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Aus den Abstracts der Quellen in der Evidenzbasis; noch ohne fachliche Prüfung der Volltexte.',
+                            style: XcType.small(c).copyWith(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                      if (changed) ...[
+                        const SizedBox(height: Gap.s),
+                        Text('ÄNDERUNGEN', style: XcType.label(c)),
+                        const SizedBox(height: 4),
+                        Text(
+                          d.changeNote!,
+                          style: XcType.small(c).copyWith(color: c.warn),
+                        ),
+                        for (final old in widget.history().skip(1))
+                          Text(
+                            'Version ${old.revision} vom ${old.computedFor.day}.${old.computedFor.month}.: '
+                            '${old.title}${old.minutes > 0 ? ' · ${formatMinutes(old.minutes)}' : ''}',
+                            style: XcType.small(c).copyWith(fontSize: 12),
+                          ),
+                      ],
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: widget.onSchedule,
+                          icon: const Icon(
+                            Icons.edit_calendar_outlined,
+                            size: 17,
+                          ),
+                          label: const Text('Diesen Tag selbst planen'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _Line extends StatelessWidget {
+  const _Line(this.label, this.text, this.c);
+  final String label, text;
+  final XcColors c;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: text),
+        ],
+      ),
+      style: XcType.small(c).copyWith(color: c.ink),
+    ),
+  );
 }

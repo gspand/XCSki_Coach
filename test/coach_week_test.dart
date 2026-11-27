@@ -45,8 +45,11 @@ void main() {
     expect(week.every((d) => d.phase == CoachPhase.base), isTrue);
     expect(week.every((d) => d.title.isNotEmpty), isTrue);
     expect(week.where((d) => d.isIntense).length, lessThanOrEqualTo(2));
+    // At least two easy days between intense sessions (Walther et al. 2025).
     for (var i = 1; i < week.length; i++) {
-      expect(week[i].isIntense && week[i - 1].isIntense, isFalse);
+      for (var j = 1; j <= 2 && i - j >= 0; j++) {
+        expect(week[i].isIntense && week[i - j].isIntense, isFalse);
+      }
     }
     String? kind(CoachDay d) => d.prescription == null
         ? null

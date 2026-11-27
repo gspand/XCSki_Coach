@@ -2,6 +2,12 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.20.0
+
+- Plan neu: Kennzahlen (Training, pro Woche, intensiv, Ruhetage), je Woche eine Karte mit Mini-Zeitleiste und Summen, kompakte Tageszeilen mit Sportsymbol und Chips; Änderungen als eine Zeile je Woche, Details, Studien und Verlauf aufklappbar.
+- Tagebuch neu: Kennzahlen (geplant, durchgeführt in % des Plans, je Sportart), Balken Plan/Ist je Tag, Tageszeilen „Geplant | Durchgeführt“ mit Ø-Puls und Distanz; leere Tage einzeilig; neuer Zustand „Anders als geplant“ (andere Sportart als geplant).
+- Literatur: Walther et al. 2025 steuert den Abstand intensiver Einheiten (mind. zwei lockere Tage); weitere Befunde erscheinen als „Grundlage aus Studien“ im Plan. Übersicht in COACH_RULES.md.
+
 ## Aktualisierung mit der privaten Mac-Version 0.19.0
 
 - Daten ab 2019: 48 Garmin-Aktivitäten vor 2019 (2012, 2018) entfernt; der Garmin-Abruf fragt Aktivitäten nur noch ab 1.1.2019 an.

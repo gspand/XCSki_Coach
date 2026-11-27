@@ -69,15 +69,44 @@ void main() {
     expect(training.length, greaterThanOrEqualTo(3));
 
     DateTime at(CalendarDay d) => DateTime(d.year, d.month, d.day, 17);
+    // The planned sport, so a session counts as that plan's training.
+    XcModality sportOf(PlanDay d) {
+      final m = (d.modality ?? '').toLowerCase();
+      if (m.contains('ercolina')) return XcModality.ercolinaDoublePoling;
+      if (m.contains('langlauf')) return XcModality.skiSkating;
+      if (m.contains('rad')) return XcModality.cycling;
+      return XcModality.running;
+    }
+
     final done = training[0], partial = training[1];
     s.storage.saveNormalizedSession(
-      _session('full', at(done.day), done.minutes),
+      _session('full', at(done.day), done.minutes, modality: sportOf(done)),
       nowUtcUs: 1,
     );
     s.storage.saveNormalizedSession(
-      _session('half', at(partial.day), partial.minutes ~/ 3),
+      _session(
+        'half',
+        at(partial.day),
+        partial.minutes ~/ 3,
+        modality: sportOf(partial),
+      ),
       nowUtcUs: 1,
     );
+    // Another sport than planned on a further training day.
+    final other = training.length > 4 ? training[4] : null;
+    if (other != null) {
+      s.storage.saveNormalizedSession(
+        _session(
+          'other',
+          at(other.day),
+          other.minutes,
+          modality: sportOf(other) == XcModality.cycling
+              ? XcModality.running
+              : XcModality.cycling,
+        ),
+        nowUtcUs: 1,
+      );
+    }
     final skipped = training[2];
     GarminArchive(s, _jan).save(skipped.day.key, 'summary', {'steps': 4000});
 
@@ -92,6 +121,7 @@ void main() {
     expect(stateOf(done.day), DayState.done);
     expect(stateOf(partial.day), DayState.partial);
     expect(stateOf(skipped.day), DayState.skipped);
+    if (other != null) expect(stateOf(other.day), DayState.different);
     if (training.length > 3 &&
         training[3].day.isBefore(const CalendarDay(2026, 11, 30))) {
       expect(stateOf(training[3].day), DayState.noRecord);

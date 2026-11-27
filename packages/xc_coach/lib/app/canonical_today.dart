@@ -578,8 +578,12 @@ class CanonicalTodayService {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
     }
-    if (before.isNotEmpty && before.last.isIntense) {
-      return 'Wochenplanung: Nach einer intensiven Einheit folgt ein lockerer Tag.';
+    // Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
+    // (preparation) and 3.0 days (competition period) between intense
+    // sessions – at least two easy days in between.
+    if (before.reversed.take(2).any((d) => d.isIntense)) {
+      return 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
+          '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).';
     }
     final recent = before.reversed.take(6).where((d) => d.isIntense).length;
     if (recent >= 2) {

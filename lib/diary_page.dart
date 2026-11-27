@@ -46,7 +46,12 @@ class DiaryPage extends StatelessWidget {
                           c,
                         ).copyWith(fontWeight: FontWeight.w700),
                       ),
-                      Text('Tagebuch', style: XcType.title(c)),
+                      Text(
+                        'Tagebuch',
+                        style: XcType.title(
+                          c,
+                        ).copyWith(fontSize: box.maxWidth < 600 ? 30 : 36),
+                      ),
                       const SizedBox(height: Gap.xs),
                       Text(
                         'Je Tag: was geplant war, was durchgeführt wurde und was davon abweicht. '

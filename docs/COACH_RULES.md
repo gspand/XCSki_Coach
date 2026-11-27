@@ -9,7 +9,7 @@ Stand 26. November 2026, private Version 0.8.0. Die Entscheidung entsteht in `Ca
 | XC-RUHE-1 · Persönliche Entscheidung | Ein aktiver Ruhetagswunsch gilt für die Person und den lokalen Tag. | Abgrenzung bei Mitternacht, Neubewertung und Versionierung werden in `day_release_test.dart` geprüft. |
 | XC-ERHOLUNG-1 · Übernommene Trainerheuristik | Ein kritischer Erholungsbedarf oder ausgeprägte subjektive Erschöpfung priorisiert Erholung. Das bestehende Modell prüft verfügbare Zeit und Schmerzen für die Auswahl aktiv/passiv. | Modellschwellen für Selbstauskunft und Dosis sind Produktparameter. Eine Behauptung über beschleunigte physiologische Erholung ist daraus nicht ableitbar. |
 | XC-ERHOLUNG-2 · Praxisheuristik mit Literaturbezug | Garmin-Werte der letzten Nacht gegen die persönliche Basis der vorangegangenen bis zu 28 Messtage (mindestens 7): HRV ln-transformiert (unter −1 SD auffällig, unter −2 SD deutlich), Ruhepuls gegen den Median (+5 bzw. +8 bpm), Schlaf unter 6 h oder unter 75 % der Basis bzw. unter 5 h. Zwei auffällige oder ein deutliches Signal sperren intensive Reize; ein deutliches plus ein weiteres Signal führen zu aktiver Erholung. Ein einzelnes leichtes Signal ändert nichts. | Tägliche HRV-Steuerung nach Plews et al. 2013 und Buchheit 2014; die Schwellen für Ruhepuls und Schlaf sind Produktparameter. Ohne Basis wird nichts abgeleitet. Regression in `objective_recovery_test.dart`. |
-| XC-WOCHE-1 · Wochenplanung (Trainerheuristik) | Der Coach rechnet täglich die nächsten sieben Tage mit derselben Tagesengine; geplante Tage gehen als erwartete Einheiten in den Folgetag ein, belegen aber keine Dosis. Höchstens zwei intensive Tage in sieben, nie zwei hintereinander, eine lange Einheit pro Woche, ein Ruhetag nach sechs Trainingstagen, bei Langlaufziel spätestens jeden dritten Tag skispezifisch. Selbst eingetragene Einheiten bleiben fix. | Polarisierte Intensitätsverteilung als Trainerheuristik. Regression in `coach_week_test.dart`. Nur der heutige Tag kennt Erholungswerte; die Folgetage werden morgen mit neuen Daten neu gerechnet. |
+| XC-WOCHE-1 · Wochenplanung (Trainerheuristik) | Der Coach rechnet täglich die nächsten sieben Tage mit derselben Tagesengine; geplante Tage gehen als erwartete Einheiten in den Folgetag ein, belegen aber keine Dosis. Höchstens zwei intensive Tage in sieben, dazwischen mindestens zwei lockere Tage (Walther et al. 2025, C-XC05: Langläufer im Mittel 3,6 Tage Abstand in der Vorbereitung, 3,0 in der Wettkampfperiode), eine lange Einheit pro Woche, ein Ruhetag nach sechs Trainingstagen, bei Langlaufziel spätestens jeden dritten Tag skispezifisch. Selbst eingetragene Einheiten bleiben fix. | Polarisierte Intensitätsverteilung als Trainerheuristik. Regression in `coach_week_test.dart`. Nur der heutige Tag kennt Erholungswerte; die Folgetage werden morgen mit neuen Daten neu gerechnet. |
 | XC-WOCHE-2 · Abwechslung | Dieselbe Einheitsart (Familie und Trainingsziel, ausgenommen lockere Grundlage, Langzeitausdauer und Regeneration) höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander. | Trainerheuristik gegen monotone Wochen; fiel mit der freigegebenen Historie auf (viermal Ercolina-Kraftausdauer). Regression in `coach_week_test.dart`. |
 | XC-WOCHE-3 · Lange Einheit auf Schnee | Liegt in den nächsten sechs Tagen ein Tag mit Schnee (Zieltechnik möglich) und mindestens 120 min Zeit, wird vorher keine lange Einheit geplant – auch nicht heute. | Die lange Einheit soll skispezifisch sein. Solange die Skating-Dosis noch bei der Einstiegsdosis (45 min ohne Skieinheit in 90 Tagen) liegt, wählt der Coach am Schneewochenende die lange Einheit auf dem Rad. Regression in `coach_week_test.dart`. |
 | XC-WOCHE-4 · Schneetage nutzen | An Tagen mit Schnee wird die Zieltechnik bevorzugt (statt nur jeden dritten Tag skispezifisch). | Schnee ist für Jan vor allem am Wochenende verfügbar. Die Dosis steigt erst mit tatsächlich gefahrenen Einheiten; geplante Einheiten zählen nicht als Beleg. |
@@ -28,3 +28,21 @@ Stand 26. November 2026, private Version 0.8.0. Die Entscheidung entsteht in `Ca
 | Forschungskandidaten · In Prüfung | Neun getrennte Kandidaten mit Studienbezug, Eingangsgrößen, Ausschlüssen und erwarteten Testfällen. | Keiner wird durch Aufnahme einer Quelle in der App aktiviert. [Forschungsregister](evidence/rules.json) |
 
 Die Detailprüfung der übrigen übernommenen Bewertungsgewichte und ihrer Wechselwirkungen steht aus. Die sportwissenschaftliche Abnahme soll Einzelfälle einschließlich gegensätzlicher Signale beurteilen. Die Klinik-, Geräte- und Softwareprüfungen decken unterschiedliche Fragen ab.
+
+
+## Literatur im Coach
+
+Die Evidenzbasis (`docs/evidence`) enthält 47 Quellen mit je einem extrahierten Befund (46 aus dem Abstract, 1 aus dem Volltext) und 9 abgeleitete Regeln (R-INTENSITY, R-STRENGTH, R-HRV, R-CYCLE, R-MODEL, R-LACTATE, R-TECHNIQUE, R-DURABILITY, R-ENERGY), alle „proposed / not_released“ ohne fachliche Prüfung.
+
+Seit 0.20.0 genutzt:
+
+| Befund | Wirkung im Coach |
+|---|---|
+| C-XC05 Walther et al. 2025 – Abstand intensiver Einheiten 3,6 / 3,0 Tage | **steuert** XC-WOCHE-1: mindestens zwei lockere Tage zwischen harten Einheiten |
+| C-XC04 Rønnestad et al. 2016 – Intensitätsblöcke | Begründung bei intensiven Einheiten |
+| C-XC10 Losnegard 2011, C-XC09 Stöggl 2022 – Krafttransfer Doppelstock | Begründung bei Ercolina-Einheiten |
+| C-M16 Maunder 2021 – Leistung unter Vorermüdung | Begründung bei Einheiten ≥ 90 min |
+| C-LA01 Faude 2009, C-LA04 Mentzoni 2024 – Schwellenmethoden, Scout 4 vs. Biosen −10 % | Begründung bei Laktatvorgaben (Scout Sport nicht geprüft) |
+| C-M17, C-M04, R-MODEL | Darstellung: HRV mit persönlichem Normalbereich, Lastmodelle mit Methode und Konfidenz |
+
+Im Plan steht unter „Grundlage aus Studien“ je Einheit Befund, Quelle und Folgerung (`lib/plan_evidence.dart`). Nicht genutzt: Befunde zu Technikerkennung, Zyklus, Energieverfügbarkeit, Sprint und Gelände – sie betreffen keine Planentscheidung für Jan. Offen: Volltextprüfung der 46 Abstract-Befunde.
