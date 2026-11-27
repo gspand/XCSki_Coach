@@ -261,9 +261,15 @@ class ErcolinaRecapAdapter {
         .round();
 
     final hasClassic = recap.hasClassicStrokes;
+    // Wechselzug only when single-arm strokes are the majority; a few
+    // alternating strokes in a double-poling session do not change it.
+    final classicStrokes =
+        recap.classicLeftStrokeCount + recap.classicRightStrokeCount;
+    final mostlyClassic =
+        hasClassic && strokeCount > 0 && classicStrokes * 2 >= strokeCount;
     final sessionTitle =
         title ??
-        (hasClassic
+        (mostlyClassic
             ? 'Ercolina Wechselzug / Diagonal'
             : 'Ercolina Doppelstock');
 
@@ -276,7 +282,7 @@ class ErcolinaRecapAdapter {
       durationSeconds: durationSec,
       movingTimeSeconds: durationSec,
       modality: XcModality.ercolinaDoublePoling,
-      technique: hasClassic ? XcTechnique.unknown : XcTechnique.doublePoling,
+      technique: mostlyClassic ? XcTechnique.unknown : XcTechnique.doublePoling,
       classificationProvenance: ClassificationProvenance.explicitSourceMetadata,
       isIndoor: true,
       title: sessionTitle,

@@ -22,7 +22,7 @@ typedef HeartRateEstimate = ({
   int nights,
 });
 
-/// HFmax = highest session peak confirmed by at least three sessions within
+/// HFmax = (with at least 30 sessions) highest session peak confirmed by three sessions within
 /// ±2 bpm in the last three years, so single strap/optical spikes are ignored.
 /// Resting HR = median of Garmin resting values of the last 60 days (≥ 3).
 HeartRateEstimate estimateHeartRate(
@@ -45,7 +45,9 @@ HeartRateEstimate estimateHeartRate(
           .toList()
         ..sort((a, b) => b.compareTo(a));
   int? max;
-  for (final p in peaks) {
+  // Too few sessions (e.g. a handful of short ergometer recordings) never
+  // reach the true maximum; then there is no estimate.
+  for (final p in peaks.length < 30 ? const <int>[] : peaks) {
     if (peaks.where((q) => (q - p).abs() <= 2).length >= 3) {
       max = p;
       break;

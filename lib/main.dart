@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:xc_coach/app/ercolina_normalization.dart';
 import 'package:xc_coach/app/intelligence_factory.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -231,12 +232,33 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     final saved = s.platform.appState('xc.active');
     id = s.athletes.any((a) => a.id == saved) ? saved! : s.athletes.first.id;
     WidgetsBinding.instance.addObserver(this);
+    // v2: heart rate from the chest strap and technique by stroke majority.
+    final renormalize = s.platform.appState('xc.ercolina.normalization') != 'v2';
     for (final a in s.athletes) {
+      try {
+        final report = backfillErcolinaSessions(
+          sessions: SessionRepository(s.db),
+          storage: s.storage,
+          athleteId: a.id,
+          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+          force: renormalize,
+        );
+        if (report.normalized > 0) s.today.invalidate(a.id);
+      } catch (_) {
+        // Ercolina sessions already in the book stay as they are.
+      }
       try {
         applyHeartRateEstimate(s, a.id);
       } catch (_) {
         // An estimate is optional; the coach falls back to mechanical load.
       }
+    }
+    if (renormalize) {
+      s.platform.setAppState(
+        key: 'xc.ercolina.normalization',
+        value: 'v2',
+        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      );
     }
     scheduleDay();
     startGarmin();

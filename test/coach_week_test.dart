@@ -118,4 +118,49 @@ void main() {
     expect(week[2].title, 'Ercolina Technik');
     expect(week[2].minutes, 45);
   });
+
+  test('snow weekends get the target technique and the long session', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: weekday >= 6 ? 240 : (weekday == 5 ? 120 : 60),
+            modalities: {
+              TrainingModality.ercolina,
+              TrainingModality.bikeIndoor,
+              if (weekday >= 6) TrainingModality.skiSkating,
+            },
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now);
+    final firstSnow = week.indexWhere((d) => _weekday(d.day) >= 6);
+    expect(firstSnow, 2);
+    for (final d in week.take(firstSnow)) {
+      expect(d.minutes, lessThan(90), reason: '${d.day.key} ${d.title}');
+    }
+    for (final d in week.where((d) => _weekday(d.day) >= 6)) {
+      if (d.prescription == null) continue;
+      expect(
+        d.prescription!.modality.isSkiing || d.minutes >= 90,
+        isTrue,
+        reason: '${d.day.key} ${d.title}',
+      );
+    }
+    expect(
+      week.where((d) => _weekday(d.day) >= 6).any(
+        (d) => d.prescription?.modality.isSkiing ?? false,
+      ),
+      isTrue,
+    );
+  });
 }
+
+int _weekday(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

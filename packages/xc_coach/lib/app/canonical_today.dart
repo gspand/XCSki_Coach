@@ -326,7 +326,9 @@ class CanonicalTodayService {
             ? null
             : UserOverrideContext(preferredModality: specific),
         intensityBlockReason: _spacingBlock(result, phase),
-        longBlockReason: _longBlock(result, recent),
+        longBlockReason:
+            _longBlock(result, recent) ??
+            _snowLongAhead(athleteId, state, day, dayStart.toUtc()),
         repeatBlockedKinds: _repeatBlocked(result),
         repeatBlockReason:
             'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
@@ -402,6 +404,43 @@ class CanonicalTodayService {
     return streak;
   }
 
+  /// XC-WOCHE-3: Die lange Einheit gehört auf den nächsten Schneetag mit
+  /// genug Zeit, wenn er in den kommenden sechs Tagen liegt.
+  String? _snowLongAhead(
+    String athleteId,
+    XCAthleteState state,
+    CalendarDay day,
+    DateTime nowUtc,
+  ) {
+    final goal = state.goal?.modality;
+    if (goal == null || !goal.isSkiing) return null;
+    bool snowDay(CalendarDay d) {
+      final a = _availabilityOf(athleteId, d, nowUtc);
+      return a.hasSnow &&
+          a.isModalityFeasible(goal) &&
+          a.availableMinutes >= 120;
+    }
+
+    if (snowDay(day)) return null;
+    for (var i = 1; i <= 6; i++) {
+      final d = day.addDays(i);
+      if (snowDay(d)) {
+        const names = [
+          'Montag',
+          'Dienstag',
+          'Mittwoch',
+          'Donnerstag',
+          'Freitag',
+          'Samstag',
+          'Sonntag',
+        ];
+        final name = names[DateTime(d.year, d.month, d.day).weekday - 1];
+        return 'Wochenplanung: Die lange Einheit kommt am $name auf Schnee – dort ist sie skispezifisch für das Ziel.';
+      }
+    }
+    return null;
+  }
+
   /// Höchstens eine lange Einheit in sieben Tagen.
   static String? _longBlock(
     List<CoachDay> planned,
@@ -425,6 +464,10 @@ class CanonicalTodayService {
   ) {
     final goal = state.goal?.modality;
     if (goal == null || !goal.isSkiing) return null;
+    // XC-WOCHE-4: Schneetage sind selten; dort zählt die Zieltechnik.
+    if (availability.hasSnow && availability.isModalityFeasible(goal)) {
+      return goal;
+    }
     final lastTwo = [
       for (final d in planned.reversed.take(2))
         d.prescription?.modality.isSkiing ?? false,
@@ -559,6 +602,9 @@ class CanonicalTodayService {
       femaleContext: femaleContext,
       plannedWorkout: planned,
       objectiveRecovery: recovery,
+      longBlockReason: planned == null
+          ? _snowLongAhead(athleteId, state, day, nowUtc)
+          : null,
     );
     return CanonicalToday(
       state: state,

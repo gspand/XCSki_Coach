@@ -10,9 +10,10 @@ void main() {
   const athlete = 'own-athlete';
   final now = DateTime(2026, 11, 27, 8);
 
-  CoachStore fixture(List<int> peaks) {
+  CoachStore fixture(List<int> peaks, {bool fill = true}) {
     final store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
-    for (final (i, peak) in peaks.indexed) {
+    final all = [...peaks, if (fill) for (var i = 0; i < 30; i++) 150];
+    for (final (i, peak) in all.indexed) {
       final session = garminSession({
         'providerActivityId': 'run-$i',
         'activityType': 'running',
@@ -90,8 +91,8 @@ void main() {
     );
   });
 
-  test('without confirmed peaks there is no HFmax estimate', () {
-    final store = fixture([214, 190]);
+  test('too few sessions give no HFmax estimate', () {
+    final store = fixture([138, 137, 138, 120, 110, 136, 138], fill: false);
     addTearDown(store.db.dispose);
     expect(applyHeartRateEstimate(store, athlete, now: now).maxBpm, isNull);
     expect(value(store, AthleteAttribute.maxHeartRateBpm), isNull);

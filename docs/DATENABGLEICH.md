@@ -28,6 +28,14 @@ Nicht übernommen: 16 GIULIA-Serverpakete mit unbekannter Profilkennung (Install
 
 Ursache der Lücke: Die aktuelle Garmin-Verbindung besteht seit 26.11. 16:26. Garmin liefert nur, was die Uhr danach hochlädt; die historische Lieferung lehnt Garmin für 16 Datenarten mit HTTP 412 ab (`xc_history` am Server). Das Serverpostfach löscht Lieferungen nach der Bestätigung durch die App, das nginx-Zugriffsprotokoll ist für den Dienstbenutzer nicht lesbar. Für 23.–25.11. kam keine Lieferung in der App an. Ob die Uhr an diesen Tagen Daten hatte, zeigt nur der Garmin-Datenexport (ZIP), den die App über **Garmin › Gesamte Garmin-Historie** importiert.
 
+## Ercolina-Herzfrequenz und Technik (Korrektur 0.12.0)
+
+| Befund | Vorher | Ursache | Jetzt |
+|---|---|---|---|
+| Brustgurt-Puls während Ercolina | 51.908 Pulswerte in 32 Einheiten von Jan (12 von Karina) gespeichert (`heart_rate_sample`), aber in keiner Einheit des Trainingsbuchs | `ErcolinaRecapAdapter` setzte `hasHeartRate: false` und las die Pulswerte nie | Mittel, Spitze und Sekundenhistogramm je Einheit (`withRecordedHeartRate`); einmalige Nachnormalisierung beim Start (`xc.ercolina.normalization = v2`). Letzte 8 Wochen: Pulszeit 7,2 h statt 2,7 h |
+| Technik der Ercolina-Einheit | 143 „Wechselzug / Diagonal“, 63 „Doppelstock“ | Ein einziger Einarmzug genügte für „Wechselzug“ (Beispiel 21.11.: 2.008 Doppelstock- und 112 Einarmzüge) | Mehrheit der Züge entscheidet: 164 Doppelstock, 42 Wechselzug / Diagonal |
+| Doppelte Erfassung Ercolina + Uhr | Uhr-Aufzeichnung als „Kardio/Sonstige“ wäre als zweite Einheit gezählt worden | Sportgruppe `generic` ≠ `skiing` | Gleichzeitige Kardio-Aufzeichnung einer anderen Quelle gilt als dieselbe Einheit; die Ercolina-Aufzeichnung (Leistung, Züge, Brustgurt) bleibt |
+
 ## Regeln der Anzeige
 
 - Ein Tag ohne Wert bleibt leer (—) und wird nie als 0 gezeigt.

@@ -34,9 +34,11 @@
 library;
 
 import '../database/coach_storage_repository.dart';
-import '../database/session_repository.dart';
+import '../database/session_repository.dart' hide SessionDataQuality;
 import '../domain/normalized_session.dart';
+import '../core/models.dart';
 import '../domain/normalized_session_adapters.dart';
+import '../domain/normalized_session_stream_analysis.dart';
 import 'session_recap.dart';
 
 /// Normalisiert eine abgeschlossene Ercolina-Einheit.
@@ -54,13 +56,92 @@ NormalizedSession? normalizeErcolinaSession({
   if (summary == null) return null;
   final recap = SessionRecapReader(sessions).of(summary);
   if (recap == null) return null;
-  final normalized = ErcolinaRecapAdapter.toNormalized(
-    recap,
-    athleteId: athleteId,
+  final normalized = withRecordedHeartRate(
+    ErcolinaRecapAdapter.toNormalized(recap, athleteId: athleteId),
+    sessions.loadHeartRates(sessionId),
   );
   storage.saveNormalizedSession(normalized, nowUtcUs: nowUtcUs);
   return normalized;
 }
+
+/// Adds the heart rate the chest strap recorded during the Ercolina session.
+///
+/// Before 0.12.0 the samples were stored in `heart_rate_sample` but never
+/// reached the normalized session, so the coach saw Ercolina training without
+/// heart rate. Samples without skin contact are skipped; gaps stay gaps
+/// (same rule as every other stream, see [buildNormalizedStreamFeatures]).
+NormalizedSession withRecordedHeartRate(
+  NormalizedSession session,
+  List<HeartRateSample> samples,
+) {
+  final valid = [
+    for (final s in samples)
+      if (s.contactDetected != false &&
+          s.recordedAtUs >= session.startedAtUtcUs &&
+          s.bpm >= 30 &&
+          s.bpm <= 240)
+        s,
+  ];
+  if (valid.length < 2) return session;
+  final features = buildNormalizedStreamFeatures({
+    'time': [
+      for (final s in valid) (s.recordedAtUs - session.startedAtUtcUs) / 1e6,
+    ],
+    'heartrate': [for (final s in valid) s.bpm.toDouble()],
+  }, movingTimeSeconds: session.movingTimeSeconds);
+  final histogram = features[heartRateSecondsByBpmKey];
+  if (histogram is! Map || histogram.isEmpty) return session;
+  var seconds = 0;
+  var weighted = 0.0;
+  for (final e in histogram.entries) {
+    final s = e.value as int;
+    seconds += s;
+    weighted += double.parse(e.key as String) * s;
+  }
+  if (seconds == 0) return session;
+  final q = session.dataQuality;
+  return session.copyWith(
+    internalMetrics: SessionInternalMetrics(
+      averageHeartRateBpm: weighted / seconds,
+      peakHeartRateBpm: valid.map((s) => s.bpm).reduce((a, b) => a > b ? a : b),
+      rpe: session.internalMetrics.rpe,
+      peakLactateMmolPerLitre: session.internalMetrics.peakLactateMmolPerLitre,
+    ),
+    dataQuality: SessionDataQuality(
+      confidence: q.confidence,
+      externalConfidence: q.externalConfidence,
+      internalConfidence: (seconds / session.movingTimeSeconds).clamp(0.0, 1.0),
+      calibrationConfidence: q.calibrationConfidence,
+      hasHeartRate: true,
+      hasPower: q.hasPower,
+      hasCadenceOrStroke: q.hasCadenceOrStroke,
+      hasGps: q.hasGps,
+      hasDropouts: q.hasDropouts,
+      warnings: q.warnings,
+    ),
+    rawMetadata: {
+      normalizedStreamFeaturesKey: features,
+      'heartRateSource': 'ercolina_chest_strap',
+    },
+  );
+}
+
+/// Stored session without heart rate although the strap recorded some.
+bool _heartRateMissing(
+  SessionRepository sessions,
+  String athleteId,
+  String sessionId,
+) => sessions.database.raw
+    .select(
+      r'''SELECT 1 FROM normalized_session_record n
+      WHERE n.athlete_id = ? AND n.source = 'ercolina' AND n.source_id = ?
+        AND json_extract(COALESCE(n.analysis_json, n.data_json),
+                         '$.dataQuality.hasHeartRate') = 0
+        AND EXISTS (SELECT 1 FROM heart_rate_sample h
+                     WHERE h.session_id = n.source_id LIMIT 1)''',
+      [athleteId, sessionId],
+    )
+    .isNotEmpty;
 
 /// Was ein Backfill bewegt hat.
 class ErcolinaBackfillReport {
@@ -98,6 +179,7 @@ ErcolinaBackfillReport backfillErcolinaSessions({
   required SqliteCoachStorageRepository storage,
   required String athleteId,
   required int nowUtcUs,
+  bool force = false,
 }) {
   var normalized = 0;
   var withoutStrokes = 0;
@@ -107,20 +189,28 @@ ErcolinaBackfillReport backfillErcolinaSessions({
     // Billig bleiben: Wer schon im Bestand liegt, braucht kein erneutes
     // Lesen aller Zuege. Das Ergebnis waere dasselbe.
     if (storage.hasNormalizedSession(
-      athleteId: athleteId,
-      source: NormalizedSessionSource.ercolina,
-      sourceId: summary.id,
-    )) {
+          athleteId: athleteId,
+          source: NormalizedSessionSource.ercolina,
+          sourceId: summary.id,
+        ) &&
+        !force &&
+        !_heartRateMissing(sessions, athleteId, summary.id)) {
       alreadyPresent++;
       continue;
     }
-    final written = normalizeErcolinaSession(
-      sessions: sessions,
-      storage: storage,
-      athleteId: athleteId,
-      sessionId: summary.id,
-      nowUtcUs: nowUtcUs,
-    );
+    NormalizedSession? written;
+    try {
+      written = normalizeErcolinaSession(
+        sessions: sessions,
+        storage: storage,
+        athleteId: athleteId,
+        sessionId: summary.id,
+        nowUtcUs: nowUtcUs,
+      );
+    } on UnsupportedError {
+      // Restricted provenance stays out of the coach.
+      written = null;
+    }
     if (written == null) {
       withoutStrokes++;
     } else {

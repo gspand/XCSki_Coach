@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/ercolina_normalization.dart';
 import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/database/session_repository.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/giulia_import.dart';
 
@@ -89,6 +91,8 @@ List<int> _package(String id, String athlete, {String device = _device}) =>
           'raw_device_frames': [],
           'heart_rate_samples': [
             {'recorded_at_us': _start + 1000000, 'bpm': 142},
+            for (var i = 2; i <= 60; i++)
+              {'recorded_at_us': _start + i * 1000000, 'bpm': 140 + i % 5},
           ],
         }),
       ),
@@ -157,15 +161,62 @@ void main() {
     );
     expect(
       db
-          .select("SELECT bpm FROM heart_rate_sample WHERE session_id = 'pkg'")
+          .select(
+            "SELECT bpm FROM heart_rate_sample WHERE session_id = 'pkg' ORDER BY recorded_at_us LIMIT 1",
+          )
           .single['bpm'],
       142,
+    );
+    final book = target.storage
+        .loadNormalizedSessions('own-athlete')
+        .where((s) => s.sourceId == 'pkg');
+    expect(book, hasLength(1));
+    expect(book.single.dataQuality.hasHeartRate, isTrue);
+    expect(book.single.internalMetrics.averageHeartRateBpm, closeTo(142, 1));
+    expect(book.single.internalMetrics.peakHeartRateBpm, 144);
+    expect(
+      book.single.rawMetadata['streamFeatures']['heartRateSecondsByBpm'],
+      isNotEmpty,
+    );
+
+    // Sessions stored before 0.12.0 lack the heart rate; the backfill adds it.
+    db.execute(
+      r'''UPDATE normalized_session_record
+            SET analysis_json = json_set(analysis_json, '$.dataQuality.hasHeartRate', json('false'),
+                                         '$.internalMetrics', json('{}'))
+          WHERE source_id = 'pkg' ''',
     );
     expect(
       target.storage
           .loadNormalizedSessions('own-athlete')
-          .where((s) => s.sourceId == 'pkg'),
-      hasLength(1),
+          .single
+          .dataQuality
+          .hasHeartRate,
+      isFalse,
+    );
+    final backfill = backfillErcolinaSessions(
+      sessions: SessionRepository(target.db),
+      storage: target.storage,
+      athleteId: 'own-athlete',
+      nowUtcUs: _start,
+    );
+    expect(backfill.normalized, 1);
+    expect(
+      target.storage
+          .loadNormalizedSessions('own-athlete')
+          .single
+          .internalMetrics
+          .averageHeartRateBpm,
+      closeTo(142, 1),
+    );
+    expect(
+      backfillErcolinaSessions(
+        sessions: SessionRepository(target.db),
+        storage: target.storage,
+        athleteId: 'own-athlete',
+        nowUtcUs: _start,
+      ).alreadyPresent,
+      1,
     );
     expect(importGiuliaTrainings(target, ['${dir.path}/p']).alreadyPresent, 1);
   });

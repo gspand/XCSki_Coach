@@ -19,8 +19,7 @@ NormalizedSession _session(
   athleteId: 'jan',
   source: source,
   sourceId: sourceId,
-  startedAtUtcUs:
-      _start + startOffsetSeconds * Duration.microsecondsPerSecond,
+  startedAtUtcUs: _start + startOffsetSeconds * Duration.microsecondsPerSecond,
   durationSeconds: duration,
   movingTimeSeconds: duration,
   modality: modality,
@@ -62,6 +61,34 @@ void main() {
       heartRate: false,
     );
     expect(trainingSessions([fit, summary]).single.id, 'fit');
+  });
+
+  test('a watch recording the Ercolina session as cardio counts once', () {
+    final ercolina = _session(
+      'ercolina',
+      sourceId: 'session-1',
+      source: NormalizedSessionSource.ercolina,
+      distance: null,
+      modality: XcModality.ercolinaDoublePoling,
+    );
+    final watch = _session(
+      'watch',
+      sourceId: '25208187607',
+      startOffsetSeconds: 40,
+      duration: 3570,
+      distance: null,
+      modality: XcModality.other,
+    );
+    expect(trainingSessions([watch, ercolina]).single.id, 'ercolina');
+    final ride = _session(
+      'ride',
+      sourceId: '25208187608',
+      startOffsetSeconds: 40,
+      duration: 3570,
+      distance: null,
+      modality: XcModality.cycling,
+    );
+    expect(trainingSessions([ride, ercolina]), hasLength(2));
   });
 
   test('back-to-back recordings from the same source stay separate', () {

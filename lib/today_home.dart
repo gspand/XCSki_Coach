@@ -568,6 +568,21 @@ class _GoalCard extends StatelessWidget {
               style: const TextStyle(color: soft, fontSize: 12.5, height: 1.3),
             ),
           ],
+          if (goal?.id case final id?)
+            if (store.platform.appState('xc.goal.$id.source') case final src?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Quelle: $src',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: soft,
+                    fontSize: 11.5,
+                    height: 1.3,
+                  ),
+                ),
+              ),
           const SizedBox(height: 8),
           TextButton.icon(
             onPressed: onGoals,

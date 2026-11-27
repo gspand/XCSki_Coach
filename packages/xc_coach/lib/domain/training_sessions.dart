@@ -49,15 +49,27 @@ List<NormalizedSession> trainingSessions(Iterable<NormalizedSession> archive) {
 bool _sameOuting(NormalizedSession a, NormalizedSession b) =>
     a.athleteId == b.athleteId &&
     _differentSource(a, b) &&
-    isSameRecordedActivity(_identity(a), _identity(b));
+    isSameRecordedActivity(_identity(a, b), _identity(b, a));
+
+/// A watch often records an Ercolina session as generic «Kardio»; at the
+/// same time it is the same session and must not count twice.
+String _sportOf(NormalizedSession s, NormalizedSession other) =>
+    s.modality.sportGroup == 'generic' &&
+        other.source == NormalizedSessionSource.ercolina &&
+        s.source != NormalizedSessionSource.ercolina
+    ? 'skiing'
+    : s.modality.sportGroup;
 
 bool _differentSource(NormalizedSession a, NormalizedSession b) =>
     a.source != b.source ||
     (a.source == NormalizedSessionSource.garmin &&
         a.sourceId.startsWith('fit:') != b.sourceId.startsWith('fit:'));
 
-RecordedActivityIdentity _identity(NormalizedSession s) => (
-  sport: s.modality.sportGroup,
+RecordedActivityIdentity _identity(
+  NormalizedSession s,
+  NormalizedSession other,
+) => (
+  sport: _sportOf(s, other),
   startedAtUtcUs: s.startedAtUtcUs,
   elapsedSeconds: s.durationSeconds,
   distanceMetres: s.distanceMetres,
