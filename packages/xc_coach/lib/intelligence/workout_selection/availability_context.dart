@@ -47,9 +47,13 @@ class DayAvailability {
     this.hasBike = true,
     this.hasRunningShoes = true,
     this.preferredModality,
+    this.minuteCaps = const {},
   });
 
   final DateTime date;
+
+  /// Personal upper limits per modality, e.g. indoor cycling at most 90 min.
+  final Map<XcModality, int> minuteCaps;
 
   /// Heute verfügbare Netto-Trainingszeit in Minuten.
   final int availableMinutes;
@@ -80,7 +84,9 @@ class DayAvailability {
         return hasSnow && environment == TrainingEnvironment.outdoorSnow;
       case XcModality.rollerSkiSkating:
       case XcModality.rollerSkiClassic:
-        return hasRollerSki && (environment == TrainingEnvironment.rollerSkiRoad || environment == TrainingEnvironment.outdoorTrailOrRoad);
+        return hasRollerSki &&
+            (environment == TrainingEnvironment.rollerSkiRoad ||
+                environment == TrainingEnvironment.outdoorTrailOrRoad);
       case XcModality.ercolinaDoublePoling:
         return hasErcolina;
       case XcModality.cycling:
@@ -116,6 +122,7 @@ class DayAvailability {
       hasBike: hasBike ?? this.hasBike,
       hasRunningShoes: hasRunningShoes ?? this.hasRunningShoes,
       preferredModality: preferredModality ?? this.preferredModality,
+      minuteCaps: minuteCaps,
     );
   }
 
@@ -136,9 +143,7 @@ class DayAvailability {
 
 /// Vorausschauende Verfügbarkeit über die kommenden Tage (Look-Ahead Scheduling).
 class DayLookAheadContext {
-  const DayLookAheadContext({
-    required this.upcomingDays,
-  });
+  const DayLookAheadContext({required this.upcomingDays});
 
   /// Chronologisch geordnete Verfügbarkeiten der kommenden Tage (z. B. morgen bis Sonntag).
   final List<DayAvailability> upcomingDays;

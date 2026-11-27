@@ -420,8 +420,11 @@ class DailyDecisionEngine {
         coverage: state.dataCoverage,
       );
 
+      final cap = availability.minuteCaps[family.modality];
       final prescription = family.buildPrescription(
-        availableMinutes: effectiveAvailableMinutes,
+        availableMinutes: cap != null && cap < effectiveAvailableMinutes
+            ? cap
+            : effectiveAvailableMinutes,
         doseCeilingMinutes: dose.ceilingMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
@@ -544,6 +547,15 @@ class DailyDecisionEngine {
           stage: RejectionStage.feasibilityFilter,
           reason:
               'Erfordert ${p.totalDurationMinutes} min, heute stehen jedoch nur $effectiveAvailableMinutes min zur Verfügung.',
+        );
+        continue;
+      }
+      final personalCap = availability.minuteCaps[p.modality];
+      if (personalCap != null && p.totalDurationMinutes > personalCap) {
+        candidate.reject(
+          stage: RejectionStage.feasibilityFilter,
+          reason:
+              'Erfordert ${p.totalDurationMinutes} min ${p.modality.label}; deine persönliche Obergrenze dafür ist $personalCap min.',
         );
         continue;
       }

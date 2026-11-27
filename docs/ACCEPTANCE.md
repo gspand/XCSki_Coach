@@ -2,6 +2,15 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.18.0
+
+- Nur Garmin: Für Jan ist das Strava-Archiv aus (`xc.history.strava.own-athlete=0`); Trainingsbuch, Coach und Prognose nutzen Garmin (Aktivitäten ab 2012, Tageswerte ab 2019) und Ercolina. Hinweis: 2024/2025 enthielt Strava Einheiten, die nie in Garmin Connect waren (2024: 233 h Strava, 49 h Garmin).
+- Garmin-Historie: Der Knopf startet nur noch den Hintergrundabruf (kein zweiter Tokenbezug mit altem Erneuerungstoken); nach unerwarteten Fehlern neuer Versuch nach 2 Minuten (bis zu 5-mal).
+- Stand im Vergleich: Heute zeigt die letzten 28 Tage gegen die 28 Tage davor und dieselben 28 Tage vor 52 Wochen (Training, Ski, Einheiten, Ruhepuls, HRV, Schlaf, VO₂max), `lib/form_compare.dart`.
+- Ziel Top 3 AK (XC-ZIEL-2) aus den Steiralauf-Ergebnissen 2015–2026; Richtzeit 2:20:00.
+- Prognose folgt Garmins VO₂max (XC-PROGNOSE-1).
+- Mittwoch kurz, Donnerstag Ruhetag (XC-WOCHE-7); Rad/Rolle höchstens 90 min (XC-LIMIT-1).
+
 ## Aktualisierung mit der privaten Mac-Version 0.17.0
 
 - Garmin-Anmeldung: Jans vier Versuche am 27.11. (14:43–14:44) beantwortete Garmin mit HTTP 401 `INVALID_USERNAME_PASSWORD` – Garmin hat E-Mail/Passwort abgelehnt, keine Bot-Sperre (in WebKit nachgeprüft: ein Versuch mit erfundenem Konto ergibt dieselbe Antwort). Die Anmeldeseite meldet Garmins Antwort jetzt in Klartext (falsches Passwort, Bestätigungscode, Sicherheitsprüfung, zu viele Versuche) und übernimmt das Ticket auch direkt aus Garmins Erfolgsantwort; die letzte Antwort steht ohne Zugangsdaten unter `xc.personal.<id>.loginDiagnostic`.

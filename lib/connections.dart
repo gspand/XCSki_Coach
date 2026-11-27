@@ -66,9 +66,10 @@ class _ConnectionsState extends State<Connections> {
               'Eigene Trainingshistorie ab 2019 (Strava-Archiv)',
             ),
             subtitle: const Text(
-              'Die bereits gespeicherten eigenen Strava-Einheiten fließen in '
-              'Trainingsbuch, Übersicht und Coach ein. Nur privat für dieses '
-              'Profil; es wird nichts neu von Strava abgerufen.',
+              'Aus: Trainingsbuch, Übersicht und Coach nutzen nur Garmin und '
+              'Ercolina. Ein: zusätzlich die gespeicherten Strava-Einheiten – nur für '
+              'Einheiten, die nie in Garmin Connect waren. Es wird nichts neu von '
+              'Strava abgerufen.',
             ),
             value: widget.store.stravaHistory(widget.athlete.id),
             onChanged: busy

@@ -4,7 +4,11 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/form_compare.dart';
+import 'package:xc_ski_coach/garmin_personal.dart';
 import 'package:xc_ski_coach/race_estimate.dart';
+import 'package:xc_ski_coach/steiralauf_results.dart';
+import 'package:xc_coach/domain/training_plan.dart';
 
 const athlete = 'own-athlete';
 
@@ -107,6 +111,55 @@ void main() {
       RaceEstimate.of(store, 'karina-puercher', distanceKm: 50, now: now),
       isNull,
     );
+  });
+
+  test('the estimate follows Garmin VO2max since the basis', () {
+    session(start: DateTime(2026, 1, 31, 11), km: 32.4, elapsed: 5837, hr: 172);
+    final garmin = GarminArchive(store, athlete);
+    void vo2(String day, double run, double bike) => garmin.save(day, 'vo2', [
+      {
+        'generic': {'vo2MaxPreciseValue': run},
+        'cycling': {'vo2MaxPreciseValue': bike},
+      },
+    ]);
+    vo2('2026-01-28', 55.0, 56.0);
+    vo2('2026-11-23', 53.9, 56.0);
+    final e = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
+    // Running 55.0 → 53.9 (+2.0 %), cycling unchanged: mean +1.0 %.
+    expect(e.formFactor, closeTo(1.0102, .0005));
+    expect(e.seconds, (e.basisEstimate * e.formFactor).round());
+    expect(e.formNote, 'VO₂max Laufen 55,0 → 53,9, VO₂max Rad 56,0 → 56,0');
+    expect(e.formChange, '+1,0 %');
+    // A better VO2max today makes the estimate faster.
+    vo2('2026-11-26', 57.0, 57.5);
+    final better = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
+    expect(better.seconds, lessThan(e.basisEstimate));
+  });
+
+  test('Steiralauf age group: top-3 years and median', () {
+    expect(top3Years(8400), 6);
+    expect(top3Years(7000), 9);
+    expect(top3Years(11000), 0);
+    expect(RaceEstimate.clock(medianThird()), '2:22:38');
+  });
+
+  test('form comparison sums training and averages Garmin values', () {
+    session(start: DateTime(2026, 11, 20, 9), km: 20, elapsed: 3600, hr: 150);
+    session(start: DateTime(2026, 10, 20, 9), km: 20, elapsed: 7200, hr: 150);
+    final garmin = GarminArchive(store, athlete);
+    garmin.save('2026-11-25', 'summary', {'restingHeartRate': 40});
+    garmin.save('2026-11-26', 'summary', {'restingHeartRate': 44});
+    final cmp = FormComparison.of(
+      store,
+      athlete,
+      const CalendarDay(2026, 11, 27),
+    );
+    expect(cmp.now.trainingHours, 1);
+    expect(cmp.now.skiHours, 1);
+    expect(cmp.previousMonth.trainingHours, 2);
+    expect(cmp.now.restingHr, 42);
+    expect(cmp.previousYear.restingHr, isNull);
+    expect(cmp.previousYear.end, const CalendarDay(2025, 11, 28));
   });
 
   test('a target slower than the estimate is called reachable', () {

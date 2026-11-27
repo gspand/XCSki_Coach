@@ -170,6 +170,14 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
   Future<void> syncSignedIn() async {
     final s = session;
     if (s == null) return;
+    final a = widget.archive;
+    if (a.store.platform.appState('xc.account.garminPersonal.${a.athlete}') !=
+        null) {
+      // Assigned already: the job reads and renews the tokens itself, so the
+      // screen never uses an outdated refresh token.
+      unawaited(job.resume(now: true));
+      return;
+    }
     setState(() {
       busy = true;
       status = 'Garmin-Konto wird geprüft …';

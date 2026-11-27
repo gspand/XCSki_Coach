@@ -158,6 +158,7 @@ class CanonicalTodayService {
     this.needEngine = const TrainingNeedEngine(),
     this.recoveryOf,
     this.weeklyBudgetOf,
+    this.minuteCapsOf,
   });
 
   /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
@@ -167,6 +168,9 @@ class CanonicalTodayService {
   /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
   /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
   final int? Function(String athleteId)? weeklyBudgetOf;
+
+  /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
+  final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
 
   final AthleteStateService stateService;
   final SqliteTrainingGoalRepository goalRepository;
@@ -293,6 +297,23 @@ class CanonicalTodayService {
         projected.add(_fixedSession(fixed));
         continue;
       }
+      // XC-WOCHE-7: a rest day of the weekly availability is planned as one.
+      final weekdayDef = goalRepository
+          .availabilityOf(athleteId)
+          ?.weekday(DateTime(day.year, day.month, day.day).weekday);
+      if (weekdayDef?.restDay ?? false) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note:
+                'Wochenplanung: In deiner Verfügbarkeit ist dieser Wochentag als Ruhetag festgelegt.',
+          ),
+        );
+        continue;
+      }
       final dayStart = DateTime(day.year, day.month, day.day, 7);
       final state = stateService.buildCurrentState(
         athleteId: athleteId,
@@ -325,6 +346,7 @@ class CanonicalTodayService {
           environment: availability.environment,
           hasSnow: availability.hasSnow,
           hasErcolina: availability.hasErcolina,
+          minuteCaps: availability.minuteCaps,
         );
       }
       if (left != null && left < 20) {
@@ -705,6 +727,7 @@ class CanonicalTodayService {
           ? 'Vorschlag für einen Tag mit Loipe und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
           : null,
       allowedModalities: allowed,
+      minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},
       environment: hasSnow
           ? TrainingEnvironment.outdoorSnow
           : (hasErcolina

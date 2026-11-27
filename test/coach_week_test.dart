@@ -193,6 +193,67 @@ void main() {
     expect(week.where((d) => d.reason.contains('Wochenbudget')), isNotEmpty);
   });
 
+  test('rest days of the availability and the indoor bike limit hold', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: weekday >= 6 ? 240 : (weekday == 3 ? 45 : 90),
+            restDay: weekday == 4,
+            modalities: {
+              TrainingModality.bikeIndoor,
+              if (weekday >= 6) TrainingModality.running,
+            },
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    // A cyclist used to long rides: without a limit the plan holds a 90 min
+    // ride; the limit (60 here, 90 for Jan) must cap it.
+    for (var i = 2; i <= 60; i += 3) {
+      final start = DateTime(2026, 11, 26 - i, 9);
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'ride$i',
+          athleteId: _jan,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'ride$i',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 150 * 60,
+          movingTimeSeconds: 150 * 60,
+          modality: XcModality.cycling,
+          isIndoor: false,
+          title: 'Ausfahrt $i',
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.platform.setAppState(
+      key: 'xc.limit.$_jan.cyclingMinutes',
+      value: '60',
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    for (final d in week.skip(1)) {
+      if (_weekday(d.day) == 4) {
+        expect(d.minutes, 0, reason: d.day.key);
+        expect(d.reason, contains('Ruhetag'));
+      }
+      if (d.prescription?.modality == XcModality.cycling) {
+        expect(d.minutes, lessThanOrEqualTo(60), reason: d.day.key);
+      }
+      if (_weekday(d.day) == 3) {
+        expect(d.minutes, lessThanOrEqualTo(45), reason: d.day.key);
+      }
+    }
+  });
+
   test('training recorded today replaces today\'s plan in the outlook', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

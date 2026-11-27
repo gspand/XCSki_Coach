@@ -4,6 +4,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'garmin_personal.dart';
 import 'training_targets.dart';
 
 /// A personal race time estimate from the athlete's own race-like efforts.
@@ -11,7 +12,10 @@ import 'training_targets.dart';
 /// Basis is the best ski effort on snow of the last 18 months that was run
 /// like a race (≥ 15 km, average heart rate ≥ 85 % HFmax, plausible speed).
 /// It is carried over to the race distance with Riegel's endurance formula
-/// t₂ = t₁ · (d₂ / d₁)^1.06. Course, snow and wax are not modelled.
+/// t₂ = t₁ · (d₂ / d₁)^1.06 and then scaled with the change of Garmin's
+/// VO₂max since that day (time ∝ 1 / VO₂max, running and cycling values
+/// compared separately). Every qualifying run or ride moves VO₂max and with it
+/// the estimate. Course, snow and wax are not modelled.
 class RaceEstimate {
   const RaceEstimate({
     required this.seconds,
@@ -21,6 +25,8 @@ class RaceEstimate {
     required this.basisHeartRatePercent,
     required this.basisClimbMetres,
     this.targetSeconds,
+    this.formFactor = 1,
+    this.formNote,
   });
 
   static const exponent = 1.06;
@@ -35,8 +41,18 @@ class RaceEstimate {
   final double? basisClimbMetres;
   final int? targetSeconds;
 
+  /// VO₂max at the basis ÷ VO₂max now (1: unchanged or unknown).
+  final double formFactor;
+
+  /// «VO₂max Laufen 55,2 → 53,9» etc.; null without comparable values.
+  final String? formNote;
+
+  /// The estimate before the form adjustment.
+  int get basisEstimate => (seconds / formFactor).round();
+
   /// Seconds the target is faster than the estimate (negative: slower).
-  int? get gapSeconds => targetSeconds == null ? null : seconds - targetSeconds!;
+  int? get gapSeconds =>
+      targetSeconds == null ? null : seconds - targetSeconds!;
 
   /// Required speed-up in percent of the estimated time.
   double? get gapPercent =>
@@ -67,7 +83,79 @@ class RaceEstimate {
       final e = _candidate(s, maxHr, distanceKm, targetSeconds);
       if (e != null && (best == null || e.seconds < best.seconds)) best = e;
     }
-    return best;
+    if (best == null) return null;
+    final form = _form(
+      GarminArchive(store, athlete),
+      CalendarDay.ofLocal(best.basis.startedAtLocal),
+      CalendarDay.ofLocal(moment),
+    );
+    if (form == null) return best;
+    return RaceEstimate(
+      seconds: (best.seconds * form.factor).round(),
+      basis: best.basis,
+      basisSeconds: best.basisSeconds,
+      basisKm: best.basisKm,
+      basisHeartRatePercent: best.basisHeartRatePercent,
+      basisClimbMetres: best.basisClimbMetres,
+      targetSeconds: targetSeconds,
+      formFactor: form.factor,
+      formNote: form.note,
+    );
+  }
+
+  /// Latest Garmin VO₂max of [kind] ('generic' = running, 'cycling') on or
+  /// up to 45 days before [day].
+  static double? _vo2(GarminArchive a, CalendarDay day, String kind) {
+    for (var i = 0; i <= 45; i++) {
+      final d = day.addDays(-i).key;
+      final v = a.read(d, 'vo2');
+      if (v is List && v.isNotEmpty && v.first is Map) {
+        final m = (v.first as Map)[kind];
+        final x = m is Map ? m['vo2MaxPreciseValue'] ?? m['vo2MaxValue'] : null;
+        if (x is num && x > 0) return x.toDouble();
+      }
+      if (kind == 'generic') {
+        for (final key in a.series(d)) {
+          if (!key.startsWith('connectPush.userMetrics')) continue;
+          final p = a.read(d, key);
+          final x = p is Map ? p['vo2Max'] : null;
+          if (x is num && x > 0) return x.toDouble();
+        }
+      }
+    }
+    return null;
+  }
+
+  static ({double factor, String note})? _form(
+    GarminArchive a,
+    CalendarDay basis,
+    CalendarDay today,
+  ) {
+    final ratios = <double>[];
+    final notes = <String>[];
+    for (final (kind, label) in const [
+      ('generic', 'Laufen'),
+      ('cycling', 'Rad'),
+    ]) {
+      final then = _vo2(a, basis, kind), now = _vo2(a, today, kind);
+      if (then == null || now == null) continue;
+      ratios.add(then / now);
+      String f(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+      notes.add('VO₂max $label ${f(then)} → ${f(now)}');
+    }
+    if (ratios.isEmpty) return null;
+    // A watch estimate; more than ±10 % in one season is not plausible.
+    final factor = (ratios.reduce((x, y) => x + y) / ratios.length).clamp(
+      .9,
+      1.1,
+    );
+    return (factor: factor, note: notes.join(', '));
+  }
+
+  /// «−1,4 %» faster / «+2,4 %» slower than at the basis.
+  String get formChange {
+    final p = (formFactor - 1) * 100;
+    return '${p >= 0 ? '+' : '−'}${p.abs().toStringAsFixed(1).replaceAll('.', ',')} %';
   }
 
   static RaceEstimate? _candidate(

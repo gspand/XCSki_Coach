@@ -37,6 +37,7 @@ class GarminHistoryJob {
 
   final running = ValueNotifier<bool>(false);
   bool _stop = false;
+  int _retries = 0;
 
   /// Pause between requests, so a run of thousands of days stays polite.
   Duration pace = const Duration(milliseconds: 150);
@@ -49,7 +50,7 @@ class GarminHistoryJob {
   }
 
   /// Continues automatically when signed in and the account is assigned.
-  Future<void> resume() async {
+  Future<void> resume({bool now = false}) async {
     if (running.value) return;
     final a = archive;
     if (a.store.platform.appState('xc.account.garminPersonal.${a.athlete}') ==
@@ -57,7 +58,8 @@ class GarminHistoryJob {
       return;
     }
     final last = DateTime.tryParse(a.setting('lastSync') ?? '');
-    if (complete &&
+    if (!now &&
+        complete &&
         last != null &&
         DateTime.now().toUtc().difference(last) < const Duration(hours: 1)) {
       return;
@@ -151,9 +153,17 @@ class GarminHistoryJob {
         }
       }
     } catch (error) {
+      // Unexpected answers are retried a few times without waiting for the
+      // next app start; loaded days are skipped on the next pass.
+      final again = !_stop && _retries < 5;
+      if (again) _retries++;
       _report(
-        'Abruf unterbrochen ($error). Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.',
+        'Abruf unterbrochen ($error). Bereits geladene Tage bleiben gespeichert; '
+        '${again ? 'neuer Versuch in 2 Minuten.' : 'der Abruf setzt beim nächsten Start fort.'}',
       );
+      if (again) {
+        Timer(const Duration(minutes: 2), () => unawaited(resume(now: true)));
+      }
     } finally {
       client.close();
       running.value = false;

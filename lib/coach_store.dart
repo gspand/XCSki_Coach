@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:xc_coach/app/athlete_state_service.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/standalone_archive.dart';
 import 'package:xc_coach/database/platform_repository.dart';
@@ -84,8 +85,15 @@ class CoachStore {
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
-    weeklyBudgetOf: (athlete) =>
-        int.tryParse(platform.appState('xc.budget.$athlete.weeklyMinutes') ?? ''),
+    weeklyBudgetOf: (athlete) => int.tryParse(
+      platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+    ),
+    minuteCapsOf: (athlete) {
+      final bike = int.tryParse(
+        platform.appState('xc.limit.$athlete.cyclingMinutes') ?? '',
+      );
+      return {XcModality.cycling: ?bike};
+    },
     recoveryOf: (athlete, day) {
       final garmin = GarminArchive(this, athlete);
       return ObjectiveRecoveryContext.fromSeries(

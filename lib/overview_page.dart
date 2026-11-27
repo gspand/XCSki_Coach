@@ -18,10 +18,12 @@ import 'package:xc_coach/intelligence/training_need/goal_feasibility.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
+import 'form_compare.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'plan_actual.dart';
 import 'race_estimate.dart';
+import 'steiralauf_results.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 import 'training_targets.dart';
@@ -182,6 +184,16 @@ class _OverviewPageState extends State<OverviewPage> {
                       ),
                       const SizedBox(height: Gap.m - 4),
                       ..._development(context, grid),
+                      const SizedBox(height: Gap.l),
+                      Text('Stand im Vergleich', style: XcType.title(c)),
+                      const SizedBox(height: Gap.m - 4),
+                      _CompareCard(
+                        comparison: FormComparison.of(
+                          widget.store,
+                          widget.athlete,
+                          widget.day,
+                        ),
+                      ),
                       const SizedBox(height: Gap.l),
                       Text('Messungen und Erholung', style: XcType.title(c)),
                       const SizedBox(height: Gap.m - 4),
@@ -912,6 +924,11 @@ class _GoalCard extends StatelessWidget {
         : store.platform.appState('xc.goal.${goal!.id}.source');
     final soft = TextStyle(color: c.onHeroMuted, fontSize: 13.5, height: 1.35);
     final km = goal?.distanceKm;
+    final ambition = goal?.id == null
+        ? null
+        : store.platform.appState('xc.goal.${goal!.id}.ambition');
+    final steiralauf =
+        (goal?.name.toLowerCase().contains('steiralauf') ?? false) && km == 50;
     final estimate = km == null || goal!.modality.sportKey != 'langlauf'
         ? null
         : RaceEstimate.of(
@@ -941,6 +958,15 @@ class _GoalCard extends StatelessWidget {
               letterSpacing: -.5,
             ),
           ),
+          if (ambition != null && ambition.isNotEmpty)
+            Text(
+              'Ziel: $ambition',
+              style: TextStyle(
+                color: c.action,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           Text(
             goal == null
                 ? 'Rennen, Datum, Distanz, Technik und Zielzeit festlegen.'
@@ -984,9 +1010,15 @@ class _GoalCard extends StatelessWidget {
               ),
             ),
             Text(estimate.verdict, style: soft),
+            if (steiralauf)
+              Text(
+                'Mit dieser Zeit wärst du in ${top3Years(estimate.seconds)} von ${steiralaufResults.length} Steiraläufen Top 3 der AK gewesen.',
+                style: soft,
+              ),
             Text(
-              'Basis ${estimate.basisLabel}; auf ${deNumber(km!, 0)} km hochgerechnet (Riegel-Formel). '
-              'Strecke, Schnee und Wachs nicht berücksichtigt.',
+              'Basis ${estimate.basisLabel}; auf ${deNumber(km!, 0)} km hochgerechnet (Riegel-Formel)'
+              '${estimate.formNote == null ? '' : ', Form seither ${estimate.formChange} (${estimate.formNote})'}. '
+              'Ändert sich mit jeder Einheit, die Garmins VO₂max bewegt. Schnee und Wachs des Renntags sind offen.',
               style: soft.copyWith(fontSize: 12),
             ),
           ] else if (goal != null) ...[
@@ -1182,6 +1214,161 @@ class _WeekStrip extends StatelessWidget {
   }
 }
 
+class _CompareCard extends StatelessWidget {
+  const _CompareCard({required this.comparison});
+  final FormComparison comparison;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final cmp = comparison;
+    String date(CalendarDay d) => '${d.day}.${d.month}.';
+    String span(FormWindow w) =>
+        '${date(w.start)}–${date(w.end)}${w.end.year == cmp.now.end.year ? '' : w.end.year}';
+    String h(double v) => '${deNumber(v, 1)} h';
+    String opt(double? v, String unit, [int digits = 0]) =>
+        v == null ? '—' : '${deNumber(v, digits)}$unit';
+    // (label, value per window, higher is better)
+    final rows =
+        <
+          (
+            String,
+            String Function(FormWindow),
+            double? Function(FormWindow),
+            bool,
+          )
+        >[
+          ('Training', (w) => h(w.trainingHours), (w) => w.trainingHours, true),
+          ('davon Ski (Schnee)', (w) => h(w.skiHours), (w) => w.skiHours, true),
+          (
+            'Einheiten',
+            (w) => '${w.sessions}',
+            (w) => w.sessions.toDouble(),
+            true,
+          ),
+          (
+            'Ruhepuls Ø',
+            (w) => opt(w.restingHr, ' bpm'),
+            (w) => w.restingHr,
+            false,
+          ),
+          ('HRV nachts Ø', (w) => opt(w.hrv, ' ms'), (w) => w.hrv, true),
+          (
+            'Schlaf Ø',
+            (w) => opt(w.sleepHours, ' h', 1),
+            (w) => w.sleepHours,
+            true,
+          ),
+          ('VO₂max (Garmin)', (w) => opt(w.vo2, '', 1), (w) => w.vo2, true),
+        ];
+    Widget cell(
+      String text, {
+      bool head = false,
+      Color? color,
+      TextAlign? align,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+      child: Text(
+        text,
+        textAlign: align ?? TextAlign.right,
+        style: head
+            ? XcType.label(c)
+            : XcType.number(c).copyWith(color: color ?? c.ink),
+      ),
+    );
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    Widget versus(String shown, double? now, double? then, bool up) {
+      String? delta;
+      Color? color;
+      if (now != null && then != null && then != 0) {
+        final change = (now - then) / then * 100;
+        delta =
+            '${narrow ? '' : 'jetzt '}${change >= 0 ? '+' : '−'}${deNumber(change.abs(), 0)} %';
+        if (change.abs() >= 3) color = (change > 0) == up ? c.ok : c.warn;
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(shown, style: XcType.number(c).copyWith(color: c.muted)),
+            if (delta != null)
+              Text(
+                delta,
+                style: XcType.small(c).copyWith(
+                  fontSize: 12,
+                  color: color ?? c.muted,
+                  fontWeight: color == null ? null : FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return XcCard(
+      title: 'Jetzt, Vormonat und Vorjahr',
+      period: 'Je 28 Tage · Garmin',
+      icon: Icons.compare_arrows,
+      source:
+          '${narrow ? 'Jetzt ${span(cmp.now)}, Vormonat ${span(cmp.previousMonth)}, Vorjahr ${span(cmp.previousYear)}. ' : ''}'
+          'Vorjahr = dieselben 28 Tage vor 52 Wochen. Prozent: Veränderung von jetzt gegenüber der Spalte; grün/ocker ab 3 % besser/schlechter. '
+          'Fehlende Garmin-Werte bleiben „—“ (Uhr nicht getragen oder noch nicht geladen).',
+      child: Table(
+        columnWidths: {0: FlexColumnWidth(narrow ? 1.3 : 1.5)},
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.line)),
+            ),
+            children: [
+              cell('', head: true),
+              cell(narrow ? 'JETZT' : 'JETZT\n${span(cmp.now)}', head: true),
+              cell(
+                narrow ? 'VORMON.' : 'VORMONAT\n${span(cmp.previousMonth)}',
+                head: true,
+              ),
+              cell(
+                narrow ? 'VORJAHR' : 'VORJAHR\n${span(cmp.previousYear)}',
+                head: true,
+              ),
+            ],
+          ),
+          for (final (label, text, value, up) in rows)
+            TableRow(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: c.line)),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Text(
+                    label,
+                    style: XcType.small(c).copyWith(color: c.ink),
+                  ),
+                ),
+                cell(text(cmp.now)),
+                versus(
+                  text(cmp.previousMonth),
+                  value(cmp.now),
+                  value(cmp.previousMonth),
+                  up,
+                ),
+                versus(
+                  text(cmp.previousYear),
+                  value(cmp.now),
+                  value(cmp.previousYear),
+                  up,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({
     required this.store,
@@ -1262,7 +1449,7 @@ class _ProfileCard extends StatelessWidget {
         (ski['n'] as int) == 0
             ? 'keine Skieinheit'
             : '${deNumber(((ski['m'] as num?) ?? 0) / 1000)} km · ${ski['n']} Einheiten · längste ${formatMinutes(((ski['longest'] as int?) ?? 0) ~/ 60)}',
-        'aufgezeichnet (Strava-Archiv)',
+        'aufgezeichnet (Garmin und Ercolina)',
       ),
     ];
     return XcCard(
