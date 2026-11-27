@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
@@ -10,12 +12,12 @@ import 'package:xc_coach/intelligence/xc_athlete_state/evidence_model.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _pale = Color(0xffb0c1b7),
-    _warn = Color(0xff9a5b13);
+Color get _ink => activePalette.ink;
+Color get _muted => activePalette.muted;
+Color get _border => activePalette.line;
+Color get _green => activePalette.accent;
+Color get _pale => activePalette.planned;
+Color get _warn => activePalette.warn;
 
 /// Cards that put every stored data family of an athlete on the overview.
 /// Each card shows measured values with units and date, or names exactly
@@ -230,7 +232,7 @@ class DashboardInsights {
                       : e.daysSinceLastSession == 0
                       ? 'heute'
                       : 'vor ${e.daysSinceLastSession} T',
-                  style: const TextStyle(color: _muted, fontSize: 12),
+                  style: TextStyle(color: _muted, fontSize: 12),
                 ),
               ],
             ),
@@ -242,14 +244,14 @@ class DashboardInsights {
               value: e.durationSeconds28d / most,
               minHeight: 6,
               color: e.modality.isSkiing ? _green : _pale,
-              backgroundColor: const Color(0xffeef2ee),
+              backgroundColor: activePalette.surfaceMuted,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             '7 T ${_dur(e.durationSeconds7d)} · 28 T ${_dur(e.durationSeconds28d)} (${e.sessionCount28d}×) · 90 T ${_dur(e.durationSeconds90d)} (${e.sessionCount90d}×)'
             '${e.distanceMetres28d == null ? '' : ' · ${_n(e.distanceMetres28d! / 1000, 1)} km'}',
-            style: const TextStyle(color: _muted, fontSize: 12),
+            style: TextStyle(color: _muted, fontSize: 12),
           ),
         ],
         if (state.skiExposure.totalNonSkiDurationSeconds28d > 0)
@@ -406,7 +408,7 @@ class DashboardInsights {
           _Row(b.label, '${_n(b.value, b.value >= 100 ? 0 : 1)} ${b.unit}'),
           Text(
             '${b.modality.label} · ${_day(b.achievedAt)}',
-            style: const TextStyle(color: _muted, fontSize: 12),
+            style: TextStyle(color: _muted, fontSize: 12),
           ),
           if (b.caveat != null) _Note(b.caveat!, warn: true),
         ],
@@ -460,7 +462,7 @@ class DashboardInsights {
                     width: 64,
                     child: Text(
                       '${names[m.month - 1]} ${m.year % 100}',
-                      style: const TextStyle(fontSize: 12, color: _muted),
+                      style: TextStyle(fontSize: 12, color: _muted),
                     ),
                   ),
                   Expanded(
@@ -677,7 +679,7 @@ class InsightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: activePalette.surface,
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: _border),
     ),
@@ -692,7 +694,7 @@ class InsightCard extends StatelessWidget {
             Expanded(
               child: Text(
                 kicker,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
@@ -705,7 +707,7 @@ class InsightCard extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 21,
             fontWeight: FontWeight.w700,
             letterSpacing: -.6,
@@ -852,10 +854,10 @@ class _Figure extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(fontSize: 12, color: _muted)),
+      Text(label, style: TextStyle(fontSize: 12, color: _muted)),
       Text(
         value,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: _ink,
@@ -876,7 +878,7 @@ class _Row extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(color: _muted)),
+            child: Text(label, style: TextStyle(color: _muted)),
           ),
           const SizedBox(width: 12),
           ConstrainedBox(
@@ -884,7 +886,7 @@ class _Row extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(fontWeight: FontWeight.w600, color: _ink),
+              style: TextStyle(fontWeight: FontWeight.w600, color: _ink),
             ),
           ),
         ],
@@ -901,7 +903,10 @@ class _Sub extends StatelessWidget {
     padding: const EdgeInsets.only(top: 12, bottom: 2),
     child: Text(
       text,
-      style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+      style: TextStyle(
+        fontWeight: FontWeight.w700,
+        color: XcColors.of(context).ink,
+      ),
     ),
   );
 }
@@ -932,7 +937,7 @@ Widget _legend(Color color, String text) => Row(
       ),
     ),
     const SizedBox(width: 5),
-    Text(text, style: const TextStyle(fontSize: 12, color: _muted)),
+    Text(text, style: TextStyle(fontSize: 12, color: _muted)),
   ],
 );
 

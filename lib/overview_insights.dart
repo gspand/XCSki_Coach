@@ -325,6 +325,15 @@ class GoalPathCard extends StatelessWidget {
                   height: 170,
                   unit: 'h',
                   format: _clock,
+                  tickSteps: const [
+                    1 / 60,
+                    2 / 60,
+                    5 / 60,
+                    10 / 60,
+                    15 / 60,
+                    30 / 60,
+                    1,
+                  ],
                   area: true,
                   band: steiralauf ? (q1, q3, c.ok, 'Platz 3 AK') : null,
                   series: [
@@ -440,6 +449,7 @@ class SeasonCard extends StatelessWidget {
             height: 170,
             unit: 'h',
             zeroBased: true,
+            monthAxis: true,
             series: [
               (
                 name(current),

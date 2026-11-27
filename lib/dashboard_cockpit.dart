@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -14,15 +16,15 @@ import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'today_home.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _pale = Color(0xffb0c1b7),
-    _warn = Color(0xff9a5b13),
-    _alert = Color(0xffa3402e),
-    _blue = Color(0xff3c6e9a),
-    _sand = Color(0xffc49a4a);
+Color get _ink => activePalette.ink;
+Color get _muted => activePalette.muted;
+Color get _border => activePalette.line;
+Color get _green => activePalette.accent;
+Color get _pale => activePalette.planned;
+Color get _warn => activePalette.warn;
+Color get _alert => activePalette.alert;
+Color get _blue => activePalette.power;
+Color get _sand => activePalette.sports[2];
 
 /// Everything that matters at one glance: the week of the coach, load,
 /// recovery, volume with its data gaps, and the latest sessions.
@@ -213,7 +215,7 @@ class RecoveryTile extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           if (measured.isEmpty)
-            const Text(
+            Text(
               'Keine Garmin-Werte der letzten Nacht.',
               style: TextStyle(color: _muted),
             )
@@ -226,7 +228,7 @@ class RecoveryTile extends StatelessWidget {
                 : 'Vergleich mit deiner Basis der letzten bis zu 28 Nächte.',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11.5, color: _muted),
+            style: TextStyle(fontSize: 11.5, color: _muted),
           ),
         ],
       ),
@@ -292,7 +294,7 @@ class _WeekTimeline extends StatelessWidget {
       expand: !compact,
       trailing: Text(
         '${_hm(planned)} geplant · $intense intensiv',
-        style: const TextStyle(color: _muted, fontSize: 12.5),
+        style: TextStyle(color: _muted, fontSize: 12.5),
       ),
       child: compact
           ? Column(children: days)
@@ -362,13 +364,13 @@ class _DayColumn extends StatelessWidget {
                 '${_short(day.title)}${done > 0 ? ' · ${_hm(done)} absolviert' : ''}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, color: _ink),
+                style: TextStyle(fontSize: 13, color: _ink),
               ),
             ),
             const SizedBox(width: 8),
             Text(
               hasMinutes ? _hm(day.minutes) : '—',
-              style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+              style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
             ),
           ],
         ),
@@ -378,10 +380,12 @@ class _DayColumn extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: BoxDecoration(
-        color: isToday ? const Color(0xffeef5e3) : const Color(0xfff6f8f5),
+        color: isToday
+            ? activePalette.accent.withValues(alpha: .1)
+            : activePalette.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isToday ? const Color(0xff9cc46a) : _border,
+          color: isToday ? activePalette.accent : _border,
           width: isToday ? 1.5 : 1,
         ),
       ),
@@ -396,14 +400,11 @@ class _DayColumn extends StatelessWidget {
                   isToday ? 'Heute' : '$weekday ${day.day.day}.',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: _ink,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
                 ),
               ),
               if (day.fixed)
-                const Icon(Icons.push_pin_outlined, size: 13, color: _muted),
+                Icon(Icons.push_pin_outlined, size: 13, color: _muted),
             ],
           ),
           const SizedBox(height: 6),
@@ -430,13 +431,13 @@ class _DayColumn extends StatelessWidget {
               _short(day.title),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, height: 1.2, color: _ink),
+              style: TextStyle(fontSize: 12.5, height: 1.2, color: _ink),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             hasMinutes ? _hm(day.minutes) : '—',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: _ink,
@@ -448,7 +449,7 @@ class _DayColumn extends StatelessWidget {
                 '${_hm(done)} absolviert',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: _green),
+                style: TextStyle(fontSize: 11.5, color: _green),
               ),
             ),
         ],
@@ -494,7 +495,7 @@ class _LoadCard extends StatelessWidget {
       icon: Icons.show_chart,
       onOpen: onOpen,
       child: last == null
-          ? const Text(
+          ? Text(
               'Noch keine Lastreihe. Herzfrequenz mit HFmax/Ruhepuls oder RPE nach den Einheiten erfassen.',
               style: TextStyle(color: _muted),
             )
@@ -523,7 +524,7 @@ class _LoadCard extends StatelessWidget {
                 if (trend != null)
                   Text(
                     '${trend >= 0 ? '+' : '−'}${trend.abs().round()} $unit akut zur Vorwoche',
-                    style: const TextStyle(fontSize: 12, color: _muted),
+                    style: TextStyle(fontSize: 12, color: _muted),
                   ),
                 const SizedBox(height: 6),
                 Expanded(
@@ -561,7 +562,7 @@ class _VolumeCard extends StatelessWidget {
   final CalendarDay weekStart;
   final VoidCallback? onOpen;
 
-  static const groups = [
+  static List<(String, Color)> get groups => [
     ('Ski/Ercolina', _green),
     ('Rad', _blue),
     ('Laufen', _sand),
@@ -595,7 +596,7 @@ class _VolumeCard extends StatelessWidget {
       onOpen: onOpen,
       trailing: Text(
         '${total.toStringAsFixed(1).replaceFirst('.', ',')} h',
-        style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+        style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -673,7 +674,7 @@ class _HistoryCardState extends State<_HistoryCard> {
         kicker: 'TRAININGSHISTORIE',
         icon: Icons.history,
         onOpen: widget.onOpen,
-        child: const Text(
+        child: Text(
           'Noch keine Einheiten im Trainingsbuch.',
           style: TextStyle(color: _muted),
         ),
@@ -713,7 +714,7 @@ class _HistoryCardState extends State<_HistoryCard> {
       onOpen: widget.onOpen,
       trailing: Text(
         '${h(total)} · ${sessions.length} Einheiten',
-        style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+        style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -734,7 +735,7 @@ class _HistoryCardState extends State<_HistoryCard> {
                   flex: n,
                   child: Container(
                     padding: const EdgeInsets.only(left: 4, top: 4),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(left: BorderSide(color: _border)),
                     ),
                     child: Text.rich(
@@ -742,7 +743,7 @@ class _HistoryCardState extends State<_HistoryCard> {
                         children: [
                           TextSpan(
                             text: '$year\n',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: _ink,
                             ),
@@ -756,7 +757,7 @@ class _HistoryCardState extends State<_HistoryCard> {
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: _muted),
+                      style: TextStyle(fontSize: 11.5, color: _muted),
                     ),
                   ),
                 ),
@@ -771,7 +772,7 @@ class _HistoryCardState extends State<_HistoryCard> {
               if (empty > 0)
                 Text(
                   '$empty Monate ohne Aufzeichnung (schraffiert)',
-                  style: const TextStyle(fontSize: 11.5, color: _warn),
+                  style: TextStyle(fontSize: 11.5, color: _warn),
                 ),
             ],
           ),
@@ -829,7 +830,7 @@ class _RecoveryTrends extends StatelessWidget {
                       m.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: _muted),
+                      style: TextStyle(fontSize: 12.5, color: _muted),
                     ),
                   ),
                   Expanded(
@@ -847,7 +848,7 @@ class _RecoveryTrends extends StatelessWidget {
                       ),
                       textAlign: TextAlign.right,
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: _ink,
                         fontSize: 13,
@@ -858,7 +859,7 @@ class _RecoveryTrends extends StatelessWidget {
               ),
             ),
           if (days < 7)
-            const Text(
+            Text(
               'Garmin liefert die Vergangenheit nicht über die laufende Verbindung. Historie über „Mit Garmin anmelden“ laden.',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -885,7 +886,7 @@ class _RecentCard extends StatelessWidget {
       onOpen: onOpen,
       openLabel: 'Trainingsbuch',
       child: recent.isEmpty
-          ? const Text(
+          ? Text(
               'Keine Einheit ab 5 Minuten in den letzten 12 Wochen.',
               style: TextStyle(color: _muted),
             )
@@ -899,7 +900,7 @@ class _RecentCard extends StatelessWidget {
                           width: 46,
                           child: Text(
                             '${s.startedAtLocal.day}.${s.startedAtLocal.month}.',
-                            style: const TextStyle(fontSize: 12, color: _muted),
+                            style: TextStyle(fontSize: 12, color: _muted),
                           ),
                         ),
                         Expanded(
@@ -907,7 +908,7 @@ class _RecentCard extends StatelessWidget {
                             s.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: _ink),
+                            style: TextStyle(fontSize: 13, color: _ink),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -924,7 +925,7 @@ class _RecentCard extends StatelessWidget {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: _ink,
@@ -960,10 +961,10 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: activePalette.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: _border),
+      side: BorderSide(color: _border),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -982,7 +983,7 @@ class _Card extends StatelessWidget {
                     kicker,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.1,
@@ -998,16 +999,16 @@ class _Card extends StatelessWidget {
                       openLabel!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xff5b4a9b),
+                        color: activePalette.accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
                 if (onOpen != null)
-                  const Icon(Icons.chevron_right, size: 18, color: _muted),
+                  Icon(Icons.chevron_right, size: 18, color: _muted),
               ],
             ),
             const SizedBox(height: 10),
@@ -1027,7 +1028,7 @@ class _Figure extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(fontSize: 12, color: _muted)),
+      Text(label, style: TextStyle(fontSize: 12, color: _muted)),
       Text(
         value,
         maxLines: 1,
@@ -1053,7 +1054,7 @@ class _Line extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(label, style: const TextStyle(color: _muted)),
+          child: Text(label, style: TextStyle(color: _muted)),
         ),
         Text(
           value,
@@ -1081,7 +1082,7 @@ class _Legend extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 4),
-      Text(text, style: const TextStyle(fontSize: 11.5, color: _muted)),
+      Text(text, style: TextStyle(fontSize: 11.5, color: _muted)),
     ],
   );
 }

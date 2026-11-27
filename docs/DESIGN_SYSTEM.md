@@ -51,22 +51,25 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | `XcCard` | Karte mit Symbol, Titel, Untertitel (Zeitraum · Quelle), Kennzahl mit Einheit, Inhalt, Fußnote und Detail-Link |
 | `DataState` | Einheitlicher Hinweis für „keine Werte“ / „nicht kalibriert“ |
 | `Legend` | Farbfeld + Text, umbrechend |
-| `XcLineChart` | Zeitreihen mit echten Lücken, Achsenwerten, Datumsachse, Tipp-Auswahl mit Ablesewert, Semantics-Text aller Werte; nicht-negative Daten bekommen nie eine negative Achse |
-| `XcLineChart` – Optionen | `format` (z. B. Rennzeit 2:36), `band` (schattierter Bereich mit Beschriftung: persönlicher Normalbereich, Platz 3 AK), `area` (Verlauf unter der Hauptlinie), echte Strichlinien für Referenzen (Zielzeit, frühere Saisons); Punkte nur bei bis zu 30 Werten, der letzte Wert immer markiert |
+| `XcLineChart` | Zeitreihen mit echten Lücken (einzelne Werte zwischen Lücken als Punkt), runder y-Achse (`niceAxis`: 1, 2, 2,5, 5 × 10ⁿ oder eigene Schritte), verteilter Datumsachse (Tag, ab 300 Tagen Monat + Jahr), Fadenkreuz mit schwebendem Ablesefeld bei Maus-Hover, Tippen und Wischen; Semantics-Text aller Werte; nicht-negative Daten bekommen nie eine negative Achse |
+| `XcLineChart` – Optionen | `format` (z. B. Rennzeit 2:36) mit `tickSteps` (Uhrzeitachse auf 5/10/15 min), `markers` (gestrichelte Referenzlinie mit Beschriftung, z. B. Form 0), `monthAxis` (Saisonvergleich nur Monate), `band` (schattierter Bereich mit Beschriftung: persönlicher Normalbereich, Platz 3 AK), `area` (Verlauf unter der Hauptlinie), echte Strichlinien für Referenzen (Zielzeit, frühere Saisons); Punkte nur bei bis zu 30 Werten, der letzte Wert immer markiert |
 | `KeyFigures` | Kennzahlenleiste auf Heute: Wert mit Einheit, Bedeutung darunter, Ampelpunkt (grün im Normalbereich/auf Kurs, ocker/rot abweichend) |
-| `XcBarChart` | gestapelte Wochenbalken (Plan als Umriss), höchstens ~5 Datumsmarken |
+| `XcBarChart` | gestapelte Wochenbalken (Plan als Umriss), runde Achse, höchstens ~5 Datumsmarken; Hover/Tippen hebt die Gruppe hervor und zeigt je Balken (`barNames`) bzw. je Segment (`segmentNames`) die Werte |
 | `XcShareBar` | 100-%-Anteile (HF-Zonen) mit beschrifteten Anteilen |
-| `XcLactateChart` | Laktat über Belastung: Punkte = echte Proben, Linien verbinden nur Proben, senkrechte Linien = benannte Schwellen (LTP1/LTP2) des jüngsten Tests |
+| `XcLactateChart` | Laktat über Belastung: Punkte = echte Proben, monotone Kurve durch die Proben (Fritsch–Carlson, erfindet keine Spitzen oder Dellen), jüngster Test kräftig, ältere blass; 2 und 4 mmol/L gestrichelt; Schwellen als beschriftete Marken mit Wert („LT2 232“); Hover zeigt Probe mit Belastung und Laktat |
 | `PhaseBar` | Ablauf einer Einheit (Einrollen, Hauptteil/Intervalle, Pausen, Ausrollen) mit Vorgabe je Abschnitt |
+| Fitness, Ermüdung und Form | Last 42 T (Fitness) und 7 T (Ermüdung), darunter Form = (Fitness − Ermüdung) ÷ Fitness in % mit Aufbau-Band (−30 bis −10 %) und Einordnung nach intervals.icu |
+| Intensität je Woche | locker (Z1–Z2) / mittel (Z3) / hart (Z4–Z5) / ohne Puls je Woche; Sekundenpuls, sonst ganze Einheit nach Ø-Puls (Session-Methode) |
+| `PaletteScope` / `activePalette` | hält die Palette für Painter und ältere Helfer ohne `BuildContext` aktuell und baut beim Wechsel hell/dunkel alles neu auf |
 | `Period` | gemeinsamer Zeitraumfilter 4 Wochen / 12 Wochen / Saison (ab 1. Mai) |
 
 ## Diagramm-Vertrag
 
-1. Achsen mit Werten und Einheit, Zeitachse mit Datum.
+1. Achsen auf runden Werten mit Einheit, Zeitachse mit mehreren Datumsmarken; jeder Wert per Hover/Tippen ablesbar.
 2. Fehlende Messungen sind Lücken, keine Nullen.
 3. Geschätzte Werte sind benannt (z. B. „≈ 147 W aus aktuellen Fahrten“), gemessene als Punkte.
 4. Jede Diagrammkarte nennt Zeitraum, Methode und Quelle und führt zur Detailansicht.
 
 ## Hell / Dunkel
 
-Umschalten über das Profilmenü („Dunkle Darstellung“ / „Helle Darstellung“), gespeichert als `xc.ui.theme`. Beide Modi nutzen dieselbe Theme-Basis, nur die Tokens wechseln. Neue Komponenten (Heute, Wochenstreifen, Vorgaben, 14-Tage-Plan, Tagebuch) sind für beide Modi gestaltet; ältere Detailansichten siehe [UI_REVIEW.md](UI_REVIEW.md).
+Umschalten über das Profilmenü („Dunkle Darstellung“ / „Helle Darstellung“), gespeichert als `xc.ui.theme`. Beide Modi nutzen dieselbe Theme-Basis, nur die Tokens wechseln. Neue Komponenten (Heute, Wochenstreifen, Vorgaben, 14-Tage-Plan, Tagebuch) sind für beide Modi gestaltet. Seit 0.22.0 nutzen auch Analyse, Garmin-Kacheln, Datenstand und Garmin-Panels die gemeinsame Palette statt fester Farben; ältere Detailansichten siehe [UI_REVIEW.md](UI_REVIEW.md).

@@ -9,6 +9,8 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 
@@ -16,11 +18,11 @@ import 'coach_store.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _warn = Color(0xff9a5b13),
-    _paper = Color(0xfff3f5f0);
+Color get _ink => activePalette.ink;
+Color get _muted => activePalette.muted;
+Color get _border => activePalette.line;
+Color get _warn => activePalette.warn;
+Color get _paper => activePalette.page;
 
 typedef SourceCount = ({
   String source,
@@ -246,7 +248,7 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
               const SizedBox(height: 8),
               Text(
                 'Zeitraum ${d(status.from)} bis ${d(status.to)} · ${status.periodDays} Tage',
-                style: const TextStyle(color: _muted),
+                style: TextStyle(color: _muted),
               ),
               const SizedBox(height: 16),
               _Section(
@@ -385,7 +387,7 @@ class _Section extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 14),
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: activePalette.surface,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: _border),
     ),
@@ -394,14 +396,14 @@ class _Section extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: _ink,
           ),
         ),
         const SizedBox(height: 4),
-        Text(note, style: const TextStyle(color: _muted, height: 1.35)),
+        Text(note, style: TextStyle(color: _muted, height: 1.35)),
         const SizedBox(height: 8),
         child,
       ],

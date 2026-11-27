@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
 import 'garmin_personal.dart';
 
@@ -83,7 +85,7 @@ class GarminTrainingStatus extends StatelessWidget {
         : DateTime.fromMicrosecondsSinceEpoch(last['started_at_utc_us'] as int);
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xffe6efea),
+        color: activePalette.surfaceMuted,
         borderRadius: BorderRadius.circular(18),
       ),
       padding: const EdgeInsets.all(18),
@@ -92,7 +94,7 @@ class GarminTrainingStatus extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.watch_outlined, color: Color(0xff17634f)),
+              Icon(Icons.watch_outlined, color: activePalette.accent),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(

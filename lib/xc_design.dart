@@ -15,6 +15,43 @@ abstract final class Radii {
   static const card = 16.0, chip = 10.0, bar = 3.0;
 }
 
+/// Palette of the current theme for painters and helpers without a
+/// BuildContext; the app root keeps it in sync with light or dark mode.
+XcColors activePalette = XcColors.light;
+
+/// Keeps [activePalette] in step with the theme. When light and dark
+/// switch, every element below is rebuilt once so that helpers reading the
+/// palette directly follow along.
+class PaletteScope extends StatefulWidget {
+  const PaletteScope({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<PaletteScope> createState() => _PaletteScopeState();
+}
+
+class _PaletteScopeState extends State<PaletteScope> {
+  XcColors? last;
+
+  static void _rebuild(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(_rebuild);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = XcColors.of(context);
+    activePalette = palette;
+    if (last != null && !identical(last, palette)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.visitChildElements(_rebuild);
+      });
+    }
+    last = palette;
+    return widget.child;
+  }
+}
+
 /// Semantic and data colors. Data colors keep their meaning everywhere:
 /// heart rate orange, power blue, lactate violet.
 @immutable
@@ -362,7 +399,142 @@ class Legend extends StatelessWidget {
 /// A point of a series; null value = gap, never zero.
 typedef ChartPoint = ({DateTime x, double? y});
 
-/// Line chart with labelled y-range, date ends, gaps and a tap readout.
+/// Round axis: bounds and ticks on 1, 2, 2.5, 5 × 10ⁿ (or on [steps]).
+({double lo, double hi, List<double> ticks}) niceAxis(
+  double lo,
+  double hi, {
+  int target = 4,
+  List<double>? steps,
+}) {
+  if (hi - lo < 1e-9) {
+    final d = lo.abs() < 1e-9 ? 1.0 : lo.abs() * .1;
+    lo -= d;
+    hi += d;
+  }
+  final raw = (hi - lo) / target;
+  double step;
+  if (steps != null) {
+    step = steps.firstWhere((v) => v >= raw, orElse: () => steps.last);
+  } else {
+    final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+    final f = raw / mag;
+    step =
+        (f <= 1
+            ? 1
+            : f <= 2
+            ? 2
+            : f <= 2.5
+            ? 2.5
+            : f <= 5
+            ? 5
+            : 10) *
+        mag;
+  }
+  final a = (lo / step).floor() * step, b = (hi / step).ceil() * step;
+  return (
+    lo: a,
+    hi: b,
+    ticks: [for (var v = a; v <= b + step * .001; v += step) v],
+  );
+}
+
+const _shortMonths = [
+  'Jan',
+  'Feb',
+  'Mär',
+  'Apr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Dez',
+];
+
+/// Date label for an axis: day for short spans, month for long ones.
+String axisDate(DateTime t, {required bool long}) => long
+    ? '${_shortMonths[t.month - 1]} ${(t.year % 100).toString().padLeft(2, '0')}'
+    : '${t.day}.${t.month}.';
+
+TextStyle _axisStyle(XcColors c) => TextStyle(
+  fontFamily: 'Roboto',
+  fontSize: 11.5,
+  color: c.muted,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
+
+/// Floating readout drawn on a chart: a title and colored value rows.
+void _paintTooltip(
+  Canvas canvas,
+  Size size,
+  XcColors c,
+  double anchorX,
+  String title,
+  List<(Color, String)> rows,
+) {
+  final tp = TextPainter(textDirection: TextDirection.ltr);
+  final lines = <TextPainter>[];
+  tp.text = TextSpan(
+    text: title,
+    style: TextStyle(
+      fontFamily: 'Roboto',
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: c.onHero,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
+  );
+  tp.layout();
+  var width = tp.width;
+  for (final (_, text) in rows) {
+    final l = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 12,
+          color: c.onHero,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    )..layout();
+    lines.add(l);
+    width = math.max(width, l.width + 14);
+  }
+  const pad = 8.0, lineH = 17.0;
+  final boxW = width + 2 * pad;
+  final boxH = pad * 2 + tp.height + rows.length * lineH;
+  var x = anchorX + 12;
+  if (x + boxW > size.width) x = anchorX - 12 - boxW;
+  x = x.clamp(0, math.max(0, size.width - boxW)).toDouble();
+  final box = RRect.fromRectAndRadius(
+    Rect.fromLTWH(x, 2, boxW, boxH),
+    const Radius.circular(8),
+  );
+  canvas.drawRRect(
+    box.shift(const Offset(0, 2)),
+    Paint()
+      ..color = Colors.black.withValues(alpha: .18)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+  );
+  canvas.drawRRect(box, Paint()..color = c.hero.withValues(alpha: .96));
+  tp.paint(canvas, Offset(x + pad, 2 + pad));
+  for (final (i, (color, _)) in rows.indexed) {
+    final top = 2 + pad + tp.height + i * lineH + 3;
+    canvas.drawCircle(
+      Offset(x + pad + 4, top + lines[i].height / 2),
+      4,
+      Paint()..color = color,
+    );
+    lines[i].paint(canvas, Offset(x + pad + 14, top));
+  }
+}
+
+/// Line chart: round y-axis, distributed date axis, gaps stay gaps,
+/// hover / touch crosshair with a floating readout.
 class XcLineChart extends StatefulWidget {
   const XcLineChart({
     super.key,
@@ -374,7 +546,13 @@ class XcLineChart extends StatefulWidget {
     this.format,
     this.band,
     this.area = false,
+    this.tickSteps,
+    this.markers = const [],
+    this.monthAxis = false,
   });
+
+  /// Month names without year on the date axis (season overlays).
+  final bool monthAxis;
 
   /// (name, color, points, dashed).
   final List<(String, Color, List<ChartPoint>, bool)> series;
@@ -392,6 +570,12 @@ class XcLineChart extends StatefulWidget {
   /// Fill the area under the first series.
   final bool area;
 
+  /// Allowed tick distances (e.g. minutes for a clock axis).
+  final List<double>? tickSteps;
+
+  /// Horizontal reference lines (value, color, label).
+  final List<(double, Color, String)> markers;
+
   String text(double v) => format?.call(v) ?? deNumber(v, digits);
 
   @override
@@ -407,39 +591,45 @@ class _XcLineChartState extends State<XcLineChart> {
     final all = [
       for (final s in widget.series)
         for (final p in s.$3)
-          if (p.y != null) p,
+          if (p.y != null) p.y!,
     ];
     if (all.isEmpty) {
       return const DataState('Keine Werte im gewählten Zeitraum.');
     }
     final first = widget.series.first.$3;
-    var lo = all.map((p) => p.y!).reduce(math.min);
-    var hi = all.map((p) => p.y!).reduce(math.max);
+    var lo = all.reduce(math.min);
+    var hi = all.reduce(math.max);
     if (widget.band case (final bLo, final bHi, _, _)) {
       lo = math.min(lo, bLo);
       hi = math.max(hi, bHi);
     }
-    if (widget.zeroBased) lo = math.min(0, lo);
-    if (hi - lo < 1e-6) {
-      hi += 1;
-      lo -= widget.zeroBased ? 0 : 1;
+    for (final m in widget.markers) {
+      lo = math.min(lo, m.$1);
+      hi = math.max(hi, m.$1);
     }
-    final pad = (hi - lo) * .08;
+    if (widget.zeroBased) lo = math.min(0, lo);
+    final axis = niceAxis(
+      lo,
+      hi,
+      steps: widget.tickSteps,
+      target: widget.height < 100 ? 2 : 4,
+    );
     // Non-negative data never gets a negative axis.
-    final yLo = widget.zeroBased
-            ? lo
-            : (lo >= 0 ? math.max(0.0, lo - pad) : lo - pad),
-        yHi = hi + pad;
-    String d(DateTime t) => '${t.day}.${t.month}.';
-    final sel = selected;
-    final readout = sel == null || sel >= first.length
-        ? null
-        : [
-            d(first[sel].x),
-            for (final s in widget.series)
-              if (sel < s.$3.length)
-                '${s.$1}: ${s.$3[sel].y == null ? 'kein Wert' : '${widget.text(s.$3[sel].y!)} ${widget.unit}'}',
-          ].join(' · ');
+    final yLo = lo >= 0 ? math.max(0.0, axis.lo) : axis.lo;
+    final ticks = [
+      for (final t in axis.ticks)
+        if (t >= yLo - 1e-9) t,
+    ];
+    final measure = TextPainter(textDirection: TextDirection.ltr);
+    var left = 0.0;
+    for (final t in ticks) {
+      measure
+        ..text = TextSpan(text: widget.text(t), style: _axisStyle(c))
+        ..layout();
+      left = math.max(left, measure.width);
+    }
+    left += 10;
+    String d(DateTime t) => '${t.day}.${t.month}.${t.year}';
     final lastValues = [
       for (final s in widget.series)
         () {
@@ -450,60 +640,52 @@ class _XcLineChartState extends State<XcLineChart> {
           return '${s.$1} zuletzt ${v == null ? 'kein Wert' : '${widget.text(v.y!)} ${widget.unit} am ${d(v.x)}'}';
         }(),
     ].join('; ');
+    void pick(double dx, double width) {
+      final i =
+          ((dx - left) / math.max(1, width - left - 7) * (first.length - 1))
+              .round()
+              .clamp(0, first.length - 1);
+      if (i != selected) setState(() => selected = i);
+    }
+
     return Semantics(
       label:
           'Verlauf ${widget.series.map((s) => s.$1).join(', ')} von ${d(first.first.x)} bis ${d(first.last.x)}, '
           'Bereich ${widget.text(lo)} bis ${widget.text(hi)} ${widget.unit}. $lastValues.'
           '${widget.band == null ? '' : ' ${widget.band!.$4}: ${widget.text(widget.band!.$1)} bis ${widget.text(widget.band!.$2)}.'}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: widget.height,
-            child: LayoutBuilder(
-              builder: (context, box) => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (e) => setState(
-                  () => selected =
-                      ((e.localPosition.dx - 44) /
-                              math.max(1, box.maxWidth - 44) *
-                              (first.length - 1))
-                          .round()
-                          .clamp(0, first.length - 1),
-                ),
-                child: CustomPaint(
-                  size: Size(box.maxWidth, widget.height),
-                  painter: _LinePainter(
-                    series: widget.series,
-                    lo: yLo,
-                    hi: yHi,
-                    colors: c,
-                    selected: sel,
-                    unit: widget.unit,
-                    digits: widget.digits,
-                    format: widget.text,
-                    band: widget.band,
-                    area: widget.area,
-                  ),
+      child: SizedBox(
+        height: widget.height + 22,
+        child: LayoutBuilder(
+          builder: (context, box) => MouseRegion(
+            onHover: (e) => pick(e.localPosition.dx, box.maxWidth),
+            onExit: (_) => setState(() => selected = null),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (e) => pick(e.localPosition.dx, box.maxWidth),
+              onHorizontalDragUpdate: (e) =>
+                  pick(e.localPosition.dx, box.maxWidth),
+              child: CustomPaint(
+                size: Size(box.maxWidth, widget.height + 22),
+                painter: _LinePainter(
+                  series: widget.series,
+                  lo: yLo,
+                  hi: axis.hi,
+                  ticks: ticks,
+                  left: left,
+                  plotHeight: widget.height,
+                  colors: c,
+                  selected: selected,
+                  unit: widget.unit,
+                  format: widget.text,
+                  band: widget.band,
+                  area: widget.area,
+                  markers: widget.markers,
+                  monthAxis: widget.monthAxis,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: Gap.xs),
-          Row(
-            children: [
-              const SizedBox(width: 44),
-              Text(d(first.first.x), style: XcType.small(c)),
-              const Spacer(),
-              Text(d(first.last.x), style: XcType.small(c)),
-            ],
-          ),
-          if (readout != null)
-            Padding(
-              padding: const EdgeInsets.only(top: Gap.xs),
-              child: Text(readout, style: XcType.number(c)),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -514,81 +696,153 @@ class _LinePainter extends CustomPainter {
     required this.series,
     required this.lo,
     required this.hi,
+    required this.ticks,
+    required this.left,
+    required this.plotHeight,
     required this.colors,
     required this.selected,
     required this.unit,
-    required this.digits,
     required this.format,
     this.band,
     this.area = false,
+    this.markers = const [],
+    this.monthAxis = false,
   });
+  final bool monthAxis;
   final List<(String, Color, List<ChartPoint>, bool)> series;
-  final double lo, hi;
+  final double lo, hi, left, plotHeight;
+  final List<double> ticks;
   final XcColors colors;
   final int? selected;
   final String unit;
-  final int digits;
   final String Function(double) format;
   final (double, double, Color, String)? band;
   final bool area;
+  final List<(double, Color, String)> markers;
 
-  static void _dash(Canvas canvas, Path path, Paint pen) {
+  static void _dash(Canvas canvas, Path path, Paint pen, [double on = 5]) {
     for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 9) {
-        canvas.drawPath(m.extractPath(d, math.min(d + 5, m.length)), pen);
+      for (var d = 0.0; d < m.length; d += on + 4) {
+        canvas.drawPath(m.extractPath(d, math.min(d + on, m.length)), pen);
       }
     }
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 44.0;
-    final w = size.width - left, h = size.height - 8;
-    double y(double v) => 4 + h - (v - lo) / (hi - lo) * h;
-    final grid = Paint()
-      ..color = colors.line
-      ..strokeWidth = 1;
+    const top = 6.0;
+    final w = size.width - left - 7, h = plotHeight - top - 2;
+    final bottom = top + h;
+    double y(double v) => top + h - (v - lo) / (hi - lo) * h;
+    final c = colors;
     final tp = TextPainter(textDirection: TextDirection.ltr);
-    for (final v in [lo, (lo + hi) / 2, hi]) {
-      canvas.drawLine(Offset(left, y(v)), Offset(size.width, y(v)), grid);
+    for (final v in ticks) {
+      canvas.drawLine(
+        Offset(left, y(v)),
+        Offset(size.width, y(v)),
+        Paint()
+          ..color = c.line.withValues(alpha: v == ticks.first ? 1 : .55)
+          ..strokeWidth = 1,
+      );
       tp
-        ..text = TextSpan(
-          text: format(v),
-          style: TextStyle(
-            fontSize: 12,
-            color: colors.muted,
-            fontFamily: 'Roboto',
-          ),
-        )
+        ..text = TextSpan(text: format(v), style: _axisStyle(c))
         ..layout();
-      tp.paint(canvas, Offset(left - tp.width - 6, y(v) - tp.height / 2));
+      tp.paint(canvas, Offset(left - tp.width - 8, y(v) - tp.height / 2));
     }
     if (band case (final bLo, final bHi, final bColor, final bLabel)) {
-      final top = y(bHi), bottom = y(bLo);
+      final t = y(bHi), b = y(bLo);
       canvas.drawRect(
-        Rect.fromLTRB(left, top, size.width, bottom),
-        Paint()..color = bColor.withValues(alpha: .16),
+        Rect.fromLTRB(left, t, size.width, b),
+        Paint()..color = bColor.withValues(alpha: .13),
       );
+      for (final e in [t, b]) {
+        _dash(
+          canvas,
+          Path()
+            ..moveTo(left, e)
+            ..lineTo(size.width, e),
+          Paint()
+            ..color = bColor.withValues(alpha: .45)
+            ..strokeWidth = 1,
+          3,
+        );
+      }
       tp
         ..text = TextSpan(
           text: bLabel,
           style: TextStyle(
+            fontFamily: 'Roboto',
             fontSize: 11,
             color: bColor,
             fontWeight: FontWeight.w700,
-            fontFamily: 'Roboto',
           ),
         )
         ..layout();
-      tp.paint(canvas, Offset(left + 4, top + 2));
+      tp.paint(canvas, Offset(left + 6, t + 3));
     }
+    for (final (v, color, label) in markers) {
+      _dash(
+        canvas,
+        Path()
+          ..moveTo(left, y(v))
+          ..lineTo(size.width, y(v)),
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.4,
+      );
+      tp
+        ..text = TextSpan(
+          text: label,
+          style: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: 11,
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
+        )
+        ..layout();
+      tp.paint(canvas, Offset(size.width - tp.width - 4, y(v) - tp.height - 2));
+    }
+
+    // Date axis: evenly spread labels, first and last flush to the edges.
+    final ref = series.first.$3;
+    if (ref.isNotEmpty) {
+      final long = ref.last.x.difference(ref.first.x).inDays > 300;
+      final count = ref.length == 1
+          ? 1
+          : math.max(2, math.min(6, (w / 110).floor())).clamp(2, ref.length);
+      for (var k = 0; k < count; k++) {
+        final i = count == 1 ? 0 : (k * (ref.length - 1) / (count - 1)).round();
+        final x = left + (ref.length == 1 ? w / 2 : i / (ref.length - 1) * w);
+        tp
+          ..text = TextSpan(
+            text: monthAxis
+                ? _shortMonths[ref[i].x.month - 1]
+                : axisDate(ref[i].x, long: long),
+            style: _axisStyle(c),
+          )
+          ..layout();
+        final dx = k == 0 && count > 1
+            ? x
+            : k == count - 1 && count > 1
+            ? x - tp.width
+            : x - tp.width / 2;
+        tp.paint(canvas, Offset(dx, plotHeight + 5));
+        canvas.drawLine(
+          Offset(x, bottom),
+          Offset(x, bottom + 3),
+          Paint()..color = c.line,
+        );
+      }
+    }
+
     for (final (index, (_, color, points, dashed)) in series.indexed) {
       if (points.isEmpty) continue;
       final n = points.length;
       double x(int i) => left + (n == 1 ? w / 2 : i / (n - 1) * w);
       final pen = Paint()
         ..color = color
-        ..strokeWidth = dashed ? 1.8 : 2.4
+        ..strokeWidth = dashed ? 1.6 : 2.2
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
@@ -598,11 +852,17 @@ class _LinePainter extends CustomPainter {
       double? startX;
       void flush(double endX) {
         final p = path;
-        if (p == null || run < 2) return;
+        if (p == null) return;
+        if (run < 2) {
+          // A single value between gaps stays visible as a dot.
+          final m = p.getBounds().center;
+          canvas.drawCircle(m, 2.6, Paint()..color = color);
+          return;
+        }
         if (fill) {
           final under = Path.from(p)
-            ..lineTo(endX, 4 + h)
-            ..lineTo(startX!, 4 + h)
+            ..lineTo(endX, bottom)
+            ..lineTo(startX!, bottom)
             ..close();
           canvas.drawPath(
             under,
@@ -614,7 +874,7 @@ class _LinePainter extends CustomPainter {
                   color.withValues(alpha: .28),
                   color.withValues(alpha: .02),
                 ],
-              ).createShader(Rect.fromLTWH(left, 4, w, h)),
+              ).createShader(Rect.fromLTWH(left, top, w, h)),
           );
         }
         dashed ? _dash(canvas, p, pen) : canvas.drawPath(p, pen);
@@ -640,35 +900,55 @@ class _LinePainter extends CustomPainter {
         run++;
         // Dots only where single values matter; long series stay a line.
         if (!dashed && n <= 30) {
-          canvas.drawCircle(o, 2.6, Paint()..color = color);
+          canvas.drawCircle(o, 2.4, Paint()..color = color);
         }
       }
       flush(lastX);
       if (!dashed) {
         for (var i = n - 1; i >= 0; i--) {
           if (points[i].y case final v?) {
-            canvas.drawCircle(Offset(x(i), y(v)), 3.6, Paint()..color = color);
+            final o = Offset(x(i), y(v));
+            canvas.drawCircle(o, 5, Paint()..color = c.surface);
+            canvas.drawCircle(o, 3.6, Paint()..color = color);
             break;
           }
         }
       }
-      final s = selected;
-      if (s != null && s < n) {
-        canvas.drawLine(
-          Offset(x(s), 4),
-          Offset(x(s), 4 + h),
-          Paint()
-            ..color = colors.muted
-            ..strokeWidth = 1,
-        );
-        if (points[s].y != null) {
-          canvas.drawCircle(
-            Offset(x(s), y(points[s].y!)),
-            4.5,
-            Paint()..color = color,
-          );
+    }
+
+    final s = selected;
+    if (s != null && ref.isNotEmpty && s < ref.length) {
+      final n = ref.length;
+      final sx = left + (n == 1 ? w / 2 : s / (n - 1) * w);
+      canvas.drawLine(
+        Offset(sx, top),
+        Offset(sx, bottom),
+        Paint()
+          ..color = c.ink.withValues(alpha: .35)
+          ..strokeWidth = 1,
+      );
+      final rows = <(Color, String)>[];
+      for (final (name, color, points, _) in series) {
+        if (s >= points.length) continue;
+        final v = points[s].y;
+        if (v != null) {
+          final o = Offset(sx, y(v));
+          canvas.drawCircle(o, 6, Paint()..color = c.surface);
+          canvas.drawCircle(o, 4.5, Paint()..color = color);
         }
+        rows.add((
+          color,
+          '$name  ${v == null ? 'kein Wert' : '${format(v)} $unit'}',
+        ));
       }
+      _paintTooltip(
+        canvas,
+        size,
+        c,
+        sx,
+        '${ref[s].x.day}.${ref[s].x.month}.${ref[s].x.year}',
+        rows,
+      );
     }
   }
 
@@ -677,14 +957,16 @@ class _LinePainter extends CustomPainter {
 }
 
 /// Grouped bars from zero: per group several values (e.g. planned / done),
-/// each value optionally stacked (sports).
-class XcBarChart extends StatelessWidget {
+/// each value optionally stacked (sports). Hover shows the values.
+class XcBarChart extends StatefulWidget {
   const XcBarChart({
     super.key,
     required this.groups,
     required this.unit,
     this.height = 150,
     this.digits = 1,
+    this.barNames = const [],
+    this.segmentNames = const [],
   });
 
   /// (label, bars); a bar is a list of (value, color, outlined) segments.
@@ -693,33 +975,89 @@ class XcBarChart extends StatelessWidget {
   final double height;
   final int digits;
 
+  /// Name of the n-th bar of each group for the readout (e.g. Geplant).
+  final List<String> barNames;
+
+  /// Names of the stacked segments (e.g. sports) for the readout.
+  final List<String> segmentNames;
+
+  @override
+  State<XcBarChart> createState() => _XcBarChartState();
+}
+
+class _XcBarChartState extends State<XcBarChart> {
+  int? selected;
+
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
+    final groups = widget.groups;
     final totals = [
       for (final g in groups)
         for (final b in g.$2) b.fold(0.0, (a, s) => a + s.$1),
     ];
-    final top = totals.isEmpty ? 1.0 : math.max(1.0, totals.reduce(math.max));
+    final top = totals.isEmpty ? 1.0 : math.max(1e-6, totals.reduce(math.max));
+    final axis = niceAxis(0, top, target: widget.height < 120 ? 2 : 3);
+    final measure = TextPainter(textDirection: TextDirection.ltr);
+    var left = 0.0;
+    for (final t in axis.ticks) {
+      measure
+        ..text = TextSpan(
+          text: deNumber(t, t < 10 && t != t.roundToDouble() ? 1 : 0),
+          style: _axisStyle(c),
+        )
+        ..layout();
+      left = math.max(left, measure.width);
+    }
+    left += 10;
     final every = groups.length <= 8 ? 1 : (groups.length / 5).ceil();
+    void pick(double dx, double width) {
+      if (groups.isEmpty) return;
+      final i = ((dx - left) / math.max(1, width - left) * groups.length)
+          .floor()
+          .clamp(0, groups.length - 1);
+      if (i != selected) setState(() => selected = i);
+    }
+
     return Semantics(
       label: [
         for (final g in groups)
-          '${g.$1}: ${g.$2.map((b) => deNumber(b.fold(0.0, (a, s) => a + s.$1), digits)).join(' / ')} $unit',
+          '${g.$1}: ${g.$2.map((b) => deNumber(b.fold(0.0, (a, s) => a + s.$1), widget.digits)).join(' / ')} ${widget.unit}',
       ].join('; '),
       child: Column(
         children: [
           SizedBox(
-            height: height,
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _BarPainter(groups, top, c, unit, digits),
+            height: widget.height,
+            child: LayoutBuilder(
+              builder: (context, box) => MouseRegion(
+                onHover: (e) => pick(e.localPosition.dx, box.maxWidth),
+                onExit: (_) => setState(() => selected = null),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (e) => pick(e.localPosition.dx, box.maxWidth),
+                  child: CustomPaint(
+                    size: Size(box.maxWidth, widget.height),
+                    painter: _BarPainter(
+                      groups,
+                      axis.hi,
+                      axis.ticks,
+                      left,
+                      c,
+                      widget.unit,
+                      widget.digits,
+                      selected,
+                      widget.barNames,
+                      widget.segmentNames,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: Gap.xs),
           Row(
             children: [
-              const SizedBox(width: 40),
+              SizedBox(width: left),
               // At most about five date labels, each spanning its group of
               // bars, so they stay readable on a phone.
               for (var i = 0; i < groups.length; i += every)
@@ -730,7 +1068,7 @@ class XcBarChart extends StatelessWidget {
                     textAlign: every == 1 ? TextAlign.center : TextAlign.start,
                     maxLines: 1,
                     overflow: TextOverflow.clip,
-                    style: XcType.small(c).copyWith(fontSize: 12),
+                    style: _axisStyle(c),
                   ),
                 ),
             ],
@@ -742,69 +1080,119 @@ class XcBarChart extends StatelessWidget {
 }
 
 class _BarPainter extends CustomPainter {
-  _BarPainter(this.groups, this.top, this.colors, this.unit, this.digits);
+  _BarPainter(
+    this.groups,
+    this.top,
+    this.ticks,
+    this.left,
+    this.colors,
+    this.unit,
+    this.digits,
+    this.selected,
+    this.barNames,
+    this.segmentNames,
+  );
   final List<(String, List<List<(double, Color, bool)>>)> groups;
-  final double top;
+  final double top, left;
+  final List<double> ticks;
   final XcColors colors;
   final String unit;
   final int digits;
+  final int? selected;
+  final List<String> barNames, segmentNames;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 40.0;
-    final h = size.height - 6;
+    final h = size.height - 8;
+    double y(double v) => 6 + h - v / top * h;
     final tp = TextPainter(textDirection: TextDirection.ltr);
-    for (final v in [0.0, top / 2, top]) {
-      final y = 3 + h - v / top * h;
+    for (final v in ticks) {
       canvas.drawLine(
-        Offset(left, y),
-        Offset(size.width, y),
+        Offset(left, y(v)),
+        Offset(size.width, y(v)),
         Paint()
-          ..color = colors.line
+          ..color = colors.line.withValues(alpha: v == 0 ? 1 : .55)
           ..strokeWidth = 1,
       );
       tp
         ..text = TextSpan(
-          text: deNumber(v, v < 10 ? digits : 0),
-          style: TextStyle(
-            fontSize: 12,
-            color: colors.muted,
-            fontFamily: 'Roboto',
-          ),
+          text: deNumber(v, v < 10 && v != v.roundToDouble() ? 1 : 0),
+          style: _axisStyle(colors),
         )
         ..layout();
-      tp.paint(canvas, Offset(left - tp.width - 6, y - tp.height / 2));
+      tp.paint(canvas, Offset(left - tp.width - 8, y(v) - tp.height / 2));
     }
     if (groups.isEmpty) return;
     final slot = (size.width - left) / groups.length;
+    final sel = selected;
+    if (sel != null) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left + sel * slot, 0, slot, size.height),
+          const Radius.circular(6),
+        ),
+        Paint()..color = colors.ink.withValues(alpha: .06),
+      );
+    }
     for (final (gi, g) in groups.indexed) {
       final bars = g.$2.length;
-      final bw = math.min(18.0, slot * .7 / math.max(1, bars));
+      final bw = math.min(22.0, slot * .72 / math.max(1, bars));
       final start = left + gi * slot + (slot - bw * bars - 2 * (bars - 1)) / 2;
+      final dim = sel != null && sel != gi;
       for (final (bi, segments) in g.$2.indexed) {
-        var y = 3 + h;
+        var yy = y(0);
         final x = start + bi * (bw + 2);
-        for (final (v, color, outlined) in segments) {
+        final last = segments.lastIndexWhere((s) => s.$1 > 0);
+        for (final (si, (v, color, outlined)) in segments.indexed) {
           if (v <= 0) continue;
           final bh = v / top * h;
-          final r = Rect.fromLTWH(x, y - bh, bw, bh);
+          final r = Rect.fromLTWH(x, yy - bh, bw, bh);
+          final col = dim ? color.withValues(alpha: .45) : color;
           if (outlined) {
             canvas.drawRect(
               r.deflate(1),
               Paint()
-                ..color = color
+                ..color = col
                 ..style = PaintingStyle.stroke
-                ..strokeWidth = 2,
+                ..strokeWidth = 1.6,
             );
           } else {
+            final round = si == last
+                ? const Radius.circular(Radii.bar + 1)
+                : Radius.zero;
             canvas.drawRRect(
-              RRect.fromRectAndRadius(r, const Radius.circular(Radii.bar)),
-              Paint()..color = color,
+              RRect.fromRectAndCorners(r, topLeft: round, topRight: round),
+              Paint()..color = col,
             );
           }
-          y -= bh;
+          yy -= bh;
         }
       }
+    }
+    if (sel != null && sel < groups.length) {
+      final g = groups[sel];
+      final rows = <(Color, String)>[];
+      for (final (bi, segments) in g.$2.indexed) {
+        final total = segments.fold(0.0, (a, s) => a + s.$1);
+        final color = segments
+            .firstWhere((s) => s.$1 > 0, orElse: () => (0, colors.muted, false))
+            .$2;
+        final name = bi < barNames.length ? '${barNames[bi]}  ' : '';
+        if (segments.length > 1 && segmentNames.length >= segments.length) {
+          rows.add((color, '$name${deNumber(total, digits)} $unit gesamt'));
+          for (final (si, (v, col, _)) in segments.indexed) {
+            if (v > 0) {
+              rows.add((
+                col,
+                '${segmentNames[si]}  ${deNumber(v, digits)} $unit',
+              ));
+            }
+          }
+        } else {
+          rows.add((color, '$name${deNumber(total, digits)} $unit'));
+        }
+      }
+      _paintTooltip(canvas, size, colors, left + (sel + .5) * slot, g.$1, rows);
     }
   }
 
@@ -886,7 +1274,9 @@ class XcShareBar extends StatelessWidget {
 
 /// Measured points of step tests: load on x, lactate on y; points are real
 /// samples, the connecting line is marked as connection only.
-class XcLactateChart extends StatelessWidget {
+/// Lactate step tests: measured samples, a monotone curve through them,
+/// 2 and 4 mmol/L reference lines, thresholds, and a hover readout.
+class XcLactateChart extends StatefulWidget {
   const XcLactateChart({
     super.key,
     required this.tests,
@@ -901,101 +1291,265 @@ class XcLactateChart extends StatelessWidget {
   final double height;
 
   @override
+  State<XcLactateChart> createState() => _XcLactateChartState();
+}
+
+class _XcLactateChartState extends State<XcLactateChart> {
+  (int, int)? selected;
+
+  @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
+    final tests = widget.tests;
     final pts = [for (final t in tests) ...t.$3];
     if (pts.isEmpty) return const DataState('Kein Stufentest gespeichert.');
+    final xAxis = niceAxis(
+      pts.map((p) => p.$1).reduce(math.min),
+      pts.map((p) => p.$1).reduce(math.max),
+      target: 5,
+    );
+    final yAxis = niceAxis(
+      0,
+      math.max(4.5, pts.map((p) => p.$2).reduce(math.max)),
+      target: 4,
+    );
+    void pick(Offset o, Size size) {
+      final w = size.width - _lacLeft - 8, h = size.height - _lacBottom - 6;
+      (int, int)? best;
+      var bestD = 24.0 * 24;
+      for (final (ti, t) in tests.indexed) {
+        for (final (pi, p) in t.$3.indexed) {
+          final px = _lacLeft + (p.$1 - xAxis.lo) / (xAxis.hi - xAxis.lo) * w;
+          final py = 6 + h - p.$2 / yAxis.hi * h;
+          final d = (Offset(px, py) - o).distanceSquared;
+          if (d < bestD) {
+            bestD = d;
+            best = (ti, pi);
+          }
+        }
+      }
+      if (best != selected) setState(() => selected = best);
+    }
+
     return Semantics(
       label: [
         for (final t in tests)
-          '${t.$1}: ${t.$3.map((p) => '${deNumber(p.$1, 1)} $unit ${deNumber(p.$2, 1)} mmol/L').join(', ')}',
+          '${t.$1}: ${t.$3.map((p) => '${deNumber(p.$1, 1)} ${widget.unit} ${deNumber(p.$2, 1)} mmol/L').join(', ')}',
       ].join('; '),
       child: SizedBox(
-        height: height,
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _LactatePainter(tests, c, unit),
+        height: widget.height,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final size = Size(box.maxWidth, widget.height);
+            return MouseRegion(
+              onHover: (e) => pick(e.localPosition, size),
+              onExit: (_) => setState(() => selected = null),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (e) => pick(e.localPosition, size),
+                child: CustomPaint(
+                  size: size,
+                  painter: _LactatePainter(
+                    tests,
+                    c,
+                    widget.unit,
+                    xAxis,
+                    yAxis,
+                    selected,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
+const _lacLeft = 30.0, _lacBottom = 22.0;
+
+/// Monotone cubic (Fritsch–Carlson) through the samples: no overshoot,
+/// the curve never invents a dip or peak between two measurements.
+Path _monotonePath(List<Offset> p) {
+  final path = Path()..moveTo(p.first.dx, p.first.dy);
+  if (p.length < 3) {
+    for (final o in p.skip(1)) {
+      path.lineTo(o.dx, o.dy);
+    }
+    return path;
+  }
+  final n = p.length;
+  final d = [
+    for (var i = 0; i < n - 1; i++)
+      (p[i + 1].dy - p[i].dy) / math.max(1e-6, p[i + 1].dx - p[i].dx),
+  ];
+  final m = List<double>.filled(n, 0);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (var i = 1; i < n - 1; i++) {
+    m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  }
+  for (var i = 0; i < n - 1; i++) {
+    if (d[i] == 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    final a = m[i] / d[i], b = m[i + 1] / d[i];
+    final r = a * a + b * b;
+    if (r > 9) {
+      final t = 3 / math.sqrt(r);
+      m[i] = t * a * d[i];
+      m[i + 1] = t * b * d[i];
+    }
+  }
+  for (var i = 0; i < n - 1; i++) {
+    final h = p[i + 1].dx - p[i].dx;
+    path.cubicTo(
+      p[i].dx + h / 3,
+      p[i].dy + m[i] * h / 3,
+      p[i + 1].dx - h / 3,
+      p[i + 1].dy - m[i + 1] * h / 3,
+      p[i + 1].dx,
+      p[i + 1].dy,
+    );
+  }
+  return path;
+}
+
 class _LactatePainter extends CustomPainter {
-  _LactatePainter(this.tests, this.colors, this.unit);
+  _LactatePainter(
+    this.tests,
+    this.colors,
+    this.unit,
+    this.xAxis,
+    this.yAxis,
+    this.selected,
+  );
   final List<(String, Color, List<(double, double)>, List<(String, double)>)>
   tests;
   final XcColors colors;
   final String unit;
+  final ({double lo, double hi, List<double> ticks}) xAxis, yAxis;
+  final (int, int)? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 36.0, bottom = 20.0;
-    final pts = [for (final t in tests) ...t.$3];
-    final xLo = pts.map((p) => p.$1).reduce(math.min);
-    final xHi = pts.map((p) => p.$1).reduce(math.max);
-    final yHi = math.max(4.0, pts.map((p) => p.$2).reduce(math.max) * 1.08);
-    final w = size.width - left - 6, h = size.height - bottom - 4;
-    double x(double v) => left + (v - xLo) / math.max(1e-6, xHi - xLo) * w;
-    double y(double v) => 4 + h - v / yHi * h;
+    final c = colors;
+    final w = size.width - _lacLeft - 8, h = size.height - _lacBottom - 6;
+    double x(double v) => _lacLeft + (v - xAxis.lo) / (xAxis.hi - xAxis.lo) * w;
+    double y(double v) => 6 + h - v / yAxis.hi * h;
     final tp = TextPainter(textDirection: TextDirection.ltr);
-    void label(String s, Offset o, {bool right = false}) {
+    void label(String s, Offset o, {bool right = false, bool center = false}) {
       tp
-        ..text = TextSpan(
-          text: s,
-          style: TextStyle(
-            fontSize: 12,
-            color: colors.muted,
-            fontFamily: 'Roboto',
-          ),
-        )
+        ..text = TextSpan(text: s, style: _axisStyle(c))
         ..layout();
-      tp.paint(canvas, right ? o - Offset(tp.width, 0) : o);
+      tp.paint(
+        canvas,
+        right
+            ? o - Offset(tp.width, 0)
+            : center
+            ? o - Offset(tp.width / 2, 0)
+            : o,
+      );
     }
 
-    final grid = Paint()
-      ..color = colors.line
-      ..strokeWidth = 1;
-    for (final v in [0.0, 2.0, 4.0, if (yHi > 8) 8.0]) {
-      if (v > yHi) continue;
-      canvas.drawLine(Offset(left, y(v)), Offset(size.width, y(v)), grid);
-      label(deNumber(v), Offset(left - 6, y(v) - 8), right: true);
+    for (final v in yAxis.ticks) {
+      canvas.drawLine(
+        Offset(_lacLeft, y(v)),
+        Offset(size.width, y(v)),
+        Paint()
+          ..color = c.line.withValues(alpha: v == 0 ? 1 : .55)
+          ..strokeWidth = 1,
+      );
+      label(deNumber(v), Offset(_lacLeft - 8, y(v) - 7), right: true);
     }
-    label('${deNumber(xLo)} $unit', Offset(left, size.height - bottom + 4));
-    label(
-      '${deNumber(xHi)} $unit',
-      Offset(size.width, size.height - bottom + 4),
-      right: true,
-    );
-    for (final (_, color, points, thresholds) in tests) {
-      final line = Paint()
-        ..color = color.withValues(alpha: .55)
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke;
-      final path = Path();
-      for (final (i, p) in points.indexed) {
-        final o = Offset(x(p.$1), y(p.$2));
-        i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
-      }
-      canvas.drawPath(path, line);
-      for (final p in points) {
-        canvas.drawCircle(
-          Offset(x(p.$1), y(p.$2)),
-          3.6,
-          Paint()..color = color,
-        );
+    for (final (i, v) in xAxis.ticks.indexed) {
+      final last = i == xAxis.ticks.length - 1;
+      label(
+        last ? '${deNumber(v)} $unit' : deNumber(v),
+        Offset(x(v), size.height - _lacBottom + 5),
+        right: last,
+        center: i > 0 && !last,
+      );
+    }
+    // Fixed reference concentrations 2 and 4 mmol/L, dashed and labelled.
+    for (final ref in [2.0, 4.0]) {
+      _LinePainter._dash(
+        canvas,
+        Path()
+          ..moveTo(_lacLeft, y(ref))
+          ..lineTo(size.width, y(ref)),
+        Paint()
+          ..color = c.lactate.withValues(alpha: .4)
+          ..strokeWidth = 1,
+        3,
+      );
+    }
+    for (final (ti, (_, color, points, thresholds)) in tests.indexed) {
+      final latest = ti == tests.length - 1;
+      if (points.isEmpty) continue;
+      final sorted = [...points]..sort((a, b) => a.$1.compareTo(b.$1));
+      final offsets = [for (final p in sorted) Offset(x(p.$1), y(p.$2))];
+      canvas.drawPath(
+        _monotonePath(offsets),
+        Paint()
+          ..color = color.withValues(alpha: latest ? .9 : .45)
+          ..strokeWidth = latest ? 2.2 : 1.5
+          ..style = PaintingStyle.stroke,
+      );
+      for (final o in offsets) {
+        canvas.drawCircle(o, latest ? 4.4 : 3.4, Paint()..color = c.surface);
+        canvas.drawCircle(o, latest ? 3.2 : 2.4, Paint()..color = color);
       }
       for (final (name, load) in thresholds) {
         final px = x(load);
-        canvas.drawLine(
-          Offset(px, 4),
-          Offset(px, 4 + h),
+        _LinePainter._dash(
+          canvas,
+          Path()
+            ..moveTo(px, 6)
+            ..lineTo(px, 6 + h),
           Paint()
-            ..color = color.withValues(alpha: .7)
-            ..strokeWidth = 1,
+            ..color = color.withValues(alpha: .8)
+            ..strokeWidth = 1.2,
         );
-        label(name, Offset(px + 3, 4));
+        tp
+          ..text = TextSpan(
+            text: '$name ${deNumber(load)}',
+            style: TextStyle(
+              fontFamily: 'Roboto',
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          )
+          ..layout();
+        final r = RRect.fromRectAndRadius(
+          Rect.fromLTWH(px - tp.width / 2 - 5, 6, tp.width + 10, tp.height + 4),
+          const Radius.circular(6),
+        );
+        canvas.drawRRect(r, Paint()..color = c.surface);
+        canvas.drawRRect(
+          r,
+          Paint()
+            ..color = color.withValues(alpha: .6)
+            ..style = PaintingStyle.stroke,
+        );
+        tp.paint(canvas, Offset(px - tp.width / 2, 8));
       }
+    }
+    final sel = selected;
+    if (sel != null) {
+      final t = tests[sel.$1];
+      final p = t.$3[sel.$2];
+      final o = Offset(x(p.$1), y(p.$2));
+      canvas.drawCircle(o, 7.5, Paint()..color = t.$2.withValues(alpha: .25));
+      canvas.drawCircle(o, 4.2, Paint()..color = t.$2);
+      _paintTooltip(canvas, size, c, o.dx, t.$1, [
+        (t.$2, '${deNumber(p.$1, unit == 'W' ? 0 : 1)} $unit'),
+        (c.lactate, '${deNumber(p.$2, 1)} mmol/L'),
+      ]);
     }
   }
 

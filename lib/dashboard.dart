@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -18,11 +20,11 @@ import 'garmin_connect_screen.dart';
 import 'garmin_personal.dart';
 import 'garmin_training_status.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _paper = Color(0xfff3f5f0);
+Color get _ink => activePalette.ink;
+Color get _muted => activePalette.muted;
+Color get _border => activePalette.line;
+Color get _green => activePalette.accent;
+Color get _paper => activePalette.page;
 const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const _months = [
   'Januar',
@@ -47,22 +49,27 @@ String _duration(int seconds) {
 
 TextStyle _type(
   double size, {
-  Color color = _ink,
+  Color? color,
   FontWeight weight = FontWeight.w600,
   double spacing = 0,
 }) => TextStyle(
   fontSize: size,
   fontWeight: weight,
-  color: color,
+  color: color ?? _ink,
   letterSpacing: spacing,
   height: 1.17,
 );
-Widget _label(String text, {Color color = _muted}) => Text(
+Widget _label(String text, {Color? color}) => Text(
   text,
-  style: _type(11, color: color, weight: FontWeight.w700, spacing: 1.2),
+  style: _type(
+    11,
+    color: color ?? _muted,
+    weight: FontWeight.w700,
+    spacing: 1.2,
+  ),
 );
-BoxDecoration _surface({Color color = Colors.white}) => BoxDecoration(
-  color: color,
+BoxDecoration _surface({Color? color}) => BoxDecoration(
+  color: color ?? activePalette.surface,
   borderRadius: BorderRadius.circular(18),
   border: Border.all(color: _border),
 );
@@ -325,7 +332,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                 'Absolviert · ${_duration(actual.reduce((a, b) => a + b))}',
               ),
               _legend(
-                const Color(0xffb0c1b7),
+                activePalette.planned,
                 'Geplant · ${_duration(plan.reduce((a, b) => a + b))}',
               ),
             ],
@@ -351,7 +358,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           decoration: BoxDecoration(
                             color: selected == first.addDays(i)
-                                ? const Color(0xffeaf0e7)
+                                ? activePalette.surfaceMuted
                                 : null,
                             borderRadius: BorderRadius.circular(9),
                           ),
@@ -365,11 +372,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                                   children: [
                                     _bar(actual[i], yMax, _green),
                                     const SizedBox(width: 3),
-                                    _bar(
-                                      plan[i],
-                                      yMax,
-                                      const Color(0xffb0c1b7),
-                                    ),
+                                    _bar(plan[i], yMax, activePalette.planned),
                                   ],
                                 ),
                               ),
@@ -877,7 +880,7 @@ class _RecoveryState extends State<_Recovery> {
                 'Unter Garmin-Verbindung → Optionaler Direktabruf lässt sie sich ab einem frei gewählten Datum laden.',
                 style: _type(
                   13,
-                  color: const Color(0xff9a5b13),
+                  color: activePalette.warn,
                   weight: FontWeight.w400,
                 ),
               ),
@@ -1042,4 +1045,3 @@ class _RecordFieldsState extends State<_RecordFields> {
     );
   }
 }
-

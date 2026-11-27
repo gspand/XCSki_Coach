@@ -69,6 +69,7 @@ void main() => runApp(
       theme: xcTheme(),
       darkTheme: xcTheme(dark: true),
       themeMode: mode,
+      builder: (context, child) => PaletteScope(child: child!),
       home: const ArchiveStart(),
     ),
   ),

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'garmin_personal.dart';
 
@@ -396,10 +398,12 @@ class HealthTrendTile extends StatelessWidget {
     final mean = count == 0 ? null : measured.reduce((a, b) => a + b) / count;
     final first = end.addDays(1 - days);
     return Material(
-      color: Color.lerp(metric.color, Colors.white, .95),
+      color: Color.lerp(metric.color, activePalette.surface, .93),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Color.lerp(metric.color, Colors.white, .77)!),
+        side: BorderSide(
+          color: Color.lerp(metric.color, activePalette.surface, .75)!,
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -444,10 +448,10 @@ class HealthTrendTile extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 metric.label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xff445a56),
+                  color: activePalette.ink,
                 ),
               ),
               const SizedBox(height: 3),
@@ -462,10 +466,7 @@ class HealthTrendTile extends StatelessWidget {
               if (days > 7)
                 Text(
                   mean == null ? 'kein Wert' : 'Ø ${metric.show(mean)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xff526760),
-                  ),
+                  style: TextStyle(fontSize: 11, color: activePalette.muted),
                 ),
               const SizedBox(height: 8),
               Semantics(

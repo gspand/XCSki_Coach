@@ -12,6 +12,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
+import 'package:xc_coach/intelligence/load/ewma_load_tracker.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/goal_feasibility.dart';
 
@@ -356,22 +357,62 @@ class _OverviewPageState extends State<OverviewPage> {
       0.0,
       (a, s) => a + s.movingTimeSeconds / 3600,
     );
-    // Zones from the per-second heart-rate histograms.
+    // Zones from the per-second heart-rate histograms; a session without one
+    // counts in full in the zone of its average heart rate (session method).
     final maxHr = IntensityReferences.load(widget.store, widget.athlete).maxHr;
     final zones = List.filled(5, 0.0);
-    var hrSeconds = 0.0;
-    if (maxHr != null) {
-      for (final s in sessions) {
-        final f = s.rawMetadata[normalizedStreamFeaturesKey];
-        final h = f is Map ? f[heartRateSecondsByBpmKey] : null;
-        if (h is! Map) continue;
+    var hrSeconds = 0.0, avgSeconds = 0.0, noHrSeconds = 0.0;
+    final polar = <(String, List<List<(double, Color, bool)>>)>[];
+    final weekZones = {for (final w in weeks) w: List.filled(4, 0.0)};
+    for (final s in sessions) {
+      final week = weeks.where((w) {
+        final d = CalendarDay.ofLocal(s.startedAtLocal);
+        return !d.isBefore(w) && d.isBefore(w.addDays(7));
+      }).firstOrNull;
+      final f = s.rawMetadata[normalizedStreamFeaturesKey];
+      final h = f is Map ? f[heartRateSecondsByBpmKey] : null;
+      final into = List.filled(5, 0.0);
+      var counted = false;
+      if (maxHr != null && h is Map) {
         for (final e in h.entries) {
           final bpm = double.tryParse(e.key.toString());
           if (bpm == null || e.value is! num) continue;
-          zones[heartRateZoneOf(bpm, maxHr)] += (e.value as num).toDouble();
+          into[heartRateZoneOf(bpm, maxHr)] += (e.value as num).toDouble();
           hrSeconds += (e.value as num).toDouble();
+          counted = true;
         }
       }
+      final avg = s.internalMetrics.averageHeartRateBpm;
+      if (!counted && maxHr != null && avg != null && avg > 0) {
+        into[heartRateZoneOf(avg, maxHr)] += s.movingTimeSeconds.toDouble();
+        avgSeconds += s.movingTimeSeconds;
+        counted = true;
+      }
+      if (!counted) noHrSeconds += s.movingTimeSeconds;
+      for (var z = 0; z < 5; z++) {
+        zones[z] += into[z];
+      }
+      final wz = week == null ? null : weekZones[week]!;
+      if (wz != null) {
+        wz[0] += into[0] + into[1];
+        wz[1] += into[2];
+        wz[2] += into[3] + into[4];
+        if (!counted) wz[3] += s.movingTimeSeconds;
+      }
+    }
+    for (final w in weeks) {
+      final z = weekZones[w]!;
+      polar.add((
+        '${w.day}.${w.month}.',
+        [
+          [
+            (z[0] / 3600, c.zones[1], false),
+            (z[1] / 3600, c.zones[2], false),
+            (z[2] / 3600, c.zones[4], false),
+            (z[3] / 3600, c.line, false),
+          ],
+        ],
+      ));
     }
     final load = widget.today.state.trainingLoad;
     final series = [
@@ -380,7 +421,7 @@ class _OverviewPageState extends State<OverviewPage> {
       ('Mechanische Arbeit', load.workKjSeries),
     ].where((e) => e.$2?.states.isNotEmpty == true).firstOrNull;
     final states = series == null
-        ? const []
+        ? const <EwmaDailyState>[]
         : series.$2!.states.where((s) => !s.date.isBefore(from)).toList();
     final unit = switch (series?.$2?.unit) {
       'trimp_points' => 'TRIMP',
@@ -404,7 +445,17 @@ class _OverviewPageState extends State<OverviewPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              XcBarChart(groups: groups, unit: 'h'),
+              XcBarChart(
+                groups: groups,
+                unit: 'h',
+                barNames: plannedAny ? const ['Geplant', ''] : const [],
+                segmentNames: const [
+                  'Ski/Ercolina',
+                  'Rad',
+                  'Laufen',
+                  'Sonstiges',
+                ],
+              ),
               const SizedBox(height: Gap.s),
               Legend([
                 (c.planned, 'Geplant', true),
@@ -420,57 +471,54 @@ class _OverviewPageState extends State<OverviewPage> {
           title: 'Intensität nach Puls',
           period:
               '${period.label} · Zeit je Zone (Olympiatoppen, ${maxHr == null ? 'HFmax unbekannt' : 'HFmax $maxHr bpm'})',
-          figure: doneHours > 0
-              ? deNumber(100 * hrSeconds / 3600 / doneHours)
-              : null,
-          figureUnit: '% mit Puls',
+          figure: () {
+            final total = zones.fold(0.0, (a, v) => a + v);
+            return total <= 0
+                ? null
+                : deNumber(100 * (zones[0] + zones[1]) / total);
+          }(),
+          figureUnit: '% locker',
           icon: Icons.favorite_border,
           onDetails: widget.onAnalysis,
           source:
-              '${deNumber(hrSeconds / 3600, 1)} h von ${deNumber(doneHours, 1)} h haben eine Pulsaufzeichnung; Zeit ohne Puls ist keiner Zone zugeordnet.',
-          child: XcShareBar(
-            parts: [
-              for (var z = 0; z < 5; z++) ('Z${z + 1}', zones[z], c.zones[z]),
+              '${deNumber(hrSeconds / 3600, 1)} h aus Sekundenpuls, ${deNumber(avgSeconds / 3600, 1)} h ganz nach Ø-Puls der Einheit (Session-Methode), '
+              '${deNumber(noHrSeconds / 3600, 1)} h ohne Puls (grau). Locker = Z1–Z2, mittel = Z3, hart = Z4–Z5. '
+              'Polarisiert heißt: rund 80 % locker, wenig mittel.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              XcShareBar(
+                parts: [
+                  for (var z = 0; z < 5; z++)
+                    ('Z${z + 1}', zones[z], c.zones[z]),
+                ],
+              ),
+              const SizedBox(height: Gap.m),
+              Text('Je Woche', style: XcType.label(c)),
+              const SizedBox(height: Gap.xs),
+              XcBarChart(
+                groups: polar,
+                unit: 'h',
+                height: 110,
+                segmentNames: const ['locker', 'mittel', 'hart', 'ohne Puls'],
+              ),
+              const SizedBox(height: Gap.xs),
+              Legend([
+                (c.zones[1], 'locker', false),
+                (c.zones[2], 'mittel', false),
+                (c.zones[4], 'hart', false),
+                (c.line, 'ohne Puls', false),
+              ]),
             ],
           ),
         ),
-        XcCard(
-          title: 'Belastung',
-          period: series == null
-              ? period.label
-              : '${period.label} · ${series.$1}, akut (7 T) und chronisch (42 T)',
-          figure: states.isEmpty ? null : deNumber(states.last.acuteLoad),
-          figureUnit: states.isEmpty ? null : '$unit akut',
-          icon: Icons.show_chart,
+        _FormCard(
+          states: states,
+          unit: unit,
+          method: series?.$1,
+          confidence: series?.$2?.confidence,
+          period: period.label,
           onDetails: widget.onAnalysis,
-          source: series == null
-              ? null
-              : 'Methode ${series.$1}; Konfidenz ${deNumber(100 * series.$2!.confidence)} %.',
-          child: states.isEmpty
-              ? const DataState('Noch keine Lastreihe im Zeitraum.')
-              : XcLineChart(
-                  unit: unit,
-                  series: [
-                    (
-                      'Akut',
-                      c.accent,
-                      [
-                        for (final s in states)
-                          (x: s.date, y: s.acuteLoad.toDouble()),
-                      ],
-                      false,
-                    ),
-                    (
-                      'Chronisch',
-                      c.power,
-                      [
-                        for (final s in states)
-                          (x: s.date, y: s.chronicLoad.toDouble()),
-                      ],
-                      false,
-                    ),
-                  ],
-                ),
         ),
       ]),
       const SizedBox(height: Gap.m),
@@ -491,7 +539,7 @@ class _OverviewPageState extends State<OverviewPage> {
     final from = period.start(now);
     final erc = widget.store.db.raw.select(
       r'''SELECT started_at_utc_us AS t,
-                 json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.workPhaseAveragePowerWatt') AS stroke,
+                 json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.sessionAveragePowerWatt') AS stroke,
                  json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.strokeOrCadenceRate') AS rate
             FROM xc_normalized_session
            WHERE athlete_id = ? AND source = 'ercolina' AND moving_time_seconds >= 300
@@ -501,11 +549,21 @@ class _OverviewPageState extends State<OverviewPage> {
     );
     final ercPoints = [
       for (final r in erc)
-        if (r['stroke'] is num)
+        if (r['stroke'] is num && (r['stroke'] as num) > 0)
           (
             x: DateTime.fromMicrosecondsSinceEpoch(r['t'] as int),
             y: (r['stroke'] as num).toDouble(),
           ),
+    ];
+    final ercTrend = [
+      for (var i = 0; i < ercPoints.length; i++)
+        (
+          x: ercPoints[i].x,
+          y: i < 4
+              ? null
+              : ercPoints.sublist(i - 4, i + 1).fold(0.0, (a, p) => a + p.y) /
+                    5,
+        ),
     ];
     final garmin = GarminArchive(widget.store, widget.athlete);
     final firstNight = garmin
@@ -551,19 +609,30 @@ class _OverviewPageState extends State<OverviewPage> {
       grid([
         XcCard(
           title: 'Ercolina',
-          period: '${period.label} · Zugleistung je Einheit (W), ab 30.09.2026',
+          period:
+              '${period.label} · Dauerleistung je Einheit ab 5 min (W), ab 30.09.2026',
           figure: ercPoints.isEmpty ? null : deNumber(ercPoints.last.y),
           figureUnit: ercPoints.isEmpty ? null : 'W zuletzt',
           icon: Icons.fitness_center,
           onDetails: widget.onDiary,
           detailsLabel: 'Einheiten',
           source:
-              'Zugleistung = Arbeit ÷ aktive Zugzeit. Das Protokoll je Einheit ist nicht gespeichert – Werte nicht als Fortschritt deuten.',
+              'Dauerleistung = Arbeit ÷ gesamte Zeit inklusive Pausen; Trend = Mittel der letzten 5 Einheiten. '
+              'Lockere und harte Einheiten liegen nebeneinander – nur der Trend zeigt Entwicklung.',
           child: ercPoints.isEmpty
               ? const DataState('Keine Ercolina-Einheit ab 5 min im Zeitraum.')
               : XcLineChart(
                   unit: 'W',
-                  series: [('Zugleistung', c.power, ercPoints, false)],
+                  zeroBased: true,
+                  series: [
+                    (
+                      'Einheit',
+                      c.power.withValues(alpha: .55),
+                      ercPoints,
+                      false,
+                    ),
+                    ('Trend', c.power, ercTrend, false),
+                  ],
                 ),
         ),
         XcCard(
@@ -578,12 +647,14 @@ class _OverviewPageState extends State<OverviewPage> {
             children: [
               if (tests.$1.isNotEmpty) ...[
                 Text('Rad (W)', style: XcType.small(c)),
-                XcLactateChart(tests: tests.$1, unit: 'W', height: 140),
+                XcLactateChart(tests: tests.$1, unit: 'W', height: 160),
+                const SizedBox(height: Gap.xs),
+                Legend([for (final t in tests.$1) (t.$2, t.$1, false)]),
               ],
               if (tests.$2.isNotEmpty) ...[
                 const SizedBox(height: Gap.s),
                 Text('Laufen (km/h)', style: XcType.small(c)),
-                XcLactateChart(tests: tests.$2, unit: 'km/h', height: 140),
+                XcLactateChart(tests: tests.$2, unit: 'km/h', height: 160),
                 const SizedBox(height: Gap.xs),
                 Legend([for (final t in tests.$2) (t.$2, t.$1, false)]),
               ],
@@ -1629,6 +1700,140 @@ class _ProfileCard extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Fitness (chronic 42 d), fatigue (acute 7 d) and form – the performance
+/// management view. Form is shown relative to fitness so its zones do not
+/// depend on the load unit.
+class _FormCard extends StatelessWidget {
+  const _FormCard({
+    required this.states,
+    required this.unit,
+    required this.method,
+    required this.confidence,
+    required this.period,
+    required this.onDetails,
+  });
+  final List<EwmaDailyState> states;
+  final String unit, period;
+  final String? method;
+  final double? confidence;
+  final VoidCallback? onDetails;
+
+  static (String, Color) zoneOf(double form, XcColors c) => form > 20
+      ? ('Übergang · Form geht verloren', c.muted)
+      : form > 5
+      ? ('Frisch · bereit für Wettkampf', c.power)
+      : form >= -10
+      ? ('Neutral · Erhalt', c.muted)
+      : form >= -30
+      ? ('Aufbau · produktive Belastung', c.ok)
+      : ('Überlastungsrisiko', c.alert);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    double? formOf(EwmaDailyState s) {
+      final chronic = s.chronicLoad.toDouble();
+      if (chronic < 1) return null;
+      return (chronic - s.acuteLoad.toDouble()) / chronic * 100;
+    }
+
+    final today = states.isEmpty ? null : formOf(states.last);
+    final zone = today == null ? null : zoneOf(today, c);
+    return XcCard(
+      title: 'Fitness, Ermüdung und Form',
+      period: '$period · ${method ?? 'Last'}: Fitness 42 T, Ermüdung 7 T',
+      figure: today == null
+          ? null
+          : '${today >= 0 ? '+' : '−'}${deNumber(today.abs())}',
+      figureUnit: today == null ? null : '% Form',
+      icon: Icons.show_chart,
+      onDetails: onDetails,
+      source:
+          'Form = (Fitness − Ermüdung) ÷ Fitness. Bereiche nach intervals.icu: unter −30 % Risiko, −30 bis −10 % Aufbau, '
+          '−10 bis +5 % neutral, +5 bis +20 % frisch. Beschreibend, kein Urteil über Müdigkeit'
+          '${confidence == null ? '' : '; Konfidenz der Lastreihe ${deNumber(100 * confidence!)} %'}.',
+      child: states.isEmpty
+          ? const DataState('Noch keine Lastreihe im Zeitraum.')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (zone != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gap.s),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: zone.$2,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            zone.$1,
+                            style: XcType.number(c, color: zone.$2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                XcLineChart(
+                  unit: unit,
+                  height: 120,
+                  zeroBased: true,
+                  area: true,
+                  series: [
+                    (
+                      'Fitness',
+                      c.power,
+                      [
+                        for (final s in states)
+                          (x: s.date, y: s.chronicLoad.toDouble()),
+                      ],
+                      false,
+                    ),
+                    (
+                      'Ermüdung',
+                      c.heartRate,
+                      [
+                        for (final s in states)
+                          (x: s.date, y: s.acuteLoad.toDouble()),
+                      ],
+                      false,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Gap.xs),
+                Text('Form', style: XcType.label(c)),
+                XcLineChart(
+                  unit: '%',
+                  height: 80,
+                  band: (-30, -10, c.ok, 'Aufbau'),
+                  markers: [(0, c.muted, '0')],
+                  series: [
+                    (
+                      'Form',
+                      c.ink,
+                      [for (final s in states) (x: s.date, y: formOf(s))],
+                      false,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Gap.xs),
+                Legend([
+                  (c.power, 'Fitness', false),
+                  (c.heartRate, 'Ermüdung', false),
+                  (c.ink, 'Form', false),
+                ]),
+              ],
+            ),
     );
   }
 }

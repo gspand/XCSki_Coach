@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -19,6 +18,7 @@ import 'package:xc_ski_coach/plan_days_view.dart';
 import 'package:xc_ski_coach/overview_page.dart';
 import 'package:xc_ski_coach/diary_page.dart';
 import 'package:xc_ski_coach/heart_rate_estimate.dart';
+import 'package:xc_ski_coach/xc_design.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
 /// Set XC_PREVIEW_ARCHIVE to a copy of the archive and XC_PREVIEW_OUT to the
@@ -33,11 +33,8 @@ void main() {
       applyHeartRateEstimate(s, a.id);
     }
     addTearDown(s.db.dispose);
-    final engine = CanonicalTodayService(
-      stateService: s.state,
-      goalRepository: s.goals,
-      planRepository: s.plans,
-    );
+    // The app's own coach, with budget, limits and Garmin recovery.
+    final engine = s.today;
     final day = CalendarDay.ofLocal(DateTime.now());
     const pages = [
       'heute',
@@ -47,6 +44,7 @@ void main() {
       'plan-offen',
       'dunkel-plan',
       'analyse',
+      'dunkel-analyse',
       'kalender',
       'daten',
     ];
@@ -130,10 +128,11 @@ void main() {
                 ).textTheme.apply(fontFamily: 'Roboto'),
               ),
               builder: (context, child) => MediaQuery(
+                key: ValueKey(XcColors.of(context)),
                 data: MediaQuery.of(
                   context,
                 ).copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
+                child: PaletteScope(child: child!),
               ),
               locale: const Locale('de', 'AT'),
               supportedLocales: const [Locale('de', 'AT')],

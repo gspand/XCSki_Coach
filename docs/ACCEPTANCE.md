@@ -2,6 +2,15 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.22.0
+
+- Diagramme neu (alle Linien-, Balken- und Laktatdiagramme): runde Achsenwerte statt Minimum/Mitte/Maximum (vorher z. B. 65/473/880 W), mehrere Datumsmarken, Fadenkreuz mit schwebendem Ablesefeld bei Hover und Tippen, Balken-Hover mit Werten je Sportart bzw. Zone. Regression `test/chart_test.dart`.
+- Neu: „Fitness, Ermüdung und Form“ (Form in % der Fitness mit Aufbau-Band) und Intensität je Woche (locker/mittel/hart/ohne Puls).
+- Laktat-Stufentests: monotone Kurve durch die echten Proben, 2/4-mmol-Referenzlinien, Schwellen mit Wert, Legende auch für Rad.
+- Ercolina-Karte: Dauerleistung je Einheit mit Trend (Mittel aus 5 Einheiten) statt der verrauschten Zugspitze; 0-W-Aufzeichnungen ausgeblendet.
+- Dunkle Darstellung: Analyse, Garmin-Kacheln, Datenstand und Garmin-Panels hatten feste helle Farben (weiße Karten, unlesbare Texte); jetzt gemeinsame Palette. Vorschau prüft zusätzlich „dunkel-analyse“.
+- Vorschau nutzt den Coach der App (mit Garmin-Erholung); „Keine Basis“ in der Analyse war ein Vorschau-Artefakt.
+
 ## Aktualisierung mit der privaten Mac-Version 0.21.0
 
 - Heute „Wo du stehst und wo du hinmusst“: Fähigkeiten Ist/Soll mit Lücken, Trainingsschwerpunkten des Coaches, fehlenden Tests und den Minuten im 14-Tage-Plan je Zweck (XC-PROFIL-1). Jan am 27.11.: VO₂max 53,9, für 2:15 h ≈ 62,8 (Lücke); Grundlage 11,3 h/28 Tage (Lücke, Soll 12 h); Langzeitausdauer 0 h lange Skieinheiten in 28 Tagen (Lücke, Saisonbeginn); Schwelle: Radtest von 2021 (Lücke).
