@@ -1,0 +1,70 @@
+# Designsystem XC Ski Coach
+
+Stand 0.15.0. Quelle: [`lib/xc_design.dart`](../lib/xc_design.dart), Theme in [`lib/main.dart`](../lib/main.dart) (`xcTheme({dark})`).
+
+## Grundsätze
+
+- Ruhig, sportlich, nordisch: Tannengrün und tiefes Blaugrün, warme helle Flächen, ein einziger heller Aktionston (Lindgrün) für die Hauptaktion.
+- Zahlen sind groß und stehen immer mit Einheit; Erklärung und Quelle stehen klein darunter.
+- Jede Farbe hat genau eine Bedeutung (siehe Datenfarben). Farbe ist nie der einzige Träger einer Aussage: Legenden, Beschriftungen und Semantics-Texte nennen den Wert.
+- Fehlende Werte erscheinen als „kein Wert“ / „—“ / Lücke im Diagramm, nie als 0.
+
+## Tokens
+
+| Token | Werte |
+|---|---|
+| Abstände `Gap` | xs 4 · s 8 · m 16 · l 24 · xl 32 |
+| Radien `Radii` | Karte 16 · Chip 10 · Balken 3 |
+| Breakpoints (Heute) | Inhalt < 700 → 1 Spalte · < 1100 → 2 · sonst 3; Wochenstreifen < 480 → Liste · < 1000 → 4 je Zeile · sonst 7 |
+
+## Farben (`XcColors`, ThemeExtension)
+
+| Rolle | Hell | Dunkel | Verwendung |
+|---|---|---|---|
+| page / surface / surfaceMuted | f4f5f0 / fff / f1f4ef | 0d1715 / 15221f / 1b2a26 | Hintergrund, Karten, Kacheln |
+| hero / onHero | 123b3c / fff | 0f3130 / eef4f1 | Zielkarte |
+| ink / muted / line | 172d29 / 4d625b / d5ddd7 | e6eee9 / a3b5ad / 2c3d38 | Text, Nebentext, Linien |
+| accent | 15745e | 5cc3a2 | Links, Auswahl, „Heute“ |
+| action / onAction | d9ef86 / 122829 | gleich | Hauptaktion („Training öffnen“) |
+| ok / warn / alert | 15745e / 94560f / a3402e | 5cc3a2 / e0a64e / ef8a74 | Status, Datenqualität, hart |
+
+### Datenfarben (überall gleich)
+
+| Messgröße | Farbe |
+|---|---|
+| Puls (HF) | Orange |
+| Leistung (Watt) | Blau |
+| Laktat | Violett |
+| Geplant | Graugrün, als Umriss |
+| Sport: Ski/Ercolina · Rad · Laufen · Sonstiges | Grün · Blau · Ocker · Grau |
+| HF-Zonen Z1–Z5 (Olympiatoppen 72/82/87/92 % HFmax) | hellgrün → grün → gelb → orange → rot |
+| Planfarbe des Tages (`planColor`) | grün locker · blau lang (≥ 90 min) · rot intensiv · grau Ruhetag · ocker nicht geplant |
+
+## Typografie (`XcType`)
+
+Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklärung, Quelle), `label` (Versalien, Abschnittsmarken), `figure` (große Kennzahl), `number` (Zahlen in Kacheln und Tabellen). Große Schrift (160 %) bricht um statt abzuschneiden; Kennzahlenreihen stapeln sich, wenn ein Wert nicht mehr in eine Zeile passt.
+
+## Komponenten
+
+| Komponente | Zweck |
+|---|---|
+| `XcCard` | Karte mit Symbol, Titel, Untertitel (Zeitraum · Quelle), Kennzahl mit Einheit, Inhalt, Fußnote und Detail-Link |
+| `DataState` | Einheitlicher Hinweis für „keine Werte“ / „nicht kalibriert“ |
+| `Legend` | Farbfeld + Text, umbrechend |
+| `XcLineChart` | Zeitreihen mit echten Lücken, Achsenwerten, Datumsachse, Tipp-Auswahl mit Ablesewert, Semantics-Text aller Werte; nicht-negative Daten bekommen nie eine negative Achse |
+| `XcBarChart` | gestapelte Wochenbalken (Plan als Umriss), höchstens ~5 Datumsmarken |
+| `XcShareBar` | 100-%-Anteile (HF-Zonen) mit beschrifteten Anteilen |
+| `XcLactateChart` | Laktat über Belastung: Punkte = echte Proben, Linien verbinden nur Proben, senkrechte Linien = benannte Schwellen (LTP1/LTP2) des jüngsten Tests |
+| `PhaseBar` | Ablauf einer Einheit (Einrollen, Hauptteil/Intervalle, Pausen, Ausrollen) mit Vorgabe je Abschnitt |
+| `Period` | gemeinsamer Zeitraumfilter 4 Wochen / 12 Wochen / Saison (ab 1. Mai) |
+
+## Diagramm-Vertrag
+
+1. Achsen mit Werten und Einheit, Zeitachse mit Datum.
+2. Fehlende Messungen sind Lücken, keine Nullen.
+3. Geschätzte Werte sind benannt (z. B. „≈ 147 W aus aktuellen Fahrten“), gemessene als Punkte.
+4. Jede Diagrammkarte nennt Zeitraum, Methode und Quelle und führt zur Detailansicht.
+
+## Hell / Dunkel
+
+Umschalten über das Profilmenü („Dunkle Darstellung“ / „Helle Darstellung“), gespeichert als `xc.ui.theme`. Beide Modi nutzen dieselbe Theme-Basis, nur die Tokens wechseln. Neue Komponenten (Heute, Wochenstreifen, Vorgaben, 14-Tage-Plan, Tagebuch) sind für beide Modi gestaltet; ältere Detailansichten siehe [UI_REVIEW.md](UI_REVIEW.md).

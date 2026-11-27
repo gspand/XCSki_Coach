@@ -1,0 +1,1289 @@
+/// Heute: the personal overview. Today's session and the goal first, then
+/// the week, then the development charts, then specific measurements.
+/// Every chart follows the card contract of [XcCard]; missing data is a
+/// designed state, never a zero. See docs/DASHBOARD_DATA_MAP.md.
+library;
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/training_sessions.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/training_need/goal_feasibility.dart';
+
+import 'coach_plan.dart';
+import 'coach_store.dart';
+import 'data_status.dart';
+import 'garmin_personal.dart';
+import 'health_trend.dart';
+import 'plan_actual.dart';
+import 'targets_view.dart';
+import 'today_home.dart';
+import 'training_targets.dart';
+import 'xc_design.dart';
+
+class OverviewPage extends StatefulWidget {
+  const OverviewPage({
+    super.key,
+    required this.store,
+    required this.athlete,
+    required this.name,
+    required this.day,
+    required this.today,
+    required this.onWorkout,
+    required this.onPlan,
+    required this.onDiary,
+    required this.onAnalysis,
+    required this.onGoals,
+    required this.onStatus,
+    required this.onDiagnostics,
+    required this.onGarmin,
+  });
+
+  final CoachStore store;
+  final String athlete, name;
+  final CalendarDay day;
+  final CanonicalToday today;
+  final VoidCallback onWorkout,
+      onPlan,
+      onDiary,
+      onAnalysis,
+      onGoals,
+      onStatus,
+      onDiagnostics,
+      onGarmin;
+
+  @override
+  State<OverviewPage> createState() => _OverviewPageState();
+}
+
+class _OverviewPageState extends State<OverviewPage> {
+  Period period = Period.weeks12;
+  bool secondWeek = false;
+  bool targetsOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final plan = widget.store.plan.days(widget.athlete);
+    final status = DataStatus.of(widget.store, widget.athlete, widget.day);
+    return ColoredBox(
+      color: c.page,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          final pad = w < 600 ? Gap.m : Gap.l;
+          final inner = math.min(1440.0, w - 2 * pad);
+          final cols = inner >= 1100 ? 3 : (inner >= 700 ? 2 : 1);
+          Widget grid(List<Widget> cards) => _Grid(cols: cols, children: cards);
+          final today = _TodayCard(
+            day: plan.first,
+            store: widget.store,
+            athlete: widget.athlete,
+            today: widget.today,
+            open: targetsOpen,
+            onToggle: () => setState(() => targetsOpen = !targetsOpen),
+            onWorkout: widget.onWorkout,
+            width: cols >= 2 ? (inner - Gap.m) * 2 / 3 : inner,
+          );
+          final goal = _GoalCard(
+            store: widget.store,
+            athlete: widget.athlete,
+            day: widget.day,
+            today: widget.today,
+            phase: plan.first.phase,
+            onGoals: widget.onGoals,
+          );
+          return ListView(
+            padding: EdgeInsets.fromLTRB(pad, Gap.l, pad, Gap.xl),
+            children: [
+              Center(
+                child: SizedBox(
+                  width: inner,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: Gap.m - 4,
+                        runSpacing: Gap.s,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${widget.name} · ${weekdayOf(widget.day)}, ${widget.day.day}. ${monthNames[widget.day.month - 1]} ${widget.day.year}',
+                            style: XcType.small(
+                              c,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          _StatusChip(status: status, onTap: widget.onStatus),
+                        ],
+                      ),
+                      const SizedBox(height: Gap.xs),
+                      Text(
+                        'Heute',
+                        style: XcType.title(
+                          c,
+                        ).copyWith(fontSize: w < 540 ? 30 : 36),
+                      ),
+                      const SizedBox(height: Gap.m),
+                      if (cols >= 2)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(flex: 2, child: today),
+                              const SizedBox(width: Gap.m),
+                              Expanded(child: goal),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        today,
+                        const SizedBox(height: Gap.m),
+                        goal,
+                      ],
+                      const SizedBox(height: Gap.m),
+                      _WeekStrip(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        day: widget.day,
+                        plan: plan,
+                        second: secondWeek,
+                        columns: inner < 480 ? 1 : (inner < 1000 ? 4 : 7),
+                        onToggle: (v) => setState(() => secondWeek = v),
+                        onOpen: widget.onPlan,
+                      ),
+                      const SizedBox(height: Gap.l),
+                      Wrap(
+                        spacing: Gap.m,
+                        runSpacing: Gap.s,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('Deine Entwicklung', style: XcType.title(c)),
+                          SegmentedButton<Period>(
+                            showSelectedIcon: false,
+                            segments: [
+                              for (final p in Period.values)
+                                ButtonSegment(value: p, label: Text(p.label)),
+                            ],
+                            selected: {period},
+                            onSelectionChanged: (v) =>
+                                setState(() => period = v.single),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        'Der Zeitraum gilt für Umfang, Intensität, Belastung und Ercolina.',
+                        style: XcType.small(c),
+                      ),
+                      const SizedBox(height: Gap.m - 4),
+                      ..._development(context, grid),
+                      const SizedBox(height: Gap.l),
+                      Text('Messungen und Erholung', style: XcType.title(c)),
+                      const SizedBox(height: Gap.m - 4),
+                      ..._measurements(context, grid),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _development(
+    BuildContext context,
+    Widget Function(List<Widget>) grid,
+  ) {
+    final c = XcColors.of(context);
+    final now = DateTime(widget.day.year, widget.day.month, widget.day.day);
+    final from = period.start(now);
+    final fromDay = CalendarDay(from.year, from.month, from.day);
+    final sessions = trainingSessions(
+      widget.store.storage.loadNormalizedSessions(
+        widget.athlete,
+        fromUtcUs: from.microsecondsSinceEpoch,
+        toUtcUs: now.add(const Duration(days: 1)).microsecondsSinceEpoch,
+        limit: null,
+      ),
+    );
+    // Weeks of the period, Monday-based.
+    final firstWeek = fromDay.weekStart;
+    final weeks = <CalendarDay>[
+      for (
+        var w = firstWeek;
+        !widget.day.weekStart.isBefore(w);
+        w = w.addDays(7)
+      )
+        w,
+    ];
+    int sportIndex(NormalizedSession s) => switch (s.modality.sportGroup) {
+      'skiing' => 0,
+      'cycling' => 1,
+      'running' => 2,
+      _ => 3,
+    };
+    final groups = <(String, List<List<(double, Color, bool)>>)>[];
+    var plannedAny = false;
+    for (final w in weeks) {
+      final perSport = List.filled(4, 0.0);
+      for (final s in sessions) {
+        final d = CalendarDay.ofLocal(s.startedAtLocal);
+        if (d.isBefore(w) || !d.isBefore(w.addDays(7))) continue;
+        perSport[sportIndex(s)] += s.movingTimeSeconds / 3600;
+      }
+      var planned = 0.0;
+      var hasPlan = false;
+      for (var i = 0; i < 7; i++) {
+        final p = widget.store.plan.validOn(widget.athlete, w.addDays(i));
+        if (p != null) {
+          hasPlan = true;
+          if (!p.isRest) planned += p.minutes / 60;
+        }
+      }
+      plannedAny = plannedAny || hasPlan;
+      groups.add((
+        '${w.day}.${w.month}.',
+        [
+          if (hasPlan) [(planned, c.planned, true)],
+          [for (final (i, v) in perSport.indexed) (v, c.sports[i], false)],
+        ],
+      ));
+    }
+    final doneHours = sessions.fold(
+      0.0,
+      (a, s) => a + s.movingTimeSeconds / 3600,
+    );
+    // Zones from the per-second heart-rate histograms.
+    final maxHr = IntensityReferences.load(widget.store, widget.athlete).maxHr;
+    final zones = List.filled(5, 0.0);
+    var hrSeconds = 0.0;
+    if (maxHr != null) {
+      for (final s in sessions) {
+        final f = s.rawMetadata[normalizedStreamFeaturesKey];
+        final h = f is Map ? f[heartRateSecondsByBpmKey] : null;
+        if (h is! Map) continue;
+        for (final e in h.entries) {
+          final bpm = double.tryParse(e.key.toString());
+          if (bpm == null || e.value is! num) continue;
+          zones[heartRateZoneOf(bpm, maxHr)] += (e.value as num).toDouble();
+          hrSeconds += (e.value as num).toDouble();
+        }
+      }
+    }
+    final load = widget.today.state.trainingLoad;
+    final series = [
+      ('Banister-TRIMP', load.banisterTrimpSeries),
+      ('Session-RPE', load.srpeSeries),
+      ('Mechanische Arbeit', load.workKjSeries),
+    ].where((e) => e.$2?.states.isNotEmpty == true).firstOrNull;
+    final states = series == null
+        ? const []
+        : series.$2!.states.where((s) => !s.date.isBefore(from)).toList();
+    final unit = switch (series?.$2?.unit) {
+      'trimp_points' => 'TRIMP',
+      'kj' => 'kJ',
+      'srpe_points' => 'AU',
+      _ => '',
+    };
+    return [
+      grid([
+        XcCard(
+          title: 'Umfang je Woche',
+          period: '${period.label} · Stunden, Plan und Durchführung',
+          figure: deNumber(doneHours, 1),
+          figureUnit: 'h',
+          icon: Icons.bar_chart,
+          onDetails: widget.onDiary,
+          detailsLabel: 'Tagebuch',
+          source: plannedAny
+              ? 'Plan seit 27.11.2026 gespeichert; parallele Aufzeichnungen einer Einheit zählen einmal.'
+              : 'Für diesen Zeitraum ist kein gespeicherter Plan vorhanden; parallele Aufzeichnungen zählen einmal.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              XcBarChart(groups: groups, unit: 'h'),
+              const SizedBox(height: Gap.s),
+              Legend([
+                (c.planned, 'Geplant', true),
+                (c.sports[0], 'Ski/Ercolina', false),
+                (c.sports[1], 'Rad', false),
+                (c.sports[2], 'Laufen', false),
+                (c.sports[3], 'Sonstiges', false),
+              ]),
+            ],
+          ),
+        ),
+        XcCard(
+          title: 'Intensität nach Puls',
+          period:
+              '${period.label} · Zeit je Zone (Olympiatoppen, ${maxHr == null ? 'HFmax unbekannt' : 'HFmax $maxHr bpm'})',
+          figure: doneHours > 0
+              ? deNumber(100 * hrSeconds / 3600 / doneHours)
+              : null,
+          figureUnit: '% mit Puls',
+          icon: Icons.favorite_border,
+          onDetails: widget.onAnalysis,
+          source:
+              '${deNumber(hrSeconds / 3600, 1)} h von ${deNumber(doneHours, 1)} h haben eine Pulsaufzeichnung; Zeit ohne Puls ist keiner Zone zugeordnet.',
+          child: XcShareBar(
+            parts: [
+              for (var z = 0; z < 5; z++) ('Z${z + 1}', zones[z], c.zones[z]),
+            ],
+          ),
+        ),
+        XcCard(
+          title: 'Belastung',
+          period: series == null
+              ? period.label
+              : '${period.label} · ${series.$1}, akut (7 T) und chronisch (42 T)',
+          figure: states.isEmpty ? null : deNumber(states.last.acuteLoad),
+          figureUnit: states.isEmpty ? null : '$unit akut',
+          icon: Icons.show_chart,
+          onDetails: widget.onAnalysis,
+          source: series == null
+              ? null
+              : 'Methode ${series.$1}; Konfidenz ${deNumber(100 * series.$2!.confidence)} %.',
+          child: states.isEmpty
+              ? const DataState('Noch keine Lastreihe im Zeitraum.')
+              : XcLineChart(
+                  unit: unit,
+                  series: [
+                    (
+                      'Akut',
+                      c.accent,
+                      [
+                        for (final s in states)
+                          (x: s.date, y: s.acuteLoad.toDouble()),
+                      ],
+                      false,
+                    ),
+                    (
+                      'Chronisch',
+                      c.power,
+                      [
+                        for (final s in states)
+                          (x: s.date, y: s.chronicLoad.toDouble()),
+                      ],
+                      false,
+                    ),
+                  ],
+                ),
+        ),
+      ]),
+      const SizedBox(height: Gap.m),
+      _ProfileCard(
+        store: widget.store,
+        athlete: widget.athlete,
+        onDiagnostics: widget.onDiagnostics,
+      ),
+    ];
+  }
+
+  List<Widget> _measurements(
+    BuildContext context,
+    Widget Function(List<Widget>) grid,
+  ) {
+    final c = XcColors.of(context);
+    final now = DateTime(widget.day.year, widget.day.month, widget.day.day);
+    final from = period.start(now);
+    final erc = widget.store.db.raw.select(
+      r'''SELECT started_at_utc_us AS t,
+                 json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.workPhaseAveragePowerWatt') AS stroke,
+                 json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.strokeOrCadenceRate') AS rate
+            FROM xc_normalized_session
+           WHERE athlete_id = ? AND source = 'ercolina' AND moving_time_seconds >= 300
+             AND started_at_utc_us >= ? AND started_at_utc_us >= 1790784000000000
+           ORDER BY started_at_utc_us''',
+      [widget.athlete, from.microsecondsSinceEpoch],
+    );
+    final ercPoints = [
+      for (final r in erc)
+        if (r['stroke'] is num)
+          (
+            x: DateTime.fromMicrosecondsSinceEpoch(r['t'] as int),
+            y: (r['stroke'] as num).toDouble(),
+          ),
+    ];
+    final garmin = GarminArchive(widget.store, widget.athlete);
+    final firstNight = garmin
+        .dates()
+        .map(DateTime.parse)
+        .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+    final recoveryDays = math.max(
+      14,
+      math.min(
+        now.difference(from).inDays + 1,
+        firstNight == null ? 14 : now.difference(firstNight).inDays + 1,
+      ),
+    );
+    List<ChartPoint> health(HealthMeasure m, double scale) {
+      final values = m.series(garmin, widget.day, days: recoveryDays);
+      return [
+        for (final (i, v) in values.indexed)
+          (
+            x: now.subtract(Duration(days: values.length - 1 - i)),
+            y: v == null ? null : v / scale,
+          ),
+      ];
+    }
+
+    final sleep = health(HealthMeasure.sleep, 3600);
+    final hrv = health(HealthMeasure.hrv, 1);
+    final rest = health(HealthMeasure.pulse, 1);
+    final nights = sleep.where((p) => p.y != null).length;
+    final tests = _lactateTests(widget.store, widget.athlete, c);
+    return [
+      grid([
+        XcCard(
+          title: 'Ercolina',
+          period: '${period.label} · Zugleistung je Einheit (W), ab 30.09.2026',
+          figure: ercPoints.isEmpty ? null : deNumber(ercPoints.last.y),
+          figureUnit: ercPoints.isEmpty ? null : 'W zuletzt',
+          icon: Icons.fitness_center,
+          onDetails: widget.onDiary,
+          detailsLabel: 'Einheiten',
+          source:
+              'Zugleistung = Arbeit ÷ aktive Zugzeit. Das Protokoll je Einheit ist nicht gespeichert – Werte nicht als Fortschritt deuten.',
+          child: ercPoints.isEmpty
+              ? const DataState('Keine Ercolina-Einheit ab 5 min im Zeitraum.')
+              : XcLineChart(
+                  unit: 'W',
+                  series: [('Zugleistung', c.power, ercPoints, false)],
+                ),
+        ),
+        XcCard(
+          title: 'Laktat-Stufentests',
+          period: 'Gemessene Proben über der Belastung',
+          icon: Icons.water_drop_outlined,
+          onDetails: widget.onDiagnostics,
+          detailsLabel: 'Diagnostik',
+          source: tests.$3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (tests.$1.isNotEmpty) ...[
+                Text('Rad (W)', style: XcType.small(c)),
+                XcLactateChart(tests: tests.$1, unit: 'W', height: 140),
+              ],
+              if (tests.$2.isNotEmpty) ...[
+                const SizedBox(height: Gap.s),
+                Text('Laufen (km/h)', style: XcType.small(c)),
+                XcLactateChart(tests: tests.$2, unit: 'km/h', height: 140),
+                const SizedBox(height: Gap.xs),
+                Legend([for (final t in tests.$2) (t.$2, t.$1, false)]),
+              ],
+              if (tests.$1.isEmpty && tests.$2.isEmpty)
+                const DataState('Kein Stufentest gespeichert.'),
+            ],
+          ),
+        ),
+        XcCard(
+          title: 'Erholung',
+          period: 'Letzte $recoveryDays Tage · Garmin',
+          figure: '$nights',
+          figureUnit: 'Nächte mit Schlaf',
+          icon: Icons.bedtime_outlined,
+          onDetails: widget.onGarmin,
+          detailsLabel: 'Garmin',
+          source:
+              'Werte erst ab Verbindung (22.11.2026); Lücken bleiben leer. Ältere Daten über den Garmin-Datenexport.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (name, color, points, unit, digits) in [
+                ('Schlaf', c.accent, sleep, 'h', 1),
+                ('HRV nachts', c.lactate, hrv, 'ms', 0),
+                ('Ruhepuls', c.heartRate, rest, 'bpm', 0),
+              ]) ...[
+                Text(name, style: XcType.small(c)),
+                XcLineChart(
+                  height: 70,
+                  unit: unit,
+                  digits: digits,
+                  series: [(name, color, points, false)],
+                ),
+                const SizedBox(height: Gap.xs),
+              ],
+            ],
+          ),
+        ),
+      ]),
+      const SizedBox(height: Gap.m),
+      grid([
+        XcCard(
+          title: 'Kraft und Kurzzeitleistung',
+          icon: Icons.bolt_outlined,
+          child: const DataState(
+            'Keine Kraft- oder Kurzzeittests gespeichert. Ercolina-Ausdauerwatt '
+            'werden nicht in Maximalkraft umgerechnet.',
+          ),
+        ),
+      ]),
+    ];
+  }
+}
+
+(
+  List<(String, Color, List<(double, double)>, List<(String, double)>)>,
+  List<(String, Color, List<(double, double)>, List<(String, double)>)>,
+  String,
+)
+_lactateTests(CoachStore store, String athlete, XcColors c) {
+  final rows = store.db.raw.select(
+    '''SELECT p.id, p.sport, p.started_at_utc_us AS t, s.ordinal, s.load_value AS load,
+              l.lactate_mmol_l AS la
+         FROM xc_performance_test p
+         JOIN test_stage s ON s.test_id = p.id
+         JOIN lactate_sample l ON l.stage_id = s.id
+        WHERE p.athlete_id = ? AND s.load_value IS NOT NULL
+        ORDER BY p.started_at_utc_us, s.ordinal''',
+    [athlete],
+  );
+  final byTest = <String, List<Map<String, Object?>>>{};
+  for (final r in rows) {
+    byTest.putIfAbsent(r['id'] as String, () => []).add(r);
+  }
+  final bike =
+      <(String, Color, List<(double, double)>, List<(String, double)>)>[];
+  final run =
+      <(String, Color, List<(double, double)>, List<(String, double)>)>[];
+  final palette = [c.lactate, c.power, c.heartRate];
+  final dates = <String>[];
+  for (final MapEntry(key: id, value: stages) in byTest.entries) {
+    final t = DateTime.fromMicrosecondsSinceEpoch(stages.first['t'] as int);
+    final label = '${t.day}.${t.month}.${t.year}';
+    dates.add('$label ${stages.first['sport'] == 'cycling' ? 'Rad' : 'Lauf'}');
+    final thresholds = store.db.raw
+        .select(
+          '''SELECT threshold_type, load_value FROM threshold_result
+              WHERE test_id = ? AND is_selected_standard = 1
+              ORDER BY threshold_type, method''',
+          [id],
+        )
+        .fold<Map<String, double>>({}, (m, r) {
+          m.putIfAbsent(
+            (r['threshold_type'] as String).toUpperCase(),
+            () => (r['load_value'] as num).toDouble(),
+          );
+          return m;
+        });
+    final points = [
+      for (final s in stages)
+        ((s['load'] as num).toDouble(), (s['la'] as num).toDouble()),
+    ];
+    final entry = (
+      label,
+      stages.first['sport'] == 'cycling'
+          ? c.lactate
+          : palette[run.length % palette.length],
+      points,
+      [for (final e in thresholds.entries) (e.key, e.value)],
+    );
+    (stages.first['sport'] == 'cycling' ? bike : run).add(entry);
+  }
+  // Threshold lines only for the latest test of a sport; older tests keep
+  // their measured points.
+  for (final list in [bike, run]) {
+    for (var i = 0; i < list.length - 1; i++) {
+      final t = list[i];
+      list[i] = (t.$1, t.$2, t.$3, const []);
+    }
+  }
+  return (
+    bike,
+    run,
+    dates.isEmpty
+        ? 'Keine Tests.'
+        : 'Echte Proben (Punkte); Linien verbinden nur die Proben; senkrechte Linien LTP1/LTP2 des jüngsten Tests. Tests: ${dates.join(', ')}.',
+  );
+}
+
+class _Grid extends StatelessWidget {
+  const _Grid({required this.cols, required this.children});
+  final int cols;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (cols == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, w) in children.indexed) ...[
+            if (i > 0) const SizedBox(height: Gap.m),
+            w,
+          ],
+        ],
+      );
+    }
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += cols) {
+      final chunk = children.skip(i).take(cols).toList();
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < cols; j++) ...[
+                if (j > 0) const SizedBox(width: Gap.m),
+                Expanded(
+                  child: j < chunk.length ? chunk[j] : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, r) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: Gap.m),
+          r,
+        ],
+      ],
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.status, required this.onTap});
+  final DataStatus status;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final color = status.gaps.isEmpty ? c.ok : c.warn;
+    return Semantics(
+      button: true,
+      label: 'Datenstatus: ${status.headline}. Details öffnen',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                status.gaps.isEmpty
+                    ? Icons.check_circle_outline
+                    : Icons.info_outline,
+                size: 16,
+                color: color,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  status.headline,
+                  style: XcType.small(c).copyWith(color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayCard extends StatelessWidget {
+  const _TodayCard({
+    required this.day,
+    required this.store,
+    required this.athlete,
+    required this.today,
+    required this.open,
+    required this.onToggle,
+    required this.onWorkout,
+    required this.width,
+  });
+  final PlanDay day;
+  final double width;
+  final CoachStore store;
+  final String athlete;
+  final CanonicalToday today;
+  final bool open;
+  final VoidCallback onToggle, onWorkout;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final t = day.targets;
+    final main = t?.phases
+        .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
+        .firstOrNull;
+    final reason = (day.reason ?? '').split(RegExp(r'(?<=[.!?])\s')).first;
+    Widget metric(String label, String value, Color color) => Padding(
+      padding: const EdgeInsets.only(bottom: Gap.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Text(label, style: XcType.small(c)),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(value, style: XcType.figure(c, size: 20, color: c.ink)),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(Gap.l - 4),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.accent.withValues(alpha: .5), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('HEUTIGE EINHEIT', style: XcType.label(c)),
+          const SizedBox(height: Gap.xs),
+          Text(
+            day.isRest ? 'Ruhetag' : day.title,
+            style: XcType.title(c).copyWith(fontSize: 26),
+          ),
+          const SizedBox(height: Gap.xs),
+          Text(
+            day.isRest
+                ? 'Bewusst ohne Training: Anpassung entsteht in der Erholung.'
+                : [
+                    formatMinutes(day.minutes),
+                    ?day.modality,
+                    ?day.intensity,
+                    if (day.purpose != null) 'Zweck: ${day.purpose}',
+                  ].join(' · '),
+            style: XcType.body(c),
+          ),
+          if (reason.isNotEmpty) ...[
+            const SizedBox(height: Gap.xs),
+            Text(reason, style: XcType.small(c)),
+          ],
+          if (t != null) ...[
+            const SizedBox(height: Gap.m),
+            PhaseBar(
+              phases: [
+                for (final p in t.phases)
+                  (
+                    p.name,
+                    p.minutes,
+                    p.repeats,
+                    p == main
+                        ? 1.0
+                        : p.name == 'Pause'
+                        ? .1
+                        : .3,
+                    p.band.wattLow != null
+                        ? '${p.band.wattLow}–${p.band.wattHigh} W'
+                        : p.band.hrLow != null
+                        ? '${p.band.hrLow}–${p.band.hrHigh} bpm'
+                        : '',
+                  ),
+              ],
+            ),
+          ],
+          if (main != null) ...[
+            const SizedBox(height: Gap.m),
+            Text(
+              '${main.name.toUpperCase()} · ${main.repeats > 1 ? '${main.repeats} × ' : ''}${main.minutes} MIN',
+              style: XcType.label(c),
+            ),
+            const SizedBox(height: Gap.xs),
+            Builder(
+              builder: (context) {
+                final metrics = [
+                  if (main.band.wattLow != null)
+                    metric('Leistung', bandPower(main.band), c.power),
+                  if (main.band.hrLow != null)
+                    metric('Puls', bandHeart(main.band), c.heartRate),
+                  metric(
+                    'Laktat',
+                    main.band.lactateHigh == null
+                        ? 'nicht kalibriert'
+                        : bandLactate(main.band),
+                    c.lactate,
+                  ),
+                ];
+                // Side by side only when every value fits on one line.
+                final scale = MediaQuery.textScalerOf(context).scale(1);
+                if ((width - 2 * (Gap.l - 4)) / metrics.length < 150 * scale) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: metrics,
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [for (final m in metrics) Expanded(child: m)],
+                );
+              },
+            ),
+          ],
+          const SizedBox(height: Gap.m),
+          Wrap(
+            spacing: Gap.s,
+            runSpacing: Gap.s,
+            children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.action,
+                  foregroundColor: c.onAction,
+                ),
+                onPressed: onWorkout,
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: Text(day.isRest ? 'Ruhetag ansehen' : 'Training öffnen'),
+              ),
+              if (t != null)
+                OutlinedButton(
+                  onPressed: onToggle,
+                  child: Text(
+                    open ? 'Vorgaben schließen' : 'Alle Vorgaben und Steuerung',
+                  ),
+                ),
+            ],
+          ),
+          if (open && t != null) ...[
+            const SizedBox(height: Gap.m),
+            TrainingTargetsView(targets: t, framed: false),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({
+    required this.store,
+    required this.athlete,
+    required this.day,
+    required this.today,
+    required this.phase,
+    required this.onGoals,
+  });
+  final CoachStore store;
+  final String athlete;
+  final CalendarDay day;
+  final CanonicalToday today;
+  final String? phase;
+  final VoidCallback onGoals;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final goal = TrainingGoal.primary(
+      store.goals
+          .goalsOf(athlete)
+          .where((g) => g.day == null || !g.day!.isBefore(day)),
+      day,
+    );
+    final goalDay = goal?.day;
+    final verdict = goal == null
+        ? null
+        : const GoalFeasibilityEngine().evaluateGoal(
+            goal: goal,
+            diagnostics: today.state.diagnostics,
+          );
+    final source = goal?.id == null
+        ? null
+        : store.platform.appState('xc.goal.${goal!.id}.source');
+    final soft = TextStyle(color: c.onHeroMuted, fontSize: 13.5, height: 1.35);
+    return Container(
+      padding: const EdgeInsets.all(Gap.l - 4),
+      decoration: BoxDecoration(
+        color: c.hero,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('MEIN ZIEL', style: XcType.label(c).copyWith(color: c.action)),
+          const SizedBox(height: Gap.xs),
+          Text(
+            goal?.name ?? 'Noch kein Wettkampfziel',
+            style: TextStyle(
+              color: c.onHero,
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.5,
+            ),
+          ),
+          Text(
+            goal == null
+                ? 'Rennen, Datum, Distanz, Technik und Zielzeit festlegen.'
+                : [
+                    goal.modality.label,
+                    if (goal.distanceKm != null)
+                      '${deNumber(goal.distanceKm!)} km',
+                    if (goal.targetSeconds case final t?)
+                      'Zielzeit ${t ~/ 3600}:${((t % 3600) ~/ 60).toString().padLeft(2, '0')}:${(t % 60).toString().padLeft(2, '0')}',
+                  ].join(' · '),
+            style: soft,
+          ),
+          if (goalDay != null) ...[
+            const SizedBox(height: Gap.m),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${day.daysUntil(goalDay)}',
+                  style: XcType.figure(c, color: c.onHero, size: 40),
+                ),
+                const SizedBox(width: Gap.s),
+                Expanded(
+                  child: Text(
+                    'Tage bis ${goalDay.day}. ${monthNames[goalDay.month - 1]} ${goalDay.year}'
+                    '${phase == null ? '' : '\nPhase: $phase'}',
+                    style: soft,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: Gap.m),
+          Text(
+            'Prognose: noch keine persönliche Rennzeitschätzung berechnet.',
+            style: TextStyle(color: c.onHero, fontSize: 13.5),
+          ),
+          if (verdict != null)
+            Text('Einordnung: ${verdict.headline}', style: soft),
+          if (source != null) ...[
+            const SizedBox(height: Gap.s),
+            Text(
+              'Quelle: $source',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: soft.copyWith(fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: Gap.s),
+          TextButton(
+            onPressed: onGoals,
+            style: TextButton.styleFrom(foregroundColor: c.action),
+            child: Text(goal == null ? 'Ziel anlegen ›' : 'Ziel ansehen ›'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeekStrip extends StatelessWidget {
+  const _WeekStrip({
+    required this.store,
+    required this.athlete,
+    required this.day,
+    required this.plan,
+    required this.second,
+    required this.columns,
+    required this.onToggle,
+    required this.onOpen,
+  });
+  final CoachStore store;
+  final String athlete;
+  final CalendarDay day;
+  final List<PlanDay> plan;
+  final bool second;
+  final int columns;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final days = plan.skip(second ? 7 : 0).take(7).toList();
+    final actual = {
+      for (final a in planActual(store, athlete, day, days: 1)) a.day: a,
+    };
+    final total = days.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
+    String status(PlanDay d) {
+      if (actual[d.day] case final a? when a.units.isNotEmpty) {
+        return a.state.label;
+      }
+      return d.kind.label == 'Training' ? 'Geplant' : d.kind.label;
+    }
+
+    Widget tile(PlanDay d) {
+      final color = planColor(d);
+      final isToday = d.day == day;
+      final weekend = DateTime(d.day.year, d.day.month, d.day.day).weekday >= 6;
+      return Semantics(
+        button: true,
+        label:
+            '${weekdayOf(d.day)} ${d.day.day}.${d.day.month}.: ${d.title}, ${planSummary(d)}, ${status(d)}',
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: isToday ? c.accent.withValues(alpha: .1) : c.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isToday ? c.accent : c.line,
+                width: isToday ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 4, color: color),
+                Padding(
+                  padding: const EdgeInsets.all(Gap.s + 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isToday
+                            ? 'Heute'
+                            : '${weekdayOf(d.day).substring(0, 2)} ${d.day.day}.${d.day.month}.',
+                        style: XcType.number(c).copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: weekend ? c.accent : c.ink,
+                        ),
+                      ),
+                      const SizedBox(height: Gap.xs),
+                      Text(
+                        d.isRest ? 'Ruhetag' : d.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: XcType.small(c).copyWith(color: c.ink),
+                      ),
+                      const SizedBox(height: Gap.xs),
+                      Text(
+                        d.kind == PlanDayKind.training
+                            ? formatMinutes(d.minutes)
+                            : '—',
+                        style: XcType.number(c).copyWith(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Color.lerp(color, c.ink, .45)
+                              : color,
+                        ),
+                      ),
+                      Text(
+                        status(d),
+                        style: XcType.small(c).copyWith(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return XcCard(
+      title: second ? 'Übernächste Tage' : 'Die nächsten 7 Tage',
+      period:
+          '${days.first.day.day}.${days.first.day.month}. – ${days.last.day.day}.${days.last.day.month}. · ${formatMinutes(total)} geplant',
+      icon: Icons.view_week_outlined,
+      onDetails: onOpen,
+      detailsLabel: '14-Tage-Plan',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Woche 1')),
+                ButtonSegment(value: true, label: Text('Woche 2')),
+              ],
+              selected: {second},
+              onSelectionChanged: (v) => onToggle(v.single),
+            ),
+          ),
+          const SizedBox(height: Gap.m - 4),
+          for (var r = 0; r < days.length; r += columns)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: r + columns < days.length ? Gap.s : 0,
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = r; i < r + columns; i++) ...[
+                      if (i > r) const SizedBox(width: Gap.s),
+                      Expanded(
+                        child: i < days.length
+                            ? tile(days[i])
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.store,
+    required this.athlete,
+    required this.onDiagnostics,
+  });
+  final CoachStore store;
+  final String athlete;
+  final VoidCallback onDiagnostics;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final refs = IntensityReferences.load(store, athlete);
+    final bike = refs.tests['cycling'];
+    final run = refs.tests['running'];
+    String date(DateTime d) => '${d.day}.${d.month}.${d.year}';
+    final ski = store.db.raw
+        .select(
+          r'''SELECT COUNT(*) AS n, SUM(json_extract(COALESCE(analysis_json, data_json), '$.distanceMetres')) AS m,
+                 MAX(moving_time_seconds) AS longest
+            FROM xc_normalized_session
+           WHERE athlete_id = ? AND modality LIKE 'ski%'
+             AND started_at_utc_us >= ? AND started_at_utc_us < ?''',
+          [
+            athlete,
+            DateTime(2025, 11, 1).microsecondsSinceEpoch,
+            DateTime(2026, 5, 1).microsecondsSinceEpoch,
+          ],
+        )
+        .single;
+    final rows = <(String, String, String)>[
+      (
+        'Grundlage Rad (LTP1)',
+        bike == null
+            ? 'kein Test'
+            : '${bike.lt1Hr} bpm · ${deNumber(bike.lt1Lactate, 1)} mmol/L'
+                  '${refs.bike == null ? '' : ' · heute ≈ ${refs.bike!.watts(bike.lt1Hr)} W'}',
+        bike == null
+            ? '—'
+            : 'Test ${date(bike.date)}${bike.confirmed ? ' (eigener Test)' : ''}; Watt aus aktuellen Fahrten',
+      ),
+      (
+        'Schwelle Rad (LTP2)',
+        bike == null
+            ? 'kein Test'
+            : '${bike.lt2Hr} bpm · ${deNumber(bike.lt2Lactate, 1)} mmol/L · ${deNumber(bike.lt2Load)} W im Test',
+        bike == null ? '—' : 'Test ${date(bike.date)}',
+      ),
+      (
+        'Schwelle Laufen (LTP2)',
+        run == null
+            ? 'kein Test'
+            : '${run.lt2Hr} bpm · ${deNumber(run.lt2Load, 1)} km/h',
+        run == null ? '—' : 'Test ${date(run.date)}',
+      ),
+      (
+        'Ercolina-Schwelle',
+        refs.ercolinaThreshold == null
+            ? 'nicht bestimmt'
+            : '${refs.ercolinaThreshold!.round()} W (Zyklusleistung)',
+        refs.ercolinaDate == null
+            ? '—'
+            : 'beste Dauerleistung ${date(refs.ercolinaDate!)}',
+      ),
+      (
+        'Skating-Schwelle',
+        'nicht gemessen',
+        'Stufentest auf Ski oder Skiroller mit Lactate Scout fehlt',
+      ),
+      (
+        'HFmax',
+        refs.maxHr == null ? 'unbekannt' : '${refs.maxHr} bpm',
+        refs.maxHrEstimated ? 'aus 508 Einheiten geschätzt' : 'eingetragen',
+      ),
+      (
+        'Ski-Saison 2025/26',
+        (ski['n'] as int) == 0
+            ? 'keine Skieinheit'
+            : '${deNumber(((ski['m'] as num?) ?? 0) / 1000)} km · ${ski['n']} Einheiten · längste ${formatMinutes(((ski['longest'] as int?) ?? 0) ~/ 60)}',
+        'aufgezeichnet (Strava-Archiv)',
+      ),
+    ];
+    return XcCard(
+      title: 'Leistungsprofil',
+      period: 'Messwerte mit Datum; ohne Gesamtscore',
+      icon: Icons.insights_outlined,
+      onDetails: onDiagnostics,
+      detailsLabel: 'Diagnostik',
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final narrow = box.maxWidth < 620;
+          return Column(
+            children: [
+              for (final (i, r) in rows.indexed)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: Gap.s),
+                  decoration: BoxDecoration(
+                    border: i == 0
+                        ? null
+                        : Border(top: BorderSide(color: c.line)),
+                  ),
+                  child: narrow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(r.$1, style: XcType.small(c)),
+                            Text(r.$2, style: XcType.number(c)),
+                            Text(
+                              r.$3,
+                              style: XcType.small(c).copyWith(fontSize: 12),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Text(r.$1, style: XcType.small(c)),
+                            ),
+                            Expanded(
+                              flex: 5,
+                              child: Text(r.$2, style: XcType.number(c)),
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                r.$3,
+                                style: XcType.small(c).copyWith(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

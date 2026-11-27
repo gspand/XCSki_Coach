@@ -2,6 +2,8 @@
 library;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
@@ -9,20 +11,13 @@ import 'plan_actual.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _warn = Color(0xff9a5b13),
-    _alert = Color(0xffa3402e);
-
-Color stateColor(DayState s) => switch (s) {
-  DayState.done => _green,
-  DayState.partial => _warn,
-  DayState.skipped => _alert,
-  DayState.noRecord => _warn,
-  DayState.extra || DayState.withoutPlan => const Color(0xff3c6e9a),
-  _ => _muted,
+Color stateColor(DayState s, XcColors c) => switch (s) {
+  DayState.done => c.ok,
+  DayState.partial => c.warn,
+  DayState.skipped => c.alert,
+  DayState.noRecord => c.warn,
+  DayState.extra || DayState.withoutPlan => c.power,
+  _ => c.muted,
 };
 
 class WeekPlanActual extends StatefulWidget {
@@ -45,6 +40,7 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final start = widget.day.weekStart.addDays(offset * 7);
     final days = planActual(widget.store, widget.athlete, start);
     final planned = days.fold(0, (a, d) => a + d.plannedMinutes);
@@ -63,9 +59,9 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: c.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,29 +71,29 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
               Expanded(
                 child: Text(
                   'Woche ${start.day}.${start.month}. – ${end.day}.${end.month}.: Plan und Durchführung',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: _ink,
+                    color: c.ink,
                   ),
                 ),
               ),
               IconButton(
                 tooltip: 'Vorherige Woche',
                 onPressed: () => setState(() => offset--),
-                icon: const Icon(Icons.chevron_left),
+                icon: Icon(Icons.chevron_left),
               ),
               IconButton(
                 tooltip: 'Nächste Woche',
                 onPressed: () => setState(() => offset++),
-                icon: const Icon(Icons.chevron_right),
+                icon: Icon(Icons.chevron_right),
               ),
             ],
           ),
           Text(
             'Geplant ${formatMinutes(planned)} · durchgeführt ${formatMinutes(done)}'
             '${bySport.isEmpty ? '' : ' (${bySport.entries.map((e) => '${e.key} ${formatMinutes(e.value)}').join(', ')})'}',
-            style: const TextStyle(color: _muted),
+            style: TextStyle(color: c.muted),
           ),
           const SizedBox(height: 8),
           for (final d in days) _DayRow(entry: d, today: widget.day),
@@ -121,16 +117,17 @@ class _DayRowState extends State<_DayRow> {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final e = widget.entry;
     final p = e.planned;
-    final color = stateColor(e.state);
+    final color = stateColor(e.state, c);
     final date = e.day;
     return Container(
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
-        color: date == widget.today ? const Color(0xfff2f8e4) : null,
+        color: date == widget.today ? c.accent.withValues(alpha: .1) : null,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _border),
+        border: Border.all(color: c.line),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -149,9 +146,9 @@ class _DayRowState extends State<_DayRow> {
                     width: 64,
                     child: Text(
                       '${weekdayOf(date).substring(0, 2)} ${date.day}.${date.month}.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: _ink,
+                        color: c.ink,
                       ),
                     ),
                   ),
@@ -179,24 +176,21 @@ class _DayRowState extends State<_DayRow> {
                         : p.isRest
                         ? 'Ruhetag'
                         : '${p.title} · ${formatMinutes(p.minutes)}'}',
-                    style: const TextStyle(color: _ink),
+                    style: TextStyle(color: c.ink),
                   ),
                   Text(
                     'Ist: ${e.units.isEmpty ? '—' : e.units.map((u) => '${u.sport} ${formatMinutes(u.movingMinutes)}').join(' + ')}',
-                    style: const TextStyle(
-                      color: _ink,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(color: c.ink, fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
               if (open) ...[
-                const Divider(height: 18),
+                Divider(height: 18),
                 if (e.state == DayState.noRecord)
-                  const Text(
+                  Text(
                     'An diesem Tag liegt weder eine Einheit noch ein Garmin-Tageswert vor. '
                     'Das kann ausgelassenes Training oder eine fehlende Synchronisierung sein.',
-                    style: TextStyle(color: _warn),
+                    style: TextStyle(color: c.warn),
                   ),
                 for (final u in e.units) _UnitDetail(unit: u, entry: e),
                 if (e.units.isNotEmpty || e.planned?.targets != null)
@@ -206,11 +200,11 @@ class _DayRowState extends State<_DayRow> {
                       e.lactate.isEmpty
                           ? 'Laktat: keine Probe erfasst.'
                           : 'Laktat gemessen: ${e.lactate.map((l) => '${l.$1.hour}:${l.$1.minute.toString().padLeft(2, '0')} ${l.$2.toStringAsFixed(1).replaceFirst('.', ',')} mmol/L').join(' · ')}',
-                      style: const TextStyle(color: _ink),
+                      style: TextStyle(color: c.ink),
                     ),
                   ),
                 if (e.planned?.targets case final t?) ...[
-                  const Divider(height: 18),
+                  Divider(height: 18),
                   TrainingTargetsView(targets: t, framed: false),
                 ],
               ],
@@ -229,6 +223,7 @@ class _UnitDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final main = entry.mainTarget;
     final hr = main?.band.hrLow == null
         ? null
@@ -245,7 +240,7 @@ class _UnitDetail extends StatelessWidget {
             '${formatMinutes(unit.movingMinutes)} · ${unit.records.length} '
             '${unit.records.length == 1 ? 'Aufzeichnung' : 'Aufzeichnungen zusammengefasst'} '
             '(${unit.sources.join(', ')})',
-            style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+            style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
           ),
           if (hr != null)
             Text(
@@ -253,19 +248,19 @@ class _UnitDetail extends StatelessWidget {
               ' · darüber ${m(hr.above)} · darunter ${m(hr.below)}'
               '${hr.missing > 60 ? ' · ohne Puls ${m(hr.missing)}' : ''}. '
               'Einrollen und Ausrollen liegen planmäßig darunter.',
-              style: const TextStyle(color: _ink),
+              style: TextStyle(color: c.ink),
             )
           else if (main != null)
-            const Text(
+            Text(
               'Puls: keine Pulsaufzeichnung zu dieser Einheit.',
-              style: TextStyle(color: _muted),
+              style: TextStyle(color: c.muted),
             ),
           for (final r in unit.records)
             Text(
               '  ${r.title} · ${formatMinutes(r.movingTimeSeconds ~/ 60)}'
               '${r.externalMetrics.averagePowerWatt == null ? '' : ' · ${r.externalMetrics.averagePowerWatt!.round()} W über die ganze Aufzeichnung'}'
               '${r.internalMetrics.averageHeartRateBpm == null ? '' : ' · Ø ${r.internalMetrics.averageHeartRateBpm!.round()} bpm'}',
-              style: const TextStyle(color: _muted, fontSize: 12.5),
+              style: TextStyle(color: c.muted, fontSize: 12.5),
             ),
         ],
       ),

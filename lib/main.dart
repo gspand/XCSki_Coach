@@ -39,6 +39,9 @@ import 'data_status.dart';
 import 'plan_days_view.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
+import 'overview_page.dart';
+import 'diary_page.dart';
+import 'xc_design.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
 import 'package:http/http.dart' as http;
@@ -50,39 +53,79 @@ import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
 
+/// Light or dark appearance, chosen in the menu and stored per device.
+final themeMode = ValueNotifier(ThemeMode.light);
+
 void main() => runApp(
-  MaterialApp(
-    title: 'XC Ski Coach',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('de', 'AT'),
-    supportedLocales: const [Locale('de', 'AT')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: xcTheme(),
-    home: const ArchiveStart(),
+  ValueListenableBuilder(
+    valueListenable: themeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'XC Ski Coach',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('de', 'AT'),
+      supportedLocales: const [Locale('de', 'AT')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: xcTheme(),
+      darkTheme: xcTheme(dark: true),
+      themeMode: mode,
+      home: const ArchiveStart(),
+    ),
   ),
 );
 
 /// The one theme of the app; previews use it too.
-ThemeData xcTheme() => giuliaLightTheme(mode: ProductMode.coach).copyWith(
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: const Color(0xff176651),
-    primary: const Color(0xff155e4c),
-    surface: Colors.white,
-  ),
-  appBarTheme: const AppBarTheme(
-    backgroundColor: Colors.white,
-    foregroundColor: Color(0xff172d29),
-    surfaceTintColor: Colors.transparent,
-  ),
-  navigationRailTheme: const NavigationRailThemeData(
-    backgroundColor: Colors.white,
-    indicatorColor: Color(0xffdcebc8),
-  ),
-  navigationBarTheme: const NavigationBarThemeData(
-    backgroundColor: Colors.white,
-    indicatorColor: Color(0xffdcebc8),
-  ),
-);
+ThemeData xcTheme({bool dark = false}) {
+  final x = dark ? XcColors.dark : XcColors.light;
+  final light = giuliaLightTheme(mode: ProductMode.coach);
+  // Same base for both, so switching never blends incompatible text styles.
+  final base = dark
+      ? light.copyWith(
+          brightness: Brightness.dark,
+          textTheme: light.textTheme.apply(
+            bodyColor: x.ink,
+            displayColor: x.ink,
+          ),
+          iconTheme: light.iconTheme.copyWith(color: x.ink),
+          dividerColor: x.line,
+          cardColor: x.surface,
+          canvasColor: x.surface,
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: (light.outlinedButtonTheme.style ?? const ButtonStyle())
+                .copyWith(
+                  foregroundColor: WidgetStatePropertyAll(x.ink),
+                  side: WidgetStatePropertyAll(BorderSide(color: x.line)),
+                ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: (light.textButtonTheme.style ?? const ButtonStyle())
+                .copyWith(foregroundColor: WidgetStatePropertyAll(x.accent)),
+          ),
+        )
+      : light;
+  return base.copyWith(
+    extensions: [x],
+    scaffoldBackgroundColor: x.page,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xff176651),
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: dark ? x.accent : const Color(0xff155e4c),
+      surface: x.surface,
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: x.surface,
+      foregroundColor: x.ink,
+      surfaceTintColor: Colors.transparent,
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: x.surface,
+      indicatorColor: dark ? x.hero : const Color(0xffdcebc8),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: x.surface,
+      indicatorColor: dark ? x.hero : const Color(0xffdcebc8),
+    ),
+  );
+}
 
 void _initializeCoachArchive((String, String?) paths) {
   initializeArchive(paths.$1, paths.$2);
@@ -221,11 +264,20 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   static const areas = [
     ('Heute', Icons.today_outlined),
     ('Plan', Icons.calendar_month_outlined),
-    ('Verlauf', Icons.show_chart),
+    ('Tagebuch', Icons.menu_book_outlined),
     ('Analyse', Icons.insights_outlined),
-    ('Trainingsbuch', Icons.menu_book_outlined),
-    ('Coach', Icons.nordic_walking),
   ];
+
+  /// Sections: 0 Heute, 1 Plan, 2 Verlauf, 3 Analyse, 4 Einheitenliste,
+  /// 5 Trainingsdetail, 6 Tagebuch. Navigation shows the four main areas;
+  /// detail sections highlight their parent.
+  static const _sectionOfArea = [0, 1, 6, 3];
+  int get _area => switch (section) {
+    1 => 1,
+    6 || 4 => 2,
+    3 || 2 => 3,
+    _ => 0,
+  };
 
   @override
   void initState() {
@@ -233,8 +285,12 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     final saved = s.platform.appState('xc.active');
     id = s.athletes.any((a) => a.id == saved) ? saved! : s.athletes.first.id;
     WidgetsBinding.instance.addObserver(this);
+    if (s.platform.appState('xc.ui.theme') == 'dark') {
+      themeMode.value = ThemeMode.dark;
+    }
     // v2: heart rate from the chest strap and technique by stroke majority.
-    final renormalize = s.platform.appState('xc.ercolina.normalization') != 'v2';
+    final renormalize =
+        s.platform.appState('xc.ercolina.normalization') != 'v2';
     var normalized = true;
     for (final a in s.athletes) {
       try {
@@ -502,7 +558,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       ),
     );
     final page = switch (section) {
-      0 => TodayHome(
+      0 => OverviewPage(
         key: ValueKey('home-$id-$revision-${day.key}'),
         store: s,
         athlete: id,
@@ -511,8 +567,23 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         today: today,
         onWorkout: () => setState(() => section = 5),
         onPlan: () => setState(() => section = 1),
+        onDiary: () => setState(() => section = 6),
+        onAnalysis: () => setState(() => section = 3),
         onGoals: goals,
         onStatus: status,
+        onDiagnostics: diagnostics,
+        onGarmin: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+      ),
+      6 => DiaryPage(
+        key: ValueKey('diary-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onList: () => setState(() => section = 4),
       ),
       3 => SkiDashboard(
         key: ValueKey('$id-$revision-${day.key}'),
@@ -761,6 +832,15 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                       body: const AcademyHomeScreen(),
                     ),
                   );
+                case 'theme':
+                  themeMode.value = themeMode.value == ThemeMode.dark
+                      ? ThemeMode.light
+                      : ThemeMode.dark;
+                  s.platform.setAppState(
+                    key: 'xc.ui.theme',
+                    value: themeMode.value.name,
+                    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+                  );
                 case 'cycle':
                   visit(
                     FemaleAthleteScreen(
@@ -799,6 +879,14 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
               PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
               PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
+              PopupMenuItem(
+                value: 'theme',
+                child: Text(
+                  themeMode.value == ThemeMode.dark
+                      ? 'Helle Darstellung'
+                      : 'Dunkle Darstellung',
+                ),
+              ),
               if (GarminArchive(s, id).cycleApplies)
                 PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
             ],
@@ -813,8 +901,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               labelType: MediaQuery.sizeOf(context).width >= 1180
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
-              selectedIndex: section,
-              onDestinationSelected: (i) => setState(() => section = i),
+              selectedIndex: _area,
+              onDestinationSelected: (i) =>
+                  setState(() => section = _sectionOfArea[i]),
               destinations: [
                 for (final x in areas)
                   NavigationRailDestination(
@@ -829,8 +918,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: section,
-              onDestinationSelected: (i) => setState(() => section = i),
+              selectedIndex: _area,
+              onDestinationSelected: (i) =>
+                  setState(() => section = _sectionOfArea[i]),
               destinations: [
                 for (final x in areas)
                   NavigationDestination(icon: Icon(x.$2), label: x.$1),

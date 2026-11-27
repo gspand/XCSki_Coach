@@ -5,13 +5,9 @@ library;
 
 import 'package:flutter/material.dart';
 
-import 'training_targets.dart';
+import 'xc_design.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _warn = Color(0xff9a5b13);
+import 'training_targets.dart';
 
 String _range(num? lo, num? hi, String unit, {int digits = 0}) {
   String f(num v) => digits == 0
@@ -53,6 +49,7 @@ class TrainingTargetsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final t = targets;
     final hasPower = t.phases.any((p) => p.band.wattLow != null);
     final hasLactate = t.phases.any((p) => p.band.lactateHigh != null);
@@ -67,7 +64,7 @@ class TrainingTargetsView extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
-                  color: color ?? _ink,
+                  color: color ?? c.ink,
                 ),
               ),
             );
@@ -84,15 +81,15 @@ class TrainingTargetsView extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.tune, size: 18, color: _green),
+                Icon(Icons.tune, size: 18, color: c.ok),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Vorgaben · ${t.totalMinutes} min',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: _ink,
+                      color: c.ink,
                     ),
                   ),
                 ),
@@ -110,7 +107,7 @@ class TrainingTargetsView extends StatelessWidget {
                         label,
                         style: TextStyle(
                           fontWeight: main ? FontWeight.w800 : FontWeight.w600,
-                          color: _ink,
+                          color: c.ink,
                         ),
                       ),
                       Text(
@@ -120,7 +117,7 @@ class TrainingTargetsView extends StatelessWidget {
                           if (hasLactate) bandLactate(p.band),
                         ].join(' · '),
                         style: TextStyle(
-                          color: main ? _green : _muted,
+                          color: main ? c.ok : c.muted,
                           fontWeight: main ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
@@ -133,20 +130,20 @@ class TrainingTargetsView extends StatelessWidget {
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: [
                   TableRow(
-                    decoration: const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: _border)),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: c.line)),
                     ),
                     children: [
-                      cell('Abschnitt', color: _muted),
-                      if (hasPower) cell('Leistung', color: _muted),
-                      cell('Puls', color: _muted),
-                      if (hasLactate) cell('Laktat', color: _muted),
+                      cell('Abschnitt', color: c.muted),
+                      if (hasPower) cell('Leistung', color: c.muted),
+                      cell('Puls', color: c.muted),
+                      if (hasLactate) cell('Laktat', color: c.muted),
                     ],
                   ),
                   for (final (label, p, main) in rows)
                     TableRow(
                       decoration: BoxDecoration(
-                        color: main ? const Color(0xfff0f6ec) : null,
+                        color: main ? c.accent.withValues(alpha: .08) : null,
                       ),
                       children: [
                         cell(label, strong: main),
@@ -154,7 +151,7 @@ class TrainingTargetsView extends StatelessWidget {
                           cell(
                             bandPower(p.band),
                             strong: main,
-                            color: main ? _green : null,
+                            color: main ? c.ok : null,
                           ),
                         cell(bandHeart(p.band), strong: main),
                         if (hasLactate) cell(bandLactate(p.band), strong: main),
@@ -165,41 +162,30 @@ class TrainingTargetsView extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               t.steering,
-              style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+              style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
             ),
             for (final d in t.deviations)
               Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: Text('• $d', style: const TextStyle(color: _ink)),
+                child: Text('• $d', style: TextStyle(color: c.ink)),
               ),
             if (t.lactateCheck != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  t.lactateCheck!,
-                  style: const TextStyle(color: _ink),
-                ),
+                child: Text(t.lactateCheck!, style: TextStyle(color: c.ink)),
               ),
             const SizedBox(height: 8),
             for (final s in t.sources)
               Text(
                 s,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: _muted,
-                  height: 1.35,
-                ),
+                style: TextStyle(fontSize: 12, color: c.muted, height: 1.35),
               ),
             if (t.calibration != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   'Nächster Schritt: ${t.calibration}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: _warn,
-                    height: 1.35,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: c.warn, height: 1.35),
                 ),
               ),
           ],
@@ -210,9 +196,9 @@ class TrainingTargetsView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: c.line),
       ),
       child: content,
     );

@@ -16,7 +16,8 @@ import 'package:xc_ski_coach/data_status.dart';
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/month_plan.dart';
 import 'package:xc_ski_coach/plan_days_view.dart';
-import 'package:xc_ski_coach/today_home.dart';
+import 'package:xc_ski_coach/overview_page.dart';
+import 'package:xc_ski_coach/diary_page.dart';
 import 'package:xc_ski_coach/heart_rate_estimate.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
@@ -38,13 +39,21 @@ void main() {
       planRepository: s.plans,
     );
     final day = CalendarDay.ofLocal(DateTime.now());
-    const pages = ['heute', 'plan', 'analyse', 'kalender', 'daten'];
+    const pages = [
+      'heute',
+      'dunkel',
+      'tagebuch',
+      'plan',
+      'analyse',
+      'kalender',
+      'daten',
+    ];
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final (label, width, scale) in [
-      ('window', 1680.0, 1.0),
-      ('desktop', 1280.0, 1.0),
+      ('window', 1440.0, 1.0),
+      ('tablet', 768.0, 1.0),
       ('phone', 390.0, 1.0),
       ('phone-large-text', 390.0, 1.6),
     ]) {
@@ -59,7 +68,7 @@ void main() {
             print('PLAN ${a.id} ${watch.elapsedMilliseconds} ms');
           }
           Widget body() => switch (page) {
-            'heute' => TodayHome(
+            'heute' || 'dunkel' => OverviewPage(
               store: s,
               athlete: a.id,
               name: a.name,
@@ -67,8 +76,19 @@ void main() {
               today: engine.of(a.id),
               onWorkout: () {},
               onPlan: () {},
+              onDiary: () {},
+              onAnalysis: () {},
               onGoals: () {},
               onStatus: () {},
+              onDiagnostics: () {},
+              onGarmin: () {},
+            ),
+            'tagebuch' => DiaryPage(
+              store: s,
+              athlete: a.id,
+              name: a.name,
+              day: day,
+              onList: () {},
             ),
             'plan' => CoachPlanView(
               store: s,
@@ -102,8 +122,10 @@ void main() {
           };
           await tester.pumpWidget(
             MaterialApp(
-              theme: xcTheme().copyWith(
-                textTheme: xcTheme().textTheme.apply(fontFamily: 'Roboto'),
+              theme: xcTheme(dark: page == 'dunkel').copyWith(
+                textTheme: xcTheme(
+                  dark: page == 'dunkel',
+                ).textTheme.apply(fontFamily: 'Roboto'),
               ),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(

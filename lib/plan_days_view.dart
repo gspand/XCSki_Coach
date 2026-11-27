@@ -2,19 +2,14 @@
 library;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
-import 'week_plan_actual.dart';
-
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _border = Color(0xffd7dfd9),
-    _warn = Color(0xff9a5b13),
-    _paper = Color(0xfff3f5f0);
 
 class CoachPlanView extends StatelessWidget {
   const CoachPlanView({
@@ -37,6 +32,7 @@ class CoachPlanView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final plan = store.plan.days(athlete);
     final weeks = <String, List<PlanDay>>{};
     for (final d in plan) {
@@ -55,7 +51,7 @@ class CoachPlanView extends StatelessWidget {
       store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
     );
     return ColoredBox(
-      color: _paper,
+      color: c.page,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
         children: [
@@ -68,20 +64,20 @@ class CoachPlanView extends StatelessWidget {
                 children: [
                   Text(
                     '$name · 14 Tage ab heute',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: _muted,
+                      color: c.muted,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Trainingsplan',
                     style: TextStyle(
                       fontSize: 34,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -1.2,
-                      color: _ink,
+                      color: c.ink,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -91,7 +87,7 @@ class CoachPlanView extends StatelessWidget {
                     '${open > 0 ? ' · $open Tage noch nicht geplant' : ''}. '
                     'Berechnet am ${computed.day}.${computed.month}. aus Ziel, Zeitbudget, bisherigem Training und Erholung; '
                     'neue Daten passen die kommenden Tage an, jede Änderung bleibt sichtbar.',
-                    style: const TextStyle(color: _muted, height: 1.35),
+                    style: TextStyle(color: c.muted, height: 1.35),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
@@ -100,39 +96,32 @@ class CoachPlanView extends StatelessWidget {
                     children: [
                       OutlinedButton.icon(
                         onPressed: onCalendar,
-                        icon: const Icon(Icons.calendar_month, size: 17),
-                        label: const Text('Monatskalender'),
+                        icon: Icon(Icons.calendar_month, size: 17),
+                        label: Text('Monatskalender'),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => onSchedule(day),
-                        icon: const Icon(Icons.add, size: 17),
-                        label: const Text('Eigene Einheit eintragen'),
+                        icon: Icon(Icons.add, size: 17),
+                        label: Text('Eigene Einheit eintragen'),
                       ),
                       if (onWeekDetail != null)
                         OutlinedButton.icon(
                           onPressed: onWeekDetail,
-                          icon: const Icon(Icons.analytics_outlined, size: 17),
-                          label: const Text('Wochenauswertung'),
+                          icon: Icon(Icons.analytics_outlined, size: 17),
+                          label: Text('Wochenauswertung'),
                         ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  WeekPlanActual(
-                    key: ValueKey('week-$athlete-${day.key}'),
-                    store: store,
-                    athlete: athlete,
-                    day: day,
                   ),
                   for (final MapEntry(key: label, value: days)
                       in weeks.entries) ...[
                     const SizedBox(height: 20),
                     Text(
                       label.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
-                        color: _muted,
+                        color: c.muted,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -177,17 +166,16 @@ class _PlanDayCardState extends State<_PlanDayCard> {
 
   @override
   Widget build(BuildContext context) {
+    final c = XcColors.of(context);
     final d = widget.day;
     final color = planColor(d);
     final date = d.day;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: widget.isToday ? const Color(0xfff2f8e4) : Colors.white,
+        color: widget.isToday ? c.accent.withValues(alpha: .1) : c.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: widget.isToday ? const Color(0xffb9d87a) : _border,
-        ),
+        border: Border.all(color: widget.isToday ? c.accent : c.line),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -218,14 +206,14 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                           widget.isToday
                               ? 'Heute'
                               : weekdayOf(date).substring(0, 2),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: _ink,
+                            color: c.ink,
                           ),
                         ),
                         Text(
                           '${date.day}.${date.month}.',
-                          style: const TextStyle(color: _muted, fontSize: 13),
+                          style: TextStyle(color: c.muted, fontSize: 13),
                         ),
                       ],
                     ),
@@ -239,7 +227,7 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: d.isUnplanned ? _warn : _ink,
+                            color: d.isUnplanned ? c.warn : c.ink,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -255,8 +243,8 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                             when t.isNotEmpty)
                           Text(
                             t,
-                            style: const TextStyle(
-                              color: _ink,
+                            style: TextStyle(
+                              color: c.ink,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -264,17 +252,14 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                         if (d.purpose != null)
                           Text(
                             'Zweck: ${d.purpose}',
-                            style: const TextStyle(color: _muted, fontSize: 13),
+                            style: TextStyle(color: c.muted, fontSize: 13),
                           ),
                         if (d.revision > 1 && d.changeNote != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
                               d.changeNote!,
-                              style: const TextStyle(
-                                color: _warn,
-                                fontSize: 12.5,
-                              ),
+                              style: TextStyle(color: c.warn, fontSize: 12.5),
                             ),
                           ),
                       ],
@@ -282,27 +267,27 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                   ),
                   Icon(
                     open ? Icons.expand_less : Icons.expand_more,
-                    color: _muted,
+                    color: c.muted,
                   ),
                 ],
               ),
               if (open) ...[
-                const Divider(height: 20),
+                Divider(height: 20),
                 if (d.targets case final t?) ...[
                   TrainingTargetsView(targets: t, framed: false),
-                  const Divider(height: 20),
+                  Divider(height: 20),
                 ],
                 if ((d.reason ?? '').isNotEmpty)
                   Text(
                     'Warum: ${d.reason}',
-                    style: const TextStyle(color: _ink, height: 1.35),
+                    style: TextStyle(color: c.ink, height: 1.35),
                   ),
                 if (d.phase != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
                       'Phase: ${d.phase}',
-                      style: const TextStyle(color: _muted),
+                      style: TextStyle(color: c.muted),
                     ),
                   ),
                 for (final old in widget.history().skip(1))
@@ -311,15 +296,15 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                     child: Text(
                       'Version ${old.revision} vom ${old.computedFor.day}.${old.computedFor.month}.: '
                       '${old.title}${old.minutes > 0 ? ' · ${formatMinutes(old.minutes)}' : ''}',
-                      style: const TextStyle(color: _muted, fontSize: 12.5),
+                      style: TextStyle(color: c.muted, fontSize: 12.5),
                     ),
                   ),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     onPressed: widget.onSchedule,
-                    icon: const Icon(Icons.edit_calendar_outlined, size: 17),
-                    label: const Text('Diesen Tag selbst planen'),
+                    icon: Icon(Icons.edit_calendar_outlined, size: 17),
+                    label: Text('Diesen Tag selbst planen'),
                   ),
                 ),
               ],

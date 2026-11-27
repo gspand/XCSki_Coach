@@ -29,29 +29,27 @@ void main() {
       archive.save('2026-11-20', 'cycle', {'dayInCycle': 9});
       await tester.pumpWidget(MaterialApp(home: CoachHome(store: store)));
       await tester.pumpAndSettle();
-      final overview = tester.widget<WorkoutHeader>(find.byType(WorkoutHeader));
-      final heading = tester
-          .widget<Text>(find.byKey(const ValueKey('daily-workout-title')))
-          .data;
-      await tester.tap(find.text('Training ansehen'));
+      final planned = store.plan.days('own-athlete').first;
+      expect(find.text('HEUTIGE EINHEIT'), findsOneWidget);
+      expect(
+        find.text(planned.isRest ? 'Ruhetag' : planned.title),
+        findsWidgets,
+      );
+      final open = find.text(
+        planned.isRest ? 'Ruhetag ansehen' : 'Training öffnen',
+      );
+      Scrollable.ensureVisible(tester.element(open), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(planned.isRest ? 'Ruhetag ansehen' : 'Training öffnen'),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(SkiDashboard), findsNothing);
       final detail = tester.widget<WorkoutHeader>(find.byType(WorkoutHeader));
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('daily-workout-title')))
-            .data,
-        heading,
-      );
-      expect(detail.workout.durationMinutes, overview.workout.durationMinutes);
-      expect(
-        detail.workout.qualitativeIntensity,
-        overview.workout.qualitativeIntensity,
-      );
-      expect(detail.planNote, overview.planNote);
+      expect(detail.workout.durationMinutes, planned.minutes);
       await tester.tap(find.text('Heute').last);
       await tester.pumpAndSettle();
-      expect(find.text('Die nächsten Tage'), findsOneWidget);
+      expect(find.text('Die nächsten 7 Tage'), findsOneWidget);
       expect(find.text('MEIN ZIEL'), findsOneWidget);
       expect(find.byType(SkiDashboard), findsNothing);
       await tester.tap(find.text('Analyse').last);
