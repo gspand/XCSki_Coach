@@ -52,6 +52,8 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | `DataState` | Einheitlicher Hinweis für „keine Werte“ / „nicht kalibriert“ |
 | `Legend` | Farbfeld + Text, umbrechend |
 | `XcLineChart` | Zeitreihen mit echten Lücken, Achsenwerten, Datumsachse, Tipp-Auswahl mit Ablesewert, Semantics-Text aller Werte; nicht-negative Daten bekommen nie eine negative Achse |
+| `XcLineChart` – Optionen | `format` (z. B. Rennzeit 2:36), `band` (schattierter Bereich mit Beschriftung: persönlicher Normalbereich, Platz 3 AK), `area` (Verlauf unter der Hauptlinie), echte Strichlinien für Referenzen (Zielzeit, frühere Saisons); Punkte nur bei bis zu 30 Werten, der letzte Wert immer markiert |
+| `KeyFigures` | Kennzahlenleiste auf Heute: Wert mit Einheit, Bedeutung darunter, Ampelpunkt (grün im Normalbereich/auf Kurs, ocker/rot abweichend) |
 | `XcBarChart` | gestapelte Wochenbalken (Plan als Umriss), höchstens ~5 Datumsmarken |
 | `XcShareBar` | 100-%-Anteile (HF-Zonen) mit beschrifteten Anteilen |
 | `XcLactateChart` | Laktat über Belastung: Punkte = echte Proben, Linien verbinden nur Proben, senkrechte Linien = benannte Schwellen (LTP1/LTP2) des jüngsten Tests |

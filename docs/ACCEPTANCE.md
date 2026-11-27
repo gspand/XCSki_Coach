@@ -2,6 +2,11 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.19.0
+
+- Daten ab 2019: 48 Garmin-Aktivitäten vor 2019 (2012, 2018) entfernt; der Garmin-Abruf fragt Aktivitäten nur noch ab 1.1.2019 an.
+- Heute: Kennzahlenleiste (Prognose, Fitness, HRV, Ruhepuls, Schlaf, Woche) mit persönlichem Normalbereich, „Weg zum Ziel“ (Prognose über 12 Monate gegen Zielzeit und Platz 3 AK), „Saisonvergleich“ seit 2019/20, Erholung mit Normalbereichsband; Liniendiagramm mit Zeitformat, Band, Fläche und echten Strichlinien. Geprüft hell/dunkel, 390/768/1440 px mit echten Daten.
+
 ## Aktualisierung mit der privaten Mac-Version 0.18.0
 
 - Nur Garmin: Für Jan ist das Strava-Archiv aus (`xc.history.strava.own-athlete=0`); Trainingsbuch, Coach und Prognose nutzen Garmin (Aktivitäten ab 2012, Tageswerte ab 2019) und Ercolina. Hinweis: 2024/2025 enthielt Strava Einheiten, die nie in Garmin Connect waren (2024: 233 h Strava, 49 h Garmin).

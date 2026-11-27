@@ -21,6 +21,7 @@ import 'data_status.dart';
 import 'form_compare.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
+import 'overview_insights.dart';
 import 'plan_actual.dart';
 import 'race_estimate.dart';
 import 'steiralauf_results.dart';
@@ -73,6 +74,26 @@ class _OverviewPageState extends State<OverviewPage> {
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     final plan = widget.store.plan.days(widget.athlete);
+    final mainGoal = TrainingGoal.primary(
+      widget.store.goals
+          .goalsOf(widget.athlete)
+          .where((g) => g.day == null || !g.day!.isBefore(widget.day)),
+      widget.day,
+    );
+    final goalKm = mainGoal?.distanceKm;
+    final skiGoal = goalKm != null && mainGoal!.modality.sportKey == 'langlauf';
+    final estimate = skiGoal
+        ? RaceEstimate.of(
+            widget.store,
+            widget.athlete,
+            distanceKm: goalKm,
+            targetSeconds: mainGoal.targetSeconds,
+          )
+        : null;
+    final steiralaufGoal =
+        skiGoal &&
+        mainGoal.name.toLowerCase().contains('steiralauf') &&
+        goalKm == 50;
     final status = DataStatus.of(widget.store, widget.athlete, widget.day);
     return ColoredBox(
       color: c.page,
@@ -149,6 +170,15 @@ class _OverviewPageState extends State<OverviewPage> {
                         goal,
                       ],
                       const SizedBox(height: Gap.m),
+                      KeyFigures(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        day: widget.day,
+                        today: widget.today,
+                        estimate: estimate,
+                        columns: inner < 480 ? 2 : (inner < 1000 ? 3 : 6),
+                      ),
+                      const SizedBox(height: Gap.m),
                       _WeekStrip(
                         store: widget.store,
                         athlete: widget.athlete,
@@ -193,6 +223,29 @@ class _OverviewPageState extends State<OverviewPage> {
                           widget.athlete,
                           widget.day,
                         ),
+                      ),
+                      const SizedBox(height: Gap.l),
+                      Text('Langfristig', style: XcType.title(c)),
+                      const SizedBox(height: Gap.m - 4),
+                      _Grid(
+                        cols: math.min(cols, 2),
+                        children: [
+                          if (skiGoal)
+                            GoalPathCard(
+                              store: widget.store,
+                              athlete: widget.athlete,
+                              day: widget.day,
+                              distanceKm: goalKm,
+                              targetSeconds: mainGoal.targetSeconds,
+                              steiralauf: steiralaufGoal,
+                            ),
+                          SeasonCard(
+                            store: widget.store,
+                            athlete: widget.athlete,
+                            day: widget.day,
+                            onDetails: widget.onDiary,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: Gap.l),
                       Text('Messungen und Erholung', style: XcType.title(c)),
@@ -446,6 +499,18 @@ class _OverviewPageState extends State<OverviewPage> {
       ];
     }
 
+    // Personal normal range of the 60 days before today.
+    (double, double, Color, String)? normal(
+      HealthMeasure m,
+      double scale,
+      Color color,
+    ) {
+      final r = normalRange(m.series(garmin, widget.day.addDays(-1), days: 60));
+      return r == null
+          ? null
+          : (r.low / scale, r.high / scale, color, 'normal');
+    }
+
     final sleep = health(HealthMeasure.sleep, 3600);
     final hrv = health(HealthMeasure.hrv, 1);
     final rest = health(HealthMeasure.pulse, 1);
@@ -498,7 +563,8 @@ class _OverviewPageState extends State<OverviewPage> {
         ),
         XcCard(
           title: 'Erholung',
-          period: 'Letzte $recoveryDays Tage · Garmin',
+          period:
+              'Letzte $recoveryDays Tage · Garmin · Band = dein Normalbereich (60 Tage)',
           figure: '$nights',
           figureUnit: 'Nächte mit Schlaf',
           icon: Icons.bedtime_outlined,
@@ -510,16 +576,38 @@ class _OverviewPageState extends State<OverviewPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (name, color, points, unit, digits) in [
-                ('Schlaf', c.accent, sleep, 'h', 1),
-                ('HRV nachts', c.lactate, hrv, 'ms', 0),
-                ('Ruhepuls', c.heartRate, rest, 'bpm', 0),
+              for (final (name, color, points, unit, digits, band) in [
+                (
+                  'Schlaf',
+                  c.accent,
+                  sleep,
+                  'h',
+                  1,
+                  normal(HealthMeasure.sleep, 3600, c.accent),
+                ),
+                (
+                  'HRV nachts',
+                  c.lactate,
+                  hrv,
+                  'ms',
+                  0,
+                  normal(HealthMeasure.hrv, 1, c.lactate),
+                ),
+                (
+                  'Ruhepuls',
+                  c.heartRate,
+                  rest,
+                  'bpm',
+                  0,
+                  normal(HealthMeasure.pulse, 1, c.heartRate),
+                ),
               ]) ...[
                 Text(name, style: XcType.small(c)),
                 XcLineChart(
-                  height: 70,
+                  height: 76,
                   unit: unit,
                   digits: digits,
+                  band: band,
                   series: [(name, color, points, false)],
                 ),
                 const SizedBox(height: Gap.xs),

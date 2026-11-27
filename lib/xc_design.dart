@@ -371,6 +371,9 @@ class XcLineChart extends StatefulWidget {
     this.height = 140,
     this.digits = 0,
     this.zeroBased = false,
+    this.format,
+    this.band,
+    this.area = false,
   });
 
   /// (name, color, points, dashed).
@@ -379,6 +382,17 @@ class XcLineChart extends StatefulWidget {
   final double height;
   final int digits;
   final bool zeroBased;
+
+  /// Value text instead of a number with [digits] (e.g. a race time).
+  final String Function(double)? format;
+
+  /// A shaded horizontal range (low, high, color, label), e.g. a normal range.
+  final (double, double, Color, String)? band;
+
+  /// Fill the area under the first series.
+  final bool area;
+
+  String text(double v) => format?.call(v) ?? deNumber(v, digits);
 
   @override
   State<XcLineChart> createState() => _XcLineChartState();
@@ -401,6 +415,10 @@ class _XcLineChartState extends State<XcLineChart> {
     final first = widget.series.first.$3;
     var lo = all.map((p) => p.y!).reduce(math.min);
     var hi = all.map((p) => p.y!).reduce(math.max);
+    if (widget.band case (final bLo, final bHi, _, _)) {
+      lo = math.min(lo, bLo);
+      hi = math.max(hi, bHi);
+    }
     if (widget.zeroBased) lo = math.min(0, lo);
     if (hi - lo < 1e-6) {
       hi += 1;
@@ -420,7 +438,7 @@ class _XcLineChartState extends State<XcLineChart> {
             d(first[sel].x),
             for (final s in widget.series)
               if (sel < s.$3.length)
-                '${s.$1}: ${s.$3[sel].y == null ? 'kein Wert' : '${deNumber(s.$3[sel].y!, widget.digits)} ${widget.unit}'}',
+                '${s.$1}: ${s.$3[sel].y == null ? 'kein Wert' : '${widget.text(s.$3[sel].y!)} ${widget.unit}'}',
           ].join(' · ');
     final lastValues = [
       for (final s in widget.series)
@@ -429,13 +447,14 @@ class _XcLineChartState extends State<XcLineChart> {
           for (final p in s.$3) {
             if (p.y != null) v = p;
           }
-          return '${s.$1} zuletzt ${v == null ? 'kein Wert' : '${deNumber(v.y!, widget.digits)} ${widget.unit} am ${d(v.x)}'}';
+          return '${s.$1} zuletzt ${v == null ? 'kein Wert' : '${widget.text(v.y!)} ${widget.unit} am ${d(v.x)}'}';
         }(),
     ].join('; ');
     return Semantics(
       label:
           'Verlauf ${widget.series.map((s) => s.$1).join(', ')} von ${d(first.first.x)} bis ${d(first.last.x)}, '
-          'Bereich ${deNumber(lo, widget.digits)} bis ${deNumber(hi, widget.digits)} ${widget.unit}. $lastValues.',
+          'Bereich ${widget.text(lo)} bis ${widget.text(hi)} ${widget.unit}. $lastValues.'
+          '${widget.band == null ? '' : ' ${widget.band!.$4}: ${widget.text(widget.band!.$1)} bis ${widget.text(widget.band!.$2)}.'}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -462,6 +481,9 @@ class _XcLineChartState extends State<XcLineChart> {
                     selected: sel,
                     unit: widget.unit,
                     digits: widget.digits,
+                    format: widget.text,
+                    band: widget.band,
+                    area: widget.area,
                   ),
                 ),
               ),
@@ -496,6 +518,9 @@ class _LinePainter extends CustomPainter {
     required this.selected,
     required this.unit,
     required this.digits,
+    required this.format,
+    this.band,
+    this.area = false,
   });
   final List<(String, Color, List<ChartPoint>, bool)> series;
   final double lo, hi;
@@ -503,6 +528,17 @@ class _LinePainter extends CustomPainter {
   final int? selected;
   final String unit;
   final int digits;
+  final String Function(double) format;
+  final (double, double, Color, String)? band;
+  final bool area;
+
+  static void _dash(Canvas canvas, Path path, Paint pen) {
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 9) {
+        canvas.drawPath(m.extractPath(d, math.min(d + 5, m.length)), pen);
+      }
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -517,7 +553,7 @@ class _LinePainter extends CustomPainter {
       canvas.drawLine(Offset(left, y(v)), Offset(size.width, y(v)), grid);
       tp
         ..text = TextSpan(
-          text: deNumber(v, digits),
+          text: format(v),
           style: TextStyle(
             fontSize: 12,
             color: colors.muted,
@@ -527,20 +563,68 @@ class _LinePainter extends CustomPainter {
         ..layout();
       tp.paint(canvas, Offset(left - tp.width - 6, y(v) - tp.height / 2));
     }
-    for (final (_, color, points, dashed) in series) {
+    if (band case (final bLo, final bHi, final bColor, final bLabel)) {
+      final top = y(bHi), bottom = y(bLo);
+      canvas.drawRect(
+        Rect.fromLTRB(left, top, size.width, bottom),
+        Paint()..color = bColor.withValues(alpha: .16),
+      );
+      tp
+        ..text = TextSpan(
+          text: bLabel,
+          style: TextStyle(
+            fontSize: 11,
+            color: bColor,
+            fontWeight: FontWeight.w700,
+            fontFamily: 'Roboto',
+          ),
+        )
+        ..layout();
+      tp.paint(canvas, Offset(left + 4, top + 2));
+    }
+    for (final (index, (_, color, points, dashed)) in series.indexed) {
       if (points.isEmpty) continue;
       final n = points.length;
       double x(int i) => left + (n == 1 ? w / 2 : i / (n - 1) * w);
       final pen = Paint()
         ..color = color
-        ..strokeWidth = 2.2
+        ..strokeWidth = dashed ? 1.8 : 2.4
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
+      final fill = area && index == 0;
       Path? path;
       var run = 0;
+      double? startX;
+      void flush(double endX) {
+        final p = path;
+        if (p == null || run < 2) return;
+        if (fill) {
+          final under = Path.from(p)
+            ..lineTo(endX, 4 + h)
+            ..lineTo(startX!, 4 + h)
+            ..close();
+          canvas.drawPath(
+            under,
+            Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  color.withValues(alpha: .28),
+                  color.withValues(alpha: .02),
+                ],
+              ).createShader(Rect.fromLTWH(left, 4, w, h)),
+          );
+        }
+        dashed ? _dash(canvas, p, pen) : canvas.drawPath(p, pen);
+      }
+
+      var lastX = left;
       for (var i = 0; i < n; i++) {
         final v = points[i].y;
         if (v == null) {
-          if (path != null && run > 1) canvas.drawPath(path, pen);
+          flush(lastX);
           path = null;
           run = 0;
           continue;
@@ -548,17 +632,26 @@ class _LinePainter extends CustomPainter {
         final o = Offset(x(i), y(v));
         if (path == null) {
           path = Path()..moveTo(o.dx, o.dy);
+          startX = o.dx;
         } else {
-          if (dashed && i.isOdd) {
-            path.moveTo(o.dx, o.dy);
-          } else {
-            path.lineTo(o.dx, o.dy);
+          path.lineTo(o.dx, o.dy);
+        }
+        lastX = o.dx;
+        run++;
+        // Dots only where single values matter; long series stay a line.
+        if (!dashed && n <= 30) {
+          canvas.drawCircle(o, 2.6, Paint()..color = color);
+        }
+      }
+      flush(lastX);
+      if (!dashed) {
+        for (var i = n - 1; i >= 0; i--) {
+          if (points[i].y case final v?) {
+            canvas.drawCircle(Offset(x(i), y(v)), 3.6, Paint()..color = color);
+            break;
           }
         }
-        run++;
-        canvas.drawCircle(o, n > 60 ? 1.6 : 2.6, Paint()..color = color);
       }
-      if (path != null && run > 1) canvas.drawPath(path, pen);
       final s = selected;
       if (s != null && s < n) {
         canvas.drawLine(

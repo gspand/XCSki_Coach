@@ -21,6 +21,18 @@ Navigation: **Heute · Plan · Tagebuch · Analyse**. Datenstand über den Statu
 | Ausrüstung und Bedingungen | – | – | – | keine Daten erfasst |
 | Verbindungen und Datenstand | Status-Chip (letztes Training, Nächte mit Schlaf, Anzahl Lücken) | Datenstand: Einheiten je Quelle (gespeichert/freigegeben/im Trainingsbuch), Gesundheitswerte Tage mit Wert, was der Anbieter nicht liefert, Lücken | DB-Zählung + Garmin-Verbindungsstatus | – |
 
+## Neue Übersichten auf Heute (0.19.0)
+
+| Element | Inhalt | Quelle | Grenzen |
+|---|---|---|---|
+| Kennzahlenleiste | Prognose vs. Ziel, Fitness (42-Tage-Last vs. vor 4 Wochen), HRV/Ruhepuls/Schlaf letzte Nacht gegen den persönlichen Normalbereich (Mittel ± 1 SD der 60 Tage davor), Woche Ist/Plan | `lib/overview_insights.dart`, Garmin-Tageswerte, Lastmodell, gespeicherter Plan | Normalbereich erst ab 14 Werten |
+| Stand im Vergleich | 28 Tage jetzt / davor / vor 52 Wochen | `lib/form_compare.dart` | — |
+| Weg zum Ziel | Prognose wöchentlich über 12 Monate, Zielzeit, Band Platz 3 AK | `RaceEstimate.timeline`, `lib/steiralauf_results.dart` | keine Prognose vor der ersten rennähnlichen Einheit |
+| Saisonvergleich | kumulierte Stunden je Saison (1. Mai–30. April) seit 2019/20 | Garmin und Ercolina | Daten ab 2019 |
+| Erholung | Schlaf, HRV, Ruhepuls mit Normalbereich als Band | Garmin | Lücken bleiben leer |
+
+Trainingsdaten zählen ab 1.1.2019; ältere Garmin-Aktivitäten werden weder geladen noch angezeigt.
+
 ## Gleiche Zahl überall
 
 - Wochenumfang: eine Funktion (`trainingSessions`) für Heute, Tagebuch und Plan/Ist.

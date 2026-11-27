@@ -6,6 +6,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/form_compare.dart';
 import 'package:xc_ski_coach/garmin_personal.dart';
+import 'package:xc_ski_coach/overview_insights.dart';
 import 'package:xc_ski_coach/race_estimate.dart';
 import 'package:xc_ski_coach/steiralauf_results.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -134,6 +135,44 @@ void main() {
     vo2('2026-11-26', 57.0, 57.5);
     final better = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
     expect(better.seconds, lessThan(e.basisEstimate));
+  });
+
+  test('the timeline has no estimate before the basis and follows VO2max', () {
+    session(start: DateTime(2026, 1, 31, 11), km: 32.4, elapsed: 5837, hr: 172);
+    final garmin = GarminArchive(store, athlete);
+    garmin.save('2026-01-28', 'vo2', [
+      {
+        'generic': {'vo2MaxPreciseValue': 55.0},
+      },
+    ]);
+    garmin.save('2026-06-01', 'vo2', [
+      {
+        'generic': {'vo2MaxPreciseValue': 57.0},
+      },
+    ]);
+    final t = RaceEstimate.timeline(
+      store,
+      athlete,
+      distanceKm: 50,
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2026, 6, 20),
+    );
+    expect(t.first.$2, isNull);
+    final feb = t.firstWhere((p) => p.$1.isAfter(DateTime(2026, 2, 5))).$2!;
+    final june = t.last.$2!;
+    expect(june.seconds, lessThan(feb.seconds));
+    expect(june.formFactor, closeTo(55 / 57, 1e-9));
+  });
+
+  test('normal range needs two weeks of values', () {
+    expect(normalRange([for (var i = 0; i < 10; i++) 50.0]), isNull);
+    final r = normalRange([
+      for (var i = 0; i < 20; i++) i.isEven ? 40.0 : 50.0,
+      null,
+    ])!;
+    expect(r.mean, 45);
+    expect(r.low, 40);
+    expect(r.high, 50);
   });
 
   test('Steiralauf age group: top-3 years and median', () {

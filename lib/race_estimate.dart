@@ -72,14 +72,69 @@ class RaceEstimate {
     final moment = now ?? DateTime.now();
     final maxHr = IntensityReferences.load(store, athlete, now: moment).maxHr;
     if (maxHr == null || distanceKm <= 0) return null;
-    final from = moment.subtract(const Duration(days: 548));
-    RaceEstimate? best;
-    for (final s in store.storage.loadNormalizedSessions(
+    return _at(
+      store,
       athlete,
-      fromUtcUs: from.microsecondsSinceEpoch,
-      toUtcUs: moment.microsecondsSinceEpoch,
-      limit: null,
-    )) {
+      _sessions(store, athlete, moment.subtract(_window), moment),
+      maxHr,
+      distanceKm,
+      targetSeconds,
+      moment,
+    );
+  }
+
+  /// The estimate as it was on every [stepDays]-th day from [from] to [to]
+  /// (null where no basis existed yet) – the way towards the goal.
+  static List<(DateTime, RaceEstimate?)> timeline(
+    CoachStore store,
+    String athlete, {
+    required double distanceKm,
+    required DateTime from,
+    required DateTime to,
+    int? targetSeconds,
+    int stepDays = 7,
+  }) {
+    final maxHr = IntensityReferences.load(store, athlete, now: to).maxHr;
+    if (maxHr == null || distanceKm <= 0) return const [];
+    final sessions = _sessions(store, athlete, from.subtract(_window), to);
+    return [
+      for (
+        var d = to;
+        !d.isBefore(from);
+        d = d.subtract(Duration(days: stepDays))
+      )
+        (d, _at(store, athlete, sessions, maxHr, distanceKm, targetSeconds, d)),
+    ].reversed.toList();
+  }
+
+  static const _window = Duration(days: 548);
+
+  static List<NormalizedSession> _sessions(
+    CoachStore store,
+    String athlete,
+    DateTime from,
+    DateTime to,
+  ) => store.storage.loadNormalizedSessions(
+    athlete,
+    fromUtcUs: from.microsecondsSinceEpoch,
+    toUtcUs: to.microsecondsSinceEpoch,
+    limit: null,
+  );
+
+  static RaceEstimate? _at(
+    CoachStore store,
+    String athlete,
+    List<NormalizedSession> sessions,
+    int maxHr,
+    double distanceKm,
+    int? targetSeconds,
+    DateTime moment,
+  ) {
+    final fromUs = moment.subtract(_window).microsecondsSinceEpoch;
+    final toUs = moment.microsecondsSinceEpoch;
+    RaceEstimate? best;
+    for (final s in sessions) {
+      if (s.startedAtUtcUs < fromUs || s.startedAtUtcUs > toUs) continue;
       final e = _candidate(s, maxHr, distanceKm, targetSeconds);
       if (e != null && (best == null || e.seconds < best.seconds)) best = e;
     }

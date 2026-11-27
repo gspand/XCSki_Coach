@@ -102,7 +102,9 @@ class GarminHistoryJob {
             start: start,
             end: today,
             extended: extended,
-            fullActivityHistory: !complete,
+            // Only activities from [historyStart] on; older ones are of no
+            // interest and would otherwise come back with every full pass.
+            fullActivityHistory: false,
             checkpointActivities: !complete,
             skipLoadedDays: !complete,
             cancelled: () => _stop,
