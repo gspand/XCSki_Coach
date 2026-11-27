@@ -8,6 +8,7 @@ import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
+import 'week_plan_actual.dart';
 
 const _ink = Color(0xff172d29),
     _muted = Color(0xff526760),
@@ -114,6 +115,13 @@ class CoachPlanView extends StatelessWidget {
                           label: const Text('Wochenauswertung'),
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  WeekPlanActual(
+                    key: ValueKey('week-$athlete-${day.key}'),
+                    store: store,
+                    athlete: athlete,
+                    day: day,
                   ),
                   for (final MapEntry(key: label, value: days)
                       in weeks.entries) ...[

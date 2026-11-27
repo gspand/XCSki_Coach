@@ -19,7 +19,7 @@ Belegt an der laufenden App und am Live-Archiv. Jede Antwort nennt Ergebnis, Dat
 
 **Woher die Vorgaben kommen (Rad):** Der Puls an den Schwellen stammt aus dem Radtest (LTP1 141 bpm / 1,7 mmol/L, LTP2 176 bpm / 5,5 mmol/L, Hofmann-Rekonstruktion). Die Watt rechnet die aktuelle Beziehung Leistung ≈ a + b × Puls aus eigenen Fahrten mit Favero der letzten 180 Tage (≥ 30 min) um – der Schwellenpuls ändert sich mit der Form weniger als die Leistung. Laktat: Probe nach 30 min im Hauptteil; über 1,7 mmol/L 10–15 W weniger und nach 10 min erneut messen. Ziel und Messwert werden getrennt gespeichert.
 
-**Frage an Jan (nicht aus den Daten ableitbar):** Sind die Tests vom 18.02.2021 (Rad) und 12.03.2021, 24.09.2021, 25.02.2022 (Lauf) deine eigenen? Bis zur Bestätigung tragen die Vorgaben den Hinweis „Zuordnung zu dir nicht bestätigt“.
+**Bestätigt am 27.11.2026:** Die Tests vom 18.02.2021 (Rad) und 12.03.2021, 24.09.2021, 25.02.2022 (Lauf) sind Jans eigene Tests.
 
 ## Kurzübersicht
 
@@ -102,6 +102,5 @@ Rad-, Lauf-, Ercolina- und Skatingwerte werden nicht gleichgesetzt: Schwellen ge
 
 ## Offene Entscheidungen für Jan
 
-1. Bestätigung, dass die Tests 2021/22 deine eigenen sind.
 2. Rollski als eigene Modalität aufnehmen (offen).
 3. Ein aktueller Stufentest (Rad mit Favero oder Ercolina mit Lactate Scout) als Grundlage für Schwellen und Zielzeit.

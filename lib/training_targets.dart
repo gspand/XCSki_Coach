@@ -216,14 +216,19 @@ class StepTestReference {
     required this.lt2Load,
     required this.unit,
     required this.method,
+    this.confirmed = false,
   });
   final String id, sport, unit, method;
+
+  /// The athlete confirmed that this test is theirs
+  /// (`xc.test.<id>.confirmed`).
+  final bool confirmed;
   final DateTime date;
   final int lt1Hr, lt2Hr;
   final double lt1Lactate, lt2Lactate, baselineLactate, lt1Load, lt2Load;
 
   /// Imported findings whose owner is not confirmed carry this marker.
-  bool get unconfirmed => id.startsWith('import-demo');
+  bool get unconfirmed => id.startsWith('import-demo') && !confirmed;
 
   double ageYears(DateTime now) => now.difference(date).inDays / 365.25;
 
@@ -269,6 +274,7 @@ class StepTestReference {
       lt2Load: (lt2['load_value'] as num).toDouble(),
       unit: lt1['load_unit'] as String? ?? '',
       method: lt1['method'] as String? ?? '',
+      confirmed: store.platform.appState('xc.test.$id.confirmed') == '1',
     );
   }
 }
@@ -426,7 +432,7 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       '${_date(test.date)}: LTP1 ${test.lt1Hr} bpm / ${_d(test.lt1Lactate)} mmol/L, '
       'LTP2 ${test.lt2Hr} bpm / ${_d(test.lt2Lactate)} mmol/L, '
       'Ruhelaktat im Test ${_d(test.baselineLactate)} mmol/L (Auswertung ${test.method})'
-      '${test.unconfirmed ? '; importierter Befund, Zuordnung zu dir nicht bestätigt' : ''}.',
+      '${test.unconfirmed ? '; importierter Befund, Zuordnung zu dir nicht bestätigt' : test.confirmed ? '; dein eigener Test (bestätigt)' : ''}.',
     );
     if (bike != null && bike.n == 0) {
       sources.add('Watt aus dem Test (zwischen LTP1 und LTP2 interpoliert).');
@@ -676,7 +682,9 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   return TrainingTargets(
     phases: phases,
     steering:
-        'Die Ercolina-Leistung gibt die Belastung vor; der Puls kontrolliert.',
+        'Die Ercolina-Leistung gibt die Belastung vor; der Puls kontrolliert. '
+        'Gemeint ist die Zyklusleistung (Arbeit ÷ Zeit des Abschnitts, '
+        'Rückholphase eingeschlossen), nicht die höhere Zugleistung im Display.',
     deviations: [
       'Leistung im Intervall nicht zu halten: Wiederholung beenden, Pause '
           'verlängern; nach zwei abgebrochenen Wiederholungen locker ausrollen.',

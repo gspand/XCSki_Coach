@@ -199,6 +199,24 @@ class CoachPlan {
     ];
   }
 
+  /// The version of [day] that was valid on that day (computed on or before
+  /// it), or null when the coach had not planned the day yet.
+  PlanDay? validOn(String athlete, CalendarDay day) {
+    try {
+      _ensure();
+    } on Object {
+      return null;
+    }
+    return store.db.raw
+        .select(
+          '''SELECT * FROM $_table WHERE athlete_id=? AND day=? AND computed_for<=?
+              ORDER BY revision DESC LIMIT 1''',
+          [athlete, day.key, day.key],
+        )
+        .map(_row)
+        .firstOrNull;
+  }
+
   /// All versions of one day, newest first.
   List<PlanDay> history(String athlete, CalendarDay day) {
     _ensure();
