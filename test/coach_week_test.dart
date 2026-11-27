@@ -196,6 +196,77 @@ void main() {
     expect(week.where((d) => d.reason.contains('Wochenbudget')), isNotEmpty);
   });
 
+  void snowWeekends(CoachStore s) => s.goals.saveAvailability(
+    WeeklyAvailability([
+      for (var weekday = 1; weekday <= 7; weekday++)
+        WeekdayAvailability(
+          weekday: weekday,
+          minutes: weekday >= 6 ? 180 : 60,
+          modalities: {
+            TrainingModality.ercolina,
+            TrainingModality.bikeIndoor,
+            TrainingModality.running,
+            if (weekday >= 6) ...{
+              TrainingModality.skiSkating,
+              TrainingModality.skiClassic,
+            },
+          },
+        ),
+    ]),
+    organizationId: organization,
+    athleteId: _jan,
+    nowUtcUs: now.microsecondsSinceEpoch,
+  );
+
+  test('two alternatives without skiing, and a chosen sport plans the day', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    snowWeekends(s);
+    final saturday = today.addDays(2);
+    final options = s.today.alternatives(_jan, saturday, minutes: 60, now: now);
+    expect(options, hasLength(2));
+    final sports = [for (final o in options) o.prescribedWorkout!.modality];
+    expect(sports.toSet(), hasLength(2));
+    for (final m in sports) {
+      expect(m.isSkiing && !m.isErcolina, isFalse, reason: m.label);
+      expect(m.isRollerSkiing, isFalse);
+    }
+    s.chooseModality(_jan, saturday, sports.first);
+    final week = s.today.week(_jan, now: now);
+    expect(
+      week.firstWhere((d) => d.day == saturday).prescription?.modality,
+      sports.first,
+    );
+    s.chooseModality(_jan, saturday, null);
+    expect(s.chosenModality(_jan, saturday), isNull);
+  });
+
+  test('with a wish for classic, snow days are mostly classic', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    snowWeekends(s);
+    s.platform.setAppState(
+      key: 'xc.pref.$_jan.classic',
+      value: '1',
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    final snow = [
+      for (final d in week.skip(1))
+        if (_weekday(d.day) >= 6)
+          if (d.prescription?.modality case final m?
+              when m == XcModality.skiClassic || m == XcModality.skiSkating)
+            m,
+    ];
+    expect(snow, isNotEmpty);
+    expect(snow.first, XcModality.skiClassic);
+    expect(
+      snow.where((m) => m == XcModality.skiClassic).length,
+      greaterThanOrEqualTo(snow.length / 2),
+    );
+  });
+
   test('rest days of the availability and the indoor bike limit hold', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

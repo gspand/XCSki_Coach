@@ -231,6 +231,8 @@ void main() {
       final moreInfoButton = find.text('Mehr erfahren & Evidenz');
       expect(moreInfoButton, findsOneWidget);
 
+      await tester.ensureVisible(moreInfoButton);
+      await tester.pumpAndSettle();
       await tester.tap(moreInfoButton);
       await tester.pumpAndSettle();
 

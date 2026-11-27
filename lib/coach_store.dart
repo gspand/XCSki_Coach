@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:xc_coach/app/athlete_state_service.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
+import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/standalone_archive.dart';
@@ -80,6 +81,36 @@ class CoachStore {
     goalRepository: goals,
   );
   late final plan = CoachPlan(this);
+
+  /// Plan [day] in [modality] only (an alternative to skiing); null restores
+  /// the coach's choice. The plan is recalculated.
+  void chooseModality(String athlete, CalendarDay day, XcModality? modality) {
+    platform.setAppState(
+      key: 'xc.choice.$athlete.${day.key}',
+      value: modality?.key ?? '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// Wish for a lot of classic skiing this season; replans the days ahead.
+  bool classicPreferred(String athlete) =>
+      platform.appState('xc.pref.$athlete.classic') == '1';
+
+  void setClassicPreferred(String athlete, bool value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.classic',
+      value: value ? '1' : '0',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  XcModality? chosenModality(String athlete, CalendarDay day) {
+    final key = platform.appState('xc.choice.$athlete.${day.key}');
+    return XcModality.values.where((m) => m.key == key).firstOrNull;
+  }
+
   late final today = CanonicalTodayService(
     stateService: state,
     goalRepository: goals,
@@ -88,6 +119,11 @@ class CoachStore {
     weeklyBudgetOf: (athlete) => int.tryParse(
       platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
     ),
+    modalityChoiceOf: (athlete, day) {
+      final key = platform.appState('xc.choice.$athlete.${day.key}');
+      return XcModality.values.where((m) => m.key == key).firstOrNull;
+    },
+    classicPreferredOf: classicPreferred,
     minuteCapsOf: (athlete) {
       final bike = int.tryParse(
         platform.appState('xc.limit.$athlete.cyclingMinutes') ?? '',

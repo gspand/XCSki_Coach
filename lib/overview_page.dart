@@ -15,6 +15,7 @@ import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/goal_feasibility.dart';
 
+import 'alternatives_sheet.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
@@ -22,6 +23,7 @@ import 'form_compare.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'overview_insights.dart';
+import 'performance_profile.dart';
 import 'plan_actual.dart';
 import 'race_estimate.dart';
 import 'steiralauf_results.dart';
@@ -112,6 +114,17 @@ class _OverviewPageState extends State<OverviewPage> {
             open: targetsOpen,
             onToggle: () => setState(() => targetsOpen = !targetsOpen),
             onWorkout: widget.onWorkout,
+            onAlternative: () async {
+              if (await showAlternatives(
+                    context,
+                    store: widget.store,
+                    athlete: widget.athlete,
+                    day: plan.first,
+                  ) &&
+                  mounted) {
+                setState(() {});
+              }
+            },
             width: cols >= 2 ? (inner - Gap.m) * 2 / 3 : inner,
           );
           final goal = _GoalCard(
@@ -188,6 +201,24 @@ class _OverviewPageState extends State<OverviewPage> {
                         columns: inner < 480 ? 1 : (inner < 1000 ? 4 : 7),
                         onToggle: (v) => setState(() => secondWeek = v),
                         onOpen: widget.onPlan,
+                      ),
+                      const SizedBox(height: Gap.l),
+                      Text(
+                        'Wo du stehst und wo du hinmusst',
+                        style: XcType.title(c),
+                      ),
+                      const SizedBox(height: Gap.m - 4),
+                      PerformanceProfileCard(
+                        profile: PerformanceProfile.of(
+                          widget.store,
+                          widget.athlete,
+                          widget.day,
+                          widget.today,
+                          plan,
+                          estimate,
+                          mainGoal?.targetSeconds,
+                        ),
+                        narrow: inner < 760,
                       ),
                       const SizedBox(height: Gap.l),
                       Wrap(
@@ -618,13 +649,10 @@ class _OverviewPageState extends State<OverviewPage> {
       ]),
       const SizedBox(height: Gap.m),
       grid([
-        XcCard(
-          title: 'Kraft und Kurzzeitleistung',
-          icon: Icons.bolt_outlined,
-          child: const DataState(
-            'Keine Kraft- oder Kurzzeittests gespeichert. Ercolina-Ausdauerwatt '
-            'werden nicht in Maximalkraft umgerechnet.',
-          ),
+        ErcolinaPowerCard(
+          store: widget.store,
+          athlete: widget.athlete,
+          day: widget.day,
         ),
       ]),
     ];
@@ -810,6 +838,7 @@ class _TodayCard extends StatelessWidget {
     required this.open,
     required this.onToggle,
     required this.onWorkout,
+    required this.onAlternative,
     required this.width,
   });
   final PlanDay day;
@@ -818,7 +847,7 @@ class _TodayCard extends StatelessWidget {
   final String athlete;
   final CanonicalToday today;
   final bool open;
-  final VoidCallback onToggle, onWorkout;
+  final VoidCallback onToggle, onWorkout, onAlternative;
 
   @override
   Widget build(BuildContext context) {
@@ -963,6 +992,11 @@ class _TodayCard extends StatelessWidget {
                     open ? 'Vorgaben schließen' : 'Alle Vorgaben und Steuerung',
                   ),
                 ),
+              OutlinedButton.icon(
+                onPressed: onAlternative,
+                icon: const Icon(Icons.swap_horiz, size: 18),
+                label: const Text('Alternatives Training'),
+              ),
             ],
           ),
           if (open && t != null) ...[

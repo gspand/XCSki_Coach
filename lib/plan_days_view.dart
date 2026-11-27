@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
+import 'alternatives_sheet.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'plan_evidence.dart';
@@ -45,6 +46,10 @@ class CoachPlanView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return StatefulBuilder(builder: _build);
+  }
+
+  Widget _build(BuildContext context, StateSetter refresh) {
     final c = XcColors.of(context);
     final plan = store.plan.days(athlete);
     final weeks = <CalendarDay, List<PlanDay>>{};
@@ -145,6 +150,24 @@ class CoachPlanView extends StatelessWidget {
                               ),
                               label: const Text('Wochenauswertung'),
                             ),
+                          FilterChip(
+                            avatar: const Icon(Icons.downhill_skiing, size: 17),
+                            label: const Text('Viel klassisch laufen'),
+                            tooltip:
+                                'Auf Schnee plant der Coach in der Grundlagenphase 2 von 3 Skitagen klassisch, '
+                                'in der Wettkampfvorbereitung abwechselnd.',
+                            selected: store.classicPreferred(athlete),
+                            selectedColor: c.accent.withValues(alpha: .18),
+                            side: BorderSide(
+                              color: store.classicPreferred(athlete)
+                                  ? c.accent
+                                  : c.line,
+                            ),
+                            onSelected: (v) {
+                              store.setClassicPreferred(athlete, v);
+                              refresh(() {});
+                            },
+                          ),
                         ],
                       ),
                       for (final MapEntry(key: monday, value: days)
@@ -162,6 +185,16 @@ class CoachPlanView extends StatelessWidget {
                           narrow: narrow,
                           history: (d) => store.plan.history(athlete, d),
                           onSchedule: onSchedule,
+                          onAlternative: (d) async {
+                            if (await showAlternatives(
+                              context,
+                              store: store,
+                              athlete: athlete,
+                              day: d,
+                            )) {
+                              refresh(() {});
+                            }
+                          },
                         ),
                       ],
                     ],
@@ -215,6 +248,7 @@ class _WeekCard extends StatelessWidget {
     required this.narrow,
     required this.history,
     required this.onSchedule,
+    required this.onAlternative,
   });
   final String label;
   final CalendarDay monday;
@@ -223,6 +257,7 @@ class _WeekCard extends StatelessWidget {
   final bool narrow;
   final List<PlanDay> Function(CalendarDay) history;
   final ValueChanged<CalendarDay> onSchedule;
+  final ValueChanged<PlanDay> onAlternative;
 
   @override
   Widget build(BuildContext context) {
@@ -334,6 +369,9 @@ class _WeekCard extends StatelessWidget {
               narrow: narrow,
               history: () => history(d.day),
               onSchedule: () => onSchedule(d.day),
+              onAlternative: d.day.isBefore(today)
+                  ? null
+                  : () => onAlternative(d),
             ),
           ],
         ],
@@ -385,11 +423,13 @@ class _PlanDayRow extends StatefulWidget {
     required this.narrow,
     required this.history,
     required this.onSchedule,
+    this.onAlternative,
   });
   final PlanDay day;
   final bool isToday, narrow;
   final List<PlanDay> Function() history;
   final VoidCallback onSchedule;
+  final VoidCallback? onAlternative;
 
   @override
   State<_PlanDayRow> createState() => _PlanDayRowState();
@@ -573,16 +613,24 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             style: XcType.small(c).copyWith(fontSize: 12),
                           ),
                       ],
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: widget.onSchedule,
-                          icon: const Icon(
-                            Icons.edit_calendar_outlined,
-                            size: 17,
+                      Wrap(
+                        spacing: Gap.s,
+                        children: [
+                          if (widget.onAlternative != null)
+                            TextButton.icon(
+                              onPressed: widget.onAlternative,
+                              icon: const Icon(Icons.swap_horiz, size: 17),
+                              label: const Text('Alternative wählen'),
+                            ),
+                          TextButton.icon(
+                            onPressed: widget.onSchedule,
+                            icon: const Icon(
+                              Icons.edit_calendar_outlined,
+                              size: 17,
+                            ),
+                            label: const Text('Diesen Tag selbst planen'),
                           ),
-                          label: const Text('Diesen Tag selbst planen'),
-                        ),
+                        ],
                       ),
                     ],
                   ),

@@ -523,6 +523,72 @@ class TrainingNeedEngine {
           );
         }
       }
+
+      // 5.7 Polarisierter Rhythmus: ein harter Reiz alle 6 Tage (XC-NEED-HIT).
+      // Ohne Skating-Laktattest gab es bisher keinen Schwellen- oder VO2max-
+      // Bedarf – die Wochen bestanden dann nur aus lockeren Einheiten. Die
+      // Wochenregeln (höchstens zwei harte Tage, zwei lockere dazwischen)
+      // begrenzen weiterhin, wie oft der Reiz tatsächlich kommt.
+      DateTime? lastHard;
+      for (final e in [recentHit, recentThresh]) {
+        final at = e?.lastObservedAt;
+        if (at != null && (lastHard == null || at.isAfter(lastHard))) {
+          lastHard = at;
+        }
+      }
+      final hardBlocked = safetyConstraints.any(
+        (c) =>
+            c.affectedTrainingTypes.contains(TrainingNeedType.vo2max) ||
+            c.affectedTrainingTypes.contains(TrainingNeedType.threshold),
+      );
+      final alreadyHard = developmentNeeds.any(
+        (n) =>
+            n.type == TrainingNeedType.threshold ||
+            n.type == TrainingNeedType.vo2max,
+      );
+      if (!hardBlocked &&
+          !alreadyHard &&
+          recoveryScore < 3 &&
+          daysUntilGoal > 7 &&
+          // Unknown history is no reason for a hard session.
+          (lastHard == null
+              ? !isCoverageSparse
+              : asOf.difference(lastHard).inDays >= 6)) {
+        final threshold =
+            recentHit?.lastObservedAt != null &&
+            (recentThresh?.lastObservedAt == null ||
+                recentHit!.lastObservedAt!.isAfter(
+                  recentThresh!.lastObservedAt!,
+                ));
+        final days = lastHard == null
+            ? null
+            : asOf.difference(lastHard).inDays;
+        developmentNeeds.add(
+          TrainingNeed(
+            id: 'need_hard_stimulus',
+            type: threshold
+                ? TrainingNeedType.threshold
+                : TrainingNeedType.vo2max,
+            category: NeedCategory.development,
+            priority: NeedPriority.moderate,
+            reasons: [
+              days == null
+                  ? 'Kein harter Reiz (VO2max oder Schwelle) in der beobachteten Zeit.'
+                  : 'Letzter harter Reiz (VO2max oder Schwelle) vor $days Tagen.',
+              'Polarisiertes Training: etwa ein bis zwei harte Einheiten pro Woche, der Rest locker.',
+              if (threshold)
+                'Zuletzt VO2max – diesmal Schwelle.'
+              else
+                'Aerobe Kapazität (VO2max) ist der stärkste Hebel für die Zielzeit.',
+            ],
+            confidence: defaultConfidence,
+            targetModality: targetModality,
+            sourceEvidenceIds: const ['stimulus_history'],
+          ),
+        );
+        traceMap['hard_stimulus'] =
+            'Need: ${threshold ? "Threshold" : "VO2max"} (MODERATE) -> Gründe: letzter harter Reiz ${days ?? "unbekannt"} Tage -> Quelle: StimulusHistory';
+      }
     }
 
     // -------------------------------------------------------------------------

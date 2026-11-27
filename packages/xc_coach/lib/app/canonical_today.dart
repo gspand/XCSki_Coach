@@ -159,6 +159,8 @@ class CanonicalTodayService {
     this.recoveryOf,
     this.weeklyBudgetOf,
     this.minuteCapsOf,
+    this.modalityChoiceOf,
+    this.classicPreferredOf,
   });
 
   /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
@@ -171,6 +173,14 @@ class CanonicalTodayService {
 
   /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
   final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
+
+  /// The sport the athlete chose for a day (e.g. an alternative to skiing);
+  /// the coach then plans that day in this sport only.
+  final XcModality? Function(String athleteId, CalendarDay day)?
+  modalityChoiceOf;
+
+  /// XC-WOCHE-8: the athlete wants to ski much classic on snow days.
+  final bool Function(String athleteId)? classicPreferredOf;
 
   final AthleteStateService stateService;
   final SqliteTrainingGoalRepository goalRepository;
@@ -375,11 +385,20 @@ class CanonicalTodayService {
         );
         continue;
       }
-      final specific = _specificModality(state, availability, result, recent);
-      final decision = engine.decide(
+      final specific =
+          modalityChoiceOf?.call(athleteId, day) ??
+          _specificModality(
+            state,
+            availability,
+            result,
+            recent,
+            phase: phase,
+            classic: classicPreferredOf?.call(athleteId) ?? false,
+          );
+      DailyCoachingDecision decide(DayAvailability a) => engine.decide(
         state: state,
         needResult: needs,
-        availability: availability,
+        availability: a,
         userOverride: specific == null
             ? null
             : UserOverrideContext(preferredModality: specific),
@@ -391,6 +410,19 @@ class CanonicalTodayService {
         repeatBlockReason:
             'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
       );
+      // XC-WOCHE-4/8: a snow day is skied in the chosen technique whenever
+      // that fits dose and recovery; otherwise the coach chooses freely.
+      DailyCoachingDecision? onSnow;
+      if (specific != null &&
+          specific.isSkiing &&
+          !specific.isErcolina &&
+          availability.hasSnow) {
+        final only = decide(
+          availability.copyWith(allowedModalities: {specific}),
+        );
+        if (only.prescribedWorkout != null) onSnow = only;
+      }
+      final decision = onSnow ?? decide(availability);
       result.add(CoachDay(day: day, phase: phase, decision: decision));
       if (decision.prescribedWorkout case final p?) {
         projected.add(_projectedSession(athleteId, day, p));
@@ -531,15 +563,93 @@ class CanonicalTodayService {
         : null;
   }
 
+  /// Two suggestions for [day] that are not skiing on snow or roller skis –
+  /// for when skiing is not possible. Each fits the current needs; the second
+  /// uses another sport than the first. [minutes] keeps them comparable to
+  /// the planned session.
+  List<DailyCoachingDecision> alternatives(
+    String athleteId,
+    CalendarDay day, {
+    int? minutes,
+    DateTime? now,
+    int count = 2,
+  }) {
+    final moment = now ?? DateTime.now();
+    final asOf = CalendarDay.ofLocal(moment) == day
+        ? moment.toUtc()
+        : DateTime(day.year, day.month, day.day, 7).toUtc();
+    final state = stateService.buildCurrentState(
+      athleteId: athleteId,
+      asOf: asOf,
+    );
+    final needs = needEngine.evaluate(state: state);
+    final base = _availabilityOf(athleteId, day, asOf, ignoreChoice: true);
+    final options = <XcModality>{
+      ...base.allowedModalities.where(
+        (m) => !(m.isSkiing && !m.isErcolina) && !m.isRollerSkiing,
+      ),
+    };
+    if (options.length < count) {
+      options.addAll(const {XcModality.cycling, XcModality.running});
+    }
+    final result = <DailyCoachingDecision>[];
+    while (result.length < count && options.isNotEmpty) {
+      final availability = DayAvailability(
+        date: asOf,
+        availableMinutes: minutes != null && minutes >= 30
+            ? math.min(minutes, base.availableMinutes)
+            : base.availableMinutes,
+        allowedModalities: {...options},
+        environment: TrainingEnvironment.outdoorTrailOrRoad,
+        hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
+        minuteCaps: base.minuteCaps,
+      );
+      final decision = engine.decide(
+        state: state,
+        needResult: needs,
+        availability: availability,
+        objectiveRecovery: recoveryOf?.call(athleteId, day),
+      );
+      final p = decision.prescribedWorkout;
+      if (p == null) break;
+      result.add(decision);
+      options.remove(p.modality);
+    }
+    return result;
+  }
+
   /// Bei einem Langlaufziel spätestens jeden dritten Tag skispezifisch.
   static XcModality? _specificModality(
     XCAthleteState state,
     DayAvailability availability,
     List<CoachDay> planned,
-    List<({int minutes, bool specific, bool long})> recent,
-  ) {
+    List<({int minutes, bool specific, bool long})> recent, {
+    CoachPhase phase = CoachPhase.base,
+    bool classic = false,
+  }) {
     final goal = state.goal?.modality;
     if (goal == null || !goal.isSkiing) return null;
+    // XC-WOCHE-8: with a wish for classic, snow days alternate: in the base
+    // phase two of three classic, from the specific phase on every other –
+    // the race technique stays trained.
+    if (classic &&
+        availability.hasSnow &&
+        availability.isModalityFeasible(XcModality.skiClassic)) {
+      final snowDays = [
+        for (final d in planned.reversed)
+          if (d.prescription?.modality case final m?
+              when m == XcModality.skiClassic || m == XcModality.skiSkating)
+            m,
+      ];
+      final classicRun = snowDays
+          .takeWhile((m) => m == XcModality.skiClassic)
+          .length;
+      final limit = phase == CoachPhase.base || phase == CoachPhase.open
+          ? 2
+          : 1;
+      if (classicRun < limit) return XcModality.skiClassic;
+      if (availability.isModalityFeasible(goal)) return goal;
+    }
     // XC-WOCHE-4: Schneetage sind selten; dort zählt die Zieltechnik.
     if (availability.hasSnow && availability.isModalityFeasible(goal)) {
       return goal;
@@ -702,8 +812,9 @@ class CanonicalTodayService {
   DayAvailability _availabilityOf(
     String athleteId,
     CalendarDay day,
-    DateTime nowUtc,
-  ) {
+    DateTime nowUtc, {
+    bool ignoreChoice = false,
+  }) {
     final weekly = goalRepository.availabilityOf(athleteId);
     final dayDef = weekly?.on(day);
     final allowed = <XcModality>{
@@ -719,6 +830,13 @@ class CanonicalTodayService {
     };
     if (allowed.isEmpty) {
       allowed.addAll(const {XcModality.skiSkating, XcModality.skiClassic});
+    }
+    if (!ignoreChoice) {
+      if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
+        allowed
+          ..clear()
+          ..add(choice);
+      }
     }
     final hasSnow =
         allowed.contains(XcModality.skiSkating) ||
@@ -832,6 +950,7 @@ class CoachDay {
     return stimuli.contains(StimulusType.vo2max) ||
         stimuli.contains(StimulusType.threshold) ||
         stimuli.contains(StimulusType.speedNeuromuscular) ||
+        stimuli.contains(StimulusType.doublePolingPower) ||
         stimuli.contains(StimulusType.raceSpecific);
   }
 

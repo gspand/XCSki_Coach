@@ -495,6 +495,178 @@ class WorkoutFamily {
     ),
 
     // -------------------------------------------------------------------------
+    // KLASSISCH AUF SCHNEE
+    // -------------------------------------------------------------------------
+    WorkoutFamily(
+      id: 'fam_classic_base',
+      name: 'Klassisch Grundlagenausdauer',
+      type: WorkoutFamilyType.easyBase,
+      modality: XcModality.skiClassic,
+      primaryStimulus: StimulusType.aerobicBase,
+      primaryNeed: TrainingNeedType.aerobicBase,
+      minDurationMinutes: 40,
+      maxDurationMinutes: 100,
+      recoveryCost: RecoveryCost.moderate,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      secondaryStimuli: [StimulusType.technique],
+      description:
+          'Ruhige Grundlage im Diagonalschritt und Doppelstock; viel Ganzkörperarbeit bei niedriger Intensität.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '45m',
+          name: 'Klassisch Grundlagenausdauer (45 min)',
+          totalDurationMinutes: 45,
+          warmupMinutes: 10,
+          workMinutes: 25,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 25 min ruhig in Zone 2 mit Wechsel Diagonalschritt / Doppelstock, 10 min Auslaufen.',
+          terrainGuidance:
+              'Flache bis leicht wellige Spur; Anstiege im Diagonalschritt locker.',
+        ),
+        WorkoutVariant(
+          id: '60m',
+          name: 'Klassisch Grundlagenausdauer (60 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 10,
+          workMinutes: 40,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 40 min Zone 2; flach Doppelstock, Anstiege Diagonalschritt, 10 min Auslaufen.',
+          terrainGuidance: 'Wellige Spur; bergauf Puls im Bereich halten.',
+        ),
+        WorkoutVariant(
+          id: '90m',
+          name: 'Klassisch Grundlagenausdauer (90 min)',
+          totalDurationMinutes: 90,
+          warmupMinutes: 10,
+          workMinutes: 70,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 70 min gleichmäßig in Zone 2, alle 20–30 min trinken, 10 min Auslaufen.',
+          terrainGuidance: 'Kupierte Spur; Anstiege bewusst ruhig.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_classic_long',
+      name: 'Klassisch Langzeitausdauer',
+      type: WorkoutFamilyType.longEndurance,
+      modality: XcModality.skiClassic,
+      primaryStimulus: StimulusType.fatigueResistance,
+      primaryNeed: TrainingNeedType.longEndurance,
+      minDurationMinutes: 120,
+      maxDurationMinutes: 240,
+      recoveryCost: RecoveryCost.extreme,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      secondaryStimuli: [StimulusType.aerobicBase, StimulusType.technique],
+      isLowerBodyDominant: true,
+      description:
+          'Lange klassische Einheit für Ermüdungsresistenz; trainiert Ganzkörper-Ausdauer, die im 50-km-Skating trägt.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '120m',
+          name: 'Klassisch Langzeitausdauer (2.0 h)',
+          totalDurationMinutes: 120,
+          warmupMinutes: 10,
+          workMinutes: 100,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 100 min gleichmäßig in Zone 2 mit Verpflegung wie im Rennen, 10 min Ausgleiten.',
+          progressionVariant: '150 min Z2',
+          regressionVariant: '90 min Z2',
+          terrainGuidance:
+              'Kupiert; Anstiege im Diagonalschritt kontrolliert, flach viel Doppelstock.',
+        ),
+        WorkoutVariant(
+          id: '150m',
+          name: 'Klassisch Langzeitausdauer (2.5 h)',
+          totalDurationMinutes: 150,
+          warmupMinutes: 10,
+          workMinutes: 130,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 130 min Zone 2; ab der zweiten Stunde Verpflegung üben, 10 min Ausgleiten.',
+          progressionVariant: '180 min Z2',
+          regressionVariant: '120 min Z2',
+          terrainGuidance: 'Kupiert mit striktem Bergauf-Pacing.',
+        ),
+        WorkoutVariant(
+          id: '180m',
+          name: 'Klassisch Langzeitausdauer (3.0 h)',
+          totalDurationMinutes: 180,
+          warmupMinutes: 10,
+          workMinutes: 160,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 160 min Zone 2 für maximale Ermüdungsresistenz, 10 min Ausgleiten.',
+          regressionVariant: '150 min Z2',
+          terrainGuidance: 'Kupiert; Verpflegung alle 20–30 min.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_classic_thresh',
+      name: 'Klassisch Schwellenintervalle',
+      type: WorkoutFamilyType.thresholdIntervals,
+      modality: XcModality.skiClassic,
+      primaryStimulus: StimulusType.threshold,
+      primaryNeed: TrainingNeedType.threshold,
+      minDurationMinutes: 55,
+      maxDurationMinutes: 80,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      secondaryStimuli: [StimulusType.technique, StimulusType.aerobicBase],
+      isLowerBodyDominant: true,
+      description:
+          'Schwellenintervalle im Diagonalschritt am Anstieg – viel Arbeit bei kontrollierter Belastung.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '4x6',
+          name: 'Klassisch Schwellenintervalle (4 × 6 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 15,
+          workMinutes: 24,
+          cooldownMinutes: 12,
+          structureDescription:
+              '15 min Einlaufen, 4 × 6 min EB (Z3) im Diagonalschritt am langen Anstieg, je 3 min locker zurück, 12 min Auslaufen.',
+          progressionVariant: '5 × 6 min',
+          regressionVariant: '3 × 6 min',
+          terrainGuidance:
+              'Gleichmäßiger Anstieg 4–6 %; Abstoß kräftig, Puls im Schwellenbereich.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_classic_tech',
+      name: 'Klassisch Technik & Koordination',
+      type: WorkoutFamilyType.techniqueFocus,
+      modality: XcModality.skiClassic,
+      primaryStimulus: StimulusType.technique,
+      primaryNeed: TrainingNeedType.technique,
+      minDurationMinutes: 35,
+      maxDurationMinutes: 60,
+      recoveryCost: RecoveryCost.low,
+      affectedSystems: {TrainedSystem.neuromuscular},
+      description:
+          'Diagonalschritt ohne Stöcke, Abstoßtiming, Doppelstock mit Zwischenschritt, Übergänge im Gelände.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '45m',
+          name: 'Klassisch Technik & Koordination (45 min)',
+          totalDurationMinutes: 45,
+          warmupMinutes: 10,
+          workMinutes: 25,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 25 min Übungen (Diagonal ohne Stöcke, Abstoß-Timing, Doppelstock mit Zwischenschritt), 10 min Auslaufen.',
+          templateId: 'tech-ski',
+          terrainGuidance: 'Flache, gut gespurte Loipe und leichter Anstieg.',
+        ),
+      ],
+    ),
+
+    // -------------------------------------------------------------------------
     // ERCOLINA DOPPELSTOCK (SOURCE OF TRUTH: workoutCatalogue & workoutLibrary)
     // -------------------------------------------------------------------------
     WorkoutFamily(

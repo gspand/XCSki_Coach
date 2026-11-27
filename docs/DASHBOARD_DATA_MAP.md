@@ -15,7 +15,7 @@ Navigation: **Heute · Plan · Tagebuch · Analyse**. Datenstand über den Statu
 | Laktat | Laktat-Stufentests: echte Proben je Test, Schwellenlinien | Diagnostik / Testdetail | Stufen der Leistungstests (Lactate Scout / Rekonstruktion) | Linien verbinden nur Proben, keine erfundene Kurve |
 | Erholung | Schlaf, HRV nachts, Ruhepuls als kleine Zeitreihen 14 Tage, Anzahl Nächte mit Wert | Analyse: Erholung letzte Nacht / 28 Tage, Datenstand | Garmin-Push (`xc_observation`) ab Verbindung 22.11.2026 | ältere Werte nur über Garmin-Datenexport (ZIP); Garmin-Rückabruf = HTTP 412 (Enterprise) |
 | Frauengesundheit | – (bewusst nicht auf Heute) | Profilmenü „Zyklus & Befinden“, nur wenn für das Profil zutreffend (Karina) | eigene Eingaben | nur im eigenen Profil sichtbar |
-| Kraft | Karte „Kraft und Kurzzeitleistung“ | – | Kraft-/Kurzzeittests | keine gespeichert; Ercolina-Ausdauerwatt werden nicht in Maximalkraft umgerechnet |
+| Kraft | Karte „Kraft und Kurzzeitleistung“ | Ercolina | beste Zyklusleistung (Arbeit ÷ Zeit) je Dauerfenster, letzte 4 Wochen gegen die 4 davor | Trainingsaufzeichnungen, keine Maximaltests; keine Umrechnung in Maximalkraft |
 | Technik | Ercolina-Zugleistung je Einheit (Doppelstock) | Einheitenliste / Trainingsdetail | GIULIA/Ercolina-Sessions | Videos und Technikfeedback nicht vorhanden |
 | Verpflegung und Körperdaten | – | – | – | keine Daten erfasst |
 | Ausrüstung und Bedingungen | – | – | – | keine Daten erfasst |
@@ -32,6 +32,18 @@ Navigation: **Heute · Plan · Tagebuch · Analyse**. Datenstand über den Statu
 | Erholung | Schlaf, HRV, Ruhepuls mit Normalbereich als Band | Garmin | Lücken bleiben leer |
 
 Trainingsdaten zählen ab 1.1.2019; ältere Garmin-Aktivitäten werden weder geladen noch angezeigt.
+
+## Fähigkeiten Ist/Soll (0.21.0)
+
+| Fähigkeit | Ist | Soll | Quelle |
+|---|---|---|---|
+| Aerobe Kapazität | Garmin-VO₂max (Laufen) | VO₂max × Prognose ÷ Zielzeit | Garmin, `RaceEstimate` |
+| Grundlage | lockere Stunden 28 Tage | ≥ 12 h | Coach-Zustand |
+| Langzeitausdauer | Skieinheiten ≥ 90 min, Skiumfang 28 Tage | ≥ 4 h bzw. ≥ 6 h (Coach-Schwelle) | Coach-Zustand |
+| Schwelle | Ercolina 8–20 min, Radtest LTP2 | aktueller Stufentest | Ercolina, Laktattests |
+| Anaerobe Kapazität / Schnelligkeit | Ercolina 31–120 s / ≤ 30 s | Maximaltest fehlt | Ercolina |
+
+Spalte „Training“: Minuten im gespeicherten 14-Tage-Plan je Zweck (`PlanDay.purpose`). `lib/performance_profile.dart`.
 
 ## Gleiche Zahl überall
 

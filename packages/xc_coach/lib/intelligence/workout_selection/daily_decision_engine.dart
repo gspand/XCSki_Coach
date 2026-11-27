@@ -487,6 +487,7 @@ class DailyDecisionEngine {
         candidate.reject(stage: RejectionStage.safetyFilter, reason: reason);
       } else if ((hasLowerBodyPain || heavyLegs) &&
           (candidate.prescription.modality == XcModality.skiSkating ||
+              candidate.prescription.modality == XcModality.skiClassic ||
               candidate.prescription.modality == XcModality.running)) {
         final reason = hasLowerBodyPain
             ? 'Akute Beschwerden in der unteren Extremität (${state.subjectiveReadiness.painSymptoms.join(", ")}) schließen Skating und Laufen heute aus.'
@@ -771,6 +772,8 @@ class DailyDecisionEngine {
         userOverride?.preferredModality ??
         state.goal?.modality ??
         XcModality.skiSkating;
+    // The athlete-facing text compares with the race, not the preference.
+    final raceModality = state.goal?.modality ?? XcModality.skiSkating;
 
     for (final candidate in candidates.where((c) => !c.isRejected)) {
       final p = candidate.prescription;
@@ -822,7 +825,7 @@ class DailyDecisionEngine {
         modality: p.modality,
         target: targetModality,
       );
-      matchReasons.add(_transferReason(transfer, p.modality, targetModality));
+      matchReasons.add(_transferReason(transfer, p.modality, raceModality));
 
       // D. Vorliebenbonus
       final preferred =

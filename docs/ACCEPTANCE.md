@@ -2,6 +2,15 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.21.0
+
+- Heute „Wo du stehst und wo du hinmusst“: Fähigkeiten Ist/Soll mit Lücken, Trainingsschwerpunkten des Coaches, fehlenden Tests und den Minuten im 14-Tage-Plan je Zweck (XC-PROFIL-1). Jan am 27.11.: VO₂max 53,9, für 2:15 h ≈ 62,8 (Lücke); Grundlage 11,3 h/28 Tage (Lücke, Soll 12 h); Langzeitausdauer 0 h lange Skieinheiten in 28 Tagen (Lücke, Saisonbeginn); Schwelle: Radtest von 2021 (Lücke).
+- „Kraft und Kurzzeitleistung“ zeigt jetzt die Ercolina-Zyklusleistung je Dauer (≤ 30 s bis > 20 min), letzte 4 Wochen gegen die 4 davor.
+- Plan: harter Reiz im Rhythmus (XC-NEED-HIT) und Ercolina-EB als hart (XC-INT-EB). Jans 14 Tage hatten vorher 0 harte Einheiten, jetzt 4 (etwa zwei pro Woche), Mittwoch/Donnerstag weiter frei.
+- Viel klassisch laufen (XC-WOCHE-8) als Schalter im Plan; für Jan eingeschaltet.
+- Alternatives Training (XC-ALT-1): Knopf auf Heute und an jedem künftigen Plantag, zwei Vorschläge ohne Langlauf, Auswahl plant den Tag neu.
+- Behoben: Vorschlagsblatt brach auf schmalen Bildschirmen (Spacer ohne Höhe) und war auf dem Mac nur 640 px breit.
+
 ## Aktualisierung mit der privaten Mac-Version 0.20.0
 
 - Plan neu: Kennzahlen (Training, pro Woche, intensiv, Ruhetage), je Woche eine Karte mit Mini-Zeitleiste und Summen, kompakte Tageszeilen mit Sportsymbol und Chips; Änderungen als eine Zeile je Woche, Details, Studien und Verlauf aufklappbar.
