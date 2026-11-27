@@ -12,6 +12,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/dashboard.dart';
+import 'package:xc_ski_coach/heart_rate_estimate.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
 /// Set XC_PREVIEW_ARCHIVE to a copy of the archive and XC_PREVIEW_OUT to the
@@ -22,6 +23,9 @@ void main() {
   testWidgets('dashboard preview with real data', (tester) async {
     await _loadFonts();
     final s = CoachStore(GiuliaDatabase.open(archive!));
+    for (final a in s.athletes) {
+      applyHeartRateEstimate(s, a.id);
+    }
     addTearDown(s.db.dispose);
     final engine = CanonicalTodayService(
       stateService: s.state,

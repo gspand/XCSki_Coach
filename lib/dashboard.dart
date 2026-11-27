@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
@@ -14,6 +15,7 @@ import 'dashboard_insights.dart';
 import 'workout_header.dart';
 import 'dashboard_history.dart';
 import 'health_trend.dart';
+import 'heart_rate_estimate.dart';
 import 'garmin_connect_screen.dart';
 import 'garmin_personal.dart';
 import 'garmin_training_status.dart';
@@ -481,6 +483,20 @@ class _SkiDashboardState extends State<SkiDashboard> {
               ).single['n']
               as int,
       lastGarminPush: lastGarmin,
+      estimated: {
+        if (isEstimated(
+          widget.store,
+          widget.athlete,
+          AthleteAttribute.maxHeartRateBpm,
+        ))
+          'max',
+        if (isEstimated(
+          widget.store,
+          widget.athlete,
+          AthleteAttribute.restingHeartRateBpm,
+        ))
+          'rest',
+      },
       garminBody: [
         for (final (label, measure) in [
           ('Ruhepuls', HealthMeasure.pulse),

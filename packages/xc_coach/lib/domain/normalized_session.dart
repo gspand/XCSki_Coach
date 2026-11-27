@@ -18,6 +18,13 @@ enum NormalizedSessionSource {
   final String label;
 }
 
+/// Athletes who explicitly released their own archived Strava history for
+/// their private training book, dashboard and coach. Read-only: new Strava
+/// rows are still never written.
+abstract final class PrivateHistoryRelease {
+  static final strava = <String>{};
+}
+
 class SessionDataQuality {
   const SessionDataQuality({
     required this.confidence,
@@ -279,10 +286,15 @@ class NormalizedSession {
   final SessionDataQuality dataQuality;
   final Map<String, dynamic> rawMetadata;
 
-  /// Preserved archive markers still disqualify an accidentally relabelled row.
-  bool get eligibleForCoach => source != NormalizedSessionSource.strava &&
-      !id.startsWith('strava_') && !rawMetadata.containsKey('sufferScore') &&
-      rawMetadata['originalProvider'] != 'strava';
+  /// Preserved archive markers still disqualify an accidentally relabelled row,
+  /// unless the athlete released their own archived Strava history
+  /// ([PrivateHistoryRelease]).
+  bool get eligibleForCoach =>
+      PrivateHistoryRelease.strava.contains(athleteId) ||
+      (source != NormalizedSessionSource.strava &&
+          !id.startsWith('strava_') &&
+          !rawMetadata.containsKey('sufferScore') &&
+          rawMetadata['originalProvider'] != 'strava');
 
 
   double? get distanceKm =>

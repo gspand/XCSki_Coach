@@ -4,6 +4,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 const _jan = 'own-athlete';
@@ -44,6 +45,16 @@ void main() {
     expect(week.where((d) => d.isIntense).length, lessThanOrEqualTo(2));
     for (var i = 1; i < week.length; i++) {
       expect(week[i].isIntense && week[i - 1].isIntense, isFalse);
+    }
+    String? kind(CoachDay d) => d.prescription == null
+        ? null
+        : DailyDecisionEngine.kindOf(d.prescription!);
+    final kinds = [for (final d in week) kind(d)];
+    for (var i = 1; i < kinds.length; i++) {
+      if (kinds[i] != null) expect(kinds[i], isNot(kinds[i - 1]));
+    }
+    for (final k in kinds.nonNulls.toSet()) {
+      expect(kinds.where((x) => x == k).length, lessThanOrEqualTo(2));
     }
     expect(identical(s.today.week(_jan, now: now), week), isTrue);
     s.today.invalidate(_jan);

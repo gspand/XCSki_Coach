@@ -320,6 +320,9 @@ class CanonicalTodayService {
             : UserOverrideContext(preferredModality: specific),
         intensityBlockReason: _spacingBlock(result, phase),
         longBlockReason: _longBlock(result, recent),
+        repeatBlockedKinds: _repeatBlocked(result),
+        repeatBlockReason:
+            'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
       );
       result.add(CoachDay(day: day, phase: phase, decision: decision));
       if (decision.prescribedWorkout case final p?) {
@@ -426,6 +429,21 @@ class CanonicalTodayService {
       return XcModality.ercolinaDoublePoling;
     }
     return null;
+  }
+
+  /// XC-WOCHE-2: dieselbe Einheitsart (außer Grundlage, lang, Regeneration)
+  /// höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.
+  static Set<String> _repeatBlocked(List<CoachDay> before) {
+    String? kind(CoachDay d) => switch (d.prescription) {
+      final p? => DailyDecisionEngine.kindOf(p),
+      null => null,
+    };
+    final window = before.reversed.take(6).map(kind).nonNulls.toList();
+    return {
+      if (before.isNotEmpty) ?kind(before.last),
+      for (final k in window.toSet())
+        if (window.where((w) => w == k).length >= 2) k,
+    };
   }
 
   /// Polarisierte Woche: höchstens zwei intensive Tage in sieben, nie zwei

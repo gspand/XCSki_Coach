@@ -29,6 +29,7 @@ class DashboardInsights {
     required this.testCount,
     this.lastGarminPush,
     this.garminBody = const [],
+    this.estimated = const {},
     this.onState,
     this.onAnalysis,
     this.onDiagnostics,
@@ -48,6 +49,9 @@ class DashboardInsights {
 
   /// Latest Garmin body readings, e.g. ('Ruhepuls', (value: '41 bpm', day)).
   final List<(String, ({String value, DateTime day}))> garminBody;
+
+  /// Profile values estimated from own recordings ('max', 'rest').
+  final Set<String> estimated;
   final VoidCallback? onState,
       onAnalysis,
       onDiagnostics,
@@ -137,9 +141,18 @@ class DashboardInsights {
       icon: Icons.speed,
       onOpen: onState,
       children: [
-        _Row('Grundlage laut Puls 7 Tage', _dur(a.lowIntensityDurationSeconds7d)),
-        _Row('Grundlage laut Puls 28 Tage', _dur(a.lowIntensityDurationSeconds28d)),
-        _Row('Grundlage laut Puls 90 Tage', _dur(a.lowIntensityDurationSeconds90d)),
+        _Row(
+          'Grundlage laut Puls 7 Tage',
+          _dur(a.lowIntensityDurationSeconds7d),
+        ),
+        _Row(
+          'Grundlage laut Puls 28 Tage',
+          _dur(a.lowIntensityDurationSeconds28d),
+        ),
+        _Row(
+          'Grundlage laut Puls 90 Tage',
+          _dur(a.lowIntensityDurationSeconds90d),
+        ),
         _Row('Grundlageneinheiten', '${a.aerobicSessionCount28d}'),
         _Row('Schwelleneinheiten', '${t.thresholdSessionCount28d}'),
         if (t.observedThresholdPowerWatt != null)
@@ -318,14 +331,20 @@ class DashboardInsights {
         ),
         _Row(
           'Maximale Herzfrequenz',
-          p.maxHeartRateBpm == null ? 'fehlt' : '${p.maxHeartRateBpm} bpm',
+          p.maxHeartRateBpm == null
+              ? 'fehlt'
+              : '${p.maxHeartRateBpm} bpm${estimated.contains('max') ? ' · geschätzt' : ''}',
         ),
         _Row(
           'Ruhepuls',
           p.restingHeartRateBpm == null
               ? 'fehlt'
-              : '${p.restingHeartRateBpm} bpm',
+              : '${p.restingHeartRateBpm} bpm${estimated.contains('rest') ? ' · geschätzt' : ''}',
         ),
+        if (estimated.isNotEmpty)
+          const _Note(
+            'Geschätzt aus deinen eigenen Aufzeichnungen (HFmax: höchster Spitzenpuls, den mindestens drei Einheiten der letzten drei Jahre bestätigen; Ruhepuls: Median der Garmin-Nächte). Ein eingetragener Wert oder Labortest ersetzt die Schätzung.',
+          ),
         for (final (label, reading) in garminBody)
           _Row('$label laut Garmin', '${reading.value} · ${_day(reading.day)}'),
         if (garminBody.isNotEmpty &&
@@ -723,7 +742,12 @@ class _LoadSeries extends StatelessWidget {
         ?.round();
     final chronicDays = (series.parameters['timeConstantChronicDays'] as num?)
         ?.round();
-    final unit = series.unit == 'kj' ? 'kJ' : series.unit;
+    final unit = switch (series.unit) {
+      'kj' => 'kJ',
+      'trimp_points' => 'TRIMP',
+      'srpe_points' => 'AU',
+      final u => u,
+    };
     final recent = series.states.length > 56
         ? series.states.sublist(series.states.length - 56)
         : series.states;

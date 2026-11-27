@@ -133,6 +133,15 @@ class DailyDecisionEngine {
       .doseFor(modality: modality, exposure: exposure, coverage: dataCoverage)
       .ceilingMinutes;
 
+  /// Art einer Einheit für die Abwechslungsregel XC-WOCHE-2. Lockere
+  /// Grundlage, Langzeitausdauer und Regeneration dürfen sich wiederholen.
+  static String? kindOf(WorkoutPrescription p) => switch (p.family) {
+    WorkoutFamilyType.easyBase ||
+    WorkoutFamilyType.longEndurance ||
+    WorkoutFamilyType.activeRecovery => null,
+    _ => '${p.family.name}/${p.primaryNeedAddressed.name}',
+  };
+
   DailyCoachingDecision decide({
     required XCAthleteState state,
     required TrainingNeedResult needResult,
@@ -144,6 +153,8 @@ class DailyDecisionEngine {
     ObjectiveRecoveryContext? objectiveRecovery,
     String? intensityBlockReason,
     String? longBlockReason,
+    Set<String> repeatBlockedKinds = const {},
+    String? repeatBlockReason,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -709,6 +720,19 @@ class DailyDecisionEngine {
           candidate.reject(
             stage: RejectionStage.recoveryContext,
             reason: longBlockReason,
+          );
+        }
+      }
+    }
+    if (repeatBlockedKinds.isNotEmpty) {
+      backwardTrace['Wochenplanung Abwechslung'] =
+          repeatBlockReason ?? 'Gleiche Einheit zu oft in dieser Woche.';
+      for (final candidate in candidates.where((c) => !c.isRejected)) {
+        if (repeatBlockedKinds.contains(kindOf(candidate.prescription))) {
+          candidate.reject(
+            stage: RejectionStage.recoveryContext,
+            reason:
+                repeatBlockReason ?? 'Gleiche Einheit zu oft in dieser Woche.',
           );
         }
       }

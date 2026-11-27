@@ -124,7 +124,9 @@ class GiuliaDatabase {
           EXISTS (SELECT 1 FROM json_each(d.facts_json) fact
             WHERE (json_extract(fact.value, '\$.kind') = 'session' AND
                     (json_extract(fact.value, '\$.id') IN (SELECT session_id FROM xc_restricted_session)
-                     OR json_extract(fact.value, '\$.id') IN (SELECT id FROM main.normalized_session_record WHERE source='strava')))
+                     OR json_extract(fact.value, '\$.id') IN (SELECT id FROM main.normalized_session_record r WHERE source='strava'
+                          AND NOT EXISTS (SELECT 1 FROM main.app_state a
+                            WHERE a.key = 'xc.history.strava.' || r.athlete_id AND a.value = '1'))))
               OR (json_extract(fact.value, '\$.kind') = 'test' AND
                      json_extract(fact.value, '\$.id') IN (SELECT id FROM xc_restricted_test)));
       CREATE TEMP VIEW xc_planned_workout AS
@@ -134,14 +136,17 @@ class GiuliaDatabase {
                        WHERE d.id IN (SELECT id FROM xc_restricted_decision));
       CREATE TEMP VIEW xc_normalized_session AS
         SELECT rowid AS archive_rowid, * FROM main.normalized_session_record n
-        WHERE source IN ('manual', 'garmin', 'ercolina') AND id NOT GLOB 'strava_*' AND
+        WHERE (source = 'strava' AND EXISTS (
+            SELECT 1 FROM main.app_state a
+            WHERE a.key = 'xc.history.strava.' || n.athlete_id AND a.value = '1'))
+        OR (source IN ('manual', 'garmin', 'ercolina') AND id NOT GLOB 'strava_*' AND
           json_extract(COALESCE(analysis_json, data_json), '\$.source') = source AND
           json_extract(COALESCE(analysis_json, data_json), '\$.rawMetadata.originalProvider') IS NOT 'strava' AND
           json_type(COALESCE(analysis_json, data_json), '\$.rawMetadata.sufferScore') IS NULL AND
           (source <> 'ercolina' OR source_id NOT IN (SELECT session_id FROM xc_restricted_session)) AND
           (source_id NOT GLOB 'fit:*' OR EXISTS (
              SELECT 1 FROM main.app_state a WHERE a.key = 'xc.fitOrigin.' || n.athlete_id || '.' || n.source_id
-               AND a.value IN ('recordingDevice','garminConnect')));
+               AND a.value IN ('recordingDevice','garminConnect'))));
     ''');
   }
 

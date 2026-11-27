@@ -85,6 +85,12 @@ class DashboardCockpit extends StatelessWidget {
           onConnect: onConnect,
         );
         final recent = _RecentCard(sessions: sessions, onOpen: onAnalysis);
+        final history = _HistoryCard(
+          store: store,
+          athlete: athlete,
+          day: day,
+          onOpen: onAnalysis,
+        );
         Widget row(List<(Widget, int)> cells, double height) => SizedBox(
           height: height * k,
           child: Row(
@@ -104,6 +110,8 @@ class DashboardCockpit extends StatelessWidget {
               row([(timeline, 3), (load, 1)], 262),
               gap,
               row([(volume, 1), (recovery, 1), (recent, 1)], 300),
+              gap,
+              SizedBox(height: 250 * k, child: history),
             ],
           );
         }
@@ -118,6 +126,8 @@ class DashboardCockpit extends StatelessWidget {
               row([(load, 1), (volume, 1)], 300),
               gap,
               row([(recovery, 1), (recent, 1)], 300),
+              gap,
+              SizedBox(height: 250 * k, child: history),
             ],
           );
         }
@@ -125,7 +135,7 @@ class DashboardCockpit extends StatelessWidget {
           children: [
             timeline,
             gap,
-            for (final card in [load, volume, recovery, recent]) ...[
+            for (final card in [load, volume, history, recovery, recent]) ...[
               SizedBox(height: 300 * k, child: card),
               gap,
             ],
@@ -465,7 +475,12 @@ class _LoadCard extends StatelessWidget {
         : states;
     final last = recent.lastOrNull;
     final weekAgo = recent.length > 7 ? recent[recent.length - 8] : null;
-    final unit = series?.unit == 'kj' ? 'kJ' : (series?.unit ?? '');
+    final unit = switch (series?.unit) {
+      'kj' => 'kJ',
+      'trimp_points' => 'TRIMP',
+      'srpe_points' => 'AU',
+      final u => u ?? '',
+    };
     final trend = last == null || weekAgo == null
         ? null
         : last.acuteLoad - weekAgo.acuteLoad;
@@ -483,12 +498,20 @@ class _LoadCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    _Figure('Akut', '${last.acuteLoad.round()} $unit', _green),
+                    Flexible(
+                      child: _Figure(
+                        'Akut',
+                        '${last.acuteLoad.round()} $unit',
+                        _green,
+                      ),
+                    ),
                     const SizedBox(width: 16),
-                    _Figure(
-                      'Chronisch',
-                      '${last.chronicLoad.round()} $unit',
-                      _blue,
+                    Flexible(
+                      child: _Figure(
+                        'Chronisch',
+                        '${last.chronicLoad.round()} $unit',
+                        _blue,
+                      ),
                     ),
                   ],
                 ),
@@ -592,6 +615,160 @@ class _VolumeCard extends StatelessWidget {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11.5, color: empty > 2 ? _warn : _muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every recorded month since the first session: volume by sport with gaps,
+/// and the yearly totals, so the whole training history is visible at once.
+class _HistoryCard extends StatefulWidget {
+  const _HistoryCard({
+    required this.store,
+    required this.athlete,
+    required this.day,
+    this.onOpen,
+  });
+  final CoachStore store;
+  final String athlete;
+  final CalendarDay day;
+  final VoidCallback? onOpen;
+
+  @override
+  State<_HistoryCard> createState() => _HistoryCardState();
+}
+
+class _HistoryCardState extends State<_HistoryCard> {
+  late List<NormalizedSession> sessions = _read();
+
+  List<NormalizedSession> _read() => trainingSessions(
+    widget.store.storage.loadNormalizedSessions(
+      widget.athlete,
+      toUtcUs: DateTime.now().microsecondsSinceEpoch,
+      limit: null,
+    ),
+  );
+
+  @override
+  void didUpdateWidget(_HistoryCard old) {
+    super.didUpdateWidget(old);
+    if (old.athlete != widget.athlete ||
+        old.day != widget.day ||
+        old.store != widget.store) {
+      sessions = _read();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (sessions.isEmpty) {
+      return _Card(
+        kicker: 'TRAININGSHISTORIE',
+        icon: Icons.history,
+        onOpen: widget.onOpen,
+        child: const Text(
+          'Noch keine Einheiten im Trainingsbuch.',
+          style: TextStyle(color: _muted),
+        ),
+      );
+    }
+    final first = CalendarDay.ofUtcUs(
+      sessions.map((s) => s.startedAtUtcUs).reduce(math.min),
+    );
+    final end = widget.day;
+    final count = (end.year - first.year) * 12 + end.month - first.month + 1;
+    final months = List.generate(count, (_) => List.filled(4, 0.0));
+    final years = <int, (double, int)>{};
+    for (final s in sessions) {
+      final d = CalendarDay.ofUtcUs(s.startedAtUtcUs);
+      final i = (d.year - first.year) * 12 + d.month - first.month;
+      if (i < 0 || i >= count) continue;
+      final h = s.movingTimeSeconds / 3600;
+      months[i][_VolumeCard._group(s)] += h;
+      final (hours, n) = years[d.year] ?? (0.0, 0);
+      years[d.year] = (hours + h, n + 1);
+    }
+    final total = years.values.fold(0.0, (a, y) => a + y.$1);
+    final empty = months.where((m) => m.every((v) => v == 0)).length;
+    String h(double v) => '${v.round()} h';
+    final spans = [
+      for (var y = first.year; y <= end.year; y++)
+        (
+          y,
+          (y == end.year ? end.month : 12) -
+              (y == first.year ? first.month : 1) +
+              1,
+        ),
+    ];
+    return _Card(
+      kicker: 'TRAININGSHISTORIE · SEIT ${first.year}',
+      icon: Icons.history,
+      onOpen: widget.onOpen,
+      trailing: Text(
+        '${h(total)} · ${sessions.length} Einheiten',
+        style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _StackPainter(months, [
+                for (final g in _VolumeCard.groups) g.$2,
+              ]),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final (year, n) in spans)
+                Expanded(
+                  flex: n,
+                  child: Container(
+                    padding: const EdgeInsets.only(left: 4, top: 4),
+                    decoration: const BoxDecoration(
+                      border: Border(left: BorderSide(color: _border)),
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '$year\n',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: _ink,
+                            ),
+                          ),
+                          TextSpan(
+                            text: years[year] == null
+                                ? '—'
+                                : '${h(years[year]!.$1)} · ${years[year]!.$2}×',
+                          ),
+                        ],
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: _muted),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            children: [
+              for (final g in _VolumeCard.groups) _Legend(g.$2, g.$1),
+              if (empty > 0)
+                Text(
+                  '$empty Monate ohne Aufzeichnung (schraffiert)',
+                  style: const TextStyle(fontSize: 11.5, color: _warn),
+                ),
+            ],
           ),
         ],
       ),
@@ -848,6 +1025,8 @@ class _Figure extends StatelessWidget {
       Text(label, style: const TextStyle(fontSize: 12, color: _muted)),
       Text(
         value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 22,
           fontWeight: FontWeight.w700,

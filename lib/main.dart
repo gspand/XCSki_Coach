@@ -33,6 +33,7 @@ import 'dashboard.dart';
 import 'workout_header.dart';
 import 'watch_snapshot.dart';
 import 'garmin_personal.dart';
+import 'heart_rate_estimate.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
 import 'package:http/http.dart' as http;
@@ -223,6 +224,13 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     final saved = s.platform.appState('xc.active');
     id = s.athletes.any((a) => a.id == saved) ? saved! : s.athletes.first.id;
     WidgetsBinding.instance.addObserver(this);
+    for (final a in s.athletes) {
+      try {
+        applyHeartRateEstimate(s, a.id);
+      } catch (_) {
+        // An estimate is optional; the coach falls back to mechanical load.
+      }
+    }
     scheduleDay();
     startGarmin();
   }

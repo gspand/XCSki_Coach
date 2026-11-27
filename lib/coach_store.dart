@@ -8,6 +8,7 @@ import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/database/training_goal_repository.dart';
 import 'package:xc_coach/database/training_plan_repository.dart';
 import 'package:xc_coach/domain/platform.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
@@ -21,8 +22,52 @@ const owner = 'local-user';
 const privateProfiles = {'own-athlete': 'Jan', 'karina-puercher': 'Karina'};
 
 class CoachStore {
-  CoachStore(this.db);
+  CoachStore(this.db) {
+    try {
+      loadHistoryRelease();
+    } catch (_) {
+      // A database without app_state yet simply has nothing released.
+    }
+  }
   final GiuliaDatabase db;
+
+  static String stravaHistoryKey(String athlete) =>
+      'xc.history.strava.$athlete';
+
+  bool stravaHistory(String athlete) =>
+      platform.appState(stravaHistoryKey(athlete)) == '1';
+
+  void loadHistoryRelease() {
+    PrivateHistoryRelease.strava
+      ..clear()
+      ..addAll(
+        db.raw
+            .select(
+              "SELECT key FROM app_state WHERE key LIKE 'xc.history.strava.%' AND value='1'",
+            )
+            .map(
+              (r) =>
+                  (r['key'] as String).substring('xc.history.strava.'.length),
+            ),
+      );
+  }
+
+  /// Releases (or withdraws) the athlete's own archived Strava history for
+  /// their private training book, dashboard and coach.
+  void setStravaHistory(String athlete, bool on) {
+    if (on) {
+      platform.setAppState(
+        key: stravaHistoryKey(athlete),
+        value: '1',
+        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      );
+    } else {
+      platform.clearAppState(stravaHistoryKey(athlete));
+    }
+    loadHistoryRelease();
+    today.invalidate(athlete);
+  }
+
   late final platform = PlatformRepository(db);
   late final storage = SqliteCoachStorageRepository(db);
   late final goals = SqliteTrainingGoalRepository(db);
