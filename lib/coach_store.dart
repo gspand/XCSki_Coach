@@ -14,6 +14,7 @@ import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 
+import 'coach_plan.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 
@@ -77,6 +78,7 @@ class CoachStore {
     storage: storage,
     goalRepository: goals,
   );
+  late final plan = CoachPlan(this);
   late final today = CanonicalTodayService(
     stateService: state,
     goalRepository: goals,

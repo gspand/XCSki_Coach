@@ -34,6 +34,9 @@ import 'workout_header.dart';
 import 'watch_snapshot.dart';
 import 'garmin_personal.dart';
 import 'heart_rate_estimate.dart';
+import 'data_status.dart';
+import 'plan_days_view.dart';
+import 'today_home.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
 import 'package:http/http.dart' as http;
@@ -52,27 +55,30 @@ void main() => runApp(
     locale: const Locale('de', 'AT'),
     supportedLocales: const [Locale('de', 'AT')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: giuliaLightTheme(mode: ProductMode.coach).copyWith(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff176651),
-        primary: const Color(0xff155e4c),
-        surface: Colors.white,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: Color(0xff172d29),
-        surfaceTintColor: Colors.transparent,
-      ),
-      navigationRailTheme: const NavigationRailThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: Color(0xffdcebc8),
-      ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: Color(0xffdcebc8),
-      ),
-    ),
+    theme: xcTheme(),
     home: const ArchiveStart(),
+  ),
+);
+
+/// The one theme of the app; previews use it too.
+ThemeData xcTheme() => giuliaLightTheme(mode: ProductMode.coach).copyWith(
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: const Color(0xff176651),
+    primary: const Color(0xff155e4c),
+    surface: Colors.white,
+  ),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Colors.white,
+    foregroundColor: Color(0xff172d29),
+    surfaceTintColor: Colors.transparent,
+  ),
+  navigationRailTheme: const NavigationRailThemeData(
+    backgroundColor: Colors.white,
+    indicatorColor: Color(0xffdcebc8),
+  ),
+  navigationBarTheme: const NavigationBarThemeData(
+    backgroundColor: Colors.white,
+    indicatorColor: Color(0xffdcebc8),
   ),
 );
 
@@ -211,9 +217,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   final garminClient = http.Client();
   static const watch = MethodChannel('at.skybase.xcski/watch');
   static const areas = [
-    ('Übersicht', Icons.dashboard_outlined),
+    ('Heute', Icons.today_outlined),
     ('Plan', Icons.calendar_month_outlined),
     ('Verlauf', Icons.show_chart),
+    ('Analyse', Icons.insights_outlined),
     ('Trainingsbuch', Icons.menu_book_outlined),
     ('Coach', Icons.nordic_walking),
   ];
@@ -420,21 +427,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
   }
 
-  List<String> _outlook() {
-    final next =
-        s.plans
-            .planOf(id, from: day.addDays(1), to: day.addDays(7))
-            .workouts
-            .where((w) => w.isOpen)
-            .toList()
-          ..sort((a, b) => a.day.compareTo(b.day));
-    return next.isEmpty
-        ? ['Für die nächsten sieben Tage ist keine Einheit eingetragen.']
-        : [
-            for (final w in next)
-              '${w.day.day}.${w.day.month}. · ${w.goal} · ${(w.durationSeconds / 60).round()} min',
-          ];
-  }
+  List<String> _outlook() => [
+    for (final d in s.plan.days(id).skip(1).take(7))
+      '${weekdayOf(d.day).substring(0, 2)} ${d.day.day}.${d.day.month}. · ${d.title} · ${planSummary(d)}',
+  ];
 
   Future<void> sendWatch(Map<String, Object> payload) async {
     try {
@@ -467,15 +463,39 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       }
     }
     final sessions = SessionRepository(s.db);
+    void status() => visit(
+      DataStatusScreen(
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onConnect: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+      ),
+    );
     final page = switch (section) {
-      0 => SkiDashboard(
+      0 => TodayHome(
+        key: ValueKey('home-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        today: today,
+        onWorkout: () => setState(() => section = 5),
+        onPlan: () => setState(() => section = 1),
+        onGoals: goals,
+        onStatus: status,
+      ),
+      3 => SkiDashboard(
         key: ValueKey('$id-$revision-${day.key}'),
         store: s,
         athlete: id,
         name: a.name,
         day: day,
         today: today,
-        onWorkout: () => setState(() => section = 4),
+        onWorkout: () => setState(() => section = 5),
         onPlan: () => setState(() => section = 1),
         onGoals: goals,
         onSchedule: (date) => visit(
@@ -484,10 +504,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         ),
         onChanged: changed,
         onState: () => setState(() => section = 2),
-        onAnalysis: () => setState(() => section = 3),
+        onAnalysis: () => setState(() => section = 4),
         onDiagnostics: diagnostics,
       ),
-      4 => TodayScreen(
+      5 => TodayScreen(
         key: ValueKey('$id-$revision'),
         initialState: today.state,
         initialNeeds: today.needs,
@@ -531,46 +551,67 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         onOpenDevelopment: () => setState(() => section = 2),
         onNavigateToSection: (_) => setState(() => section = 2),
       ),
-      1 => PlanScreen(
-        key: ValueKey('$id-$revision'),
-        viewModel: PlanViewModel.build(
-          today: day,
-          primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
-          weekWorkouts: s.plans
-              .planOf(id, from: day.weekStart, to: day.weekStart.addDays(6))
-              .workouts,
-          availability: s.goals.availabilityOf(id),
-          observed: trainingSessions(
-            s.storage.loadNormalizedSessions(
-              id,
-              fromUtcUs: DateTime(
-                day.weekStart.year,
-                day.weekStart.month,
-                day.weekStart.day,
-              ).microsecondsSinceEpoch,
-              toUtcUs: DateTime.now().microsecondsSinceEpoch,
-              limit: null,
+      1 => CoachPlanView(
+        key: ValueKey('plan-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onSchedule: (date) => visit(
+          Schedule(store: s, athlete: a, initialDay: date),
+          refresh: true,
+        ),
+        onCalendar: () => visit(MonthPlan(store: s, athlete: a), refresh: true),
+        onWeekDetail: () => visit(
+          Scaffold(
+            appBar: AppBar(title: const Text('Wochenauswertung')),
+            body: PlanScreen(
+              key: ValueKey('$id-$revision'),
+              viewModel: PlanViewModel.build(
+                today: day,
+                primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
+                weekWorkouts: s.plans
+                    .planOf(
+                      id,
+                      from: day.weekStart,
+                      to: day.weekStart.addDays(6),
+                    )
+                    .workouts,
+                availability: s.goals.availabilityOf(id),
+                observed: trainingSessions(
+                  s.storage.loadNormalizedSessions(
+                    id,
+                    fromUtcUs: DateTime(
+                      day.weekStart.year,
+                      day.weekStart.month,
+                      day.weekStart.day,
+                    ).microsecondsSinceEpoch,
+                    toUtcUs: DateTime.now().microsecondsSinceEpoch,
+                    limit: null,
+                  ),
+                ),
+                needs: today.needs,
+                state: today.state,
+                todayDecision: today.decision,
+                coachPlan: {
+                  for (final d in s.plan.days(id))
+                    d.day: (
+                      title: d.title,
+                      minutes: d.minutes,
+                      modality: d.modality ?? d.kind.label,
+                      intensity: d.intensity,
+                      rest: d.isRest,
+                      note: d.isUnplanned
+                          ? d.reason
+                          : '${d.phase ?? ''} · Coach-Plan (Version ${d.revision})',
+                    ),
+                },
+              ),
+              onEditGoal: goals,
+              showAppBar: false,
             ),
           ),
-          needs: today.needs,
-          state: today.state,
-          todayDecision: today.decision,
-          coachPlan: {
-            for (final d in s.today.week(id))
-              d.day: (
-                title: d.title,
-                minutes: d.minutes,
-                modality:
-                    d.prescription?.modality.label ??
-                    (d.minutes == 0 ? 'Regeneration' : d.phase.label),
-                intensity: d.isIntense ? 'intensiv' : null,
-                rest: d.minutes == 0,
-                note: '${d.phase.label} · Coach-Plan, täglich neu gerechnet',
-              ),
-          },
         ),
-        onEditGoal: goals,
-        showAppBar: false,
       ),
       2 => AthleteStateViewScreen(
         key: ValueKey(id),

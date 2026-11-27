@@ -1,0 +1,36 @@
+# Datenabgleich Quelle → Anzeige
+
+Stand 27.11.2026, geprüft an einer Kopie des Live-Archivs. In der App zeigt **Heute › Datenstatus** dieselbe Rechnung für 7 Tage, 30 Tage, ein Jahr oder seit 2019 (`lib/data_status.dart`).
+
+Spalten: **Quelle** = beim Anbieter oder Gerät vorhanden · **gespeichert** = Datensatz in `normalized_session_record` · **freigegeben** = für Coach und Analyse zugelassen (`xc_normalized_session`) · **angezeigt** = im Trainingsbuch nach Zusammenführen doppelter Aufzeichnungen.
+
+## Training seit 2019
+
+| Profil | Quelle | Gespeichert | Freigegeben | Angezeigt | Stunden | Zeitraum |
+|---|---|---|---|---|---|---|
+| Jan | Strava-Archiv | 1.355 | 1.355 (private Freigabe seit 0.10.0) | 1.355 | 2.285,2 | 19.01.2019 – 04.10.2026 |
+| Jan | Ercolina (GIULIA) | 206 | 206 | 206 | 10,0 | 15.09. – 23.11.2026 |
+| Jan | Garmin | 4 | 4 | 4 | 3,6 | 22.11. – 26.11.2026 |
+| Karina | Ercolina (GIULIA) | 18 | 18 | 18 | 3,6 | 06.10. – 23.11.2026 |
+
+Ergebnis: Alle gespeicherten Einheiten werden angezeigt (Jan zusammen 1.565, Trainingshistorie in der Analyse). Zwischen 04.10. und 22.11.2026 gibt es für Jan nur Ercolina-Aufzeichnungen. Ein anderer Weg, auf dem Training aus dieser Zeit ins Archiv kommen könnte, existiert nicht: Strava wird nicht mehr abgerufen, die Uhr fehlte und Garmin liefert die Zeit vor der Verbindung nicht.
+
+Nicht übernommen: 16 GIULIA-Serverpakete mit unbekannter Profilkennung (Installationen rLwZ, zLyp, 1UCL, OAb4). Sie bleiben zurückgehalten, bis die Person bestätigt ist.
+
+## Garmin, konkreter Zeitraum 22.–27.11.2026 (Jan)
+
+| Tag | Von Garmin geliefert | In der App |
+|---|---|---|
+| 22.11. | dailies, epochs, connectMetrics (eingetroffen am 26.11. 18:03 nach dem Uhren-Sync) | Schritte, Ruhepuls, Stress; kein Schlaf, keine HRV |
+| 23.11. – 25.11. | nichts | kein Wert, als Lücke markiert |
+| 26.11. | dailies, sleeps, hrv, stressDetails, allDayRespiration, userMetrics, epochs | alle Erholungswerte |
+| 27.11. | wie 26.11., Tageswerte noch unvollständig | Schlaf, HRV, Ruhepuls; Tagessummen (Schritte, Kalorien) erst nach Tagesende |
+
+Ursache der Lücke: Die aktuelle Garmin-Verbindung besteht seit 26.11. 16:26. Garmin liefert nur, was die Uhr danach hochlädt; die historische Lieferung lehnt Garmin für 16 Datenarten mit HTTP 412 ab (`xc_history` am Server). Das Serverpostfach löscht Lieferungen nach der Bestätigung durch die App, das nginx-Zugriffsprotokoll ist für den Dienstbenutzer nicht lesbar. Für 23.–25.11. kam keine Lieferung in der App an. Ob die Uhr an diesen Tagen Daten hatte, zeigt nur der Garmin-Datenexport (ZIP), den die App über **Garmin › Gesamte Garmin-Historie** importiert.
+
+## Regeln der Anzeige
+
+- Ein Tag ohne Wert bleibt leer (—) und wird nie als 0 gezeigt.
+- Tagessummen eines laufenden Tages (Schritte, aktive Kalorien, Intensitätsminuten, Stockwerke) gelten erst nach Tagesende als Tageswert.
+- Vom Anbieter abgelehnte Datenarten werden im Datenstatus namentlich mit HTTP-Code genannt.
+- Geschätzte Profilwerte (HFmax, Ruhepuls) tragen den Hinweis „geschätzt“.

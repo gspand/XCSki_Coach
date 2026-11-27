@@ -192,7 +192,14 @@ class CanonicalTodayService {
   void invalidate(String athleteId) {
     _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _generation[athleteId] = generation(athleteId) + 1;
   }
+
+  final Map<String, int> _generation = {};
+
+  /// Zählt neue Daten seit dem Start; ein gespeicherter Plan wird neu
+  /// gerechnet, sobald sich der Wert ändert.
+  int generation(String athleteId) => _generation[athleteId] ?? 0;
 
   final Map<String, List<CoachDay>> _weekMemo = {};
 
@@ -206,7 +213,7 @@ class CanonicalTodayService {
   List<CoachDay> week(String athleteId, {DateTime? now, int days = 7}) {
     final moment = now ?? DateTime.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
-    final key = '$athleteId|${today.key}';
+    final key = '$athleteId|${today.key}|$days';
     final cached = _weekMemo[key];
     if (cached != null) return cached;
     final first = of(athleteId, now: moment);

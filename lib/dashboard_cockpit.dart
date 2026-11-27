@@ -8,9 +8,11 @@ import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/intelligence/load/ewma_load_tracker.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 
+import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
+import 'today_home.dart';
 
 const _ink = Color(0xff172d29),
     _muted = Color(0xff526760),
@@ -36,12 +38,16 @@ class DashboardCockpit extends StatelessWidget {
     this.onState,
     this.onAnalysis,
     this.onConnect,
+    this.lastNight,
   });
 
   final CoachStore store;
   final String athlete;
   final CanonicalToday today;
-  final List<CoachDay> week;
+
+  /// Recovery of the last night, shown next to the 28-day trends.
+  final Widget? lastNight;
+  final List<PlanDay> week;
   final CalendarDay day;
   final VoidCallback? onPlan, onState, onAnalysis, onConnect;
 
@@ -104,14 +110,15 @@ class DashboardCockpit extends StatelessWidget {
           ),
         );
         const gap = SizedBox(height: 14);
+        final night = lastNight ?? const SizedBox.shrink();
         if (wide) {
           return Column(
             children: [
               row([(timeline, 3), (load, 1)], 262),
               gap,
-              row([(volume, 1), (recovery, 1), (recent, 1)], 300),
+              row([(night, 1), (recovery, 1), (volume, 1)], 300),
               gap,
-              SizedBox(height: 250 * k, child: history),
+              row([(recent, 1), (history, 2)], 300),
             ],
           );
         }
@@ -123,11 +130,13 @@ class DashboardCockpit extends StatelessWidget {
               else
                 SizedBox(height: 262 * k, child: timeline),
               gap,
+              row([(night, 1), (recovery, 1)], 300),
+              gap,
               row([(load, 1), (volume, 1)], 300),
               gap,
-              row([(recovery, 1), (recent, 1)], 300),
-              gap,
               SizedBox(height: 250 * k, child: history),
+              gap,
+              SizedBox(height: 300 * k, child: recent),
             ],
           );
         }
@@ -135,7 +144,14 @@ class DashboardCockpit extends StatelessWidget {
           children: [
             timeline,
             gap,
-            for (final card in [load, volume, history, recovery, recent]) ...[
+            for (final card in [
+              if (lastNight != null) night,
+              recovery,
+              load,
+              volume,
+              history,
+              recent,
+            ]) ...[
               SizedBox(height: 300 * k, child: card),
               gap,
             ],
@@ -245,7 +261,7 @@ class _WeekTimeline extends StatelessWidget {
     this.onPlan,
   });
 
-  final List<CoachDay> week;
+  final List<PlanDay> week;
   final List<NormalizedSession> sessions;
   final CalendarDay today;
   final bool compact;
@@ -259,9 +275,9 @@ class _WeekTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final planned = week.fold(0, (a, d) => a + d.minutes);
-    final intense = week.where((d) => d.isIntense).length;
-    final phase = week.firstOrNull?.phase.label ?? '';
+    final planned = week.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
+    final intense = week.where((d) => d.intense).length;
+    final phase = week.firstOrNull?.phase ?? '';
     final days = [
       for (final d in week)
         _DayColumn(
@@ -303,7 +319,7 @@ class _DayColumn extends StatelessWidget {
     required this.done,
     this.compact = false,
   });
-  final CoachDay day;
+  final PlanDay day;
   final CalendarDay today;
   final int done;
   final bool compact;
@@ -311,20 +327,12 @@ class _DayColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isToday = day.day == today;
-    final color = day.minutes == 0
-        ? _pale
-        : day.isIntense
-        ? _alert
-        : day.minutes >= 90
-        ? _blue
-        : _green;
-    final kind = day.minutes == 0
-        ? 'Ruhe'
-        : day.isIntense
-        ? 'Intensiv'
-        : day.minutes >= 90
-        ? 'Lang'
-        : 'Locker';
+    final color = planColor(day);
+    final kind = day.kind == PlanDayKind.training
+        ? (day.intensity ?? '').split(' · ').first
+        : day.kind.label;
+    final hasMinutes =
+        day.kind == PlanDayKind.training || day.kind == PlanDayKind.race;
     const names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     final weekday =
         names[DateTime(day.day.year, day.day.month, day.day.day).weekday - 1];
@@ -362,7 +370,7 @@ class _DayColumn extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              day.minutes == 0 ? '—' : _hm(day.minutes),
+              hasMinutes ? _hm(day.minutes) : '—',
               style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
             ),
           ],
@@ -397,7 +405,7 @@ class _DayColumn extends StatelessWidget {
                   ),
                 ),
               ),
-              if (day.fixed != null)
+              if (day.fixed)
                 const Icon(Icons.push_pin_outlined, size: 13, color: _muted),
             ],
           ),
@@ -415,7 +423,7 @@ class _DayColumn extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: color == _pale ? _muted : color,
+              color: color,
               letterSpacing: .4,
             ),
           ),
@@ -430,7 +438,7 @@ class _DayColumn extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            day.minutes == 0 ? '—' : _hm(day.minutes),
+            hasMinutes ? _hm(day.minutes) : '—',
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
@@ -1186,11 +1194,7 @@ class _StackPainter extends CustomPainter {
   bool shouldRepaint(_StackPainter old) => true;
 }
 
-String _hm(int minutes) {
-  if (minutes < 60) return '$minutes min';
-  final h = minutes ~/ 60, m = minutes % 60;
-  return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
-}
+String _hm(int minutes) => formatMinutes(minutes);
 
 String _short(String title) => title
     .replaceAll('Grundlagenausdauer', 'Grundlage')

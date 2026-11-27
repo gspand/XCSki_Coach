@@ -1471,16 +1471,7 @@ class XCAthleteStateBuilder {
       final remaining = session.movingTimeSeconds - classifiedSeconds;
       if (remaining <= 0) break;
       if (interval > remaining) interval = remaining;
-      final ratio = heartRate / maxHeartRateBpm;
-      final zone = ratio < .60
-          ? 'z1'
-          : ratio < .70
-          ? 'z2'
-          : ratio < .80
-          ? 'z3'
-          : ratio < .90
-          ? 'z4'
-          : 'z5';
+      final zone = 'z${heartRateZoneOf(heartRate, maxHeartRateBpm) + 1}';
       zones.update(zone, (value) => value + interval, ifAbsent: () => interval);
       classifiedSeconds += interval;
     }

@@ -12,6 +12,11 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/dashboard.dart';
+import 'package:xc_ski_coach/data_status.dart';
+import 'package:xc_ski_coach/main.dart';
+import 'package:xc_ski_coach/month_plan.dart';
+import 'package:xc_ski_coach/plan_days_view.dart';
+import 'package:xc_ski_coach/today_home.dart';
 import 'package:xc_ski_coach/heart_rate_estimate.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
@@ -33,6 +38,7 @@ void main() {
       planRepository: s.plans,
     );
     final day = CalendarDay.ofLocal(DateTime.now());
+    const pages = ['heute', 'plan', 'analyse', 'kalender', 'daten'];
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -43,87 +49,127 @@ void main() {
       ('phone-large-text', 390.0, 1.6),
     ]) {
       for (final a in s.athletes) {
-        tester.view.physicalSize = Size(width, width < 600 ? 24000 : 6000);
-        final key = GlobalKey();
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(fontFamily: 'Roboto'),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
+        for (final page in pages) {
+          tester.view.physicalSize = Size(width, width < 600 ? 24000 : 6000);
+          final key = GlobalKey();
+          if (page == 'heute' && label == 'window') {
+            final watch = Stopwatch()..start();
+            s.plan.days(a.id);
+            // ignore: avoid_print
+            print('PLAN ${a.id} ${watch.elapsedMilliseconds} ms');
+          }
+          Widget body() => switch (page) {
+            'heute' => TodayHome(
+              store: s,
+              athlete: a.id,
+              name: a.name,
+              day: day,
+              today: engine.of(a.id),
+              onWorkout: () {},
+              onPlan: () {},
+              onGoals: () {},
+              onStatus: () {},
             ),
-            locale: const Locale('de', 'AT'),
-            supportedLocales: const [Locale('de', 'AT')],
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            home: RepaintBoundary(
-              key: key,
-              child: Scaffold(
-                body: SkiDashboard(
-                  key: ValueKey('$label-${a.id}'),
-                  store: s,
-                  athlete: a.id,
-                  name: a.name,
-                  day: day,
-                  today: engine.of(a.id),
-                  onWorkout: () {},
-                  onPlan: () {},
-                  onGoals: () {},
-                  onSchedule: (_) {},
-                  onChanged: () {},
-                ),
+            'plan' => CoachPlanView(
+              store: s,
+              athlete: a.id,
+              name: a.name,
+              day: day,
+              onSchedule: (_) {},
+              onCalendar: () {},
+              onWeekDetail: () {},
+            ),
+            'kalender' => MonthPlan(store: s, athlete: a),
+            'daten' => DataStatusScreen(
+              store: s,
+              athlete: a.id,
+              name: a.name,
+              day: day,
+            ),
+            _ => SkiDashboard(
+              key: ValueKey('$label-${a.id}'),
+              store: s,
+              athlete: a.id,
+              name: a.name,
+              day: day,
+              today: engine.of(a.id),
+              onWorkout: () {},
+              onPlan: () {},
+              onGoals: () {},
+              onSchedule: (_) {},
+              onChanged: () {},
+            ),
+          };
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: xcTheme().copyWith(
+                textTheme: xcTheme().textTheme.apply(fontFamily: 'Roboto'),
+              ),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              locale: const Locale('de', 'AT'),
+              supportedLocales: const [Locale('de', 'AT')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: RepaintBoundary(
+                key: key,
+                child: Scaffold(body: body()),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.runAsync(
-          () => precacheImage(
-            const AssetImage('assets/nordic-dawn.jpg'),
-            key.currentContext!,
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        final content = tester.getRect(
-          find
-              .descendant(
-                of: find.byType(ListView),
-                matching: find.byType(Column),
-              )
-              .first,
-        );
-        final height = math.min(
-          content.bottom + 30,
-          width < 600 ? 24000.0 : 6000.0,
-        );
-        final boundary =
-            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        await tester.runAsync(() async {
-          final image = await boundary.toImage();
-          const slice = 1500.0;
-          for (var top = 0.0, part = 1; top < height; top += slice, part++) {
-            final h = math.min(slice, height - top);
-            final recorder = ui.PictureRecorder();
-            Canvas(recorder).drawImageRect(
-              image,
-              Rect.fromLTWH(0, top, width, h),
-              Rect.fromLTWH(0, 0, width, h),
-              Paint(),
-            );
-            final cropped = await recorder.endRecording().toImage(
-              width.toInt(),
-              h.toInt(),
-            );
-            final png = await cropped.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            File(
-              '$out/dashboard-$label-${a.id}-$part.png',
-            ).writeAsBytesSync(png!.buffer.asUint8List());
-          }
-        });
+          );
+          await tester.pumpAndSettle();
+          await tester.runAsync(
+            () => precacheImage(
+              const AssetImage('assets/nordic-dawn.jpg'),
+              key.currentContext!,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final columns = find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Column),
+          );
+          final bottom = columns.evaluate().isEmpty
+              ? (width < 600 ? 2400.0 : 1200.0)
+              : [
+                  for (final e in columns.evaluate())
+                    (e.renderObject! as RenderBox)
+                            .localToGlobal(Offset.zero)
+                            .dy +
+                        (e.renderObject! as RenderBox).size.height,
+                ].reduce(math.max);
+          final height = math.min(bottom + 30, width < 600 ? 24000.0 : 6000.0);
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            const slice = 1500.0;
+            for (var top = 0.0, part = 1; top < height; top += slice, part++) {
+              final h = math.min(slice, height - top);
+              final recorder = ui.PictureRecorder();
+              Canvas(recorder).drawImageRect(
+                image,
+                Rect.fromLTWH(0, top, width, h),
+                Rect.fromLTWH(0, 0, width, h),
+                Paint(),
+              );
+              final cropped = await recorder.endRecording().toImage(
+                width.toInt(),
+                h.toInt(),
+              );
+              final png = await cropped.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              File(
+                '$out/$page-$label-${a.id}-$part.png',
+              ).writeAsBytesSync(png!.buffer.asUint8List());
+            }
+          });
+        }
       }
     }
   }, skip: archive == null || out == null);

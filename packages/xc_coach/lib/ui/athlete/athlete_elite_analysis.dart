@@ -455,7 +455,7 @@ class AthleteIntensityDistributionChart extends StatelessWidget {
           'Zonenabdeckung ${(100 * (all?.hrZoneCoverage ?? 0)).toStringAsFixed(0)} % der aufgezeichneten Trainingszeit. '
           '${all?.sessionsWithHeartRateZones ?? 0} Einheiten mit Zeitverteilung, davon '
           '${all?.sessionsWithDerivedHeartRateZones ?? 0} aus zeitaufgelöstem HF-Stream '
-          'und individueller HFmax (Z1 <60, Z2 60–69, Z3 70–79, Z4 80–89, Z5 ≥90 % HFmax). '
+          'und individueller HFmax nach Olympiatoppen (Z1 <72, Z2 72–81, Z3 82–86, Z4 87–91, Z5 ≥92 % HFmax). '
           'Quell-Zonen werden bevorzugt; fehlende Minuten werden nicht ergänzt.',
     );
   }

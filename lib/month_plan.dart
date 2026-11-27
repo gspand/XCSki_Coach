@@ -3,6 +3,8 @@ import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
+
+import 'today_home.dart';
 import 'coach_store.dart';
 import 'schedule.dart';
 
@@ -51,8 +53,8 @@ class _MonthPlanState extends State<MonthPlan> {
         ? widget.store.today.of(widget.athlete.id).decision
         : null;
     final coach = {
-      for (final c in widget.store.today.week(widget.athlete.id))
-        if (c.day != today && c.fixed == null) c.day: c,
+      for (final c in widget.store.plan.days(widget.athlete.id))
+        if (c.day != today && !c.fixed) c.day: c,
     };
     final agenda = <Widget>[
       for (final g in goals.where((g) => g.day == selected))
@@ -71,11 +73,22 @@ class _MonthPlanState extends State<MonthPlan> {
         ),
       if (coach[selected] case final c?)
         ListTile(
-          leading: const Icon(Icons.auto_awesome_outlined),
+          leading: Icon(
+            c.isRest
+                ? Icons.hotel_outlined
+                : c.isUnplanned
+                ? Icons.help_outline
+                : Icons.auto_awesome_outlined,
+            color: planColor(c),
+          ),
           title: Text(c.title),
           subtitle: Text(
-            'Coach-Plan · ${c.minutes > 0 ? '${c.minutes} min · ' : ''}${c.phase.label}'
-            '${c.isIntense ? ' · intensiv' : ''}\nWird täglich aus Training und Erholung neu gerechnet.',
+            [
+              'Coach-Plan · ${planSummary(c)}${c.phase == null ? '' : ' · ${c.phase}'}',
+              if (c.purpose != null) 'Zweck: ${c.purpose}',
+              if (c.isUnplanned && c.reason != null) c.reason!,
+              if (c.revision > 1 && c.changeNote != null) c.changeNote!,
+            ].join('\n'),
           ),
         ),
       for (final p in planned.where((p) => p.day == selected))
@@ -168,7 +181,10 @@ class _MonthPlanState extends State<MonthPlan> {
                                 selected: d == selected,
                                 label: [
                                   d.key,
-                                  if (hasPlan) 'Plan',
+                                  if (coach[d] case final c?)
+                                    '${c.title}, ${planSummary(c)}'
+                                  else if (hasPlan)
+                                    'Plan',
                                   if (hasActivity) 'Training',
                                   if (hasGoal) 'Ziel',
                                 ].join(', '),
@@ -202,7 +218,19 @@ class _MonthPlanState extends State<MonthPlan> {
                                           children: [
                                             if (hasGoal)
                                               const Icon(Icons.flag, size: 12),
-                                            if (hasPlan)
+                                            if (coach[d] case final c?)
+                                              Icon(
+                                                c.isRest
+                                                    ? Icons.hotel_outlined
+                                                    : c.isUnplanned
+                                                    ? Icons.help_outline
+                                                    : Icons.circle,
+                                                size: c.isRest || c.isUnplanned
+                                                    ? 12
+                                                    : 9,
+                                                color: planColor(c),
+                                              )
+                                            else if (hasPlan)
                                               const Icon(
                                                 Icons.event_outlined,
                                                 size: 12,

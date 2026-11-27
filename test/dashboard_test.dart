@@ -49,7 +49,12 @@ void main() {
         overview.workout.qualitativeIntensity,
       );
       expect(detail.planNote, overview.planNote);
-      await tester.tap(find.text('Übersicht').last);
+      await tester.tap(find.text('Heute').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Die nächsten Tage'), findsOneWidget);
+      expect(find.text('MEIN ZIEL'), findsOneWidget);
+      expect(find.byType(SkiDashboard), findsNothing);
+      await tester.tap(find.text('Analyse').last);
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('73 ms').last,
@@ -103,6 +108,8 @@ void main() {
       addTearDown(store.db.dispose);
       await tester.pumpWidget(MaterialApp(home: CoachHome(store: store)));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Analyse').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Übersicht anpassen'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byTooltip('Nach oben').last);
@@ -149,6 +156,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: CoachHome(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Analyse').last);
     await tester.pumpAndSettle();
     for (final card in [
       'load',

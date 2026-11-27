@@ -1,0 +1,274 @@
+/// The stored coach plan for today and the following 13 days.
+///
+/// The coach recalculates the plan once per day and whenever new data
+/// arrives (training, check-in, Garmin). Each day keeps its revisions, so a
+/// change stays traceable. After a restart the stored plan is shown as is
+/// until new data or a new day triggers the next calculation. Today, the
+/// preview, the plan tab and the calendar all read this one plan.
+library;
+
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/presentation/decision_card.dart';
+
+import 'coach_store.dart';
+
+enum PlanDayKind {
+  training('Training'),
+  rest('Ruhetag'),
+  race('Wettkampf'),
+  unplanned('Noch nicht geplant');
+
+  const PlanDayKind(this.label);
+  final String label;
+}
+
+class PlanDay {
+  const PlanDay({
+    required this.day,
+    required this.kind,
+    required this.title,
+    required this.minutes,
+    required this.revision,
+    required this.computedFor,
+    this.intensity,
+    this.modality,
+    this.purpose,
+    this.reason,
+    this.phase,
+    this.fixed = false,
+    this.changeNote,
+    this.intense = false,
+  });
+
+  final CalendarDay day;
+  final PlanDayKind kind;
+  final String title;
+  final int minutes;
+  final String? intensity, modality, purpose, reason, phase, changeNote;
+  final bool fixed, intense;
+  final int revision;
+
+  /// Day on which the coach calculated this version.
+  final CalendarDay computedFor;
+
+  bool get isRest => kind == PlanDayKind.rest;
+  bool get isUnplanned => kind == PlanDayKind.unplanned;
+
+  /// Content that matters to the athlete; a change creates a revision.
+  String get _content =>
+      [kind.name, title, minutes, intensity, modality, fixed].join('|');
+
+  static PlanDay fromCoachDay(CoachDay d, CalendarDay today) {
+    final p = d.prescription;
+    final rest =
+        d.special == 'Ruhetag' ||
+        (d.fixed == null &&
+            d.special == null &&
+            p == null &&
+            d.decision?.actionType == CoachingActionType.restDay);
+    final kind = d.phase == CoachPhase.race && d.special != null
+        ? PlanDayKind.race
+        : rest
+        ? PlanDayKind.rest
+        : (d.fixed != null || d.special != null || p != null)
+        ? PlanDayKind.training
+        : PlanDayKind.unplanned;
+    return PlanDay(
+      day: d.day,
+      kind: kind,
+      title: kind == PlanDayKind.unplanned ? kind.label : d.title,
+      minutes: kind == PlanDayKind.unplanned ? 0 : d.minutes,
+      intensity: switch (kind) {
+        PlanDayKind.rest => null,
+        PlanDayKind.unplanned => null,
+        PlanDayKind.race => 'Wettkampf',
+        PlanDayKind.training =>
+          d.fixed?.intensity ??
+              (d.special != null
+                  ? (d.isIntense ? 'Kurz zügig' : 'Locker · kontrolliert')
+                  : workoutIntensityLabel(p)),
+      },
+      modality: p?.modality.label,
+      purpose: p?.primaryNeedAddressed.label,
+      reason: kind == PlanDayKind.unplanned
+          ? (d.reason.isEmpty
+                ? 'Der Coach fand innerhalb deiner Zeit und Erholung keine passende Einheit. Verfügbarkeit oder Ziel prüfen.'
+                : d.reason)
+          : d.reason,
+      phase: d.phase.label,
+      fixed: d.fixed != null,
+      intense: d.isIntense,
+      revision: 0,
+      computedFor: today,
+    );
+  }
+}
+
+class CoachPlan {
+  CoachPlan(this.store);
+  final CoachStore store;
+
+  static const horizon = 14;
+  static const _table = 'xc_coach_plan_day';
+  final _seen = <String, int>{};
+  bool _ready = false;
+
+  void _ensure() {
+    if (_ready) return;
+    store.db.raw.execute('''
+      CREATE TABLE IF NOT EXISTS $_table (
+        athlete_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        intensity TEXT,
+        modality TEXT,
+        purpose TEXT,
+        reason TEXT,
+        phase TEXT,
+        fixed INTEGER NOT NULL DEFAULT 0,
+        intense INTEGER NOT NULL DEFAULT 0,
+        computed_for TEXT NOT NULL,
+        change_note TEXT,
+        created_at_utc_us INTEGER NOT NULL,
+        PRIMARY KEY (athlete_id, day, revision)
+      )''');
+    _ready = true;
+  }
+
+  String _computedKey(String athlete) => 'xc.plan.$athlete.computedFor';
+
+  /// Today and the following 13 days of [athlete].
+  List<PlanDay> days(String athlete, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment);
+    final generation = store.today.generation(athlete);
+    try {
+      _ensure();
+    } on Object {
+      // Read-only archive (preview, audit): show the plan without storing.
+      return [
+        for (final d in store.today.week(athlete, now: moment, days: horizon))
+          PlanDay.fromCoachDay(d, today),
+      ];
+    }
+    // Recalculated on a new day, after new data and once per app start;
+    // unchanged days keep their stored revision.
+    final stale =
+        store.platform.appState(_computedKey(athlete)) != today.key ||
+        _seen[athlete] != generation;
+    if (stale) _recalculate(athlete, today, moment);
+    _seen[athlete] = generation;
+    final stored = _latest(athlete, today, today.addDays(horizon - 1));
+    return [
+      for (var i = 0; i < horizon; i++)
+        stored[today.addDays(i)] ??
+            PlanDay(
+              day: today.addDays(i),
+              kind: PlanDayKind.unplanned,
+              title: PlanDayKind.unplanned.label,
+              minutes: 0,
+              revision: 0,
+              computedFor: today,
+              reason: 'Noch nicht berechnet.',
+            ),
+    ];
+  }
+
+  /// All versions of one day, newest first.
+  List<PlanDay> history(String athlete, CalendarDay day) {
+    _ensure();
+    return store.db.raw
+        .select(
+          'SELECT * FROM $_table WHERE athlete_id=? AND day=? ORDER BY revision DESC',
+          [athlete, day.key],
+        )
+        .map(_row)
+        .toList();
+  }
+
+  void _recalculate(String athlete, CalendarDay today, DateTime moment) {
+    final week = store.today.week(athlete, now: moment, days: horizon);
+    final previous = _latest(athlete, today, today.addDays(horizon - 1));
+    final now = DateTime.now().microsecondsSinceEpoch;
+    store.db.transaction(() {
+      for (final d in week) {
+        final next = PlanDay.fromCoachDay(d, today);
+        final old = previous[d.day];
+        if (old != null && old._content == next._content) continue;
+        final note = old == null
+            ? null
+            : 'Am ${_date(today)} angepasst. Vorher: ${old.title}'
+                  '${old.minutes > 0 ? ' · ${old.minutes} min' : ''}. '
+                  'Neu gerechnet mit dem Training, Check-in und den Erholungswerten bis heute.';
+        store.db.raw.execute(
+          '''INSERT INTO $_table (athlete_id, day, revision, kind, title, minutes,
+               intensity, modality, purpose, reason, phase, fixed, intense,
+               computed_for, change_note, created_at_utc_us)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+          [
+            athlete,
+            d.day.key,
+            (old?.revision ?? 0) + 1,
+            next.kind.name,
+            next.title,
+            next.minutes,
+            next.intensity,
+            next.modality,
+            next.purpose,
+            next.reason,
+            next.phase,
+            next.fixed ? 1 : 0,
+            next.intense ? 1 : 0,
+            today.key,
+            note,
+            now,
+          ],
+        );
+      }
+      store.platform.setAppState(
+        key: _computedKey(athlete),
+        value: today.key,
+        nowUtcUs: now,
+      );
+    });
+  }
+
+  Map<CalendarDay, PlanDay> _latest(
+    String athlete,
+    CalendarDay from,
+    CalendarDay to,
+  ) => {
+    for (final r in store.db.raw.select(
+      '''SELECT p.* FROM $_table p
+          WHERE athlete_id=? AND day BETWEEN ? AND ?
+            AND revision = (SELECT MAX(revision) FROM $_table q
+                             WHERE q.athlete_id=p.athlete_id AND q.day=p.day)''',
+      [athlete, from.key, to.key],
+    ))
+      CalendarDay.parse(r['day'] as String): _row(r),
+  };
+
+  static PlanDay _row(Map<String, Object?> r) => PlanDay(
+    day: CalendarDay.parse(r['day'] as String),
+    kind: PlanDayKind.values.byName(r['kind'] as String),
+    title: r['title'] as String,
+    minutes: r['minutes'] as int,
+    intensity: r['intensity'] as String?,
+    modality: r['modality'] as String?,
+    purpose: r['purpose'] as String?,
+    reason: r['reason'] as String?,
+    phase: r['phase'] as String?,
+    fixed: r['fixed'] == 1,
+    intense: r['intense'] == 1,
+    revision: r['revision'] as int,
+    computedFor: CalendarDay.parse(r['computed_for'] as String),
+    changeNote: r['change_note'] as String?,
+  );
+
+  static String _date(CalendarDay d) => '${d.day}.${d.month}.';
+}

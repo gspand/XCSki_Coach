@@ -6,13 +6,11 @@ import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
-import 'package:xc_coach/intelligence/planning/planning_models.dart';
-import 'package:xc_coach/ui/today/today_view_model.dart';
 
+import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'dashboard_cockpit.dart';
 import 'dashboard_insights.dart';
-import 'workout_header.dart';
 import 'dashboard_history.dart';
 import 'health_trend.dart';
 import 'heart_rate_estimate.dart';
@@ -22,7 +20,6 @@ import 'garmin_training_status.dart';
 
 const _ink = Color(0xff172d29),
     _muted = Color(0xff526760),
-    _lime = Color(0xffd8f170),
     _border = Color(0xffd7dfd9),
     _green = Color(0xff15745e),
     _paper = Color(0xfff3f5f0);
@@ -257,18 +254,6 @@ class _SkiDashboardState extends State<SkiDashboard> {
         .workouts
         .where((w) => w.status != PlannedWorkoutStatus.skipped)
         .toList();
-    final goal = TrainingGoal.primary(
-      widget.store.goals
-          .goalsOf(widget.athlete)
-          .where((g) => g.day == null || !g.day!.isBefore(now)),
-      now,
-    );
-    final vm = TodayViewModel.fromDecision(
-      decision: widget.today.decision,
-      state: widget.today.state,
-      availability: widget.today.availability,
-      athleteName: widget.name,
-    );
     final actual = [
       for (int i = 0; i < 7; i++)
         sessions
@@ -277,7 +262,11 @@ class _SkiDashboardState extends State<SkiDashboard> {
             )
             .fold(0, (sum, s) => sum + s.movingTimeSeconds),
     ];
-    final coachWeek = widget.store.today.week(widget.athlete);
+    final coachWeek = widget.store.today
+        .week(widget.athlete, days: CoachPlan.horizon)
+        .take(7)
+        .toList();
+    final planWeek = widget.store.plan.days(widget.athlete).take(7).toList();
     CoachDay? coachOn(CalendarDay day) =>
         coachWeek.where((d) => d.day == day && d.fixed == null).firstOrNull;
     final plan = [
@@ -453,7 +442,6 @@ class _SkiDashboardState extends State<SkiDashboard> {
         ],
       ),
     );
-    final goalDay = goal?.day;
     final recoveryTile = RecoveryTile(
       recovery: widget.today.objectiveRecovery,
       archive: archive,
@@ -512,85 +500,6 @@ class _SkiDashboardState extends State<SkiDashboard> {
       onCheckIn: widget.onWorkout,
       onConnect: connect,
     );
-    final goalCard = DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xff123b3c),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: CustomPaint(
-          painter: const _Contour(),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 218),
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.flag_outlined, color: _lime),
-                    const SizedBox(width: 9),
-                    Expanded(child: _label('SAISONZIEL', color: _lime)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (goalDay != null) ...[
-                  Text(
-                    '${now.daysUntil(goalDay)}',
-                    style: _type(
-                      48,
-                      color: Colors.white,
-                      weight: FontWeight.w700,
-                      spacing: -2.5,
-                    ),
-                  ),
-                  Text(
-                    now.daysUntil(goalDay) == 1
-                        ? 'Tag bis zum Ziel'
-                        : 'Tage bis zum Ziel',
-                    style: _type(13, color: const Color(0xffc2d5ce)),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Text(
-                  goal?.name ?? 'Dein nächstes Ziel',
-                  style: _type(23, color: Colors.white, spacing: -.5),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  goal == null
-                      ? 'Distanz, Technik und Wettkampftag festlegen.'
-                      : [
-                          if (goalDay != null) _date(goalDay),
-                          goal.modality.label,
-                          if (goal.distanceKm != null)
-                            '${goal.distanceKm!.toStringAsFixed(goal.distanceKm! % 1 == 0 ? 0 : 1)} km',
-                          'Priorität ${goal.priority.name.toUpperCase()}',
-                          if (goal.targetSeconds case final t?)
-                            'Zielzeit ${t ~/ 3600}:${((t % 3600) ~/ 60).toString().padLeft(2, '0')} h',
-                          if (coachWeek.isNotEmpty) coachWeek.first.phase.label,
-                        ].join(' · '),
-                  style: _type(
-                    14,
-                    color: const Color(0xffc2d5ce),
-                    weight: FontWeight.w400,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: widget.onGoals,
-                  style: TextButton.styleFrom(foregroundColor: _lime),
-                  icon: const Icon(Icons.arrow_outward, size: 15),
-                  label: Text(goal == null ? 'Ziel anlegen' : 'Wettkampfziele'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
     return ColoredBox(
       color: _paper,
       child: LayoutBuilder(
@@ -615,7 +524,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Trainingsübersicht',
+                              'Analyse',
                               style: _type(
                                 box.maxWidth < 540 ? 32 : 40,
                                 spacing: -1.7,
@@ -631,71 +540,13 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      if (box.maxWidth >= 1100)
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: WorkoutHeader(
-                                  workout: vm,
-                                  planNote: widget.today.dayNote,
-                                  label: 'Training ansehen',
-                                  onPressed: widget.onWorkout,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(child: goalCard),
-                              const SizedBox(width: 14),
-                              Expanded(child: recoveryTile),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        WorkoutHeader(
-                          workout: vm,
-                          planNote: widget.today.dayNote,
-                          label: 'Training ansehen',
-                          onPressed: widget.onWorkout,
-                        ),
-                        const SizedBox(height: 12),
-                        if (box.maxWidth >= 600)
-                          SizedBox(
-                            height:
-                                250 *
-                                MediaQuery.textScalerOf(
-                                  context,
-                                ).scale(1).clamp(1.0, 2.0),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(child: goalCard),
-                                const SizedBox(width: 12),
-                                Expanded(child: recoveryTile),
-                              ],
-                            ),
-                          )
-                        else ...[
-                          goalCard,
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            height:
-                                240 *
-                                MediaQuery.textScalerOf(
-                                  context,
-                                ).scale(1).clamp(1.0, 2.0),
-                            child: recoveryTile,
-                          ),
-                        ],
-                      ],
-                      const SizedBox(height: 14),
                       DashboardCockpit(
                         store: widget.store,
                         athlete: widget.athlete,
                         today: widget.today,
-                        week: coachWeek,
+                        week: planWeek,
                         day: now,
+                        lastNight: recoveryTile,
                         onPlan: widget.onPlan,
                         onState: widget.onState,
                         onAnalysis: widget.onAnalysis,
@@ -1192,35 +1043,3 @@ class _RecordFieldsState extends State<_RecordFields> {
   }
 }
 
-class _Contour extends CustomPainter {
-  const _Contour();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..color = const Color(0x294f948b);
-    canvas.save();
-    canvas.translate(size.width * 1.04, size.height * .55);
-    canvas.rotate(-.5);
-    for (var i = 0; i < 12; i++) {
-      final r = 22.0 + 14 * i;
-      final path = Path();
-      for (var step = 0; step <= 90; step++) {
-        final t = step * math.pi / 45;
-        final shape = 1 + .09 * math.sin(3 * t + .3) + .06 * math.cos(5 * t);
-        final x = r * shape * math.cos(t), y = r * .78 * shape * math.sin(t);
-        if (step == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(path..close(), pen);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Contour oldDelegate) => false;
-}

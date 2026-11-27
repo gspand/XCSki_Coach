@@ -302,6 +302,14 @@ enum HealthMeasure {
     }
   }
 
+  /// Totals that grow during the day (steps, calories, ...).
+  bool get cumulative => const {
+    HealthMeasure.steps,
+    HealthMeasure.activeCalories,
+    HealthMeasure.intensity,
+    HealthMeasure.floors,
+  }.contains(this);
+
   /// Values for the [days] days ending with [end], oldest first.
   List<double?> series(GarminArchive archive, CalendarDay end, {int days = 7}) {
     final values = List<double?>.filled(days, null);
@@ -360,6 +368,11 @@ enum HealthMeasure {
         }
         accept(day, row['measurement'], row['covered'] as num, best);
       }
+    }
+    // Day totals of a day still in progress are not a day value yet.
+    if (cumulative) {
+      final today = first.daysUntil(CalendarDay.ofLocal(DateTime.now()));
+      if (today >= 0 && today < days) values[today] = null;
     }
     return values;
   }
