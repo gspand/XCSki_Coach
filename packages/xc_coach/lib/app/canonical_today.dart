@@ -229,6 +229,11 @@ class CanonicalTodayService {
     final projected = <NormalizedSession>[];
     final result = <CoachDay>[];
     final recent = _recentTraining(athleteId, today);
+    // Training already recorded today replaces today's plan in the outlook:
+    // it is in the load history, and its real minutes count for the budget.
+    final doneToday = _doneToday(athleteId, today, moment);
+    int counted(CoachDay d) =>
+        d.day == today && doneToday > 0 ? doneToday : d.minutes;
     for (var i = 0; i < days; i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
@@ -276,8 +281,10 @@ class CanonicalTodayService {
             objectiveRecovery: first.objectiveRecovery,
           ),
         );
-        if (first.decision.prescribedWorkout case final p?) {
-          projected.add(_projectedSession(athleteId, day, p));
+        if (doneToday == 0) {
+          if (first.decision.prescribedWorkout case final p?) {
+            projected.add(_projectedSession(athleteId, day, p));
+          }
         }
         continue;
       }
@@ -299,7 +306,7 @@ class CanonicalTodayService {
       final left = budget == null
           ? null
           : budget -
-                result.reversed.take(6).fold<int>(0, (a, d) => a + d.minutes) -
+                result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
                 recent
                     .take(6 - result.length.clamp(0, 6))
                     .fold<int>(0, (a, d) => a + d.minutes);
@@ -370,6 +377,24 @@ class CanonicalTodayService {
     final week = List<CoachDay>.unmodifiable(result);
     _weekMemo[key] = week;
     return week;
+  }
+
+  /// Minuten echten Trainings heute bis [moment] (parallele Aufzeichnungen
+  /// einer Einheit einmal).
+  int _doneToday(String athleteId, CalendarDay today, DateTime moment) {
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          today.year,
+          today.month,
+          today.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs: moment.microsecondsSinceEpoch,
+        limit: null,
+      ),
+    );
+    return sessions.fold(0, (a, s) => a + s.movingTimeSeconds) ~/ 60;
   }
 
   /// Trainingstage der sechs Tage vor heute, jüngster zuerst.

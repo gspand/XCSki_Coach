@@ -59,6 +59,11 @@ void main() {
       ),
       'function',
     );
+    // The hook that passes Garmin's answers to sign-in requests to the app.
+    expect(
+      await page.web.runJavaScriptReturningResult('String(window.__xcHooked)'),
+      'true',
+    );
     // The call Garmin's page makes after a successful sign-in.
     final event = jsonEncode({
       'eventType': 'USER_AUTHENTICATED',

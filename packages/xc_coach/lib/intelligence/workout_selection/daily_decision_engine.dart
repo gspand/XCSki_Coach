@@ -774,9 +774,7 @@ class DailyDecisionEngine {
             ? 60.0
             : (devNeed.priority == NeedPriority.high ? 45.0 : 30.0);
         score += prioPoints;
-        matchReasons.add(
-          'Erfüllt primären Entwicklungsbedarf: ${devNeed.type.label}',
-        );
+        matchReasons.add(_needReason(devNeed));
       }
 
       // B. Passung zu Erhaltungsbedarfen (Maintenance Needs)
@@ -1123,6 +1121,24 @@ double _specificityPoints({
   final fromTransfer = _transferPoints(transfer, need);
   final floor = _sportGroupFloor(modality, target);
   return fromTransfer > floor ? fromTransfer : floor;
+}
+
+/// Der Bedarf mit seiner Grundlage aus den Daten, damit sichtbar ist, dass
+/// er berechnet und nicht übernommen wurde.
+String _needReason(TrainingNeed need) {
+  final evidence = need.reasons.isEmpty
+      ? ''
+      : need.reasons.first
+            .split(';')
+            .first
+            .trim()
+            .replaceAll(RegExp(r'\.$'), '')
+            .replaceAllMapped(RegExp(r'(\d)\.(\d)'), (m) => '${m[1]},${m[2]}');
+  final unsure = need.reasons.any(
+    (r) => r.contains('Datenabdeckung unzureichend'),
+  );
+  return 'Entwicklungsbedarf aus deinen Daten: ${need.type.label}'
+      '${evidence.isEmpty ? '' : ' ($evidence${unsure ? '; unsicher, weil Trainingsdaten fehlen' : ''})'}';
 }
 
 /// Ein Satz über Transfer, ohne Punktzahlen im Athletentext.

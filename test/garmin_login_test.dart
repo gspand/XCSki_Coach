@@ -42,6 +42,37 @@ void main() {
     );
   });
 
+  test('Garmin answers to a sign-in attempt are explained', () {
+    final refused = GarminLogin.loginResult(
+      jsonEncode({
+        'eventType': 'XC_LOGIN_RESULT',
+        'status': 401,
+        'type': 'INVALID_USERNAME_PASSWORD',
+      }),
+    )!;
+    expect(refused.ticket, isNull);
+    expect(
+      GarminLogin.explain(refused.status, refused.type),
+      contains('E-Mail oder Passwort stimmt nicht'),
+    );
+    final ok = GarminLogin.loginResult(
+      jsonEncode({
+        'eventType': 'XC_LOGIN_RESULT',
+        'status': 200,
+        'type': 'SUCCESSFUL',
+        'ticket': 'ST-7-z',
+      }),
+    )!;
+    expect(ok.ticket, 'ST-7-z');
+    expect(GarminLogin.explain(200, 'SUCCESSFUL'), isNull);
+    expect(
+      GarminLogin.explain(200, 'MFA_REQUIRED'),
+      contains('Bestätigungscode'),
+    );
+    expect(GarminLogin.explain(429, ''), contains('Zu viele'));
+    expect(GarminLogin.loginResult('{"eventType":"PAGE_LOAD"}'), isNull);
+  });
+
   test(
     'ticket exchange tries the client ids and keeps the one in the token',
     () async {
@@ -82,12 +113,15 @@ void main() {
     late CoachStore store;
     late List<Uri> calls;
     late int refreshes;
-    var expired = false;
+    var expired = false, fullPage = false;
+    String? brokenHrvDay;
     setUp(() {
       store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
       calls = [];
       refreshes = 0;
       expired = false;
+      fullPage = false;
+      brokenHrvDay = null;
     });
     tearDown(() => store.db.dispose());
 
@@ -124,6 +158,23 @@ void main() {
               'restingHeartRate': 41,
               'averageStressLevel': 22,
             };
+          } else if (fullPage &&
+              p == '/activitylist-service/activities/search/activities') {
+            final start = int.parse(r.url.queryParameters['start'] ?? '0');
+            if (start >= 99) return http.Response('{"message":"bad"}', 400);
+            body = [
+              for (var i = 0; i < 99; i++)
+                {
+                  'ownerId': 77,
+                  'activityId': 1000 + i,
+                  'activityName': 'Einheit $i',
+                  'activityType': {'typeKey': 'running'},
+                  'startTimeGMT':
+                      '2026-10-${(i % 28 + 1).toString().padLeft(2, '0')} 10:00:00',
+                  'duration': i == 5 ? null : 1800,
+                  if (i == 6) 'movingDuration': 1800.4,
+                },
+            ];
           } else if (p ==
               '/activitylist-service/activities/search/activities') {
             body = [
@@ -144,6 +195,9 @@ void main() {
                 'sleepTimeSeconds': 28800,
               },
             };
+          } else if (brokenHrvDay != null &&
+              p == '/hrv-service/hrv/$brokenHrvDay') {
+            return http.Response('', 500);
           } else if (p.startsWith('/hrv-service/hrv/')) {
             body = {
               'hrvSummary': {
@@ -211,15 +265,36 @@ void main() {
       await g.sync(start: day, end: day, extended: false);
       expect(store.storage.loadNormalizedSessions(athlete), hasLength(1));
       expect(
-        store.db.raw
-            .select(
-              'SELECT title FROM normalized_session_record WHERE athlete_id = ?',
-              [athlete],
-            )
-            .single['title'],
+        store.db.raw.select(
+          'SELECT title FROM normalized_session_record WHERE athlete_id = ?',
+          [athlete],
+        ).single['title'],
         'Aus FIT-Datei',
       );
     });
+
+    test(
+      'a full last page and one failing day do not stop the history',
+      () async {
+        fullPage = true;
+        brokenHrvDay = day.addDays(-1).key;
+        final g = connection();
+        await g.identifySession(day);
+        g.bind();
+        final r = await g.sync(
+          start: day.addDays(-3),
+          end: day,
+          extended: false,
+          checkpointActivities: true,
+        );
+        expect(r.activities, 98);
+        expect(r.failed, {'activity': 1, 'hrv': 1});
+        expect(g.archive.read(day.addDays(-1).key, 'hrv'), isNull);
+        expect(g.archive.read(day.addDays(-1).key, 'sleep'), isNotNull);
+        expect(g.archive.read(day.addDays(-3).key, 'hrv'), isNotNull);
+        expect(g.archive.setting('activityPage'), '');
+      },
+    );
 
     test('a loaded day is skipped when the run continues', () async {
       final g = connection();

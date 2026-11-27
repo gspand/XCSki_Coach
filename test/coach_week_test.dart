@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
@@ -190,6 +191,45 @@ void main() {
       expect(sum, lessThanOrEqualTo(150), reason: 'window $i');
     }
     expect(week.where((d) => d.reason.contains('Wochenbudget')), isNotEmpty);
+  });
+
+  test('training recorded today replaces today\'s plan in the outlook', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.platform.setAppState(
+      key: 'xc.budget.$_jan.weeklyMinutes',
+      value: '300',
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    final evening = DateTime(2026, 11, 26, 7, 30);
+    s.today.invalidate(_jan);
+    final planned = s.today.week(_jan, now: now, days: 7);
+    // Three hours on the bike before 8:00, instead of today's plan.
+    s.storage.saveNormalizedSession(
+      NormalizedSession(
+        id: 'ride',
+        athleteId: _jan,
+        source: NormalizedSessionSource.manual,
+        sourceId: 'ride',
+        startedAtUtcUs: evening
+            .subtract(const Duration(hours: 3))
+            .toUtc()
+            .microsecondsSinceEpoch,
+        durationSeconds: 3 * 3600,
+        movingTimeSeconds: 3 * 3600,
+        modality: XcModality.cycling,
+        isIndoor: false,
+        title: 'Lange Ausfahrt',
+      ),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final after = s.today.week(_jan, now: now, days: 7);
+    final plannedAhead = planned.skip(1).fold(0, (a, d) => a + d.minutes);
+    final ahead = after.skip(1).fold(0, (a, d) => a + d.minutes);
+    // The real 180 minutes count, not the planned session of today.
+    expect(180 + ahead, lessThanOrEqualTo(300));
+    expect(ahead, lessThan(plannedAhead));
   });
 }
 

@@ -107,7 +107,15 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
   Future<void> signIn() async {
     final ticket = await Navigator.of(context)
         .push<({String ticket, String service})>(
-          MaterialPageRoute(builder: (_) => const GarminLoginPage()),
+          MaterialPageRoute(
+            builder: (_) => GarminLoginPage(
+              // Only Garmin's status and result type, never credentials.
+              onResult: (code, type) => widget.archive.set(
+                'loginDiagnostic',
+                '${DateTime.now().toUtc().toIso8601String()} $code $type',
+              ),
+            ),
+          ),
         );
     if (ticket == null || !mounted) return;
     setState(() {
@@ -179,7 +187,8 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       personal.bind();
       widget.archive.set('loginName', identity.name);
       if (mounted) setState(() => status = '');
-      unawaited(job.run(personal.session ?? s, extended: extended));
+      // Core values only; the extended types multiply the requests per day.
+      unawaited(job.run(personal.session ?? s));
     } catch (e) {
       if (mounted) {
         setState(

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
@@ -126,6 +127,9 @@ class GarminSyncResult {
   int records = 0;
   int skippedDays = 0;
   final unavailable = <String>{};
+
+  /// Signed-in runs: days on which a data type could not be read, per type.
+  final failed = <String, int>{};
 }
 
 class GarminPersonal {
@@ -387,6 +391,7 @@ class GarminPersonal {
       if (cancelled?.call() == true) {
         throw const GarminFailure(
           'Abruf beendet. Bereits importierte Daten sind gespeichert.',
+          499,
         );
       }
     }
@@ -414,17 +419,17 @@ class GarminPersonal {
     }
     while (true) {
       checkCancellation();
-      final items =
-          await _request(
-                '/activitylist-service/activities/search/activities',
-                query: {
-                  'start': '$offset',
-                  'limit': '99',
-                  if (!fullActivityHistory) 'startDate': start.key,
-                  'endDate': activityEnd,
-                },
-              )
-              as List;
+      final page = await _request(
+        '/activitylist-service/activities/search/activities',
+        query: {
+          'start': '$offset',
+          'limit': '99',
+          if (!fullActivityHistory) 'startDate': start.key,
+          'endDate': activityEnd,
+        },
+      );
+      // Past the last activity Garmin answers with nothing or an error body.
+      final items = page is List ? page : const [];
       checkCancellation();
       if (items.isEmpty) break;
       var added = 0;
@@ -441,7 +446,16 @@ class GarminPersonal {
               'Die Garmin-Aktivitätsliste hat sich geändert. Bitte erneut abrufen.',
             );
           }
-          final session = garminPersonalActivity(payload, archive.athlete);
+          final NormalizedSession session;
+          try {
+            session = garminPersonalActivity(payload, archive.athlete);
+          } on FormatException {
+            // E.g. a manual entry without duration; one such activity must
+            // not end a history of thousands.
+            if (this.session == null) rethrow;
+            result.failed['activity'] = (result.failed['activity'] ?? 0) + 1;
+            continue;
+          }
           // A unit already in the book (e.g. the FIT file from the push with
           // HR and power streams) is richer than this list summary.
           if (archive.store.db.raw.select(
@@ -479,6 +493,14 @@ class GarminPersonal {
       });
     }
     final total = start.daysUntil(end) + 1;
+    final failStreak = <String, int>{};
+    void skip(String series) {
+      result.failed[series] = (result.failed[series] ?? 0) + 1;
+      final streak = failStreak[series] = (failStreak[series] ?? 0) + 1;
+      // Five failed days in a row: this type is not readable for the account.
+      if (streak >= 5) result.unavailable.add(series);
+    }
+
     for (var day = end; !day.isBefore(start); day = day.addDays(-1)) {
       final d = day.key;
       if (skipLoadedDays &&
@@ -594,6 +616,7 @@ class GarminPersonal {
             if (owner != null && owner.toString() != account) {
               throw const GarminFailure(
                 'Gesundheitsdaten gehören zu einem anderen Garmin-Konto.',
+                409,
               );
             }
             final reported =
@@ -601,7 +624,7 @@ class GarminPersonal {
                 (e.key == 'hrv' && value['hrvSummary'] is Map
                     ? value['hrvSummary']['calendarDate']
                     : null);
-            if (reported != null && reported != d) {
+            if (reported != null && !'$reported'.startsWith(d)) {
               throw const GarminFailure(
                 'Garmin hat einen abweichenden Messtag gemeldet.',
               );
@@ -610,9 +633,21 @@ class GarminPersonal {
           if (e.key.startsWith('cycle') && !archive.cycleEnabled) continue;
           archive.save(d, e.key, value);
           result.records++;
+          failStreak.remove(e.key);
         } on GarminFailure catch (error) {
-          if (error.status != 403) rethrow;
-          result.unavailable.add(e.key);
+          if (error.status == 403) {
+            result.unavailable.add(e.key);
+            continue;
+          }
+          if (session == null ||
+              const {401, 409, 429, 499}.contains(error.status)) {
+            rethrow;
+          }
+          skip(e.key);
+        } on Object {
+          // A long history run must not end on one odd day of one type.
+          if (session == null) rethrow;
+          skip(e.key);
         }
       }
       // Garmin may still complete today's and yesterday's summaries.

@@ -18,7 +18,9 @@ String? loginHistoryState(GarminArchive archive) {
     return 'Gesamte Garmin-Historie seit 2019 über die Garmin-Anmeldung geladen.';
   }
   if ((archive.setting('loginName') ?? '').isNotEmpty) {
-    return 'Garmin-Historie seit 2019 wird über die Garmin-Anmeldung geladen.';
+    final s = archive.setting('historyStatus') ?? '';
+    return 'Garmin-Historie seit 2019 über die Garmin-Anmeldung: '
+        '${s.isEmpty ? 'wird geladen.' : s}';
   }
   return null;
 }

@@ -11,19 +11,25 @@ import 'schema.dart';
 /// archive is upgraded in place instead of being recreated. Every repository
 /// shares this connection to keep cross-entity writes transactional.
 class GiuliaDatabase {
-  GiuliaDatabase.open(String path) : raw = sqlite3.open(path) {
+  GiuliaDatabase.open(String path)
+    : raw = sqlite3.open(path),
+      isReadOnly = false {
     _prepare();
   }
 
-  GiuliaDatabase.inMemory() : raw = sqlite3.openInMemory() {
+  GiuliaDatabase.inMemory() : raw = sqlite3.openInMemory(), isReadOnly = false {
     _prepare();
   }
 
   /// Read an existing archive without migrations or write-side preparation.
   GiuliaDatabase.readOnly(String path)
-    : raw = sqlite3.open(path, mode: OpenMode.readOnly) {
+    : raw = sqlite3.open(path, mode: OpenMode.readOnly),
+      isReadOnly = true {
     _createEligibleViews();
   }
+
+  /// Opened with [GiuliaDatabase.readOnly]; nothing may be stored.
+  final bool isReadOnly;
 
   /// Bounded pages for exports. The caller supplies a stable ORDER BY and
   /// exports a completed session, so concurrent recording cannot reorder it.

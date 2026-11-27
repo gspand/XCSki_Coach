@@ -21,6 +21,7 @@ import 'data_status.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'plan_actual.dart';
+import 'race_estimate.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 import 'training_targets.dart';
@@ -910,6 +911,15 @@ class _GoalCard extends StatelessWidget {
         ? null
         : store.platform.appState('xc.goal.${goal!.id}.source');
     final soft = TextStyle(color: c.onHeroMuted, fontSize: 13.5, height: 1.35);
+    final km = goal?.distanceKm;
+    final estimate = km == null || goal!.modality.sportKey != 'langlauf'
+        ? null
+        : RaceEstimate.of(
+            store,
+            athlete,
+            distanceKm: km,
+            targetSeconds: goal.targetSeconds,
+          );
     return Container(
       padding: const EdgeInsets.all(Gap.l - 4),
       decoration: BoxDecoration(
@@ -964,12 +974,37 @@ class _GoalCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: Gap.m),
-          Text(
-            'Prognose: noch keine persönliche Rennzeitschätzung berechnet.',
-            style: TextStyle(color: c.onHero, fontSize: 13.5),
-          ),
-          if (verdict != null)
-            Text('Einordnung: ${verdict.headline}', style: soft),
+          if (estimate != null) ...[
+            Text(
+              'Prognose: ≈ ${RaceEstimate.clock(estimate.seconds)} h',
+              style: TextStyle(
+                color: c.onHero,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(estimate.verdict, style: soft),
+            Text(
+              'Basis ${estimate.basisLabel}; auf ${deNumber(km!, 0)} km hochgerechnet (Riegel-Formel). '
+              'Strecke, Schnee und Wachs nicht berücksichtigt.',
+              style: soft.copyWith(fontSize: 12),
+            ),
+          ] else if (goal != null) ...[
+            Text(
+              'Prognose: noch keine persönliche Rennzeitschätzung.',
+              style: TextStyle(color: c.onHero, fontSize: 13.5),
+            ),
+            Text(
+              'Dafür fehlt ein Rennen oder schnelles Skitraining auf Schnee aus den letzten 18 Monaten '
+              '(mind. 15 km, Ø-Puls ab 85 % HFmax).',
+              style: soft,
+            ),
+            if (verdict != null)
+              Text(
+                'Allgemeine Plausibilität (ohne persönliche Daten): ${verdict.headline}',
+                style: soft,
+              ),
+          ],
           if (source != null) ...[
             const SizedBox(height: Gap.s),
             Text(

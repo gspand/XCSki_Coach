@@ -28,6 +28,13 @@ class GarminHistoryJob {
 
   final GarminArchive archive;
   final status = ValueNotifier<String>('');
+
+  void _report(String text) {
+    status.value = text;
+    // Kept for the status line and for diagnosis after a restart.
+    archive.set('historyStatus', text);
+  }
+
   final running = ValueNotifier<bool>(false);
   bool _stop = false;
 
@@ -38,7 +45,7 @@ class GarminHistoryJob {
 
   void stop() {
     _stop = true;
-    status.value = 'Wird beendet …';
+    _report('Wird beendet …');
   }
 
   /// Continues automatically when signed in and the account is assigned.
@@ -79,13 +86,14 @@ class GarminHistoryJob {
         value: s.encode(),
       );
     try {
-      status.value = 'Garmin-Konto wird geprüft …';
+      _report('Garmin-Konto wird geprüft …');
       final today = CalendarDay.ofLocal(DateTime.now());
       await g.identifySession(today);
       g.bind();
       // After the first full pass, only the last days can still change.
       final start = complete ? today.addDays(-6) : historyStart;
       var activities = 0, records = 0, skipped = 0;
+      final failed = <String, int>{};
       while (true) {
         try {
           final r = await g.sync(
@@ -96,11 +104,14 @@ class GarminHistoryJob {
             checkpointActivities: !complete,
             skipLoadedDays: !complete,
             cancelled: () => _stop,
-            progress: (m) => status.value = m,
+            progress: _report,
           );
           activities += r.activities;
           records += r.records;
           skipped += r.skippedDays;
+          for (final f in r.failed.entries) {
+            failed[f.key] = (failed[f.key] ?? 0) + f.value;
+          }
           break;
         } on GarminFailure catch (e) {
           if (e.status != 429 || _stop) rethrow;
@@ -108,8 +119,9 @@ class GarminHistoryJob {
               DateTime.tryParse(archive.setting('retryAfter') ?? '') ??
               DateTime.now().toUtc().add(const Duration(minutes: 15));
           final local = until.toLocal();
-          status.value =
-              'Garmin-Abruflimit erreicht – geht um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr automatisch weiter.';
+          _report(
+            'Garmin-Abruflimit erreicht – geht um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr automatisch weiter.',
+          );
           while (!_stop && DateTime.now().toUtc().isBefore(until)) {
             await Future<void>.delayed(const Duration(seconds: 5));
           }
@@ -118,13 +130,17 @@ class GarminHistoryJob {
       }
       if (!complete) archive.set('historyComplete', '1');
       archive.set('activityHistory', '1');
-      status.value =
-          'Fertig: $activities Aktivitäten und $records Tageswerte abgerufen'
-          '${skipped == 0 ? '' : ', $skipped bereits geladene Tage übersprungen'}.';
+      _report(
+        'Fertig: $activities neue Aktivitäten und $records Tageswerte abgerufen'
+        '${skipped == 0 ? '' : ', $skipped bereits geladene Tage übersprungen'}'
+        '${failed.isEmpty ? '' : '; nicht lesbar: ${failed.entries.map((f) => f.key == 'activity' ? '${f.value} Aktivitäten ohne gültige Dauer' : '${garminSeries[f.key] ?? f.key} an ${f.value} Tagen').join(', ')}'}.',
+      );
     } on GarminFailure catch (e) {
-      status.value = e.status == 401
-          ? e.message
-          : '${e.message} Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.';
+      _report(
+        e.status == 401
+            ? e.message
+            : '${e.message} Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.',
+      );
       if (e.status == 401) {
         try {
           await GiuliaGarmin.deviceVault.delete(
@@ -134,9 +150,10 @@ class GarminHistoryJob {
           /* Sign in again in any case. */
         }
       }
-    } catch (_) {
-      status.value =
-          'Abruf unterbrochen. Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.';
+    } catch (error) {
+      _report(
+        'Abruf unterbrochen ($error). Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.',
+      );
     } finally {
       client.close();
       running.value = false;

@@ -166,15 +166,20 @@ class CoachPlan {
     final moment = now ?? DateTime.now();
     final today = CalendarDay.ofLocal(moment);
     final generation = store.today.generation(athlete);
-    try {
-      _ensure();
-    } on Object {
-      // Read-only archive (preview, audit): show the plan without storing.
+    // Read-only archive (preview, audit): show the plan without storing.
+    List<PlanDay> unstored() {
       final refs = IntensityReferences.load(store, athlete, now: moment);
       return [
         for (final d in store.today.week(athlete, now: moment, days: horizon))
           PlanDay.fromCoachDay(d, today, refs),
       ];
+    }
+
+    if (store.db.isReadOnly) return unstored();
+    try {
+      _ensure();
+    } on Object {
+      return unstored();
     }
     // Recalculated on a new day, after new data and once per app start;
     // unchanged days keep their stored revision.
@@ -239,10 +244,17 @@ class CoachPlan {
         final next = PlanDay.fromCoachDay(d, today, refs);
         final old = previous[d.day];
         if (old != null && old._content == next._content) {
-          // Same session; personal targets follow the newest references.
+          // Same session; personal targets and the explanation follow the
+          // newest data without counting as a change of the plan.
           store.db.raw.execute(
-            'UPDATE $_table SET targets_json = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
-            [next.targets?.encode(), athlete, d.day.key, old.revision],
+            'UPDATE $_table SET targets_json = ?, reason = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
+            [
+              next.targets?.encode(),
+              next.reason,
+              athlete,
+              d.day.key,
+              old.revision,
+            ],
           );
           continue;
         }

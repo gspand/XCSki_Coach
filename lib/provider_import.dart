@@ -264,13 +264,18 @@ NormalizedSession garminPersonalActivity(
           "${(activity['startTimeGMT'] as String).replaceFirst(' ', 'T')}Z",
         );
   final distance = activity['distance'] as num?;
+  final elapsed = (activity['elapsedDuration'] ?? activity['duration']) as num?;
+  var moving = activity['movingDuration'] as num?;
+  // Garmin's list rounds both durations separately; moving time can come out
+  // a little longer than the elapsed time.
+  if (moving != null && elapsed != null && moving > elapsed) moving = elapsed;
   return garminSession({
     'providerActivityId': activity['activityId'],
     'activityType': activity['activityType']?['typeKey'],
     'title': activity['activityName'],
     'startedAt': start.toIso8601String(),
-    'elapsedTime': activity['elapsedDuration'] ?? activity['duration'],
-    'movingTime': activity['movingDuration'],
+    'elapsedTime': elapsed,
+    'movingTime': moving,
     'distance': distance == null ? null : distance / 1000,
     'elevationGain': activity['elevationGain'],
     'elevationLoss': activity['elevationLoss'],

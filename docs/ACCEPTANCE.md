@@ -2,6 +2,15 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.17.0
+
+- Garmin-Anmeldung: Jans vier Versuche am 27.11. (14:43–14:44) beantwortete Garmin mit HTTP 401 `INVALID_USERNAME_PASSWORD` – Garmin hat E-Mail/Passwort abgelehnt, keine Bot-Sperre (in WebKit nachgeprüft: ein Versuch mit erfundenem Konto ergibt dieselbe Antwort). Die Anmeldeseite meldet Garmins Antwort jetzt in Klartext (falsches Passwort, Bestätigungscode, Sicherheitsprüfung, zu viele Versuche) und übernimmt das Ticket auch direkt aus Garmins Erfolgsantwort; die letzte Antwort steht ohne Zugangsdaten unter `xc.personal.<id>.loginDiagnostic`.
+- Garmin-Historie: Jans Anmeldung gelang um 15:05; alle 1.287 Garmin-Aktivitäten seit 22.01.2019 kamen an. Danach brach der Abruf ab, weil 1.287 genau 13 volle Seiten à 99 sind und Garmin die leere 14. Seite mit einer Fehlerantwort beantwortet, die der Code als Liste erwartete. Behoben; außerdem beendet ein einzelner nicht lesbarer Tag einer Datenart den Abruf nicht mehr (fünf Fehltage in Folge → Datenart für diesen Lauf aus), der Fortschritt steht in `xc.personal.<id>.historyStatus`, und die Historie lädt nur die Kernwerte (Tagesübersicht, Schlaf, HRV, VO₂max).
+- Rennzeitschätzung (XC-PROGNOSE-1): Jan ≈ 2:34 h für 50 km aus dem 31.01.2026; für 2:15:00 fehlen rund 19 min (12 %). Die bisherige Einordnung „Realistisches Skilanglauf-Ziel“ war eine allgemeine Geschwindigkeitsgrenze ohne persönliche Daten und erscheint nur noch so beschriftet, wenn keine Schätzung möglich ist.
+- Ausblick (XC-WOCHE-6): Heutiges echtes Training ersetzt die heutige Planannahme für Belastung und Wochenbudget der Folgetage.
+- Begründung zeigt die Datengrundlage des Bedarfs, z. B. „Entwicklungsbedarf aus deinen Daten: Aerobe Grundlage (3,9 h aerober Umfang beobachtet; unsicher, weil Trainingsdaten fehlen)“; unveränderte Plantage übernehmen die neue Begründung ohne Änderungsvermerk.
+- Schreibgeschützte Archive berechnen den Plan ohne Speichern (`GiuliaDatabase.isReadOnly`).
+
 ## Aktualisierung mit der privaten Mac-Version 0.16.0
 
 Garmin-Anmeldung wie in der Garmin-Connect-App (Garmin › „Mit Garmin anmelden“): echte Garmin-Seite in WebKit, Token im Schlüsselbund, danach lädt ein Hintergrundjob alle Aktivitäten und Tageswerte (Ruhepuls, Stress, Body Battery, Schritte, Schlaf, HRV, VO₂max) ab 1.1.2019, wartet Abruflimits ab und setzt nach Neustart fort. Vorhandene Einheiten werden nicht überschrieben. Details und Nachweise in [CONNECTORS.md](CONNECTORS.md). App-Tests 60, Kern-Tests 286, macOS-Integrationstest der Anmeldeseite bestanden; echter Login mit Jans Konto steht aus.

@@ -139,6 +139,48 @@ abstract final class GarminLogin {
     }
   }
 
+  /// Garmin's answer to a sign-in request, as passed on by the page bridge.
+  static ({int status, String type, String? ticket, String? service})?
+  loginResult(String message) {
+    try {
+      final e = jsonDecode(message);
+      if (e is! Map || e['eventType'] != 'XC_LOGIN_RESULT') return null;
+      final ticket = e['ticket'];
+      final service = e['service'];
+      return (
+        status: (e['status'] as num?)?.toInt() ?? 0,
+        type: '${e['type'] ?? ''}',
+        ticket: ticket is String && ticket.startsWith('ST-') ? ticket : null,
+        service: service is String && service.isNotEmpty ? service : null,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Plain words for Garmin's refusal of a sign-in attempt.
+  static String? explain(int status, String type) => switch (type) {
+    'SUCCESSFUL' => null,
+    'INVALID_USERNAME_PASSWORD' =>
+      'Garmin: E-Mail oder Passwort stimmt nicht. Bitte die E-Mail-Adresse des '
+          'Garmin-Kontos verwenden (nicht den Anzeigenamen). Meldest du dich in der '
+          'Garmin-App mit Apple oder Google an, hat das Konto kein eigenes Passwort: '
+          'über „Forgot Password?“ ein Garmin-Passwort festlegen, dann hier anmelden.',
+    'MFA_REQUIRED' =>
+      'Garmin hat dir einen Bestätigungscode geschickt (E-Mail oder App). Bitte hier eingeben.',
+    'CAPTCHA_REQUIRED' =>
+      'Garmin verlangt eine Sicherheitsprüfung. Bitte die Prüfung auf der Seite lösen oder in einigen Minuten erneut versuchen.',
+    'ACCOUNT_LOCKED' || 'ACCOUNT_DISABLED' =>
+      'Garmin hat das Konto vorübergehend gesperrt. Bitte in der Garmin-App oder auf garmin.com anmelden und die Sperre aufheben.',
+    '429' =>
+      'Zu viele Anmeldeversuche. Garmin lässt in einigen Minuten wieder zu.',
+    _ when status == 429 =>
+      'Zu viele Anmeldeversuche. Garmin lässt in einigen Minuten wieder zu.',
+    _ when status >= 400 =>
+      'Garmin hat die Anmeldung abgelehnt (HTTP $status${type.isEmpty ? '' : ', $type'}).',
+    _ => null,
+  };
+
   /// A redirect to the service URL with `?ticket=ST-…` also completes sign-in.
   static ({String ticket, String service})? ticketFromUrl(String url) {
     final uri = Uri.tryParse(url);
@@ -230,7 +272,11 @@ class GarminSession {
 
 /// Garmin's sign-in page; pops with the ticket once the user is signed in.
 class GarminLoginPage extends StatefulWidget {
-  const GarminLoginPage({super.key});
+  const GarminLoginPage({super.key, this.onResult});
+
+  /// Garmin's answer to each sign-in attempt (HTTP status, result type),
+  /// without any credentials; for the diagnosis in the app.
+  final void Function(int status, String type)? onResult;
 
   @override
   State<GarminLoginPage> createState() => GarminLoginPageState();
@@ -240,11 +286,40 @@ class GarminLoginPageState extends State<GarminLoginPage> {
   @visibleForTesting
   late final WebViewController web;
   bool loading = true, done = false;
+  String? notice;
 
   // The page reports success to `window.GMNEventHandler.handleEvent(json)`,
-  // the hook Garmin's own app provides; forward it to the app.
-  static const _bridge =
-      'window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));}};';
+  // the hook Garmin's own app provides. Garmin's answers to the sign-in
+  // requests are passed on as well (status and result only), so the app can
+  // explain a refusal and take the ticket straight from a success.
+  static const _bridge = r"""
+window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));}};
+(function(){
+  if (window.__xcHooked) return; window.__xcHooked = true;
+  function report(url, status, text) {
+    if (!/\/api\/(login|mfa)/.test(String(url))) return;
+    var r = {}; try { r = JSON.parse(text) || {}; } catch (e) {}
+    var type = (r.responseStatus && r.responseStatus.type) || (r.error && r.error['status-code']) || '';
+    XcGarmin.postMessage(JSON.stringify({eventType: 'XC_LOGIN_RESULT', status: status,
+      type: String(type), ticket: r.serviceTicketId || null, service: r.serviceURL || null}));
+  }
+  var f = window.fetch;
+  if (f) window.fetch = function(input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    return f.apply(this, arguments).then(function(res) {
+      try { res.clone().text().then(function(t) { report(url, res.status, t); }); } catch (e) {}
+      return res;
+    });
+  };
+  var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(m, u) { this.__xcUrl = u; return open.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function() {
+    var x = this;
+    x.addEventListener('loadend', function() { try { report(x.__xcUrl || '', x.status, x.responseText || ''); } catch (e) {} });
+    return send.apply(this, arguments);
+  };
+})();
+""";
 
   void _finish(({String ticket, String service})? t) {
     if (t == null || done || !mounted) return;
@@ -252,19 +327,30 @@ class GarminLoginPageState extends State<GarminLoginPage> {
     Navigator.pop(context, t);
   }
 
+  void _message(String message) {
+    final t = GarminLogin.ticketFromEvent(message);
+    if (t != null) return _finish(t);
+    final r = GarminLogin.loginResult(message);
+    if (r == null) return;
+    widget.onResult?.call(r.status, r.type);
+    if (r.ticket != null) {
+      return _finish((
+        ticket: r.ticket!,
+        service: r.service ?? GarminLogin.serviceUrl,
+      ));
+    }
+    final text = GarminLogin.explain(r.status, r.type);
+    if (text != null && mounted) setState(() => notice = text);
+  }
+
   @override
   void initState() {
     super.initState();
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) '
-        'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
-      )
       ..addJavaScriptChannel(
         'XcGarmin',
-        onMessageReceived: (m) =>
-            _finish(GarminLogin.ticketFromEvent(m.message)),
+        onMessageReceived: (m) => _message(m.message),
       )
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -281,40 +367,60 @@ class GarminLoginPageState extends State<GarminLoginPage> {
           },
         ),
       )
+      ..setUserAgent(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) '
+        'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+      )
       ..loadRequest(GarminLogin.signInUrl);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Bei Garmin anmelden'),
-      bottom: loading
-          ? const PreferredSize(
-              preferredSize: Size.fromHeight(3),
-              child: LinearProgressIndicator(minHeight: 3),
-            )
-          : null,
-    ),
-    body: Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: const Text(
-            'Das ist die Anmeldeseite von Garmin (sso.garmin.com). Dein Passwort geht direkt an Garmin; '
-            'die App erhält nur einen Zugangstoken, der im Schlüsselbund gespeichert wird.',
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: WebViewWidget(controller: web),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Bei Garmin anmelden'),
+        bottom: loading
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: LinearProgressIndicator(minHeight: 3),
+              )
+            : null,
+      ),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+            color: scheme.surfaceContainerHighest,
+            child: const Text(
+              'Das ist die Anmeldeseite von Garmin (sso.garmin.com). Dein Passwort geht direkt an Garmin; '
+              'die App erhält nur einen Zugangstoken, der im Schlüsselbund gespeichert wird.',
             ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (notice != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              color: scheme.errorContainer,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  notice!,
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+            ),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: WebViewWidget(controller: web),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
