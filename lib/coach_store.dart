@@ -84,6 +84,8 @@ class CoachStore {
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
+    weeklyBudgetOf: (athlete) =>
+        int.tryParse(platform.appState('xc.budget.$athlete.weeklyMinutes') ?? ''),
     recoveryOf: (athlete, day) {
       final garmin = GarminArchive(this, athlete);
       return ObjectiveRecoveryContext.fromSeries(

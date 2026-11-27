@@ -157,11 +157,16 @@ class CanonicalTodayService {
     this.engine = const DailyDecisionEngine(),
     this.needEngine = const TrainingNeedEngine(),
     this.recoveryOf,
+    this.weeklyBudgetOf,
   });
 
   /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
   final ObjectiveRecoveryContext? Function(String athleteId, CalendarDay day)?
   recoveryOf;
+
+  /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
+  /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
+  final int? Function(String athleteId)? weeklyBudgetOf;
 
   final AthleteStateService stateService;
   final SqliteTrainingGoalRepository goalRepository;
@@ -290,12 +295,23 @@ class CanonicalTodayService {
       final needs = needEngine.evaluate(state: state);
       var availability = _availabilityOf(athleteId, day, dayStart.toUtc());
       final cap = phase.minuteFactor;
-      if (cap < 1) {
+      final budget = weeklyBudgetOf?.call(athleteId);
+      final left = budget == null
+          ? null
+          : budget -
+                result.reversed.take(6).fold<int>(0, (a, d) => a + d.minutes) -
+                recent
+                    .take(6 - result.length.clamp(0, 6))
+                    .fold<int>(0, (a, d) => a + d.minutes);
+      if (cap < 1 || (left != null && left < availability.availableMinutes)) {
         availability = DayAvailability(
           date: availability.date,
           availableMinutes: math.max(
             20,
-            (availability.availableMinutes * cap).round(),
+            math.min(
+              (availability.availableMinutes * cap).round(),
+              (left ?? availability.availableMinutes).toInt(),
+            ),
           ),
           assumption: availability.assumption,
           allowedModalities: availability.allowedModalities,
@@ -303,6 +319,19 @@ class CanonicalTodayService {
           hasSnow: availability.hasSnow,
           hasErcolina: availability.hasErcolina,
         );
+      }
+      if (left != null && left < 20) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note:
+                'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
+          ),
+        );
+        continue;
       }
       if (_trainingStreak(result, recent) >= 6) {
         result.add(

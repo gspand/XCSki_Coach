@@ -14,6 +14,7 @@ import 'package:xc_coach/ui/today/today_view_model.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
+import 'targets_view.dart';
 import 'workout_header.dart';
 
 const _ink = Color(0xff172d29),
@@ -182,6 +183,13 @@ class TodayHome extends StatelessWidget {
                         )
                       else
                         hero,
+                      if (plan.first.targets case final t?) ...[
+                        const SizedBox(height: 14),
+                        TrainingTargetsView(
+                          key: const ValueKey('today-targets'),
+                          targets: t,
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       _NextDays(
                         days: plan.skip(1).take(7).toList(),

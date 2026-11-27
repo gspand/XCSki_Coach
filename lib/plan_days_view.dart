@@ -6,6 +6,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_plan.dart';
 import 'coach_store.dart';
+import 'targets_view.dart';
 import 'today_home.dart';
 
 const _ink = Color(0xff172d29),
@@ -49,6 +50,9 @@ class CoachPlanView extends StatelessWidget {
     final open = plan.where((d) => d.isUnplanned).length;
     final minutes = plan.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
     final computed = plan.first.computedFor;
+    final budget = int.tryParse(
+      store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+    );
     return ColoredBox(
       color: _paper,
       child: ListView(
@@ -81,6 +85,7 @@ class CoachPlanView extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
+                    '${budget == null ? '' : 'Wochenbudget ${formatMinutes(budget)}, geplant im Mittel ${formatMinutes(minutes ~/ 2)} pro Woche. '}'
                     '${formatMinutes(minutes)} Training · $rest Ruhetage'
                     '${open > 0 ? ' · $open Tage noch nicht geplant' : ''}. '
                     'Berechnet am ${computed.day}.${computed.month}. aus Ziel, Zeitbudget, bisherigem Training und Erholung; '
@@ -238,6 +243,16 @@ class _PlanDayCardState extends State<_PlanDayCard> {
                           ].join(' · '),
                           style: TextStyle(color: color, fontSize: 13.5),
                         ),
+                        if (mainTargetSummary(d.targets) case final t?
+                            when t.isNotEmpty)
+                          Text(
+                            t,
+                            style: const TextStyle(
+                              color: _ink,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         if (d.purpose != null)
                           Text(
                             'Zweck: ${d.purpose}',
@@ -265,6 +280,10 @@ class _PlanDayCardState extends State<_PlanDayCard> {
               ),
               if (open) ...[
                 const Divider(height: 20),
+                if (d.targets case final t?) ...[
+                  TrainingTargetsView(targets: t, framed: false),
+                  const Divider(height: 20),
+                ],
                 if ((d.reason ?? '').isNotEmpty)
                   Text(
                     'Warum: ${d.reason}',

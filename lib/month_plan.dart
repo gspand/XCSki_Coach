@@ -4,6 +4,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
 
+import 'targets_view.dart';
 import 'today_home.dart';
 import 'coach_store.dart';
 import 'schedule.dart';
@@ -85,6 +86,8 @@ class _MonthPlanState extends State<MonthPlan> {
           subtitle: Text(
             [
               'Coach-Plan · ${planSummary(c)}${c.phase == null ? '' : ' · ${c.phase}'}',
+              if (mainTargetSummary(c.targets) case final t? when t.isNotEmpty)
+                'Hauptteil: $t',
               if (c.purpose != null) 'Zweck: ${c.purpose}',
               if (c.isUnplanned && c.reason != null) c.reason!,
               if (c.revision > 1 && c.changeNote != null) c.changeNote!,

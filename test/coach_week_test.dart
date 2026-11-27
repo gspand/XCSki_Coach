@@ -3,6 +3,7 @@ import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -119,47 +120,76 @@ void main() {
     expect(week[2].minutes, 45);
   });
 
-  test('snow weekends get the target technique and the long session', () {
+  test(
+    'snow weekends: skating, a named bike alternative or rest – never a long session before',
+    () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: weekday >= 6 ? 240 : (weekday == 5 ? 120 : 60),
+              modalities: {
+                TrainingModality.ercolina,
+                TrainingModality.bikeIndoor,
+                if (weekday >= 6) TrainingModality.skiSkating,
+              },
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: _jan,
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      final week = s.today.week(_jan, now: now);
+      final firstSnow = week.indexWhere((d) => _weekday(d.day) >= 6);
+      expect(firstSnow, 2);
+      for (final d in week.take(firstSnow)) {
+        expect(d.minutes, lessThan(90), reason: '${d.day.key} ${d.title}');
+      }
+      final weekend = [
+        for (final d in week.where((d) => _weekday(d.day) >= 6))
+          (
+            d,
+            d.prescription == null
+                ? 'rest'
+                : d.prescription!.modality == XcModality.skiSkating
+                ? 'skating'
+                : d.prescription!.modality == XcModality.cycling
+                ? 'bike-alternative'
+                : 'other',
+          ),
+      ];
+      expect(weekend.map((e) => e.$2), everyElement(isNot('other')));
+      expect(weekend.map((e) => e.$2), contains('skating'));
+      // A long ride on a snow weekend is a bike alternative, not a long skate.
+      for (final (d, kind) in weekend) {
+        if (kind == 'bike-alternative') {
+          expect(d.prescription!.modality.isSkiing, isFalse);
+        }
+      }
+    },
+  );
+
+  test('the weekly budget caps every seven-day window of the plan', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
-    s.goals.saveAvailability(
-      WeeklyAvailability([
-        for (var weekday = 1; weekday <= 7; weekday++)
-          WeekdayAvailability(
-            weekday: weekday,
-            minutes: weekday >= 6 ? 240 : (weekday == 5 ? 120 : 60),
-            modalities: {
-              TrainingModality.ercolina,
-              TrainingModality.bikeIndoor,
-              if (weekday >= 6) TrainingModality.skiSkating,
-            },
-          ),
-      ]),
-      organizationId: organization,
-      athleteId: _jan,
+    s.platform.setAppState(
+      key: 'xc.budget.$_jan.weeklyMinutes',
+      value: '150',
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
-    final week = s.today.week(_jan, now: now);
-    final firstSnow = week.indexWhere((d) => _weekday(d.day) >= 6);
-    expect(firstSnow, 2);
-    for (final d in week.take(firstSnow)) {
-      expect(d.minutes, lessThan(90), reason: '${d.day.key} ${d.title}');
+    final week = s.today.week(_jan, now: now, days: 14);
+    // Day 0 is today's decision (made before the week is known); every
+    // window that starts with a planned day respects the budget.
+    for (var i = 1; i + 7 <= week.length; i++) {
+      final sum = week.skip(i).take(7).fold(0, (a, d) => a + d.minutes);
+      expect(sum, lessThanOrEqualTo(150), reason: 'window $i');
     }
-    for (final d in week.where((d) => _weekday(d.day) >= 6)) {
-      if (d.prescription == null) continue;
-      expect(
-        d.prescription!.modality.isSkiing || d.minutes >= 90,
-        isTrue,
-        reason: '${d.day.key} ${d.title}',
-      );
-    }
-    expect(
-      week.where((d) => _weekday(d.day) >= 6).any(
-        (d) => d.prescription?.modality.isSkiing ?? false,
-      ),
-      isTrue,
-    );
+    expect(week.where((d) => d.reason.contains('Wochenbudget')), isNotEmpty);
   });
 }
 

@@ -37,6 +37,7 @@ import 'garmin_personal.dart';
 import 'heart_rate_estimate.dart';
 import 'data_status.dart';
 import 'plan_days_view.dart';
+import 'targets_view.dart';
 import 'today_home.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
@@ -234,6 +235,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // v2: heart rate from the chest strap and technique by stroke majority.
     final renormalize = s.platform.appState('xc.ercolina.normalization') != 'v2';
+    var normalized = true;
     for (final a in s.athletes) {
       try {
         final report = backfillErcolinaSessions(
@@ -245,7 +247,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         );
         if (report.normalized > 0) s.today.invalidate(a.id);
       } catch (_) {
-        // Ercolina sessions already in the book stay as they are.
+        // Ercolina sessions already in the book stay as they are; the next
+        // start repeats the normalization.
+        normalized = false;
       }
       try {
         applyHeartRateEstimate(s, a.id);
@@ -253,7 +257,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         // An estimate is optional; the coach falls back to mechanical load.
       }
     }
-    if (renormalize) {
+    if (renormalize && normalized) {
       s.platform.setAppState(
         key: 'xc.ercolina.normalization',
         value: 'v2',
@@ -542,6 +546,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               label: 'Coach fragen',
               onPressed: () => chat(a),
             ),
+            if (s.plan.days(id).first.targets case final t?) ...[
+              const SizedBox(height: 12),
+              TrainingTargetsView(targets: t),
+            ],
             const SizedBox(height: 12),
             GarminTrainingStatus(
               archive: GarminArchive(s, id),

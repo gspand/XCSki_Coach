@@ -2,6 +2,10 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.13.0
+
+Persönliche Trainingsvorgaben (XC-ZIEL-1) je Abschnitt auf Heute, Plan, Kalender und Coach-Detail aus dem gespeicherten Plan (`targets_json`). Live-Archiv: „Rad Grundlagenausdauer 60 min“ am 27.11. = Einrollen 10 min (95–120 W, 106–123 bpm), Hauptteil 45 min (125–145 W, 125–138 bpm, 1,1–1,7 mmol/L), Ausrollen 5 min; Grundlage Radtest 18.02.2021 (Zuordnung unbestätigt) und eigene Fahrten mit Leistungsmessung. Skating ohne Laktatziel mit Kalibrierschritt, Ercolina mit Geräteschwelle 84 W. Wochenbudget 600 min als Obergrenze (XC-WOCHE-5). Garmin-Gesundheitsdaten 08.–25.11. am Server nicht gespeichert (nur XC-Verbindung nimmt sie an). Ercolina-Pulsspitzen nur innerhalb der Einheit; Nachnormalisierungsmarker nur nach fehlerfreiem Lauf. 53 App- und 286 Kerntests bestanden.
+
 ## Aktualisierung mit der privaten Mac-Version 0.12.0
 
 Antworten auf den Fragenkatalog in [FRAGENKATALOG_ANTWORTEN.md](FRAGENKATALOG_ANTWORTEN.md). Korrigiert: Ercolina-Brustgurtpuls erreicht das Trainingsbuch (32 Einheiten), Ercolina-Technik nach Zugmehrheit, gleichzeitige Kardio-Aufzeichnung wird nicht doppelt gezählt, HFmax-Schätzung erst ab 30 Einheiten (Karina sonst 138 bpm aus 7 kurzen Einheiten), Schneetage am Wochenende (XC-WOCHE-3, XC-WOCHE-4), Herkunft des Wettkampftermins sichtbar. Live-Archiv: Wochenendverfügbarkeit um Skating und Klassisch ergänzt, der gespeicherte Plan erhielt dadurch Version 2 mit Vorher-Hinweis. 49 App- und 286 Kerntests bestanden (Wochentest um Schneewochenende erweitert).

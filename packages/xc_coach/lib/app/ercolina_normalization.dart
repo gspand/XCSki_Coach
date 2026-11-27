@@ -78,6 +78,8 @@ NormalizedSession withRecordedHeartRate(
     for (final s in samples)
       if (s.contactDetected != false &&
           s.recordedAtUs >= session.startedAtUtcUs &&
+          s.recordedAtUs <=
+              session.startedAtUtcUs + session.durationSeconds * 1000000 &&
           s.bpm >= 30 &&
           s.bpm <= 240)
         s,

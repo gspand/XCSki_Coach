@@ -13,6 +13,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
 
 import 'coach_store.dart';
+import 'training_targets.dart';
 
 enum PlanDayKind {
   training('Training'),
@@ -40,6 +41,7 @@ class PlanDay {
     this.fixed = false,
     this.changeNote,
     this.intense = false,
+    this.targets,
   });
 
   final CalendarDay day;
@@ -49,6 +51,9 @@ class PlanDay {
   final String? intensity, modality, purpose, reason, phase, changeNote;
   final bool fixed, intense;
   final int revision;
+
+  /// Personal heart-rate, power and lactate targets per section.
+  final TrainingTargets? targets;
 
   /// Day on which the coach calculated this version.
   final CalendarDay computedFor;
@@ -60,7 +65,11 @@ class PlanDay {
   String get _content =>
       [kind.name, title, minutes, intensity, modality, fixed].join('|');
 
-  static PlanDay fromCoachDay(CoachDay d, CalendarDay today) {
+  static PlanDay fromCoachDay(
+    CoachDay d,
+    CalendarDay today, [
+    IntensityReferences? refs,
+  ]) {
     final p = d.prescription;
     final rest =
         d.special == 'Ruhetag' ||
@@ -102,6 +111,9 @@ class PlanDay {
       intense: d.isIntense,
       revision: 0,
       computedFor: today,
+      targets: refs == null || kind != PlanDayKind.training || d.fixed != null
+          ? null
+          : targetsFor(p, refs),
     );
   }
 }
@@ -137,6 +149,13 @@ class CoachPlan {
         created_at_utc_us INTEGER NOT NULL,
         PRIMARY KEY (athlete_id, day, revision)
       )''');
+    final columns = store.db.raw
+        .select('PRAGMA table_info($_table)')
+        .map((r) => r['name'])
+        .toSet();
+    if (!columns.contains('targets_json')) {
+      store.db.raw.execute('ALTER TABLE $_table ADD COLUMN targets_json TEXT');
+    }
     _ready = true;
   }
 
@@ -151,9 +170,10 @@ class CoachPlan {
       _ensure();
     } on Object {
       // Read-only archive (preview, audit): show the plan without storing.
+      final refs = IntensityReferences.load(store, athlete, now: moment);
       return [
         for (final d in store.today.week(athlete, now: moment, days: horizon))
-          PlanDay.fromCoachDay(d, today),
+          PlanDay.fromCoachDay(d, today, refs),
       ];
     }
     // Recalculated on a new day, after new data and once per app start;
@@ -195,11 +215,19 @@ class CoachPlan {
     final week = store.today.week(athlete, now: moment, days: horizon);
     final previous = _latest(athlete, today, today.addDays(horizon - 1));
     final now = DateTime.now().microsecondsSinceEpoch;
+    final refs = IntensityReferences.load(store, athlete, now: moment);
     store.db.transaction(() {
       for (final d in week) {
-        final next = PlanDay.fromCoachDay(d, today);
+        final next = PlanDay.fromCoachDay(d, today, refs);
         final old = previous[d.day];
-        if (old != null && old._content == next._content) continue;
+        if (old != null && old._content == next._content) {
+          // Same session; personal targets follow the newest references.
+          store.db.raw.execute(
+            'UPDATE $_table SET targets_json = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
+            [next.targets?.encode(), athlete, d.day.key, old.revision],
+          );
+          continue;
+        }
         final note = old == null
             ? null
             : 'Am ${_date(today)} angepasst. Vorher: ${old.title}'
@@ -208,8 +236,8 @@ class CoachPlan {
         store.db.raw.execute(
           '''INSERT INTO $_table (athlete_id, day, revision, kind, title, minutes,
                intensity, modality, purpose, reason, phase, fixed, intense,
-               computed_for, change_note, created_at_utc_us)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+               computed_for, change_note, created_at_utc_us, targets_json)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
           [
             athlete,
             d.day.key,
@@ -227,6 +255,7 @@ class CoachPlan {
             today.key,
             note,
             now,
+            next.targets?.encode(),
           ],
         );
       }
@@ -268,6 +297,7 @@ class CoachPlan {
     revision: r['revision'] as int,
     computedFor: CalendarDay.parse(r['computed_for'] as String),
     changeNote: r['change_note'] as String?,
+    targets: TrainingTargets.decode(r['targets_json'] as String?),
   );
 
   static String _date(CalendarDay d) => '${d.day}.${d.month}.';
