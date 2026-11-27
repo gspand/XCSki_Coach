@@ -151,10 +151,7 @@ class DashboardCockpit extends StatelessWidget {
               volume,
               history,
               recent,
-            ]) ...[
-              SizedBox(height: 300 * k, child: card),
-              gap,
-            ],
+            ]) ...[SizedBox(height: 300 * k, child: card), gap],
           ],
         );
       },
@@ -862,7 +859,7 @@ class _RecoveryTrends extends StatelessWidget {
             ),
           if (days < 7)
             const Text(
-              'Garmin liefert die Vergangenheit nicht über die laufende Verbindung. Historie über den Direktabruf oder den Garmin-Datenexport laden.',
+              'Garmin liefert die Vergangenheit nicht über die laufende Verbindung. Historie über „Mit Garmin anmelden“ laden.',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11.5, color: _warn),

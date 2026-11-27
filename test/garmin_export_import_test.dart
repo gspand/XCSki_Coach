@@ -205,9 +205,15 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Gesamte Garmin-Historie'), findsOneWidget);
-    expect(find.text('Export bei Garmin anfordern'), findsOneWidget);
-    expect(find.text('Export-ZIP importieren'), findsOneWidget);
+    expect(find.text('Mit Garmin anmelden'), findsOneWidget);
+    for (final text in const [
+      'Gesamte Garmin-Historie',
+      'Export bei Garmin anfordern',
+      'Export-ZIP importieren',
+    ]) {
+      await tester.scrollUntilVisible(find.text(text), 200);
+      expect(find.text(text), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 }

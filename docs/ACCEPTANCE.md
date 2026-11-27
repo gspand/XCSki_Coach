@@ -2,6 +2,10 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.16.0
+
+Garmin-Anmeldung wie in der Garmin-Connect-App (Garmin › „Mit Garmin anmelden“): echte Garmin-Seite in WebKit, Token im Schlüsselbund, danach lädt ein Hintergrundjob alle Aktivitäten und Tageswerte (Ruhepuls, Stress, Body Battery, Schritte, Schlaf, HRV, VO₂max) ab 1.1.2019, wartet Abruflimits ab und setzt nach Neustart fort. Vorhandene Einheiten werden nicht überschrieben. Details und Nachweise in [CONNECTORS.md](CONNECTORS.md). App-Tests 60, Kern-Tests 286, macOS-Integrationstest der Anmeldeseite bestanden; echter Login mit Jans Konto steht aus.
+
 ## Aktualisierung mit der privaten Mac-Version 0.15.0
 
 Priorität 1 „Optik und grafische Gesamtübersicht“: gemeinsames Designsystem ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)) mit hellem und dunklem Modus, Navigation Heute · Plan · Tagebuch · Analyse. Heute zeigt die heutige Einheit mit Ablauf und Vorgaben (W / bpm / mmol/L), das Ziel, die nächsten 7 (bzw. 14) Tage und darunter grafisch Umfang je Woche (Plan/Ist), Intensität nach Puls, Belastung, Leistungsprofil, Ercolina, Laktat-Stufentests (echte Proben), Erholung (Schlaf, HRV, Ruhepuls mit Lücken) und Kraft. Datenmatrix in [DASHBOARD_DATA_MAP.md](DASHBOARD_DATA_MAP.md), geprüfte Renderings (390/768/1440 px, 160 % Schrift, dunkel, Jan und Karina) und bekannte Lücken in [UI_REVIEW.md](UI_REVIEW.md). Alle App-Tests (55) und Kern-Tests (286) bestanden.

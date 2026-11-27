@@ -1,0 +1,146 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:xc_coach/domain/training_plan.dart';
+
+import 'coach_store.dart';
+import 'garmin_login.dart';
+import 'garmin_personal.dart';
+import 'giulia_garmin.dart';
+
+/// Loads the complete Garmin history of one profile in the background.
+///
+/// Runs independently of any screen, waits out Garmin's rate limit and
+/// continues where it stopped, also after a restart (loaded days are
+/// skipped). After the first complete pass it only refreshes recent days.
+class GarminHistoryJob {
+  GarminHistoryJob._(this.archive);
+  static final _jobs = Expando<Map<String, GarminHistoryJob>>();
+  static GarminHistoryJob of(CoachStore store, String athlete) =>
+      (_jobs[store] ??= {}).putIfAbsent(
+        athlete,
+        () => GarminHistoryJob._(GarminArchive(store, athlete)),
+      );
+
+  static final historyStart = CalendarDay(2019, 1, 1);
+  static String sessionKey(String athlete) => 'xc.garmin.session.$athlete';
+
+  final GarminArchive archive;
+  final status = ValueNotifier<String>('');
+  final running = ValueNotifier<bool>(false);
+  bool _stop = false;
+
+  /// Pause between requests, so a run of thousands of days stays polite.
+  Duration pace = const Duration(milliseconds: 150);
+
+  bool get complete => archive.setting('historyComplete') == '1';
+
+  void stop() {
+    _stop = true;
+    status.value = 'Wird beendet …';
+  }
+
+  /// Continues automatically when signed in and the account is assigned.
+  Future<void> resume() async {
+    if (running.value) return;
+    final a = archive;
+    if (a.store.platform.appState('xc.account.garminPersonal.${a.athlete}') ==
+        null) {
+      return;
+    }
+    final last = DateTime.tryParse(a.setting('lastSync') ?? '');
+    if (complete &&
+        last != null &&
+        DateTime.now().toUtc().difference(last) < const Duration(hours: 1)) {
+      return;
+    }
+    GarminSession? session;
+    try {
+      session = GarminSession.decode(
+        await GiuliaGarmin.deviceVault.read(key: sessionKey(a.athlete)),
+      );
+    } catch (_) {
+      return;
+    }
+    if (session != null) await run(session);
+  }
+
+  Future<void> run(GarminSession session, {bool extended = false}) async {
+    if (running.value) return;
+    running.value = true;
+    _stop = false;
+    final client = http.Client();
+    final g = GarminPersonal(archive, client)
+      ..session = session
+      ..pace = pace
+      ..onSession = (s) => GiuliaGarmin.deviceVault.write(
+        key: sessionKey(archive.athlete),
+        value: s.encode(),
+      );
+    try {
+      status.value = 'Garmin-Konto wird geprüft …';
+      final today = CalendarDay.ofLocal(DateTime.now());
+      await g.identifySession(today);
+      g.bind();
+      // After the first full pass, only the last days can still change.
+      final start = complete ? today.addDays(-6) : historyStart;
+      var activities = 0, records = 0, skipped = 0;
+      while (true) {
+        try {
+          final r = await g.sync(
+            start: start,
+            end: today,
+            extended: extended,
+            fullActivityHistory: !complete,
+            checkpointActivities: !complete,
+            skipLoadedDays: !complete,
+            cancelled: () => _stop,
+            progress: (m) => status.value = m,
+          );
+          activities += r.activities;
+          records += r.records;
+          skipped += r.skippedDays;
+          break;
+        } on GarminFailure catch (e) {
+          if (e.status != 429 || _stop) rethrow;
+          final until =
+              DateTime.tryParse(archive.setting('retryAfter') ?? '') ??
+              DateTime.now().toUtc().add(const Duration(minutes: 15));
+          final local = until.toLocal();
+          status.value =
+              'Garmin-Abruflimit erreicht – geht um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr automatisch weiter.';
+          while (!_stop && DateTime.now().toUtc().isBefore(until)) {
+            await Future<void>.delayed(const Duration(seconds: 5));
+          }
+          if (_stop) rethrow;
+        }
+      }
+      if (!complete) archive.set('historyComplete', '1');
+      archive.set('activityHistory', '1');
+      status.value =
+          'Fertig: $activities Aktivitäten und $records Tageswerte abgerufen'
+          '${skipped == 0 ? '' : ', $skipped bereits geladene Tage übersprungen'}.';
+    } on GarminFailure catch (e) {
+      status.value = e.status == 401
+          ? e.message
+          : '${e.message} Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.';
+      if (e.status == 401) {
+        try {
+          await GiuliaGarmin.deviceVault.delete(
+            key: sessionKey(archive.athlete),
+          );
+        } catch (_) {
+          /* Sign in again in any case. */
+        }
+      }
+    } catch (_) {
+      status.value =
+          'Abruf unterbrochen. Bereits geladene Tage bleiben gespeichert; der Abruf setzt beim nächsten Start fort.';
+    } finally {
+      client.close();
+      running.value = false;
+      archive.store.today.invalidate(archive.athlete);
+    }
+  }
+}

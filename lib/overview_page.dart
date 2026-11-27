@@ -491,8 +491,9 @@ class _OverviewPageState extends State<OverviewPage> {
           icon: Icons.bedtime_outlined,
           onDetails: widget.onGarmin,
           detailsLabel: 'Garmin',
-          source:
-              'Werte erst ab Verbindung (22.11.2026); Lücken bleiben leer. Ältere Daten über den Garmin-Datenexport.',
+          source: garmin.setting('historyComplete') == '1'
+              ? 'Garmin-Historie seit 2019 geladen; Nächte ohne Messung bleiben leer.'
+              : 'Lücken bleiben leer. Ältere Werte: Garmin › „Mit Garmin anmelden“.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -12,7 +12,19 @@ Map? activityHistoryStatus(GarminArchive archive) {
       .firstOrNull;
 }
 
+/// State of the full history loaded through the Garmin sign-in, if used.
+String? loginHistoryState(GarminArchive archive) {
+  if (archive.setting('historyComplete') == '1') {
+    return 'Gesamte Garmin-Historie seit 2019 über die Garmin-Anmeldung geladen.';
+  }
+  if ((archive.setting('loginName') ?? '').isNotEmpty) {
+    return 'Garmin-Historie seit 2019 wird über die Garmin-Anmeldung geladen.';
+  }
+  return null;
+}
+
 String historyLabel(GarminArchive archive) {
+  if (loginHistoryState(archive) case final s?) return s;
   final feed = activityHistoryStatus(archive);
   if ((archive.setting('historyError') ?? '').isNotEmpty)
     return archive.setting('historyError')!;
@@ -23,8 +35,8 @@ String historyLabel(GarminArchive archive) {
     return 'Daten vor der Verbindung gibt Garmin nicht heraus: Dafür braucht '
         'die App Garmins kostenpflichtigen Enterprise-Zugang '
         '(Berechtigung HISTORICAL_DATA_EXPORT); die XC-Verbindung läuft als '
-        'Starter. Neue Daten kommen normal. Ältere Daten über den '
-        'Garmin-Datenexport (ZIP) importieren.';
+        'Starter. Neue Daten kommen normal. Ältere Daten: unter Garmin '
+        '„Mit Garmin anmelden“ oder den Garmin-Datenexport (ZIP) importieren.';
   }
   if (feed['state'] == 'unavailable')
     return 'Garmin liefert für diesen Zeitraum keine Zusage (HTTP ${feed['code']}).';

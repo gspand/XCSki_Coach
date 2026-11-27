@@ -33,6 +33,7 @@ import 'coach_store.dart';
 import 'dashboard.dart';
 import 'workout_header.dart';
 import 'watch_snapshot.dart';
+import 'garmin_history_job.dart';
 import 'garmin_personal.dart';
 import 'heart_rate_estimate.dart';
 import 'data_status.dart';
@@ -345,6 +346,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   void startGarmin() {
     syncTimer?.cancel();
     unawaited(syncGarmin(id));
+    // Signed in with Garmin: continue loading the full history.
+    unawaited(GarminHistoryJob.of(s, id).resume());
     syncTimer = Timer.periodic(
       const Duration(minutes: 5),
       (_) => unawaited(syncGarmin(id)),

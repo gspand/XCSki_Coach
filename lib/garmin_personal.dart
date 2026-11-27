@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'garmin_login.dart';
 import 'provider_import.dart';
 
 typedef GarminJson = Map<String, dynamic>;
@@ -134,22 +135,61 @@ class GarminPersonal {
   String? _token;
   String? _account;
 
+  /// Garmin sign-in (see [GarminLogin]); when set, data comes from
+  /// connectapi.garmin.com like in Garmin's own app.
+  GarminSession? session;
+
+  /// Called after the tokens were renewed, to store them again.
+  Future<void> Function(GarminSession)? onSession;
+  String? _displayName;
+
+  /// Pause before each signed-in request (long history runs).
+  Duration pace = Duration.zero;
+
+  Future<void> _renew() async {
+    session = await GarminLogin.refresh(client, session!);
+    await onSession?.call(session!);
+  }
+
   Future<dynamic> _request(
     String path, {
     Map<String, String>? query,
     String? apiKey,
+    bool retried = false,
   }) async {
-    final uri = Uri.https('personal.connectapi.garmin.com', path, query);
+    final signedIn = session != null && apiKey == null;
+    if (signedIn && session!.expiresSoon) await _renew();
+    if (signedIn && pace > Duration.zero) await Future<void>.delayed(pace);
+    final uri = Uri.https(
+      signedIn ? 'connectapi.garmin.com' : 'personal.connectapi.garmin.com',
+      path,
+      query,
+    );
     final req = http.Request(apiKey == null ? 'GET' : 'POST', uri)
-      ..followRedirects = false
-      ..headers['Accept'] = apiKey == null ? 'application/json' : '*/*'
-      ..headers['Authorization'] = apiKey == null
+      ..followRedirects = false;
+    if (signedIn) {
+      req.headers.addAll(
+        GarminLogin.nativeHeaders({
+          'Authorization': 'Bearer ${session!.accessToken}',
+          'Accept': 'application/json',
+        }),
+      );
+    } else {
+      req.headers['Accept'] = apiKey == null ? 'application/json' : '*/*';
+      req.headers['Authorization'] = apiKey == null
           ? 'Bearer $_token'
           : 'ApiKey $apiKey';
+    }
     final res = await client
         .send(req)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 30));
+    if (signedIn && res.statusCode == 401 && !retried) {
+      await _renew();
+      return _request(path, query: query, retried: true);
+    }
+    // Garmin answers 400 for days or series an account never recorded.
+    if (signedIn && res.statusCode == 400) return null;
     switch (res.statusCode) {
       case 200:
       case 201:
@@ -219,13 +259,49 @@ class GarminPersonal {
       throw const GarminFailure('Garmin hat keinen Zugangstoken geliefert.');
     }
     _token = token;
+    return _resolveIdentity(day);
+  }
+
+  /// Identity of the signed-in account ([session] must be set).
+  Future<({String account, String name})> identifySession(
+    CalendarDay day,
+  ) async {
+    if (session == null) {
+      throw const GarminFailure('Bitte zuerst mit Garmin anmelden.');
+    }
+    _token = null;
+    _account = null;
+    final social = await _request('/userprofile-service/socialProfile');
+    final display = social is Map ? social['displayName'] : null;
+    if (display is! String || display.isEmpty) {
+      throw const GarminFailure('Garmin hat kein Benutzerprofil geliefert.');
+    }
+    _displayName = display;
+    final summary = await _identityData(
+      '/usersummary-service/usersummary/daily/$display',
+      {'calendarDate': day.key},
+    );
+    final id = summary is Map
+        ? summary['userProfileId'] ?? summary['userProfilePK']
+        : null;
+    if (id is int && id > 0) {
+      _account = id.toString();
+      final name = social['fullName'] ?? social['userName'] ?? display;
+      return (account: _account!, name: '$name');
+    }
+    return _resolveIdentity(day);
+  }
+
+  Future<({String account, String name})> _resolveIdentity(
+    CalendarDay day,
+  ) async {
     final settings = await _identityData(
       '/userprofile-service/userprofile/settings',
       null,
     );
     final name = settings is Map
-        ? settings['displayName'] as String? ?? ''
-        : '';
+        ? settings['displayName'] as String? ?? _displayName ?? ''
+        : _displayName ?? '';
     final summary = await _identityData(
       '/usersummary-service/v2/dailysummaries',
       {'startDate': day.addDays(-6).key, 'endDate': day.key},
@@ -351,6 +427,7 @@ class GarminPersonal {
               as List;
       checkCancellation();
       if (items.isEmpty) break;
+      var added = 0;
       archive.store.db.transaction(() {
         for (final payload in items.cast<GarminJson>()) {
           if (payload['ownerId']?.toString() != account) {
@@ -364,10 +441,20 @@ class GarminPersonal {
               'Die Garmin-Aktivitätsliste hat sich geändert. Bitte erneut abrufen.',
             );
           }
+          final session = garminPersonalActivity(payload, archive.athlete);
+          // A unit already in the book (e.g. the FIT file from the push with
+          // HR and power streams) is richer than this list summary.
+          if (archive.store.db.raw.select(
+            'SELECT 1 FROM normalized_session_record WHERE id = ?',
+            [session.id],
+          ).isNotEmpty) {
+            continue;
+          }
           archive.store.storage.saveNormalizedSession(
-            garminPersonalActivity(payload, archive.athlete),
+            session,
             nowUtcUs: DateTime.now().microsecondsSinceEpoch,
           );
+          added++;
         }
         if (checkpointActivities) {
           archive.set(
@@ -381,7 +468,7 @@ class GarminPersonal {
         }
       });
       archive.store.today.invalidate(archive.athlete);
-      result.activities += items.length;
+      result.activities += added;
       offset += items.length;
       if (items.length < 99) break;
     }
@@ -408,18 +495,34 @@ class GarminPersonal {
       );
       final date = {'date': d};
       final range = {'startDate': d, 'endDate': d};
+      // Signed in, Garmin's app paths carry the display name; the daily
+      // summary already holds resting HR, stress, Body Battery and steps.
+      final dn = session != null ? _displayName : null;
       final requests = <String, (String, Map<String, String>?)>{
-        'dailyV2': ('/usersummary-service/v2/dailysummaries', range),
-        'summary': (
-          '/usersummary-service/usersummary/daily',
-          {'calendarDate': d},
-        ),
-        'sleep': ('/sleep-service/sleep/dailySleep', date),
+        if (dn == null) ...{
+          'dailyV2': ('/usersummary-service/v2/dailysummaries', range),
+          'summary': (
+            '/usersummary-service/usersummary/daily',
+            {'calendarDate': d},
+          ),
+          'sleep': ('/sleep-service/sleep/dailySleep', date),
+        } else ...{
+          'summary': (
+            '/usersummary-service/usersummary/daily/$dn',
+            {'calendarDate': d},
+          ),
+          'sleep': (
+            '/wellness-service/wellness/dailySleepData/$dn',
+            {'date': d, 'nonSleepBufferMinutes': '60'},
+          ),
+          'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
+        },
         'hrv': ('/hrv-service/hrv/$d', null),
-        'battery': (
-          '/wellness-service/wellness/bodyBattery/reports/daily',
-          range,
-        ),
+        if (dn == null || extended)
+          'battery': (
+            '/wellness-service/wellness/bodyBattery/reports/daily',
+            range,
+          ),
         if (archive.cycleEnabled) ...{
           'cycle': ('/periodichealth-service/menstrualcycle/summary/$d', null),
           'cycleLog': (
@@ -428,7 +531,12 @@ class GarminPersonal {
           ),
         },
         if (extended) ...{
-          'heart': ('/wellness-service/wellness/dailyHeartRate', date),
+          'heart': (
+            dn == null
+                ? '/wellness-service/wellness/dailyHeartRate'
+                : '/wellness-service/wellness/dailyHeartRate/$dn',
+            date,
+          ),
           'oxygen': (
             '/wellness-service/wellness/daily/spo2acclimation/$d',
             null,
@@ -436,7 +544,8 @@ class GarminPersonal {
           if (day == end)
             'zones': ('/biometric-service/heartRateZones/v2', null),
           'fitnessAge': ('/fitnessage-service/fitnessage/v2/$d', null),
-          'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
+          if (dn == null)
+            'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
           'nutrition': ('/nutrition-service/food/logs/$d', null),
           'hydration': (
             '/usersummary-service/stats/hydration/daily/$d/$d',

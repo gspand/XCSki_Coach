@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'garmin_export_import.dart';
+import 'garmin_history_job.dart';
+import 'garmin_login.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'giulia_garmin_panel.dart';
@@ -47,23 +51,252 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       checking = true;
   String status = '';
   String get vaultKey => 'xc.personal.garmin.${widget.archive.athlete}';
+  String get sessionKey => GarminHistoryJob.sessionKey(widget.archive.athlete);
+  GarminSession? session;
   @override
   void initState() {
     super.initState();
+    personal.onSession = (s) => vault.write(key: sessionKey, value: s.encode());
+    job.running.addListener(_jobChanged);
     checkKey();
+  }
+
+  void _jobChanged() {
+    if (!job.running.value) checkKey();
   }
 
   Future<void> checkKey() async {
     try {
       saved = await vault.containsKey(key: vaultKey);
+      final stored = GarminSession.decode(await vault.read(key: sessionKey));
+      if (mounted) setState(() => session = stored);
     } catch (_) {
       remember = false;
     }
     if (mounted) setState(() => checking = false);
   }
 
+  Future<bool> confirmAccount(String accountName) async {
+    final a = widget.archive;
+    if (a.store.platform.appState('xc.account.garminPersonal.${a.athlete}') !=
+        null) {
+      return true;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Garmin-Konto zuordnen'),
+        content: Text(
+          'Die Daten von „$accountName“ werden im Trainingsprofil von ${widget.name} gespeichert. Gehört dieses Konto zu diesem Profil?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Konto zuordnen'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<void> signIn() async {
+    final ticket = await Navigator.of(context)
+        .push<({String ticket, String service})>(
+          MaterialPageRoute(builder: (_) => const GarminLoginPage()),
+        );
+    if (ticket == null || !mounted) return;
+    setState(() {
+      busy = true;
+      status = 'Anmeldung wird bestätigt …';
+    });
+    try {
+      final s = await GarminLogin.exchangeTicket(
+        client,
+        ticket.ticket,
+        service: ticket.service,
+      );
+      await vault.write(key: sessionKey, value: s.encode());
+      if (mounted) setState(() => session = s);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => status = e is GarminFailure
+              ? e.message
+              : 'Die Anmeldung konnte nicht abgeschlossen werden. Bitte erneut versuchen.',
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    await syncSignedIn();
+  }
+
+  Future<void> signOut() async {
+    try {
+      await vault.delete(key: sessionKey);
+    } catch (_) {
+      /* Nothing stored. */
+    }
+    widget.archive.set('loginName', '');
+    if (mounted) {
+      setState(() {
+        session = null;
+        status = 'Von Garmin abgemeldet. Gespeicherte Daten bleiben erhalten.';
+      });
+    }
+  }
+
+  late final job = GarminHistoryJob.of(
+    widget.archive.store,
+    widget.archive.athlete,
+  );
+
+  /// Checks and assigns the account, then loads the history in the
+  /// background; the app stays usable while it runs.
+  Future<void> syncSignedIn() async {
+    final s = session;
+    if (s == null) return;
+    setState(() {
+      busy = true;
+      status = 'Garmin-Konto wird geprüft …';
+    });
+    try {
+      personal.session = s;
+      final identity = await personal.identifySession(
+        CalendarDay.ofLocal(DateTime.now()),
+      );
+      if (!mounted) return;
+      if (!await confirmAccount(identity.name)) {
+        if (mounted) setState(() => status = 'Verbindung abgebrochen.');
+        return;
+      }
+      personal.bind();
+      widget.archive.set('loginName', identity.name);
+      if (mounted) setState(() => status = '');
+      unawaited(job.run(personal.session ?? s, extended: extended));
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => status = e is GarminFailure
+              ? e.message
+              : 'Garmin-Konto konnte nicht geprüft werden. Bitte erneut versuchen.',
+        );
+        if (e is GarminFailure && e.status == 401) await signOut();
+      }
+    } finally {
+      personal.session = null;
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget loginSection(BuildContext context) {
+    final name = widget.archive.setting('loginName') ?? '';
+    final signedIn = session != null;
+    return Card(
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Garmin-Konto · alle Daten seit 2019',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              signedIn
+                  ? 'Angemeldet${name.isEmpty ? '' : ' als $name'}. Abgerufen werden Aktivitäten, Ruhepuls, Stress, Body Battery, Schritte, Schlaf, HRV und VO₂max – Tag für Tag, neueste zuerst. Bereits geladene Tage werden übersprungen; ein Abbruch setzt beim nächsten Mal fort.'
+                  : 'Anmeldung auf der echten Garmin-Seite, wie in der Garmin-Connect-App. Danach holt die App deine gesamte Historie direkt aus Garmin Connect. Hinweis: Garmin erlaubt diesen Zugang für fremde Apps offiziell nicht.',
+            ),
+            const SizedBox(height: 10),
+            ValueListenableBuilder(
+              valueListenable: job.running,
+              builder: (context, jobRunning, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (!signedIn)
+                        FilledButton.icon(
+                          icon: const Icon(Icons.login),
+                          label: const Text('Mit Garmin anmelden'),
+                          onPressed:
+                              busy || businessBusy || exportBusy || checking
+                              ? null
+                              : signIn,
+                        )
+                      else ...[
+                        if (jobRunning)
+                          OutlinedButton(
+                            onPressed: job.stop,
+                            child: const Text('Abruf beenden'),
+                          )
+                        else
+                          FilledButton.icon(
+                            icon: const Icon(Icons.cloud_download_outlined),
+                            label: Text(
+                              job.complete
+                                  ? 'Letzte Tage aktualisieren'
+                                  : 'Alles abrufen / fortsetzen',
+                            ),
+                            onPressed: busy || businessBusy || exportBusy
+                                ? null
+                                : syncSignedIn,
+                          ),
+                        OutlinedButton(
+                          onPressed: busy || jobRunning ? null : signOut,
+                          child: const Text('Abmelden'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (busy || jobRunning) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (jobRunning)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Läuft im Hintergrund weiter – du kannst diese Seite verlassen.',
+                      ),
+                    ),
+                  ValueListenableBuilder(
+                    valueListenable: job.status,
+                    builder: (context, text, _) {
+                      final shown = busy || text.isEmpty ? status : text;
+                      return shown.isEmpty
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(shown),
+                              ),
+                            );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    job.running.removeListener(_jobChanged);
     keyField.dispose();
     client.close();
     super.dispose();
@@ -91,33 +324,9 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       if (!mounted) return;
       if (stop) throw const GarminFailure('Abruf beendet.');
       final a = widget.archive;
-      final previous = a.store.platform.appState(
-        'xc.account.garminPersonal.${a.athlete}',
-      );
-      if (previous == null) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Garmin-Konto zuordnen'),
-            content: Text(
-              'Die Daten von „${identity.name}“ werden im Trainingsprofil von ${widget.name} gespeichert. Gehört dieses Konto zu diesem Profil?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Abbrechen'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Konto zuordnen'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true) {
-          if (mounted) setState(() => status = 'Verbindung abgebrochen.');
-          return;
-        }
+      if (!await confirmAccount(identity.name)) {
+        if (mounted) setState(() => status = 'Verbindung abgebrochen.');
+        return;
       }
       personal.bind();
       var storedKey = saved;
@@ -356,6 +565,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   value: widget.archive.setting('pushCycleAllowed') == '1',
                   onChanged: busy || businessBusy ? null : changeCycle,
                 ),
+              loginSection(context),
               exportSection(context),
               const SizedBox(height: 16),
               ExpansionTile(
