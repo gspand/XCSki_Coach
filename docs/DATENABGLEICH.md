@@ -26,7 +26,7 @@ Nicht übernommen: 16 GIULIA-Serverpakete mit unbekannter Profilkennung (Install
 | 26.11. | dailies, sleeps, hrv, stressDetails, allDayRespiration, userMetrics, epochs | alle Erholungswerte |
 | 27.11. | wie 26.11., Tageswerte noch unvollständig | Schlaf, HRV, Ruhepuls; Tagessummen (Schritte, Kalorien) erst nach Tagesende |
 
-Ursache der Lücke: Die aktuelle Garmin-Verbindung besteht seit 26.11. 16:26. Garmin liefert nur, was die Uhr danach hochlädt; die historische Lieferung lehnt Garmin für 16 Datenarten mit HTTP 412 ab (`xc_history` am Server). Das Serverpostfach löscht Lieferungen nach der Bestätigung durch die App, das nginx-Zugriffsprotokoll ist für den Dienstbenutzer nicht lesbar. Für 23.–25.11. kam keine Lieferung in der App an. Ob die Uhr an diesen Tagen Daten hatte, zeigt nur der Garmin-Datenexport (ZIP), den die App über **Garmin › Gesamte Garmin-Historie** importiert.
+Ursache der Lücke: Die aktuelle Garmin-Verbindung besteht seit 26.11. 16:26. Garmin liefert nur, was die Uhr danach hochlädt; die historische Lieferung lehnt Garmin für 16 Datenarten mit HTTP 412 ab (`xc_history` am Server). Garmins Begründung lautet „required HISTORICAL_DATA_EXPORT“ und betrifft die App (Starter-Zugang), nicht Jans Konto. Das Serverpostfach löscht Lieferungen nach der Bestätigung durch die App, das nginx-Zugriffsprotokoll ist für den Dienstbenutzer nicht lesbar. Für 23.–25.11. kam keine Lieferung in der App an. Ob die Uhr an diesen Tagen Daten hatte, zeigt nur der Garmin-Datenexport (ZIP), den die App über **Garmin › Gesamte Garmin-Historie** importiert.
 
 ## Ercolina-Herzfrequenz und Technik (Korrektur 0.12.0)
 

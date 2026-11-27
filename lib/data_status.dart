@@ -175,7 +175,7 @@ class DataStatus {
         if (h.days < periodDays)
           '${h.measure.label}: ${periodDays - h.days} von $periodDays Tagen ohne Wert',
       if (denied.isNotEmpty)
-        'Garmin liefert die Vergangenheit vor der Verbindung nicht (${denied.length} Datenarten abgelehnt)',
+        'Daten vor der Garmin-Verbindung fehlen (nur über den Garmin-Datenexport)',
     ];
     return DataStatus._(
       from: from,
@@ -314,9 +314,12 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
                 title: 'Was der Anbieter nicht liefert',
                 note: status.historyDenied.isEmpty
                     ? 'Keine Ablehnung gemeldet.'
-                    : 'Garmin lehnt die Lieferung der Zeit vor der Verbindung ab: '
-                          '${status.historyDenied.join(', ')}. '
-                          'Diese Daten kommen nur über den Garmin-Datenexport (ZIP) in die App.',
+                    : 'Daten vor der Verbindung gibt Garmin nur an Apps mit dem '
+                          'kostenpflichtigen Enterprise-Zugang heraus (Antwort HTTP 412 '
+                          '„required HISTORICAL_DATA_EXPORT“ für die App, nicht für dein Konto). '
+                          'Die XC-Verbindung läuft als Starter; neue Daten kommen normal. '
+                          'Betroffen: ${status.historyDenied.map((f) => f.split(' ').first).join(', ')}. '
+                          'Ältere Daten kommen über den Garmin-Datenexport (ZIP) in die App.',
                 child: widget.onConnect == null
                     ? const SizedBox.shrink()
                     : Align(

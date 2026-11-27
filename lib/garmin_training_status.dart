@@ -19,8 +19,13 @@ String historyLabel(GarminArchive archive) {
   if (feed == null) return 'Historienstatus noch offen';
   if (feed['reason'] == 'endpoint_disabled')
     return 'Historischer Aktivitätsabruf bei Garmin deaktiviert';
-  if (feed['code'] == 412 || feed['state'] == 'denied')
-    return 'Garmin hat den historischen Aktivitätsabruf abgelehnt (HTTP ${feed['code']}).';
+  if (feed['code'] == 412 || feed['state'] == 'denied') {
+    return 'Daten vor der Verbindung gibt Garmin nicht heraus: Dafür braucht '
+        'die App Garmins kostenpflichtigen Enterprise-Zugang '
+        '(Berechtigung HISTORICAL_DATA_EXPORT); die XC-Verbindung läuft als '
+        'Starter. Neue Daten kommen normal. Ältere Daten über den '
+        'Garmin-Datenexport (ZIP) importieren.';
+  }
   if (feed['state'] == 'unavailable')
     return 'Garmin liefert für diesen Zeitraum keine Zusage (HTTP ${feed['code']}).';
   if (feed['state'] == 'waiting')
