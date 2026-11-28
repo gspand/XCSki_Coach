@@ -5,6 +5,7 @@ Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem M
 ## Aktualisierung mit der privaten Mac-Version 0.31.0
 
 - Aufgeklappte Einheit (Plan): „Warum genau diese Einheit“ (Ziel und Gründe als Punkte), „Auf welcher Basis“ (Phase, Test/Proben, nächster Kalibrierschritt), „So gehst du vor“ (Vorgaben, Steuerung) und ein Laktat-Block: messen ja/optional/nicht nötig, warum, wann, was bei zu hohem und zu niedrigem Wert. Studien und Änderungen sind eingeklappt.
+- iPhone und Android: eigenes App-Icon (alle Plattformen, Android adaptiv), Testpakete `Testversion-0.31.0` (Entwickler-IPA mit Watch-App, Universal-APK) mit Installationsskripten und Anleitung (`docs/MOBILE_TEST.md`). Integrationstest Erststart → Heute/Plan/Tagebuch bestanden im iOS-Simulator (iPhone 17, iOS 27) und Android-Emulator (API 35); Release-APK im Emulator installiert, gestartet und als Update ohne Datenverlust installiert. Physische Geräte noch offen (iPhone beim Bau nicht erreichbar).
 - Laktat-Hinweise sind Teil der gespeicherten Vorgaben (`LactateAdvice`); Technik-Einheiten und Ercolina-Stufen unter 3 min haben kein Laktatziel.
 
 ## Aktualisierung mit der privaten Mac-Version 0.30.0

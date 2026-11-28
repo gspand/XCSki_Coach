@@ -1052,9 +1052,15 @@ class _TodayCard extends StatelessWidget {
                   children: [
                     Text(
                       day.isRest ? 'Ruhetag' : day.title,
-                      style: XcType.title(
-                        c,
-                      ).copyWith(fontSize: 27, letterSpacing: -.9),
+                      style: XcType.title(c).copyWith(
+                        // Small phones: long German words must fit a line.
+                        fontSize: switch (MediaQuery.sizeOf(context).width) {
+                          < 340 => 18,
+                          < 380 => 21,
+                          _ => 27,
+                        },
+                        letterSpacing: -.9,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
