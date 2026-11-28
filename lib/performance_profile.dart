@@ -88,9 +88,19 @@ const ercolinaWindows = [
 
 /// One realistic source of race speed and how much it can bring.
 class SpeedLever {
-  const SpeedLever(this.name, this.basis, this.lowPercent, this.highPercent);
+  const SpeedLever(
+    this.name,
+    this.basis,
+    this.lowPercent,
+    this.highPercent, {
+    this.why = '',
+    this.how = '',
+  });
   final String name, basis;
   final double lowPercent, highPercent;
+
+  /// Why it makes you faster, and what the training does for it.
+  final String why, how;
 }
 
 /// The distance between forecast and target time, split into levers.
@@ -418,6 +428,9 @@ class PerformanceProfile {
                     : '${de(vo2)} → ${de(vo2Target!)}; Zeit ∝ 1/VO₂max',
                 vo2Gain * .6,
                 vo2Gain,
+                why:
+                    'Mehr Sauerstoff pro Minute – jedes Tempo kostet dich relativ weniger.',
+                how: 'VO₂max-Intervalle 1× pro Woche, dazu viel Grundlage.',
               ),
               SpeedLever(
                 'Skitechnik und Skikilometer',
@@ -426,6 +439,10 @@ class PerformanceProfile {
                     : 'schon ${hours(snowHours)} auf Ski – weniger Luft',
                 snowHours < 6 ? 3 : 1,
                 snowHours < 6 ? 5 : 2,
+                why:
+                    'Sauberes Skaten braucht weniger Energie pro Kilometer – gleiche Leistung, mehr Tempo.',
+                how:
+                    'Sobald Schnee liegt: viele Skikilometer, Technik-Schwerpunkte, mehrheitlich Skating.',
               ),
               SpeedLever(
                 'Schwelle und Ausdauer im letzten Renndrittel',
@@ -434,6 +451,10 @@ class PerformanceProfile {
                     : 'lange Skieinheiten vorhanden',
                 longSki < 4 ? 2 : 1,
                 longSki < 4 ? 3 : 2,
+                why:
+                    'Höheres Tempo lange halten und am Schluss nicht einbrechen – bei 50 km zählen die letzten 15.',
+                how:
+                    'Schwellenintervalle auf Ski und lange Einheiten bis 2:30 h.',
               ),
             ],
             reference: topThree == null
@@ -512,7 +533,14 @@ class PerformanceProfileCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: Gap.s),
+            const SizedBox(height: 2),
+            Text(
+              'Der Balken zeigt, wie viel vom Soll du heute erreichst. Lücke = unter dem Soll, '
+              'erreicht = Soll geschafft, offen = ohne Test oder Zielwert nicht beurteilbar. '
+              'Unten in jeder Karte: was dein 14-Tage-Plan dafür tut.',
+              style: XcType.small(c),
+            ),
+            const SizedBox(height: Gap.s + 4),
             for (var i = 0; i < tiles.length; i += cols) ...[
               if (i > 0) const SizedBox(height: Gap.m),
               IntrinsicHeight(
@@ -710,7 +738,19 @@ class _GapHero extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: Gap.s),
+          _TrackLegend(
+            colors: colors,
+            best: best,
+            worst: worst,
+            hasReference: ref != null,
+          ),
           const SizedBox(height: Gap.m),
+          Text(
+            'DIE DREI HEBEL',
+            style: XcType.label(c).copyWith(color: muted, fontSize: 11),
+          ),
+          const SizedBox(height: Gap.s),
           for (final (i, l) in gap.levers.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: Gap.s),
@@ -732,8 +772,16 @@ class _GapHero extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(l.name, style: XcType.number(c, color: onHero)),
+                        if (l.why.isNotEmpty)
+                          Text(
+                            l.why,
+                            style: XcType.small(c).copyWith(color: onHero),
+                          ),
                         Text(
-                          l.basis,
+                          [
+                            'Stand: ${l.basis}',
+                            if (l.how.isNotEmpty) 'Training: ${l.how}',
+                          ].join(' · '),
                           style: XcType.small(c).copyWith(color: muted),
                         ),
                       ],
@@ -1218,4 +1266,150 @@ class ErcolinaPowerCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How to read the race-time track, right under it.
+class _TrackLegend extends StatelessWidget {
+  const _TrackLegend({
+    required this.colors,
+    required this.best,
+    required this.worst,
+    required this.hasReference,
+  });
+  final List<Color> colors;
+  final int best, worst;
+  final bool hasReference;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final muted = c.onHeroMuted;
+    Widget item(Widget swatch, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        swatch,
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: XcType.small(c).copyWith(color: c.onHero, fontSize: 12.5),
+          ),
+        ),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(Gap.s + 4),
+      decoration: BoxDecoration(
+        color: c.onHero.withValues(alpha: .06),
+        borderRadius: BorderRadius.circular(Radii.chip),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'So liest du die Leiste: links deine Rennzeit, wenn heute Renntag wäre. '
+            'Jeder Hebel schiebt sie nach rechts – schneller.',
+            style: XcType.small(c).copyWith(color: muted),
+          ),
+          const SizedBox(height: Gap.s),
+          Wrap(
+            spacing: Gap.m,
+            runSpacing: Gap.xs,
+            children: [
+              item(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final col in colors)
+                      Container(width: 9, height: 12, color: col),
+                  ],
+                ),
+                'mindestens – jeder Hebel mit seinem unteren Wert, bis ${_hm(worst)}',
+              ),
+              item(
+                const SizedBox(
+                  width: 27,
+                  height: 12,
+                  child: CustomPaint(painter: _HatchPainter()),
+                ),
+                'zusätzlich, wenn alle Hebel voll greifen, bis ${_hm(best)}',
+              ),
+              if (hasReference)
+                item(
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CustomPaint(
+                      painter: _MarkPainter(c.onHero, dashed: true),
+                    ),
+                  ),
+                  'Platz 3 deiner AK, typisches Jahr',
+                ),
+              item(
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CustomPaint(painter: _MarkPainter(c.action)),
+                ),
+                'deine Zielzeit',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HatchPainter extends CustomPainter {
+  const _HatchPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = activePalette;
+    final r = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(r, const Radius.circular(3)),
+      Paint()..color = c.onHero.withValues(alpha: .18),
+    );
+    canvas.save();
+    canvas.clipRect(r);
+    final pen = Paint()
+      ..color = c.onHero.withValues(alpha: .45)
+      ..strokeWidth = 2;
+    for (var x = -size.height; x < size.width + size.height; x += 7) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), pen);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_HatchPainter old) => false;
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.color, {this.dashed = false});
+  final Color color;
+  final bool dashed;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    final x = size.width / 2;
+    if (dashed) {
+      for (var y = 0.0; y < size.height; y += 5) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + 2.5), pen);
+      }
+    } else {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), pen);
+    }
+    canvas.drawCircle(
+      Offset(x, dashed ? size.height : 0),
+      3,
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => old.color != color;
 }

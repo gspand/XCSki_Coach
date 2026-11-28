@@ -5,6 +5,7 @@ Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem M
 ## Aktualisierung mit der privaten Mac-Version 0.24.0
 
 - „Wo du stehst und wo du hinmusst“ neu gestaltet: dunkles Zielfeld mit erreichbarer Spanne (Jan: 2:16–2:24 h), Platz 3 AK 2:22 (−9 %) und Ziel 2:15 (−14 %); Rennzeit-Leiste mit den drei Hebeln (VO₂max −5 bis 8 min, Skitechnik −5 bis 8 min, Schwelle/Ausdauer −3 bis 5 min) und Marken; Fähigkeiten als Kacheln mit Ist ÷ Soll-Balken; Schwerpunkte und fehlende Tests als Chips. Geprüft hell, dunkel, Tablet, Handy und große Schrift.
+- 0.24.1: Leseanleitung unter der Rennzeit-Leiste (farbig = mindestens, bis 2:24; schraffiert = zusätzlich, wenn alle Hebel voll greifen, bis 2:16; Marken), je Hebel „warum schneller“ und „Training“; Erklärzeile zu Balken und Status der Fähigkeiten.
 
 ## Aktualisierung mit der privaten Mac-Version 0.23.0
 
