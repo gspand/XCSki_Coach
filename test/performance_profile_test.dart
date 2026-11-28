@@ -87,6 +87,11 @@ void main() {
         'generic': {'vo2MaxPreciseValue': 54.0},
       },
     ]);
+    GarminArchive(s, _jan).save(day.addDays(-365).key, 'vo2', [
+      {
+        'generic': {'vo2MaxPreciseValue': 56.0},
+      },
+    ]);
     final today = s.today.of(_jan, now: now);
     final plan = s.plan.days(_jan, now: now);
     final estimate = RaceEstimate(
@@ -113,15 +118,30 @@ void main() {
     expect(byName.keys, [
       'Aerobe Kapazität',
       'Grundlage',
+      'Skitechnik',
       'Langzeitausdauer',
       'Schwelle',
       'Anaerobe Kapazität',
       'Schnelligkeit',
     ]);
-    // 2:30 h estimated, 2:20 h wanted: VO₂max must rise by 9000/8400.
+    // Realistic target: back to last year's 56,0, not all of the gap.
     expect(byName['Aerobe Kapazität']!.now, '54,0');
-    expect(byName['Aerobe Kapazität']!.target, startsWith('≈ 57,9'));
+    expect(byName['Aerobe Kapazität']!.target, '≥ 56,0 (Vorjahr)');
+    expect(byName['Aerobe Kapazität']!.trend, contains('Vorjahr 56,0'));
     expect(byName['Aerobe Kapazität']!.status, AbilityStatus.gap);
+    expect(byName['Skitechnik']!.status, AbilityStatus.gap);
+    // 2:30 h estimated, 2:20 h wanted: 6,7 % less race time.
+    final gap = p.gap!;
+    expect(gap.percent, closeTo(6.67, .01));
+    expect(gap.reference, ('Platz 3 AK (Median 2015–2026)', 8558));
+    expect(gap.levers.map((l) => l.name), [
+      'VO₂max',
+      'Skitechnik und Skikilometer',
+      'Schwelle und Ausdauer im letzten Renndrittel',
+    ]);
+    expect(gap.levers.first.highPercent, closeTo(3.57, .01));
+    expect(gap.low, closeTo(7.14, .01));
+    expect(gap.high, greaterThan(gap.percent));
     expect(byName['Grundlage']!.status, AbilityStatus.gap);
     expect(byName['Langzeitausdauer']!.status, AbilityStatus.gap);
     // Training recordings are no maximal test: no green, no trend.

@@ -5,12 +5,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'garmin_personal.dart';
 import 'race_estimate.dart';
+import 'steiralauf_results.dart';
 import 'today_home.dart';
 import 'training_targets.dart';
 import 'xc_design.dart';
@@ -77,14 +80,48 @@ const ercolinaWindows = [
   ('> 20 min', 1201, 100000, 'Dauer'),
 ];
 
+/// One realistic source of race speed and how much it can bring.
+class SpeedLever {
+  const SpeedLever(this.name, this.basis, this.lowPercent, this.highPercent);
+  final String name, basis;
+  final double lowPercent, highPercent;
+}
+
+/// The distance between forecast and target time, split into levers.
+class RaceGap {
+  const RaceGap({
+    required this.forecastSeconds,
+    required this.targetSeconds,
+    required this.levers,
+    this.reference,
+  });
+  final int forecastSeconds, targetSeconds;
+
+  /// (label, seconds), e.g. the typical third place of the age group.
+  final (String, int)? reference;
+  final List<SpeedLever> levers;
+
+  /// Share of race time to save, as on the goal card ("14 % schneller").
+  double get percent => (1 - targetSeconds / forecastSeconds) * 100;
+
+  /// Same for a reference such as third place in the age group.
+  double percentTo(int seconds) => (1 - seconds / forecastSeconds) * 100;
+  double get low => levers.fold(0.0, (a, l) => a + l.lowPercent);
+  double get high => levers.fold(0.0, (a, l) => a + l.highPercent);
+}
+
 class PerformanceProfile {
   PerformanceProfile(
     this.abilities,
     this.focus,
     this.planByPurpose, [
     this.tests = const [],
+    this.gap,
   ]);
   final List<Ability> abilities;
+
+  /// Forecast against target, split into realistic levers.
+  final RaceGap? gap;
 
   /// The coach's current development needs, highest priority first.
   final List<String> focus;
@@ -150,16 +187,51 @@ class PerformanceProfile {
         }
       }
     }
-    final vo2Needed = vo2 != null && estimate != null && goalSeconds != null
-        ? vo2 * estimate.seconds / goalSeconds
-        : null;
+    double? vo2LastYear;
+    for (var i = 0; i < 30 && vo2LastYear == null; i++) {
+      for (final d in [day.addDays(-365 - i), day.addDays(-365 + i)]) {
+        final v = garmin.read(d.key, 'vo2');
+        if (vo2LastYear == null &&
+            v is List &&
+            v.isNotEmpty &&
+            v.first is Map) {
+          final g = (v.first as Map)['generic'];
+          final x = g is Map
+              ? g['vo2MaxPreciseValue'] ?? g['vo2MaxValue']
+              : null;
+          if (x is num) vo2LastYear = x.toDouble();
+        }
+      }
+    }
+    // Realistic within a season: back to last year's level, at least +3 %.
+    // All of the gap from VO₂max alone would mean +10–20 % – not plausible.
+    final vo2Target = vo2 == null
+        ? null
+        : [vo2 * 1.03, ?vo2LastYear].reduce((a, b) => a > b ? a : b);
+    String de(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
 
     // Base volume and long endurance from the coach's own state.
     final base = today.state.aerobic.lowIntensityDurationSeconds28d / 3600;
     final longSki = today.state.durability.longSessionExposureHours28d;
-    final skiHours =
-        today.state.skiExposure.totalSkiSpecificDurationSeconds28d / 3600;
     String hours(double h) => '${h.toStringAsFixed(1).replaceAll('.', ',')} h';
+    final exposure = today.state.skiExposure;
+    final snowHours = [
+      for (final m in XcModality.values)
+        if (m.isSkiing && !m.isErcolina)
+          exposure.exposureOf(m).durationHours28d,
+    ].fold(0.0, (a, h) => a + h);
+    final skatingHours = [
+      XcModality.skiSkating,
+      XcModality.rollerSkiSkating,
+    ].fold(0.0, (a, m) => a + exposure.exposureOf(m).durationHours28d);
+    final plannedSki = plan
+        .where(
+          (d) =>
+              !d.isRest &&
+              (d.modality?.startsWith('Langlauf') == true ||
+                  d.modality?.startsWith('Skiroller') == true),
+        )
+        .fold(0, (a, d) => a + d.minutes);
     final sessions = trainingSessions(
       store.storage.loadNormalizedSessions(
         athlete,
@@ -212,12 +284,17 @@ class PerformanceProfile {
             ? 'unbekannt'
             : vo2.toStringAsFixed(1).replaceAll('.', ','),
         source: vo2 == null ? 'kein Garmin-Wert' : 'Garmin (Laufen), $vo2Date',
-        target: vo2Needed == null
-            ? 'ohne Prognose offen'
-            : '≈ ${vo2Needed.toStringAsFixed(1).replaceAll('.', ',')} für ${RaceEstimate.clock(goalSeconds!).substring(0, 4)} h',
-        status: vo2Needed == null
+        target: vo2Target == null
+            ? 'ohne Garmin-Wert offen'
+            : '≥ ${de(vo2Target)}${vo2LastYear != null && vo2LastYear >= vo2! * 1.03 ? ' (Vorjahr)' : ' (+3 %)'}',
+        status: vo2Target == null
             ? AbilityStatus.unknown
-            : (vo2! >= vo2Needed ? AbilityStatus.onTrack : AbilityStatus.gap),
+            : (vo2! >= vo2Target - .05
+                  ? AbilityStatus.onTrack
+                  : AbilityStatus.gap),
+        trend: vo2LastYear == null || vo2 == null
+            ? null
+            : 'Vorjahr ${de(vo2LastYear)} (${vo2 >= vo2LastYear ? '+' : '−'}${((vo2 / vo2LastYear - 1).abs() * 100).round()} %)',
         trainedBy: trained(const [
           'VO2max Kapazität',
           'Schwellenkapazität (LT2)',
@@ -233,16 +310,27 @@ class PerformanceProfile {
         trainedBy: trained(const ['Aerobe Grundlage']),
       ),
       Ability(
+        name: 'Skitechnik',
+        meaning: 'Bewegungsökonomie auf Ski – wie viel Tempo pro Watt',
+        now: '${hours(snowHours)} Schnee/Skiroller / 28 Tage',
+        source: snowHours == 0
+            ? 'keine Skieinheit; Ercolina trainiert Kraft, nicht die Technik'
+            : 'davon Skating ${hours(skatingHours)}',
+        target: '≥ 6 h / 28 Tage, mehrheitlich Skating',
+        status: snowHours >= 6 ? AbilityStatus.onTrack : AbilityStatus.gap,
+        trainedBy: plannedSki == 0
+            ? 'im 14-Tage-Plan keine Skieinheit'
+            : 'im Plan: ${formatMinutes(plannedSki)} auf Ski',
+      ),
+      Ability(
         name: 'Langzeitausdauer',
         meaning: 'auf Ski lange Leistung halten, wenn du müde bist',
-        now: '${hours(longSki)} lang · ${hours(skiHours)} Ski / 28 Tage',
+        now: '${hours(longSki)} in Skieinheiten ≥ 90 min / 28 Tage',
         source:
-            'Skieinheiten ≥ 90 min und Skiumfang wie im Coach'
+            'wie im Coach'
             '${longest == 0 ? '' : '; längste Einheit insgesamt ${formatMinutes(longest ~/ 60)}'}',
-        target: '≥ 4 h lang · ≥ 6 h Ski / 28 Tage',
-        status: longSki >= 4 && skiHours >= 6
-            ? AbilityStatus.onTrack
-            : AbilityStatus.gap,
+        target: '≥ 4 h / 28 Tage, eine Einheit ≥ 2:30 bis Mitte Jänner',
+        status: longSki >= 4 ? AbilityStatus.onTrack : AbilityStatus.gap,
         trainedBy: trained(const [
           'Langzeitausdauer',
           'Durability & Ermüdungsresistenz',
@@ -259,10 +347,10 @@ class PerformanceProfile {
         source: bikeTest == null
             ? 'Ercolina-Dauerleistung'
             : 'Ercolina 8–20 min; Radtest ${bikeTest.date.day}.${bikeTest.date.month}.${bikeTest.date.year}',
-        target: 'aktueller Stufentest mit Laktat',
+        target: 'Skating-Stufentest mit Laktat',
         status: testAge != null && testAge >= 1
             ? AbilityStatus.gap
-            : AbilityStatus.onTrack,
+            : AbilityStatus.unknown,
         trend: () {
           final t = trendOf(
             ercolinaBest(store, athlete, 361, 1200, w4, now),
@@ -289,11 +377,65 @@ class PerformanceProfile {
     ];
     final needs = [...today.needs.developmentNeeds]
       ..sort((a, b) => b.priority.index.compareTo(a.priority.index));
+    // Rules of thumb, not measurements: what each lever can bring until
+    // the race, depending on where the athlete stands now.
+    final mainGoal = TrainingGoal.primary(
+      store.goals
+          .goalsOf(athlete)
+          .where((g) => g.day == null || !g.day!.isBefore(day)),
+      day,
+    );
+    final thirds = [for (final y in steiralaufResults) y.ageGroup3rd]..sort();
+    final topThree =
+        mainGoal != null &&
+            mainGoal.name.toLowerCase().contains('steiralauf') &&
+            mainGoal.distanceKm == 50
+        ? thirds[thirds.length ~/ 2]
+        : null;
+    final vo2Gain = vo2 == null || vo2Target == null
+        ? 0.0
+        : (1 - vo2 / vo2Target) * 100;
+    final gap = estimate == null || goalSeconds == null
+        ? null
+        : RaceGap(
+            forecastSeconds: estimate.seconds,
+            targetSeconds: goalSeconds,
+            levers: [
+              SpeedLever(
+                'VO₂max',
+                vo2 == null
+                    ? 'kein Garmin-Wert'
+                    : '${de(vo2)} → ${de(vo2Target!)}; Zeit ∝ 1/VO₂max',
+                vo2Gain * .6,
+                vo2Gain,
+              ),
+              SpeedLever(
+                'Skitechnik und Skikilometer',
+                snowHours < 6
+                    ? 'Saisonbeginn mit ${hours(snowHours)} auf Ski – viel Luft'
+                    : 'schon ${hours(snowHours)} auf Ski – weniger Luft',
+                snowHours < 6 ? 3 : 1,
+                snowHours < 6 ? 5 : 2,
+              ),
+              SpeedLever(
+                'Schwelle und Ausdauer im letzten Renndrittel',
+                longSki < 4
+                    ? 'noch keine langen Skieinheiten'
+                    : 'lange Skieinheiten vorhanden',
+                longSki < 4 ? 2 : 1,
+                longSki < 4 ? 3 : 2,
+              ),
+            ],
+            reference: topThree == null
+                ? null
+                : ('Platz 3 AK (Median 2015–2026)', topThree),
+          );
     return PerformanceProfile(
       abilities,
       [for (final n in needs) '${n.type.label} (${n.priority.label})'],
       byPurpose,
       [for (final n in today.needs.informationNeeds) n.type.label],
+      gap,
     );
   }
 }
@@ -330,12 +472,14 @@ class PerformanceProfileCard extends StatelessWidget {
           'Fähigkeiten für dein Ziel · Ist, Soll und was der Plan dafür tut',
       icon: Icons.track_changes,
       source:
-          'Soll-VO₂max aus der Prognose (Zeit ∝ 1/VO₂max); Grundlage ≥ 12 h/28 Tage ist die Coach-Schwelle für eine solide Basis; '
-          'Langzeitausdauer wie der Coach: ≥ 4 h Skieinheiten ab 90 min und ≥ 6 h Ski in 28 Tagen. Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit). '
+          'VO₂max-Soll: Vorjahreswert, mindestens +3 % – realistisch für eine Saison. Den ganzen Rückstand nur über die VO₂max '
+          'aufzuholen hieße +10–20 %, das ist nicht plausibel. Hebel-Prozente sind Faustregeln, keine Messungen; Schnee und Wachs am Renntag sind offen. Grundlage ≥ 12 h/28 Tage ist die Coach-Schwelle für eine solide Basis; '
+          'Langzeitausdauer wie der Coach: ≥ 4 h in Skieinheiten ab 90 min in 28 Tagen; Skitechnik: ≥ 6 h auf Schnee oder Skiroller. Prozente = eingesparte Rennzeit. Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit). '
           'Für Schnelligkeit und anaerobe Kapazität gibt es keinen Zielwert aus Daten – ein Ercolina-Test 6 × 10 s und 3 min maximal liefert die Ausgangslage.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (profile.gap case final g?) _GapBlock(gap: g),
           if (gaps.isNotEmpty ||
               profile.focus.isNotEmpty ||
               profile.tests.isNotEmpty)
@@ -604,6 +748,180 @@ class ErcolinaPowerCard extends StatelessWidget {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Forecast against target and what each lever can realistically bring.
+class _GapBlock extends StatelessWidget {
+  const _GapBlock({required this.gap});
+  final RaceGap gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    String pct(double v) => v.toStringAsFixed(0);
+    final need = gap.percent;
+    final minutes = ((gap.forecastSeconds - gap.targetSeconds) / 60).round();
+    final (verdict, tone) = need <= 0
+        ? ('Prognose liegt schon im Ziel.', c.ok)
+        : need <= gap.low
+        ? ('Mit diesen Hebeln realistisch erreichbar.', c.ok)
+        : need <= gap.high
+        ? ('Erreichbar, wenn alle Hebel greifen.', c.warn)
+        : (
+            'Mehr als die Hebel realistisch hergeben – das Ziel braucht zusätzlich gute Bedingungen.',
+            c.alert,
+          );
+    final scale = [need, gap.high, 1.0].reduce((a, b) => a > b ? a : b);
+    return Container(
+      margin: const EdgeInsets.only(bottom: Gap.m),
+      padding: const EdgeInsets.all(Gap.m),
+      decoration: BoxDecoration(
+        color: c.surfaceMuted,
+        borderRadius: BorderRadius.circular(Radii.chip),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: need <= 0
+                      ? 'Kein Rückstand'
+                      : '${pct(need)} % schneller zum Ziel',
+                  style: XcType.figure(c, size: 24),
+                ),
+                TextSpan(
+                  text: need <= 0
+                      ? ''
+                      : '  Prognose ${RaceEstimate.clock(gap.forecastSeconds)} → Ziel ${RaceEstimate.clock(gap.targetSeconds)} ($minutes min)',
+                  style: XcType.small(c),
+                ),
+              ],
+            ),
+          ),
+          if (gap.reference case (final label, final seconds)) ...[
+            const SizedBox(height: 2),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'Für $label ${RaceEstimate.clock(seconds)}: ',
+                    style: XcType.small(c),
+                  ),
+                  TextSpan(
+                    text: '${pct(gap.percentTo(seconds))} %',
+                    style: XcType.number(
+                      c,
+                      color: gap.percentTo(seconds) <= gap.low
+                          ? c.ok
+                          : gap.percentTo(seconds) <= gap.high
+                          ? c.warn
+                          : c.alert,
+                    ),
+                  ),
+                  TextSpan(
+                    text: gap.percentTo(seconds) <= gap.low
+                        ? ' – mit den Hebeln realistisch'
+                        : gap.percentTo(seconds) <= gap.high
+                        ? ' – wenn alle Hebel greifen'
+                        : ' – mehr als die Hebel hergeben',
+                    style: XcType.small(c),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: Gap.s),
+          for (final l in gap.levers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l.name, style: XcType.number(c)),
+                        Text(
+                          l.basis,
+                          style: XcType.small(c).copyWith(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: Gap.s),
+                  Expanded(
+                    flex: 4,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Stack(
+                        children: [
+                          Container(
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: c.line,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                          Positioned(
+                            left: box.maxWidth * l.lowPercent / scale,
+                            width:
+                                box.maxWidth *
+                                ((l.highPercent - l.lowPercent) / scale).clamp(
+                                  .02,
+                                  1,
+                                ),
+                            child: Container(
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: c.accent.withValues(alpha: .45),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 0,
+                            width: box.maxWidth * l.lowPercent / scale,
+                            child: Container(
+                              height: 10,
+                              decoration: BoxDecoration(
+                                color: c.accent,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      '${pct(l.lowPercent)}–${pct(l.highPercent)} %',
+                      textAlign: TextAlign.right,
+                      style: XcType.number(c),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Divider(height: Gap.m, color: c.line),
+          Row(
+            children: [
+              Expanded(
+                child: Text(verdict, style: XcType.number(c, color: tone)),
+              ),
+              Text(
+                'zusammen ${pct(gap.low)}–${pct(gap.high)} %',
+                style: XcType.number(c),
+              ),
+            ],
+          ),
         ],
       ),
     );

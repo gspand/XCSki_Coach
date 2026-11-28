@@ -2,6 +2,11 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.23.0
+
+- „Fähigkeiten: Ist und Soll“ mit Rückstand nach Hebeln (XC-PROFIL-1). Jan am 28.11.: Prognose 2:37:22 → Ziel 2:15:00 = 14 % (22 min); für Platz 3 AK (Median 2:22:38) 9 %. Hebel: VO₂max 53,9 → 56,9 (Vorjahr) 3–5 %, Skitechnik/Skikilometer 3–5 % (0 h Schnee in 28 Tagen), Schwelle/Ausdauer 2–3 % – zusammen 8–13 %: Top 3 AK erreichbar, wenn alle Hebel greifen; 2:15 nur mit zusätzlich guten Bedingungen.
+- VO₂max-Soll realistisch (Vorjahr, mindestens +3 %) statt „≈ 62,8“; neue Zeile Skitechnik; Langzeitausdauer zählt nur Skieinheiten ≥ 90 min; Schwelle ohne Skating-Test „offen“ statt „erreicht“.
+
 ## Aktualisierung mit der privaten Mac-Version 0.22.0
 
 - Diagramme neu (alle Linien-, Balken- und Laktatdiagramme): runde Achsenwerte statt Minimum/Mitte/Maximum (vorher z. B. 65/473/880 W), mehrere Datumsmarken, Fadenkreuz mit schwebendem Ablesefeld bei Hover und Tippen, Balken-Hover mit Werten je Sportart bzw. Zone. Regression `test/chart_test.dart`.
