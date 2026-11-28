@@ -269,6 +269,7 @@ class XcCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            // No LayoutBuilder here: cards sit inside IntrinsicHeight rows.
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -277,6 +278,7 @@ class XcCard extends StatelessWidget {
                   const SizedBox(width: Gap.s + 4),
                 ],
                 Expanded(
+                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -285,30 +287,30 @@ class XcCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (source != null && source!.isNotEmpty) XcInfo(source!),
                 if (figure != null) ...[
                   const SizedBox(width: Gap.s),
-                  // Natural width; only shrinks on very narrow screens.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.sizeOf(context).width < 420
-                          ? 110
-                          : double.infinity,
-                    ),
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: figure,
-                            style: XcType.figure(c, size: 22),
-                          ),
-                          if (figureUnit != null)
+                  // At most 40 % of the free width; the title keeps the rest.
+                  Flexible(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
                             TextSpan(
-                              text: ' $figureUnit',
-                              style: XcType.small(c),
+                              text: figure,
+                              style: XcType.figure(c, size: 22),
                             ),
-                        ],
+                            if (figureUnit != null)
+                              TextSpan(
+                                text: ' $figureUnit',
+                                style: XcType.small(c),
+                              ),
+                          ],
+                        ),
+                        textAlign: TextAlign.right,
                       ),
-                      textAlign: TextAlign.right,
                     ),
                   ),
                 ],
@@ -316,23 +318,16 @@ class XcCard extends StatelessWidget {
             ),
             const SizedBox(height: Gap.m - 4),
             child,
-            if (source != null || onDetails != null) ...[
-              const SizedBox(height: Gap.s),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Text(
-                      source ?? '',
-                      style: XcType.small(c).copyWith(fontSize: 12),
-                    ),
-                  ),
-                  if (onDetails != null)
-                    TextButton(
-                      onPressed: onDetails,
-                      child: Text('$detailsLabel ›'),
-                    ),
-                ],
+            // Method and source sit behind the ⓘ in the header; the card
+            // itself shows only the chart and the way to the details.
+            if (onDetails != null) ...[
+              const SizedBox(height: Gap.xs),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: onDetails,
+                  child: Text('$detailsLabel ›'),
+                ),
               ),
             ],
           ],
@@ -473,6 +468,45 @@ class _AuroraPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AuroraPainter old) => old.c != c;
+}
+
+/// Explanation on demand: an ⓘ that shows [text] on hover or tap.
+class XcInfo extends StatelessWidget {
+  const XcInfo(this.text, {super.key, this.color, this.size = 18});
+  final String text;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Tooltip(
+      message: text,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 12),
+      waitDuration: const Duration(milliseconds: 250),
+      constraints: const BoxConstraints(maxWidth: 380),
+      padding: const EdgeInsets.all(12),
+      textStyle: TextStyle(
+        fontFamily: xcFont,
+        color: c.onHero,
+        fontSize: 12.5,
+        height: 1.4,
+      ),
+      child: Semantics(
+        label: 'Erklärung: $text',
+        button: true,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6, top: 2),
+          child: Icon(
+            Icons.info_outline,
+            size: size,
+            color: color ?? c.muted.withValues(alpha: .8),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A designed empty or partial state: what is missing and why.

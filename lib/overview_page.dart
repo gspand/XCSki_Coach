@@ -52,6 +52,7 @@ class OverviewPage extends StatefulWidget {
     required this.onDiagnostics,
     required this.onGarmin,
     this.onRecovery,
+    this.onLoad,
   });
 
   final CoachStore store;
@@ -69,6 +70,9 @@ class OverviewPage extends StatefulWidget {
 
   /// Opens the full recovery analysis; falls back to Garmin.
   final VoidCallback? onRecovery;
+
+  /// Opens the full load analysis; falls back to Analyse.
+  final VoidCallback? onLoad;
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -247,10 +251,6 @@ class _OverviewPageState extends State<OverviewPage> {
                                 setState(() => period = v.single),
                           ),
                         ],
-                      ),
-                      Text(
-                        'Der Zeitraum gilt für Umfang, Intensität, Belastung und Ercolina.',
-                        style: XcType.small(c),
                       ),
                       const SizedBox(height: Gap.m - 4),
                       ..._development(context, grid),
@@ -498,7 +498,8 @@ class _OverviewPageState extends State<OverviewPage> {
           }(),
           figureUnit: '% locker',
           icon: Icons.favorite_border,
-          onDetails: widget.onAnalysis,
+          onDetails: widget.onLoad ?? widget.onAnalysis,
+          detailsLabel: widget.onLoad == null ? 'Details' : 'Belastung',
           source:
               '${deNumber(hrSeconds / 3600, 1)} h aus Sekundenpuls, ${deNumber(avgSeconds / 3600, 1)} h ganz nach Ø-Puls der Einheit (Session-Methode), '
               '${deNumber(noHrSeconds / 3600, 1)} h ohne Puls (grau). Locker = Z1–Z2, mittel = Z3, hart = Z4–Z5. '
@@ -537,7 +538,7 @@ class _OverviewPageState extends State<OverviewPage> {
           method: series?.$1,
           confidence: series?.$2?.confidence,
           period: period.label,
-          onDetails: widget.onAnalysis,
+          onDetails: widget.onLoad ?? widget.onAnalysis,
         ),
       ]),
       const SizedBox(height: Gap.m),
@@ -988,6 +989,25 @@ class _TodayCard extends StatelessWidget {
             runSpacing: Gap.xs,
             children: [
               Text('HEUTIGE EINHEIT', style: XcType.label(c)),
+              if (store.cycleOn(athlete, day.day) case final z?)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.lactate.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Zyklustag ${z.day} · ${z.phase}',
+                    style: XcType.small(c).copyWith(
+                      color: c.lactate,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               if (!day.isRest && day.intensity != null)
                 Container(
                   padding: const EdgeInsets.symmetric(

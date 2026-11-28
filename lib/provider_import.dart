@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'coach_store.dart';
 
@@ -290,4 +291,45 @@ NormalizedSession garminPersonalActivity(
     'hasGps': activity['hasPolyline'],
     'personalApi': activity,
   }, athlete);
+}
+
+/// Re-classifies stored Garmin and manual sessions with the current rules
+/// (e.g. Garmin keys such as road_biking, virtual_ride, skate_skiing_ws that
+/// earlier versions left as unknown). Only sport, technique and provenance
+/// change; everything else stays. Returns the number of changed sessions.
+int reclassifyStoredSports(GiuliaDatabase db) {
+  final rows = db.raw.select(
+    r'''SELECT id, modality, title,
+               json_extract(data_json, '$.rawMetadata.originalSportType') AS sport
+          FROM normalized_session_record
+         WHERE source IN ('garmin', 'manual')
+           AND json_extract(data_json, '$.rawMetadata.originalSportType') IS NOT NULL''',
+  );
+  var changed = 0;
+  db.raw.execute('BEGIN IMMEDIATE');
+  try {
+    for (final r in rows) {
+      final c = EvidenceBasedModalityClassifier.classify(
+        sport: r['sport'] as String,
+        title: (r['title'] as String?) ?? '',
+      );
+      if (c.modality.key == r['modality']) continue;
+      final m = c.modality.key, t = c.technique.key, p = c.provenance.key;
+      db.raw.execute(
+        r'''UPDATE normalized_session_record
+               SET modality = ?, technique = ?, provenance = ?,
+                   data_json = json_set(data_json, '$.modality', ?, '$.technique', ?, '$.classificationProvenance', ?),
+                   analysis_json = CASE WHEN analysis_json IS NULL THEN NULL
+                     ELSE json_set(analysis_json, '$.modality', ?, '$.technique', ?, '$.classificationProvenance', ?) END
+             WHERE id = ?''',
+        [m, t, p, m, t, p, m, t, p, r['id']],
+      );
+      changed++;
+    }
+    db.raw.execute('COMMIT');
+  } catch (_) {
+    db.raw.execute('ROLLBACK');
+    rethrow;
+  }
+  return changed;
 }

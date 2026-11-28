@@ -21,6 +21,7 @@ import 'package:xc_ski_coach/heart_rate_estimate.dart';
 import 'package:xc_ski_coach/xc_design.dart';
 import 'package:xc_ski_coach/app_sidebar.dart';
 import 'package:xc_ski_coach/recovery_analysis.dart';
+import 'package:xc_ski_coach/load_analysis.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
@@ -50,6 +51,8 @@ void main() {
       'dunkel-analyse',
       'erholung',
       'dunkel-erholung',
+      'belastung',
+      'dunkel-belastung',
       'kalender',
       'daten',
     ];
@@ -105,6 +108,16 @@ void main() {
               onWeekDetail: () {},
             ),
             'kalender' => MonthPlan(store: s, athlete: a),
+            'belastung' || 'dunkel-belastung' => LoadAnalysisView(
+              analysis: LoadAnalysis.of(
+                s,
+                a.id,
+                day,
+                engine.of(a.id),
+                LoadRange.weeks12,
+              ),
+              onRange: (_) {},
+            ),
             'erholung' || 'dunkel-erholung' => RecoveryAnalysisView(
               analysis: RecoveryAnalysis.of(
                 s,

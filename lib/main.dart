@@ -55,7 +55,10 @@ import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
 import 'app_sidebar.dart';
+import 'garmin_cycle.dart';
+import 'provider_import.dart';
 import 'recovery_analysis.dart';
+import 'load_analysis.dart';
 
 /// Light or dark appearance, chosen in the menu and stored per device.
 final themeMode = ValueNotifier(ThemeMode.light);
@@ -406,6 +409,24 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     if (s.platform.appState('xc.ui.theme') == 'dark') {
       themeMode.value = ThemeMode.dark;
     }
+    // Garmin sport keys such as road_biking or skate_skiing_ws were left
+    // unknown before 0.28.0; classify stored sessions once again.
+    if (s.platform.appState('xc.sport.classification') != 'v2') {
+      try {
+        if (reclassifyStoredSports(s.db) > 0) {
+          for (final a in s.athletes) {
+            s.today.invalidate(a.id);
+          }
+        }
+        s.platform.setAppState(
+          key: 'xc.sport.classification',
+          value: 'v2',
+          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        );
+      } catch (_) {
+        // Retried on the next start; the sessions stay readable as they are.
+      }
+    }
     // v2: heart rate from the chest strap and technique by stroke majority.
     final renormalize =
         s.platform.appState('xc.ercolina.normalization') != 'v2';
@@ -437,6 +458,13 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         value: 'v2',
         nowUtcUs: DateTime.now().microsecondsSinceEpoch,
       );
+    }
+    for (final a in s.athletes) {
+      try {
+        if (syncGarminCycle(s, a.id) > 0) s.cycleChanged(a.id);
+      } catch (_) {
+        // Cycle data stays as entered; the next sync tries again.
+      }
     }
     scheduleDay();
     startGarmin();
@@ -482,6 +510,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     try {
       final oldCheck = service.archive.setting('lastPushCheck');
       final n = await service.synchronize();
+      if (syncGarminCycle(s, profile) > 0) s.cycleChanged(profile);
       if (mounted && id == profile) {
         if (n > 0) {
           changed();
@@ -711,6 +740,15 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         onGarmin: () => visit(
           GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
           refresh: true,
+        ),
+        onLoad: () => visit(
+          LoadAnalysisScreen(
+            store: s,
+            athlete: id,
+            name: a.name,
+            day: day,
+            today: today,
+          ),
         ),
         onRecovery: () => visit(
           RecoveryAnalysisScreen(

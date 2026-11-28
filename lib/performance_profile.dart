@@ -228,6 +228,17 @@ class PerformanceProfile {
 
     // Base volume and long endurance from the coach's own state.
     final base = today.state.aerobic.lowIntensityDurationSeconds28d / 3600;
+    // Targets from the weekly budget (XC-UMFANG-1): 28 days = 4 weeks.
+    // Polarised: about three quarters easy; in the ski season half of the
+    // volume on snow or roller skis; a quarter in sessions of 90 min or more.
+    final budget = int.tryParse(
+      store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+    );
+    final volume = budget == null ? 16.0 : budget * 4 / 60;
+    final baseTarget = (volume * .75).roundToDouble();
+    final skiTarget = (volume * .5).roundToDouble();
+    final longTarget = (volume * .25).roundToDouble();
+    String h0(double v) => '${v.round()} h';
     final longSki = today.state.durability.longSessionExposureHours28d;
     String hours(double h) => '${h.toStringAsFixed(1).replaceAll('.', ',')} h';
     final exposure = today.state.skiExposure;
@@ -292,7 +303,27 @@ class PerformanceProfile {
       );
     }
 
+    final total28 = sessions.fold(0, (a, s) => a + s.movingTimeSeconds) / 3600;
     final abilities = <Ability>[
+      Ability(
+        name: 'Umfang',
+        meaning: 'gesamte Trainingszeit – die Basis für alles andere',
+        now: '${hours(total28)} / 28 Tage',
+        source: 'alle Einheiten (Garmin, Ercolina)',
+        target: budget == null
+            ? 'Wochenbudget festlegen'
+            : '≥ ${h0(volume * .9)} / 28 Tage (Budget ${formatMinutes(budget)} pro Woche)',
+        ratio: budget == null ? null : total28 / volume,
+        status: budget == null
+            ? AbilityStatus.unknown
+            : total28 >= volume * .9
+            ? AbilityStatus.onTrack
+            : AbilityStatus.gap,
+        trainedBy: () {
+          final m = plan.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
+          return 'im Plan: ${formatMinutes(m)} in 14 Tagen';
+        }(),
+      ),
       Ability(
         name: 'Aerobe Kapazität',
         meaning: 'VO₂max – wie viel Sauerstoff du maximal verwertest',
@@ -322,9 +353,10 @@ class PerformanceProfile {
         meaning: 'lockerer Ausdauerumfang – trägt alles andere',
         now: '${base.toStringAsFixed(1).replaceAll('.', ',')} h / 28 Tage',
         source: 'Einheiten mit Grundlagenreiz (Coach)',
-        target: '≥ 12 h / 28 Tage',
-        ratio: base / 12,
-        status: base >= 12 ? AbilityStatus.onTrack : AbilityStatus.gap,
+        target:
+            '≥ ${h0(baseTarget)} / 28 Tage (¾ von ${h0(volume)}${budget == null ? '' : ' Budget'})',
+        ratio: base / baseTarget,
+        status: base >= baseTarget ? AbilityStatus.onTrack : AbilityStatus.gap,
         trainedBy: trained(const ['Aerobe Grundlage']),
       ),
       Ability(
@@ -334,9 +366,12 @@ class PerformanceProfile {
         source: snowHours == 0
             ? 'keine Skieinheit; Ercolina trainiert Kraft, nicht die Technik'
             : 'davon Skating ${hours(skatingHours)}',
-        target: '≥ 6 h / 28 Tage, mehrheitlich Skating',
-        ratio: snowHours / 6,
-        status: snowHours >= 6 ? AbilityStatus.onTrack : AbilityStatus.gap,
+        target:
+            '≥ ${h0(skiTarget)} / 28 Tage ab Schneelage, mehrheitlich Skating',
+        ratio: snowHours / skiTarget,
+        status: snowHours >= skiTarget
+            ? AbilityStatus.onTrack
+            : AbilityStatus.gap,
         trainedBy: plannedSki == 0
             ? 'im 14-Tage-Plan keine Skieinheit'
             : 'im Plan: ${formatMinutes(plannedSki)} auf Ski',
@@ -348,9 +383,12 @@ class PerformanceProfile {
         source:
             'wie im Coach'
             '${longest == 0 ? '' : '; längste Einheit insgesamt ${formatMinutes(longest ~/ 60)}'}',
-        target: '≥ 4 h / 28 Tage, eine Einheit ≥ 2:30 bis Mitte Jänner',
-        ratio: longSki / 4,
-        status: longSki >= 4 ? AbilityStatus.onTrack : AbilityStatus.gap,
+        target:
+            '≥ ${h0(longTarget)} / 28 Tage; jede Woche ≥ 2 h, ab Jänner ≥ 2:30',
+        ratio: longSki / longTarget,
+        status: longSki >= longTarget
+            ? AbilityStatus.onTrack
+            : AbilityStatus.gap,
         trainedBy: trained(const [
           'Langzeitausdauer',
           'Durability & Ermüdungsresistenz',
@@ -434,11 +472,11 @@ class PerformanceProfile {
               ),
               SpeedLever(
                 'Skitechnik und Skikilometer',
-                snowHours < 6
+                snowHours < skiTarget / 2
                     ? 'Saisonbeginn mit ${hours(snowHours)} auf Ski – viel Luft'
                     : 'schon ${hours(snowHours)} auf Ski – weniger Luft',
-                snowHours < 6 ? 3 : 1,
-                snowHours < 6 ? 5 : 2,
+                snowHours < skiTarget / 2 ? 3 : 1,
+                snowHours < skiTarget / 2 ? 5 : 2,
                 why:
                     'Sauberes Skaten braucht weniger Energie pro Kilometer – gleiche Leistung, mehr Tempo.',
                 how:
@@ -446,11 +484,11 @@ class PerformanceProfile {
               ),
               SpeedLever(
                 'Schwelle und Ausdauer im letzten Renndrittel',
-                longSki < 4
+                longSki < longTarget / 2
                     ? 'noch keine langen Skieinheiten'
                     : 'lange Skieinheiten vorhanden',
-                longSki < 4 ? 2 : 1,
-                longSki < 4 ? 3 : 2,
+                longSki < longTarget / 2 ? 2 : 1,
+                longSki < longTarget / 2 ? 3 : 2,
                 why:
                     'Höheres Tempo lange halten und am Schluss nicht einbrechen – bei 50 km zählen die letzten 15.',
                 how:
@@ -507,7 +545,27 @@ class PerformanceProfileCard extends StatelessWidget {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('Fähigkeiten: Ist und Soll', style: XcType.section(c)),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'Fähigkeiten: Ist und Soll',
+                        style: XcType.section(c),
+                      ),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: const XcInfo(
+                          'Der Balken zeigt, wie viel vom Soll du heute erreichst. Lücke = unter dem Soll, '
+                          'erreicht = Soll geschafft, offen = ohne Test oder Zielwert nicht beurteilbar. '
+                          'Unten in jeder Karte steht, was dein 14-Tage-Plan dafür tut.\n\n'
+                          'Sollwerte aus deinem Wochenbudget (28 Tage = 4 Wochen): Grundlage ¾ davon, Ski ab Schneelage die Hälfte, '
+                          'Skieinheiten ab 90 min ein Viertel. VO₂max-Soll: Vorjahreswert, mindestens +3 %. '
+                          'Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit) aus dem Training, keine Maximaltests.',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 Wrap(
                   spacing: Gap.s,
                   runSpacing: Gap.xs,
@@ -532,13 +590,6 @@ class PerformanceProfileCard extends StatelessWidget {
                   ],
                 ),
               ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'Der Balken zeigt, wie viel vom Soll du heute erreichst. Lücke = unter dem Soll, '
-              'erreicht = Soll geschafft, offen = ohne Test oder Zielwert nicht beurteilbar. '
-              'Unten in jeder Karte: was dein 14-Tage-Plan dafür tut.',
-              style: XcType.small(c),
             ),
             const SizedBox(height: Gap.s + 4),
             for (var i = 0; i < tiles.length; i += cols) ...[
@@ -577,14 +628,6 @@ class PerformanceProfileCard extends StatelessWidget {
                 ),
               ],
             ],
-            const SizedBox(height: Gap.m),
-            Text(
-              'VO₂max-Soll: Vorjahreswert, mindestens +3 % – realistisch für eine Saison; den ganzen Rückstand nur über die VO₂max '
-              'aufzuholen hieße +10–20 %. Hebel-Minuten sind Faustregeln, keine Messungen; Schnee und Wachs am Renntag sind offen. '
-              'Grundlage ≥ 12 h und Langzeitausdauer ≥ 4 h in Skieinheiten ab 90 min (je 28 Tage) sind die Schwellen des Coaches. '
-              'Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit) aus dem Training, keine Maximaltests.',
-              style: XcType.small(c).copyWith(fontSize: 12),
-            ),
           ],
         );
       },
@@ -767,18 +810,24 @@ class _GapHero extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(l.name, style: XcType.number(c, color: onHero)),
-                        if (l.why.isNotEmpty)
-                          Text(
-                            l.why,
-                            style: XcType.small(c).copyWith(color: onHero),
-                          ),
-                        Text(
-                          [
-                            'Stand: ${l.basis}',
-                            if (l.how.isNotEmpty) 'Training: ${l.how}',
-                          ].join(' · '),
-                          style: XcType.small(c).copyWith(color: muted),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                l.name,
+                                style: XcType.number(c, color: onHero),
+                              ),
+                            ),
+                            XcInfo(
+                              [
+                                if (l.why.isNotEmpty) l.why,
+                                'Stand: ${l.basis}',
+                                if (l.how.isNotEmpty) 'Training: ${l.how}',
+                              ].join('\n'),
+                              color: muted,
+                              size: 16,
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -994,7 +1043,17 @@ class _AbilityTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(a.name, style: XcType.section(c))),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(child: Text(a.name, style: XcType.section(c))),
+                    XcInfo(
+                      [a.meaning, a.source, ?a.trend].join('\n'),
+                      size: 16,
+                    ),
+                  ],
+                ),
+              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1013,7 +1072,7 @@ class _AbilityTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          Text(a.meaning, style: XcType.small(c).copyWith(fontSize: 12)),
+
           const SizedBox(height: Gap.s),
           Text(a.now.isEmpty ? '—' : a.now, style: XcType.figure(c, size: 21)),
           if (a.ratio case final r?) ...[
@@ -1058,11 +1117,6 @@ class _AbilityTile extends StatelessWidget {
               style: XcType.small(c).copyWith(color: c.ink, fontSize: 12.5),
             ),
           ],
-          const SizedBox(height: Gap.s),
-          Text(
-            [a.source, ?a.trend].join(' · '),
-            style: XcType.small(c).copyWith(fontSize: 11.5),
-          ),
           const Spacer(),
           const SizedBox(height: Gap.s),
           Divider(height: 1, color: c.line),
@@ -1289,21 +1343,11 @@ class _TrackLegend extends StatelessWidget {
         ),
       ],
     );
-    return Container(
-      padding: const EdgeInsets.all(Gap.s + 4),
-      decoration: BoxDecoration(
-        color: c.onHero.withValues(alpha: .06),
-        borderRadius: BorderRadius.circular(Radii.chip),
-      ),
+    return Padding(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'So liest du die Leiste: links deine Rennzeit, wenn heute Renntag wäre. '
-            'Jeder Hebel schiebt sie nach rechts – schneller.',
-            style: XcType.small(c).copyWith(color: muted),
-          ),
-          const SizedBox(height: Gap.s),
           Wrap(
             spacing: Gap.m,
             runSpacing: Gap.xs,
@@ -1316,7 +1360,7 @@ class _TrackLegend extends StatelessWidget {
                       Container(width: 9, height: 12, color: col),
                   ],
                 ),
-                'mindestens – jeder Hebel mit seinem unteren Wert, bis ${_hm(worst)}',
+                'sicher bis ${_hm(worst)}',
               ),
               item(
                 const SizedBox(
@@ -1324,7 +1368,7 @@ class _TrackLegend extends StatelessWidget {
                   height: 12,
                   child: CustomPaint(painter: _HatchPainter()),
                 ),
-                'zusätzlich, wenn alle Hebel voll greifen, bis ${_hm(best)}',
+                'mit allen Hebeln bis ${_hm(best)}',
               ),
               if (hasReference)
                 item(
@@ -1335,7 +1379,7 @@ class _TrackLegend extends StatelessWidget {
                       painter: _MarkPainter(c.onHero, dashed: true),
                     ),
                   ),
-                  'Platz 3 deiner AK, typisches Jahr',
+                  'Platz 3 AK',
                 ),
               item(
                 SizedBox(
@@ -1343,7 +1387,14 @@ class _TrackLegend extends StatelessWidget {
                   height: 14,
                   child: CustomPaint(painter: _MarkPainter(c.action)),
                 ),
-                'deine Zielzeit',
+                'Ziel',
+              ),
+              XcInfo(
+                'Links steht deine Rennzeit, wenn heute Renntag wäre. Jeder Hebel schiebt sie nach rechts, also schneller. '
+                'Farbig: was jeder Hebel mindestens bringt. Schraffiert: was zusätzlich drin ist, wenn alle Hebel voll greifen. '
+                'Die Prozente je Hebel sind Faustregeln, keine Messungen; Schnee und Wachs am Renntag sind offen.',
+                color: muted,
+                size: 16,
               ),
             ],
           ),

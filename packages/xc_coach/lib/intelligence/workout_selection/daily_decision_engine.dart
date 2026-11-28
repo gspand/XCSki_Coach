@@ -729,7 +729,9 @@ class DailyDecisionEngine {
     if (longBlockReason != null) {
       backwardTrace['Wochenplanung lang'] = longBlockReason;
       for (final candidate in candidates.where((c) => !c.isRejected)) {
-        if (candidate.prescription.family == WorkoutFamilyType.longEndurance) {
+        // Long = two hours or more, as in the week planning.
+        if (candidate.prescription.family == WorkoutFamilyType.longEndurance &&
+            candidate.prescription.totalDurationMinutes >= 120) {
           candidate.reject(
             stage: RejectionStage.recoveryContext,
             reason: longBlockReason,
@@ -812,7 +814,8 @@ class DailyDecisionEngine {
         habitual ??
         XcModality.skiSkating;
     // The athlete-facing text compares with the race, not the preference.
-    final raceModality = state.goal?.modality ?? habitual ?? XcModality.skiSkating;
+    final raceModality =
+        state.goal?.modality ?? habitual ?? XcModality.skiSkating;
 
     for (final candidate in candidates.where((c) => !c.isRejected)) {
       final p = candidate.prescription;
@@ -923,6 +926,35 @@ class DailyDecisionEngine {
         ExposureEvidence.none => 0.0,
         ExposureEvidence.unknown => 0.0,
       };
+
+      // E3. Zieldauer aus dem Wochenbudget (XC-UMFANG-1).
+      //
+      // Ohne diesen Term gewann an einem Tag mit zwei Stunden eine
+      // 25-Minuten-Technikeinheit, und die Woche blieb bei der Hälfte des
+      // Budgets. Ruhige Einheiten nahe der Zieldauer rangieren vorn; harte
+      // Einheiten haben ihre Dauer aus der Struktur und erhalten den vollen
+      // Wert, damit der Term nur zwischen ruhigen Einheiten entscheidet.
+      final target = availability.targetMinutes;
+      final hard =
+          p.intendedStimuli.contains(StimulusType.vo2max) ||
+          p.intendedStimuli.contains(StimulusType.threshold) ||
+          p.intendedStimuli.contains(StimulusType.speedNeuromuscular);
+      if (target != null && target >= 20 && hard) {
+        // Neutral: the volume term must not push a needed hard session out.
+        score += 45;
+      } else if (target != null && target >= 20) {
+        final t = target < effectiveAvailableMinutes
+            ? target
+            : effectiveAvailableMinutes;
+        final fit = (1 - (p.totalDurationMinutes - t).abs() / t).clamp(
+          -1.0,
+          1.0,
+        );
+        score += 45 * fit;
+        if (fit > .8 && p.totalDurationMinutes >= 90) {
+          matchReasons.add('Nutzt das Zeitfenster des Tages im Wochenbudget');
+        }
+      }
       if (dose.evidence == ExposureEvidence.unknown) {
         // Nur bei echter Unkenntnis einen Satz — «nicht beobachtet» steht
         // schon in der angepassten Dauer und braucht keine zweite Zeile.

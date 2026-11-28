@@ -162,6 +162,7 @@ class CanonicalTodayService {
     this.minuteCapsOf,
     this.modalityChoiceOf,
     this.classicPreferredOf,
+    this.cycleOf,
     this.profileModalitiesOf,
   });
 
@@ -187,6 +188,18 @@ class CanonicalTodayService {
 
   /// XC-WOCHE-8: the athlete wants to ski much classic on snow days.
   final bool Function(String athleteId)? classicPreferredOf;
+
+  /// Predicted cycle day of [day] for athletes with cycle-aware planning
+  /// (natural cycle, tracking on, adaptation not switched off); else null.
+  final int? Function(String athleteId, CalendarDay day)? cycleOf;
+
+  /// XC-ZYKLUS-1: no hard session on the first two days of menstruation.
+  String? _cycleBlock(String athleteId, CalendarDay day) {
+    final n = cycleOf?.call(athleteId, day);
+    if (n == null || n > 2) return null;
+    return 'Zyklus: Tag $n der Menstruation – die harte Einheit kommt an einem anderen Tag. '
+        'Wenn du dich gut fühlst, kannst du sie trotzdem machen.';
+  }
 
   final AthleteStateService stateService;
   final SqliteTrainingGoalRepository goalRepository;
@@ -394,7 +407,21 @@ class CanonicalTodayService {
         );
         continue;
       }
-      if (_trainingStreak(result, recent) >= 6) {
+      // The streak rest moves onto a fixed rest day of the availability
+      // when that is tomorrow – two rest days in a row cost a training day.
+      final tomorrowRest =
+          goalRepository
+              .availabilityOf(athleteId)
+              ?.weekday(
+                DateTime(
+                  day.year,
+                  day.month,
+                  day.day,
+                ).add(const Duration(days: 1)).weekday,
+              )
+              .restDay ??
+          false;
+      if (_trainingStreak(result, recent) >= 6 && !tomorrowRest) {
         result.add(
           CoachDay(
             day: day,
@@ -424,12 +451,9 @@ class CanonicalTodayService {
         userOverride: specific == null
             ? null
             : UserOverrideContext(preferredModality: specific),
-        intensityBlockReason: _spacingBlock(
-          result,
-          phase,
-          day: day,
-          realIntense: realIntense,
-        ),
+        intensityBlockReason:
+            _spacingBlock(result, phase, day: day, realIntense: realIntense) ??
+            _cycleBlock(athleteId, day),
         longBlockReason:
             _longBlock(result, recent) ??
             _snowLongAhead(athleteId, state, day, dayStart.toUtc()),
@@ -525,7 +549,7 @@ class CanonicalTodayService {
             specific: onDay.any(
               (s) => s.modality.isSkiing && s.movingTimeSeconds >= 600,
             ),
-            long: onDay.any((s) => s.movingTimeSeconds >= 90 * 60),
+            long: onDay.any((s) => s.movingTimeSeconds >= 120 * 60),
           );
         }(),
     ];
@@ -601,12 +625,13 @@ class CanonicalTodayService {
     List<CoachDay> planned,
     List<({int minutes, bool specific, bool long})> recent,
   ) {
-    final lastPlanned = planned.reversed.take(6).any((d) => d.minutes >= 90);
-    final lastReal = recent
-        .take(6 - planned.length.clamp(0, 6))
-        .any((d) => d.long);
-    return lastPlanned || lastReal
-        ? 'Wochenplanung: Eine lange Einheit pro Woche; die nächste folgt frühestens nach sieben Tagen.'
+    // Long = two hours or more; a 90-minute base session is not one. Up to
+    // two per seven days – the long ski weekend (XC-WOCHE-2).
+    final count =
+        planned.reversed.take(6).where((d) => d.minutes >= 120).length +
+        recent.take(6 - planned.length.clamp(0, 6)).where((d) => d.long).length;
+    return count >= 2
+        ? 'Wochenplanung: Höchstens zwei lange Einheiten in sieben Tagen.'
         : null;
   }
 
@@ -740,11 +765,15 @@ class CanonicalTodayService {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
     }
-    return _intenseSpacing({
-      for (final d in before)
-        if (d.isIntense) d.day,
-      ...realIntense,
-    }, day, real: realIntense);
+    return _intenseSpacing(
+      {
+        for (final d in before)
+          if (d.isIntense) d.day,
+        ...realIntense,
+      },
+      day,
+      real: realIntense,
+    );
   }
 
   /// Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
@@ -806,7 +835,11 @@ class CanonicalTodayService {
     final from = today.addDays(-6);
     final sessions = stateService.storage.loadNormalizedSessions(
       athleteId,
-      fromUtcUs: DateTime(from.year, from.month, from.day).microsecondsSinceEpoch,
+      fromUtcUs: DateTime(
+        from.year,
+        from.month,
+        from.day,
+      ).microsecondsSinceEpoch,
       toUtcUs: moment.microsecondsSinceEpoch,
       limit: null,
     );
@@ -914,7 +947,9 @@ class CanonicalTodayService {
       longBlockReason: planned == null
           ? _snowLongAhead(athleteId, state, day, nowUtc)
           : null,
-      intensityBlockReason: _intenseSpacing(measuredIntense, day, real: measuredIntense),
+      intensityBlockReason:
+          _intenseSpacing(measuredIntense, day, real: measuredIntense) ??
+          _cycleBlock(athleteId, day),
     );
     return CanonicalToday(
       state: state,
@@ -969,8 +1004,29 @@ class CanonicalTodayService {
         allowed.contains(XcModality.skiSkating) ||
         allowed.contains(XcModality.skiClassic);
     final hasErcolina = allowed.contains(XcModality.ercolinaDoublePoling);
+    // Budget share of the day: the weekly budget spread over the training
+    // days in proportion to their available time (XC-UMFANG-1).
+    final budget = weeklyBudgetOf?.call(athleteId);
+    int? target;
+    if (budget != null && weekly != null && dayDef != null) {
+      // Rest days of the availability count with 0 minutes.
+      final total = [
+        for (var i = 0; i < 7; i++) weekly.on(day.addDays(i)).minutes,
+      ].fold(0, (a, b) => a + b);
+      if (total > 0) {
+        // A budget close to the available time means: use the time. Long
+        // ski days are still limited by the dose, so short days fill up.
+        target = budget >= total * .75
+            ? dayDef.minutes
+            : math.min(
+                dayDef.minutes,
+                (budget * dayDef.minutes / total).round(),
+              );
+      }
+    }
     return DayAvailability(
       date: nowUtc,
+      targetMinutes: target,
       availableMinutes: dayDef?.minutes ?? 60,
       assumption: dayDef == null
           ? (fromProfile.isNotEmpty

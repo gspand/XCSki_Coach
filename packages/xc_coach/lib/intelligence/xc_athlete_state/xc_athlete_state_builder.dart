@@ -281,6 +281,26 @@ class XCAthleteStateBuilder {
     final modStats = <XcModality, _MutableModalityExposure>{};
     var totalNonSki28d = 0;
 
+    // Die zwölf Monate davor (91–365 Tage) je Modalität; Schnee-Ski-
+    // Techniken zählen gemeinsam, weil die Technik früher oft unbekannt war.
+    bool snow(XcModality m) => m.isSkiing && !m.isErcolina && !m.isRollerSkiing;
+    final previous = <XcModality, List<int>>{};
+    for (final session in sessions) {
+      if (session.rawMetadata['projected'] == true ||
+          session.movingTimeSeconds < 1200 ||
+          !isRunningDoseEvidence(session)) {
+        continue;
+      }
+      final age = asOf.difference(session.startedAtLocal).inDays;
+      if (age <= 90 || age > 365) continue;
+      final key = snow(session.modality)
+          ? XcModality.skiNordicUnknown
+          : session.modality;
+      previous.putIfAbsent(key, () => []).add(session.movingTimeSeconds);
+    }
+    List<int> previousOf(XcModality m) =>
+        previous[snow(m) ? XcModality.skiNordicUnknown : m] ?? const [];
+
     for (final session in sessions) {
       final sessionDate = session.startedAtLocal;
       final ageDays = asOf.difference(sessionDate).inDays;
@@ -406,8 +426,14 @@ class XCAthleteStateBuilder {
       close();
     }
 
+    for (final m in XcModality.values) {
+      if (previousOf(m).isNotEmpty) {
+        modStats.putIfAbsent(m, () => _MutableModalityExposure(m));
+      }
+    }
     final immutableMap = modStats.map(
-      (k, v) => MapEntry(k, v.toImmutable(asOf: asOf)),
+      (k, v) =>
+          MapEntry(k, v.toImmutable(asOf: asOf, previousSeason: previousOf(k))),
     );
 
     return SkiSpecificExposureState(
@@ -1789,7 +1815,10 @@ class _MutableModalityExposure {
   final List<({int start, int end, int moving})> recordings = [];
   DateTime? lastSessionDate;
 
-  SkiModalityExposure toImmutable({DateTime? asOf}) {
+  SkiModalityExposure toImmutable({
+    DateTime? asOf,
+    List<int> previousSeason = const [],
+  }) {
     final daysSinceLast = (asOf != null && lastSessionDate != null)
         ? asOf.difference(lastSessionDate!).inDays
         : null;
@@ -1812,6 +1841,7 @@ class _MutableModalityExposure {
       longestSessionSeconds90d: longestSec90d,
       durationsSeconds90d: List.unmodifiable(durationsSec90d),
       daysSinceLastSession: daysSinceLast,
+      previousSeasonSeconds: List.unmodifiable(previousSeason),
     );
   }
 }

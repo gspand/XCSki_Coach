@@ -41,6 +41,7 @@ class DashboardCockpit extends StatelessWidget {
     this.onAnalysis,
     this.onConnect,
     this.onRecovery,
+    this.onLoad,
     this.lastNight,
   });
 
@@ -52,7 +53,12 @@ class DashboardCockpit extends StatelessWidget {
   final Widget? lastNight;
   final List<PlanDay> week;
   final CalendarDay day;
-  final VoidCallback? onPlan, onState, onAnalysis, onConnect, onRecovery;
+  final VoidCallback? onPlan,
+      onState,
+      onAnalysis,
+      onConnect,
+      onRecovery,
+      onLoad;
 
   @override
   Widget build(BuildContext context) {
@@ -82,11 +88,11 @@ class DashboardCockpit extends StatelessWidget {
           compact: box.maxWidth < 900,
           onPlan: onPlan,
         );
-        final load = _LoadCard(today: today, onOpen: onState);
+        final load = _LoadCard(today: today, onOpen: onLoad ?? onState);
         final volume = _VolumeCard(
           sessions: sessions,
           weekStart: day.weekStart,
-          onOpen: onAnalysis,
+          onOpen: onLoad ?? onAnalysis,
         );
         final recovery = _RecoveryTrends(
           archive: archive,
@@ -201,6 +207,9 @@ class RecoveryTile extends StatelessWidget {
     final measured = values.where((v) => v.$2 != null).toList();
     return _Card(
       kicker: 'ERHOLUNG · LETZTE NACHT',
+      info: status == ObjectiveRecoveryStatus.unknown
+          ? 'Für HRV und Ruhepuls braucht der Coach mindestens 7 Nächte als persönliche Basis.'
+          : 'Vergleich mit deiner Basis der letzten bis zu 28 Nächte.',
       icon: Icons.bedtime_outlined,
       onOpen: measured.isEmpty ? onConnect : (onOpen ?? onConnect),
       openLabel: measured.isEmpty ? 'Garmin-Daten laden' : null,
@@ -224,15 +233,6 @@ class RecoveryTile extends StatelessWidget {
             )
           else
             for (final (m, v) in measured) _Line(m.label, m.show(v), _flag(m)),
-          const Spacer(),
-          Text(
-            status == ObjectiveRecoveryStatus.unknown
-                ? 'Für HRV und Ruhepuls braucht der Coach mindestens 7 Nächte als persönliche Basis.'
-                : 'Vergleich mit deiner Basis der letzten bis zu 28 Nächte.',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: _muted),
-          ),
         ],
       ),
     );
@@ -597,6 +597,9 @@ class _VolumeCard extends StatelessWidget {
       kicker: 'UMFANG · 12 WOCHEN',
       icon: Icons.bar_chart,
       onOpen: onOpen,
+      info: empty == 0
+          ? 'Erfasst aus: $sources.'
+          : '$empty von 12 Wochen ohne Aufzeichnung (schraffiert). Erfasst aus: ${sources.isEmpty ? 'keiner Quelle' : sources}. Training ohne Uhr oder Import fehlt hier.',
       trailing: Text(
         '${total.toStringAsFixed(1).replaceFirst('.', ',')} h',
         style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
@@ -615,15 +618,6 @@ class _VolumeCard extends StatelessWidget {
             spacing: 10,
             runSpacing: 2,
             children: [for (final g in groups) _Legend(g.$2, g.$1)],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            empty == 0
-                ? 'Erfasst aus: $sources.'
-                : '$empty von 12 Wochen ohne Aufzeichnung (schraffiert). Erfasst aus: ${sources.isEmpty ? 'keiner Quelle' : sources}. Training ohne Uhr oder Import fehlt hier.',
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: empty > 2 ? _warn : _muted),
           ),
         ],
       ),
@@ -954,7 +948,11 @@ class _Card extends StatelessWidget {
     this.openLabel,
     this.trailing,
     this.expand = true,
+    this.info,
   });
+
+  /// Method and source, behind an ⓘ instead of a footnote.
+  final String? info;
   final bool expand;
   final String kicker;
   final IconData icon;
@@ -996,6 +994,7 @@ class _Card extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (info case final i?) XcInfo(i, size: 15),
                   if (trailing case final t?) Flexible(child: t),
                   if (onOpen != null && openLabel != null) ...[
                     const SizedBox(width: 6),

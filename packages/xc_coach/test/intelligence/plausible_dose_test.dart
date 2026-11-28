@@ -357,10 +357,11 @@ void main() {
   group('Die Regel selbst', () {
     test('Fortschritt ist eine Stufe des Katalogs, kein Faktor', () {
       // Die Stufen stehen in der Bibliothek, nicht in einer Formel. Skating
-      // bietet 45, 50, 60, 65, 75, 80, 120, 150 und 180 Minuten.
+      // bietet 45, 50, 60, 65, 75, 80, 90, 120, 150 und 180 Minuten.
       expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 50);
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 80), 90);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 80),
+        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 90),
         120,
       );
       // Die Ercolina-Stufen kommen jetzt aus der Geraetebibliothek: nach 45
@@ -440,6 +441,37 @@ void main() {
 
     test('die Regel ist versioniert', () {
       expect(modalityDoseModelVersion, 'giulia-modality-dose-v1');
+    });
+  });
+
+  group('Wiedereinstieg nach der Saisonpause', () {
+    // Letzter Winter: 6 Skating-Einheiten bis 3 h, vor 200–230 Tagen;
+    // seither keine Skieinheit.
+    List<NormalizedSession> lastWinter() => [
+      for (final (i, m) in [180, 170, 150, 120, 120, 90].indexed)
+        for (final s in sessionsOf(XcModality.skiSkating, [m]))
+          s.copyWith(
+            id: 'winter_$i',
+            sourceId: 'winter_$i',
+            startedAtUtcUs: _asOf
+                .subtract(Duration(days: 200 + i * 5))
+                .microsecondsSinceEpoch,
+          ),
+    ];
+
+    test('der letzte Winter trägt die Dosis, mit drei Vierteln', () {
+      final dose = doseOf(stateWith(lastWinter()), XcModality.skiSkating);
+      // Zweitlängste 170 min, drei Viertel 128 → Stufe 120.
+      expect(dose.ceilingMinutes, 120);
+      expect(dose.reason, contains('Wiedereinstieg'));
+    });
+
+    test('ohne Vorgeschichte bleibt die Einstiegsdosis', () {
+      final dose = doseOf(stateWith(const []), XcModality.skiSkating);
+      expect(
+        dose.ceilingMinutes,
+        ModalityDoseModel.entryMinutesFor(XcModality.skiSkating),
+      );
     });
   });
 }

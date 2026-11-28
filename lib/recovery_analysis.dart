@@ -359,10 +359,20 @@ class RecoveryAnalysisView extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: Gap.xs),
-                    Text(
-                      '${_date(a.start)} – ${_date(a.end)} · Garmin · Normalbereich = Mittel ± 1 Standardabweichung '
-                      'der 60 Tage bis gestern (wie auf Heute), ab 14 Messungen',
-                      style: XcType.small(c),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${_date(a.start)} – ${_date(a.end)} · Garmin',
+                            style: XcType.small(c),
+                          ),
+                        ),
+                        const XcInfo(
+                          'Normalbereich = Mittel ± 1 Standardabweichung der 60 Tage bis gestern (wie auf Heute), '
+                          'ab 14 Messungen. Fehlende Nächte bleiben Lücken.',
+                          size: 16,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: Gap.m),
                     _StatusHero(analysis: a),

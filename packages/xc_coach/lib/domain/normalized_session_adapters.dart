@@ -31,17 +31,22 @@ class EvidenceBasedModalityClassifier {
     ClassificationProvenance provenance,
   })
   classify({required String sport, required String title}) {
-    final s = sport.trim().toLowerCase();
+    // Garmin type keys carry a '_ws' suffix for winter sports
+    // ('skate_skiing_ws'); without it they match the plain keys.
+    final s = sport.trim().toLowerCase().replaceFirst(RegExp(r'_ws$'), '');
     final t = ' ${title.trim().toLowerCase()} ';
 
-    // 1. Radsport
+    // 1. Radsport (Strava: Ride, VirtualRide …; Garmin: road_biking,
+    // mountain_biking, gravel_cycling, indoor_cycling, virtual_ride …)
     if (s == 'ride' ||
         s == 'virtualride' ||
+        s == 'virtual_ride' ||
         s == 'gravelride' ||
         s == 'mountainbikeride' ||
         s == 'ebikeride' ||
         s.contains('cycl') ||
         s.contains('bike') ||
+        s.contains('biking') ||
         s.contains('rad')) {
       return (
         modality: XcModality.cycling,
@@ -56,7 +61,9 @@ class EvidenceBasedModalityClassifier {
         s.contains('running') ||
         (s.contains('lauf') && !s.contains('langlauf')) ||
         s == 'walk' ||
-        s == 'hike') {
+        s == 'hike' ||
+        s == 'walking' ||
+        s == 'hiking') {
       return (
         modality: XcModality.running,
         technique: XcTechnique.unknown,
@@ -71,6 +78,32 @@ class EvidenceBasedModalityClassifier {
         s.contains('kraft')) {
       return (
         modality: XcModality.strength,
+        technique: XcTechnique.unknown,
+        provenance: ClassificationProvenance.explicitSourceMetadata,
+      );
+    }
+
+    // 3b. Ausdauersport ohne Langlaufbezug: zählt im Umfang, nicht als
+    // Dosis einer Langlauf-Modalität (Skitour, Bergsteigen, Schwimmen …).
+    const otherEndurance = {
+      'backcountry_skiing',
+      'backcountry_skiing_snowboarding',
+      'resort_skiing_snowboarding',
+      'resort_skiing',
+      'mountaineering',
+      'lap_swimming',
+      'open_water_swimming',
+      'swimming',
+      'rowing',
+      'rowing_v2',
+      'indoor_rowing',
+      'multi_sport',
+      'snow_shoe',
+      'inline_skating',
+    };
+    if (otherEndurance.contains(s)) {
+      return (
+        modality: XcModality.other,
         technique: XcTechnique.unknown,
         provenance: ClassificationProvenance.explicitSourceMetadata,
       );
@@ -189,7 +222,7 @@ class EvidenceBasedModalityClassifier {
       }
     }
 
-    // 5. Unbekannte oder sonstige Sportart
+    // 6. Unbekannte oder sonstige Sportart
     return (
       modality: XcModality.unknown,
       technique: XcTechnique.unknown,
@@ -503,5 +536,11 @@ bool isRunningDoseEvidence(NormalizedSession session) {
   if (session.modality != XcModality.running) return true;
   final raw = session.rawMetadata['originalSportType'];
   if (raw is! String) return true;
-  return !const {'hike', 'walk', 'snowshoe'}.contains(raw.toLowerCase());
+  return !const {
+    'hike',
+    'walk',
+    'snowshoe',
+    'hiking',
+    'walking',
+  }.contains(raw.toLowerCase());
 }

@@ -116,6 +116,7 @@ void main() {
     final p = PerformanceProfile.of(s, _jan, day, today, plan, estimate, 8400);
     final byName = {for (final a in p.abilities) a.name: a};
     expect(byName.keys, [
+      'Umfang',
       'Aerobe Kapazität',
       'Grundlage',
       'Skitechnik',
@@ -198,7 +199,10 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Fähigkeiten: Ist und Soll'), findsOneWidget);
+    expect(
+      find.textContaining('Fähigkeiten: Ist und Soll', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('Aerobe Kapazität'), findsOneWidget);
     await tester.ensureVisible(find.text('Alternativen'));
     await tester.tap(find.text('Alternativen'));

@@ -18,6 +18,7 @@ import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
+import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart';
 
 import 'coach_plan.dart';
 import 'garmin_personal.dart';
@@ -111,6 +112,70 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  final _cycleCache = <String, (DateTime, CycleContext)>{};
+
+  /// Forget the cached cycle context after new cycle data.
+  void cycleChanged(String athlete) {
+    _cycleCache.remove(athlete);
+    today.invalidate(athlete);
+  }
+
+  /// Cycle-aware planning (XC-ZYKLUS-1); on by default, the athlete can
+  /// switch it off.
+  bool cycleAdapt(String athlete) =>
+      platform.appState('xc.pref.$athlete.cycleAdapt') != '0';
+
+  void setCycleAdapt(String athlete, bool value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.cycleAdapt',
+      value: value ? '1' : '0',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// Predicted cycle day and phase of [day] for a natural cycle with
+  /// tracking on; null otherwise. Projects the last period forward with the
+  /// typical cycle length.
+  ({int day, String phase, bool predicted})? cycleOn(
+    String athlete,
+    CalendarDay day,
+  ) {
+    final cached = _cycleCache[athlete];
+    final ctx =
+        cached != null &&
+            DateTime.now().difference(cached.$1) < const Duration(seconds: 30)
+        ? cached.$2
+        : (_cycleCache[athlete] = (
+            DateTime.now(),
+            state.buildFemaleAthleteContext(athleteId: athlete).cycleContext,
+          )).$2;
+    if (!ctx.isTrackingActive ||
+        ctx.hormonalStatus != HormonalStatus.naturalCycle) {
+      return null;
+    }
+    final start = ctx.lastBleedingStart;
+    if (start == null) return null;
+    final length = (ctx.averageCycleLengthDays ?? 28).round().clamp(21, 40);
+    final since = CalendarDay(
+      start.year,
+      start.month,
+      start.day,
+    ).daysUntil(day);
+    if (since < 0) return null;
+    final n = since % length + 1;
+    final phase = n <= 5
+        ? 'Menstruation'
+        : n <= length - 15
+        ? 'Follikelphase'
+        : n <= length - 12
+        ? 'um den Eisprung'
+        : n <= length - 4
+        ? 'Lutealphase'
+        : 'vor der Menstruation';
+    return (day: n, phase: phase, predicted: since >= length);
+  }
+
   XcModality? chosenModality(String athlete, CalendarDay day) {
     final key = platform.appState('xc.choice.$athlete.${day.key}');
     return XcModality.values.where((m) => m.key == key).firstOrNull;
@@ -139,6 +204,8 @@ class CoachStore {
       return XcModality.values.where((m) => m.key == key).firstOrNull;
     },
     classicPreferredOf: classicPreferred,
+    cycleOf: (athlete, day) =>
+        cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     profileModalitiesOf: (athlete) => {
       for (final sport in AthleteProfileRepository(db).load(athlete).sports)
         ...switch (sport) {

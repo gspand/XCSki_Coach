@@ -462,6 +462,18 @@ class WorkoutFamily {
           terrainGuidance:
               'Flaches bis leicht kupiertes Gelände; Anstiege drosseln.',
         ),
+        WorkoutVariant(
+          id: '90m',
+          name: 'Skating Grundlagenausdauer (90 min)',
+          totalDurationMinutes: 90,
+          warmupMinutes: 10,
+          workMinutes: 70,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 70 min gleichmäßig in Zone 2 mit sauberer Technik, alle 20–30 min trinken, 10 min Auslaufen.',
+          terrainGuidance:
+              'Kupierte Spur; Anstiege mit hoher Frequenz locker nehmen.',
+        ),
       ],
     ),
     WorkoutFamily(

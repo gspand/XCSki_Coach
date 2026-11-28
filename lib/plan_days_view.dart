@@ -168,6 +168,29 @@ class CoachPlanView extends StatelessWidget {
                               refresh(() {});
                             },
                           ),
+                          if (store.cycleOn(athlete, day) != null ||
+                              !store.cycleAdapt(athlete))
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.water_drop_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Zyklusangepasst planen'),
+                              tooltip:
+                                  'An den ersten beiden Tagen der Menstruation plant der Coach keine harte Einheit. '
+                                  'Zyklusdaten aus Garmin oder deinen Einträgen.',
+                              selected: store.cycleAdapt(athlete),
+                              selectedColor: c.lactate.withValues(alpha: .16),
+                              side: BorderSide(
+                                color: store.cycleAdapt(athlete)
+                                    ? c.lactate
+                                    : c.line,
+                              ),
+                              onSelected: (v) {
+                                store.setCycleAdapt(athlete, v);
+                                refresh(() {});
+                              },
+                            ),
                         ],
                       ),
                       for (final MapEntry(key: monday, value: days)
@@ -184,6 +207,7 @@ class CoachPlanView extends StatelessWidget {
                           today: day,
                           narrow: narrow,
                           history: (d) => store.plan.history(athlete, d),
+                          cycle: (d) => store.cycleOn(athlete, d),
                           onSchedule: onSchedule,
                           onAlternative: (d) async {
                             if (await showAlternatives(
@@ -245,7 +269,11 @@ class _WeekCard extends StatelessWidget {
     required this.history,
     required this.onSchedule,
     required this.onAlternative,
+    this.cycle,
   });
+
+  /// Cycle day and phase of a day, for cycle-aware planning.
+  final ({int day, String phase, bool predicted})? Function(CalendarDay)? cycle;
   final String label;
   final CalendarDay monday;
   final List<PlanDay> days;
@@ -364,6 +392,7 @@ class _WeekCard extends StatelessWidget {
               onAlternative: d.day.isBefore(today)
                   ? null
                   : () => onAlternative(d),
+              cycle: cycle?.call(d.day),
             ),
           ],
         ],
@@ -416,7 +445,9 @@ class _PlanDayRow extends StatefulWidget {
     required this.history,
     required this.onSchedule,
     this.onAlternative,
+    this.cycle,
   });
+  final ({int day, String phase, bool predicted})? cycle;
   final PlanDay day;
   final bool isToday, narrow;
   final List<PlanDay> Function() history;
@@ -519,6 +550,12 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             if (d.modality != null && !d.isRest)
                               _Chip(d.modality!, c.muted),
                             if (d.fixed) _Chip('selbst eingetragen', c.power),
+                            if (widget.cycle case final z?)
+                              _Chip(
+                                'Zyklustag ${z.day} · ${z.phase}',
+                                c.lactate,
+                                icon: Icons.water_drop_outlined,
+                              ),
                           ],
                         ),
                         if (targets != null && targets.isNotEmpty) ...[

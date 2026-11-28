@@ -48,9 +48,14 @@ class DayAvailability {
     this.hasRunningShoes = true,
     this.preferredModality,
     this.minuteCaps = const {},
+    this.targetMinutes,
   });
 
   final DateTime date;
+
+  /// Zieldauer des Tages aus Wochenbudget und Verfügbarkeit. Ein Richtwert
+  /// für ruhige Einheiten, keine Pflicht: Die Dosis begrenzt weiterhin.
+  final int? targetMinutes;
 
   /// Personal upper limits per modality, e.g. indoor cycling at most 90 min.
   final Map<XcModality, int> minuteCaps;
@@ -109,6 +114,7 @@ class DayAvailability {
     bool? hasBike,
     bool? hasRunningShoes,
     XcModality? preferredModality,
+    int? targetMinutes,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -123,6 +129,7 @@ class DayAvailability {
       hasRunningShoes: hasRunningShoes ?? this.hasRunningShoes,
       preferredModality: preferredModality ?? this.preferredModality,
       minuteCaps: minuteCaps,
+      targetMinutes: targetMinutes ?? this.targetMinutes,
     );
   }
 
