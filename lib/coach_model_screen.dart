@@ -231,6 +231,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
           ),
         Text(_coverage(snap), style: _muted),
         Text(_volume(snap), style: _muted),
+        Text(_response(snap), style: _muted),
+        Text(_adaptation(snap), style: _muted),
         Text(
           'Bereitschaft: ${(snap.document['readiness'] as Map)['label']} · '
           '${((snap.document['readiness'] as Map)['signals'] as List).join(' · ')}',
@@ -316,6 +318,37 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
         '${v['historyKnown'] == true ? 'Grenze für 7 Tage ${h(v['capMinutes'])}' : 'keine Steigerungsgrenze (Historie unvollständig)'}'
         '${v['budgetMinutes'] == null ? '' : ' (Budget ${h(v['budgetMinutes'])})'}, '
         'geplant ${h(v['plannedNext7Minutes'])}. ${v['rule']}.';
+  }
+
+  /// XC-REAKTION-1: was der Coach aus deinen eigenen Nächten gelernt hat.
+  static String _response(AthleteModelSnapshot snap) {
+    final r = (snap.document['response'] as Map?)?.cast<String, dynamic>();
+    if (r == null || (r['nights'] as num? ?? 0) == 0) {
+      return 'Eigene Trainingsreaktion: keine nächtlichen HRV-Werte – noch nichts gelernt.';
+    }
+    final findings = [
+      for (final f in (r['findings'] as List).cast<Map>())
+        if (f['verdict'] != 'insufficient') f['summary'] as String,
+    ];
+    final effects = [
+      if (r['intenseNeedsThirdEasyDay'] == true)
+        'nach intensiven Tagen drei lockere Tage',
+      if (r['longNeedsEasyNextDay'] == true)
+        'nach langen Tagen kein intensiver Reiz',
+    ];
+    return 'Eigene Trainingsreaktion (${r['nights']} Nächte ${r['from']} bis ${r['to']}, '
+        'ab ${r['minimumN']} Fällen, bedeutsam ab ${r['swcSd'].toString().replaceAll('.', ',')} SD): '
+        '${findings.isEmpty ? 'noch kein belastbarer Befund' : findings.join('; ')}. '
+        'Wirkung auf den Plan: ${effects.isEmpty ? 'keine (Regeln für alle gelten)' : effects.join(', ')}.';
+  }
+
+  /// XC-REAKTION-2: Fitnessmarker und was bei dir messbar wirkt.
+  static String _adaptation(AthleteModelSnapshot snap) {
+    final a = (snap.document['adaptation'] as Map?)?.cast<String, dynamic>();
+    if (a == null) return '';
+    return 'Eigene Trainingswirkung: '
+        '${(a['statements'] as List).cast<String>().join('; ')}. '
+        'Beobachtung über Blöcke, kein Experiment; noch ohne Planwirkung.';
   }
 
   static String _coverage(AthleteModelSnapshot snap) {

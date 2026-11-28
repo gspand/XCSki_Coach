@@ -235,6 +235,13 @@ class CoachStore {
         sleepSeconds: HealthMeasure.sleep.series(garmin, day, days: 29),
       );
     },
+    recoveryHistoryOf: (athlete, end, days) {
+      final garmin = GarminArchive(this, athlete);
+      return (
+        hrvMs: HealthMeasure.hrv.series(garmin, end, days: days),
+        restingHr: HealthMeasure.pulse.series(garmin, end, days: days),
+      );
+    },
   );
 
   List<AthleteSummary> get athletes => platform

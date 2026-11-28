@@ -24,6 +24,8 @@ import '../domain/xc_modality.dart';
 import '../domain/platform.dart';
 import '../intelligence/female_athlete/cycle_evidence_engine.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
+import '../intelligence/load/load_calculator.dart';
+import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/planning/planning_models.dart';
 import '../intelligence/technique/technique_model.dart';
 import '../intelligence/xc_athlete_state/device_day_reader.dart';
@@ -166,6 +168,95 @@ class AthleteStateService {
       ),
     );
   }
+
+  /// Je Kalendertag ab [from] bis vor [toUtc]: Trainingsminuten
+  /// (parallele Aufzeichnungen einmal) und ob ein echter intensiver Reiz
+  /// klassifiziert wurde – mit derselben Klassifikation wie der
+  /// Athletenzustand. `known` heißt: Einheit aufgezeichnet oder laut Uhr
+  /// trainingsfrei; alle anderen Tage fehlen in der Rückgabe.
+  Map<CalendarDay, ({int minutes, bool intense})> trainingDays(
+    String athleteId, {
+    required CalendarDay from,
+    required DateTime toUtc,
+  }) {
+    const intenseTypes = {
+      StimulusType.vo2max,
+      StimulusType.threshold,
+      StimulusType.speedNeuromuscular,
+      StimulusType.doublePolingPower,
+      StimulusType.raceSpecific,
+    };
+    final fromLocal = DateTime(from.year, from.month, from.day);
+    final sessions = trainingSessions(
+      storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: fromLocal.microsecondsSinceEpoch,
+        toUtcUs: toUtc.microsecondsSinceEpoch,
+        limit: null,
+      ),
+    ).where((s) => s.eligibleForCoach && s.plausibleDurationForCoach);
+    final classification = const XCAthleteStateBuilder()
+        .classificationPhysiology(
+          profile: _loadPhysiology(athleteId, toUtc.microsecondsSinceEpoch),
+          diagnostics: _loadDiagnostics(athleteId),
+          asOf: toUtc,
+        );
+    const calculator = LoadCalculator();
+    final days = <CalendarDay, ({int minutes, bool intense})>{};
+    for (final s in sessions) {
+      final day = CalendarDay.ofLocal(s.startedAtLocal);
+      final ledger = calculator.calculateStimuli(
+        s,
+        physiology: classification.physiology,
+        allowGenericHeartRateReference: classification.individualMaxHr,
+      );
+      final intense = ledger.stimuli.any(
+        (t) => t.isObserved && intenseTypes.contains(t.type),
+      );
+      final before = days[day];
+      days[day] = (
+        minutes: (before?.minutes ?? 0) + s.movingTimeSeconds ~/ 60,
+        intense: (before?.intense ?? false) || intense,
+      );
+    }
+    final lookback = fromLocal.difference(toUtc.toLocal()).inDays.abs() + 1;
+    for (final d in readDeviceObservedRestDays(
+      database,
+      athleteId: athleteId,
+      asOf: toUtc,
+      lookbackDays: lookback,
+    )) {
+      final day = CalendarDay(d.year, d.month, d.day);
+      if (day.compareTo(from) < 0) continue;
+      days.putIfAbsent(day, () => (minutes: 0, intense: false));
+    }
+    return days;
+  }
+
+  /// Radfahrten ab 30 min mit Durchschnittsleistung und -puls (zugelassene
+  /// Quellen, parallele Aufzeichnungen einmal) für XC-REAKTION-2.
+  List<({CalendarDay day, double watts, double heartRate})> powerRides(
+    String athleteId, {
+    required CalendarDay from,
+    required DateTime toUtc,
+  }) => [
+    for (final s in trainingSessions(
+      storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(from.year, from.month, from.day)
+            .microsecondsSinceEpoch,
+        toUtcUs: toUtc.microsecondsSinceEpoch,
+        limit: null,
+      ),
+    ))
+      if (s.eligibleForCoach &&
+          s.plausibleDurationForCoach &&
+          s.modality == XcModality.cycling &&
+          s.movingTimeSeconds >= 1800)
+        if ((s.externalMetrics.averagePowerWatt, s.internalMetrics.averageHeartRateBpm)
+            case (final w?, final h?) when w > 0 && h > 0)
+          (day: CalendarDay.ofLocal(s.startedAtLocal), watts: w, heartRate: h),
+  ];
 
   AthletePhysiologyState _loadPhysiology(String athleteId, int asOfUtcUs) {
     final platform = PlatformRepository(database);

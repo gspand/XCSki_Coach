@@ -28,7 +28,7 @@ import '../intelligence/xc_athlete_state/athlete_capacity_state.dart';
 import '../intelligence/xc_athlete_state/device_vo2_reader.dart';
 import 'canonical_today.dart';
 
-const athleteModelVersion = 'athlete-model-1';
+const athleteModelVersion = 'athlete-model-2';
 
 /// Wie belastbar die numerische Rennprognose durch den Zustand gestützt ist.
 enum ForecastEvidenceLevel {
@@ -237,6 +237,8 @@ class AthleteModelService {
           },
       ],
       'readiness': readiness.toJson(),
+      'response': today.responseProfile(athleteId, now: moment).toJson(),
+      'adaptation': today.adaptationProfile(athleteId, now: moment).toJson(),
       'volume': {
         'chronicWeeklyMinutes': vol.chronicWeeklyMinutes,
         if (vol.capMinutes != null) 'capMinutes': vol.capMinutes,

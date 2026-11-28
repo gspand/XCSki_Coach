@@ -54,6 +54,8 @@ import '../intelligence/workout_selection/workout_prescription.dart';
 import '../intelligence/training_need/need_types.dart';
 import '../intelligence/workout_selection/intensity_prescription.dart';
 import '../intelligence/load/stimulus_models.dart';
+import '../intelligence/response/aerobic_adaptation.dart';
+import '../intelligence/response/training_response.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import 'athlete_state_service.dart';
 
@@ -160,6 +162,7 @@ class CanonicalTodayService {
     this.engine = const DailyDecisionEngine(),
     this.needEngine = const TrainingNeedEngine(),
     this.recoveryOf,
+    this.recoveryHistoryOf,
     this.weeklyBudgetOf,
     this.minuteCapsOf,
     this.modalityChoiceOf,
@@ -175,6 +178,15 @@ class CanonicalTodayService {
   /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
   final ObjectiveRecoveryContext? Function(String athleteId, CalendarDay day)?
   recoveryOf;
+
+  /// Nächtliche HRV (ms) und Ruhepuls (bpm) der [days] Tage bis [end],
+  /// ältester zuerst, null = keine Messung. Grundlage von XC-REAKTION-1.
+  final ({List<double?> hrvMs, List<double?> restingHr}) Function(
+    String athleteId,
+    CalendarDay end,
+    int days,
+  )?
+  recoveryHistoryOf;
 
   /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
   /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
@@ -230,12 +242,77 @@ class CanonicalTodayService {
   }
 
   void invalidate(String athleteId) {
+    _responseMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _adaptationMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
 
   final Map<String, int> _generation = {};
+
+  /// Zeitraum, aus dem die individuelle Reaktion gelernt wird.
+  static const responseLookbackDays = 1095;
+
+  final Map<String, TrainingResponseProfile> _responseMemo = {};
+  final Map<String, AdaptationProfile> _adaptationMemo = {};
+
+  /// XC-REAKTION-2: Fitnessmarker (Rad-Leistung beim Referenzpuls), sein
+  /// Trend und der Zusammenhang mit Umfang und Intensität des Blocks davor.
+  AdaptationProfile adaptationProfile(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}';
+    if (_adaptationMemo[key] case final cached?) return cached;
+    final from = today.addDays(1 - responseLookbackDays);
+    final end = DateTime(today.year, today.month, today.day).toUtc();
+    return _adaptationMemo[key] = AdaptationModel.analyse(
+      rides: [
+        for (final r in stateService.powerRides(athleteId, from: from, toUtc: end))
+          EfficiencyRide(day: r.day, watts: r.watts, heartRate: r.heartRate),
+      ],
+      training: stateService.trainingDays(athleteId, from: from, toUtc: end),
+      today: today,
+      from: from,
+    );
+  }
+
+  /// XC-REAKTION-1: die aus eigenen Nächten gelernte Reaktion auf ruhige,
+  /// lockere, lange und intensive Tage. Ohne Erholungsdaten leer.
+  TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}';
+    if (_responseMemo[key] case final cached?) return cached;
+    final history = recoveryHistoryOf?.call(
+      athleteId,
+      today,
+      responseLookbackDays,
+    );
+    if (history == null) return _responseMemo[key] = TrainingResponseProfile.empty;
+    final from = today.addDays(1 - responseLookbackDays);
+    final training = stateService.trainingDays(
+      athleteId,
+      from: from,
+      toUtc: DateTime(today.year, today.month, today.day).toUtc(),
+    );
+    final days = [
+      for (var i = 0; i < responseLookbackDays; i++)
+        () {
+          final day = from.addDays(i);
+          final t = training[day];
+          return ResponseDay(
+            day: day,
+            minutes: t?.minutes ?? 0,
+            intense: t?.intense ?? false,
+            known: t != null,
+            hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
+            restingHr: i < history.restingHr.length ? history.restingHr[i] : null,
+          );
+        }(),
+    ];
+    return _responseMemo[key] = TrainingResponseModel.analyse(days);
+  }
 
   /// Zählt neue Daten seit dem Start; ein gespeicherter Plan wird neu
   /// gerechnet, sobald sich der Wert ändert.
@@ -270,6 +347,7 @@ class CanonicalTodayService {
     // it is in the load history, and its real minutes count for the budget.
     final doneToday = _doneToday(athleteId, today, moment);
     final realIntense = realIntenseDays(athleteId, first.state, today, moment);
+    final response = responseProfile(athleteId, now: moment);
     var assessmentPlanned = false;
     int counted(CoachDay d) =>
         d.day == today && doneToday > 0 ? doneToday : d.minutes;
@@ -373,9 +451,6 @@ class CanonicalTodayService {
         projected: projected,
       );
       final needs = needEngine.evaluate(state: state);
-      var availability = _availabilityOf(athleteId, day, dayStart.toUtc());
-      final offeredMinutes = availability.availableMinutes;
-      final cap = phase.minuteFactor;
       final userBudget = weeklyBudgetOf?.call(athleteId);
       final progression = historyKnown
           ? _progressionCap(realBefore, result, counted, today, day)
@@ -384,6 +459,16 @@ class CanonicalTodayService {
           progression != null &&
           (userBudget == null || progression < userBudget);
       final budget = progressionBinds ? progression : userBudget;
+      // Die Grenze verteilt sich wie das Budget anteilig auf die Tage
+      // (XC-UMFANG-1): lockere Einheiten werden kürzer, harte bleiben.
+      var availability = _availabilityOf(
+        athleteId,
+        day,
+        dayStart.toUtc(),
+        weeklyBudget: budget,
+      );
+      final offeredMinutes = availability.availableMinutes;
+      final cap = phase.minuteFactor;
       final left = budget == null
           ? null
           : budget -
@@ -480,6 +565,8 @@ class CanonicalTodayService {
                   phase,
                   day: day,
                   realIntense: realIntense,
+                  response: response,
+                  realMinutes: realBefore,
                 ) ==
                 null) {
           assessmentPlanned = true;
@@ -519,7 +606,14 @@ class CanonicalTodayService {
             ? null
             : UserOverrideContext(preferredModality: specific),
         intensityBlockReason:
-            _spacingBlock(result, phase, day: day, realIntense: realIntense) ??
+            _spacingBlock(
+              result,
+              phase,
+              day: day,
+              realIntense: realIntense,
+              response: response,
+              realMinutes: realBefore,
+            ) ??
             _cycleBlock(athleteId, day),
         longBlockReason:
             _longBlock(result, recent) ??
@@ -840,19 +934,44 @@ class CanonicalTodayService {
     CoachPhase phase, {
     required CalendarDay day,
     Map<CalendarDay, Set<StimulusEvidenceSource>> realIntense = const {},
+    TrainingResponseProfile response = TrainingResponseProfile.empty,
+    Map<CalendarDay, int> realMinutes = const {},
   }) {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
     }
     return _intenseSpacing(
-      {
-        for (final d in before)
-          if (d.isIntense) d.day,
-        ...realIntense.keys,
-      },
-      day,
-      real: realIntense,
-    );
+          {
+            for (final d in before)
+              if (d.isIntense) d.day,
+            ...realIntense.keys,
+          },
+          day,
+          real: realIntense,
+          response: response,
+        ) ??
+        _learnedLongBlock(
+          response,
+          day,
+          {
+            for (final d in before)
+              if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
+            for (final e in realMinutes.entries)
+              if (e.value >= TrainingResponseModel.longMinutes) e.key,
+          },
+        );
+  }
+
+  /// XC-REAKTION-1: Belasten lange Tage den Athleten nachweislich bis zum
+  /// nächsten Morgen, folgt auf einen langen Tag kein intensiver Reiz.
+  static String? _learnedLongBlock(
+    TrainingResponseProfile response,
+    CalendarDay day,
+    Set<CalendarDay> longDays,
+  ) {
+    if (!response.longNeedsEasyNextDay) return null;
+    if (!longDays.contains(day.addDays(-1))) return null;
+    return 'Wochenplanung: ${response.longReason}';
   }
 
   /// Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
@@ -863,10 +982,23 @@ class CanonicalTodayService {
     Set<CalendarDay> intense,
     CalendarDay day, {
     Map<CalendarDay, Set<StimulusEvidenceSource>> real = const {},
+    TrainingResponseProfile response = TrainingResponseProfile.empty,
   }) {
     bool within(CalendarDay d, int days) {
       final gap = d.daysUntil(day);
       return gap >= 1 && gap <= days;
+    }
+
+    // XC-REAKTION-1: Ist die eigene HRV zwei Tage nach intensiven Einheiten
+    // noch bedeutsam gesenkt, folgt ein dritter lockerer Tag.
+    if (response.intenseNeedsThirdEasyDay &&
+        !intense.any((d) => within(d, 2))) {
+      final third = intense.where((d) => d.daysUntil(day) == 3).firstOrNull;
+      if (third != null) {
+        return 'Wochenplanung: Am ${_dayLabel(third)} war ein intensiver Tag'
+            '${real.containsKey(third) ? ' (${intensityBasis(real[third]!)})' : ' (geplant)'}. '
+            '${response.intenseReason}';
+      }
     }
 
     // Jüngster Tag zuerst.
@@ -1212,7 +1344,25 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final needs = needEngine.evaluate(state: state);
-    final availability = _availabilityOf(athleteId, day, nowUtc);
+    final userBudget = weeklyBudgetOf?.call(athleteId);
+    final progression = _historyKnown(state)
+        ? _progressionCap(
+            _realMinutesBefore(athleteId, day),
+            const [],
+            (d) => d.minutes,
+            day,
+            day,
+          )
+        : null;
+    final availability = _availabilityOf(
+      athleteId,
+      day,
+      nowUtc,
+      weeklyBudget: progression != null &&
+              (userBudget == null || progression < userBudget)
+          ? progression
+          : userBudget,
+    );
     final planned = planRepository
         .planOf(athleteId, from: day, to: day)
         .workouts
@@ -1228,6 +1378,7 @@ class CanonicalTodayService {
       for (final e in realIntenseDays(athleteId, state, day, moment).entries)
         if (e.key != day) e.key: e.value,
     };
+    final response = responseProfile(athleteId, now: moment);
     final decision = engine.decide(
       state: state,
       needResult: needs,
@@ -1244,7 +1395,12 @@ class CanonicalTodayService {
             realIntense.keys.toSet(),
             day,
             real: realIntense,
+            response: response,
           ) ??
+          _learnedLongBlock(response, day, {
+            for (final e in _realMinutesBefore(athleteId, day).entries)
+              if (e.value >= TrainingResponseModel.longMinutes) e.key,
+          }) ??
           _cycleBlock(athleteId, day),
     );
     return CanonicalToday(
@@ -1265,6 +1421,7 @@ class CanonicalTodayService {
     CalendarDay day,
     DateTime nowUtc, {
     bool ignoreChoice = false,
+    int? weeklyBudget,
   }) {
     final weekly = goalRepository.availabilityOf(athleteId);
     final dayDef = weekly?.on(day);
@@ -1302,7 +1459,7 @@ class CanonicalTodayService {
     final hasErcolina = allowed.contains(XcModality.ercolinaDoublePoling);
     // Budget share of the day: the weekly budget spread over the training
     // days in proportion to their available time (XC-UMFANG-1).
-    final budget = weeklyBudgetOf?.call(athleteId);
+    final budget = weeklyBudget ?? weeklyBudgetOf?.call(athleteId);
     int? target;
     if (budget != null && weekly != null && dayDef != null) {
       // Rest days of the availability count with 0 minutes.

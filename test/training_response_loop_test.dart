@@ -1,0 +1,227 @@
+// XC-REAKTION-1 im echten Planer: Dieselben Trainingsdaten, nur die
+// gemessene Erholungsreaktion unterscheidet sich. Lernt der Coach eine
+// anhaltend gesenkte HRV nach intensiven Tagen, ändert sich der Plan
+// kausal – und nur für diesen Athleten.
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/platform.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/response/training_response.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+
+const _jan = 'own-athlete';
+const _karina = 'karina-puercher';
+
+void main() {
+  final now = DateTime(2026, 11, 26, 8);
+  final today = CalendarDay.ofLocal(now);
+  // Letzter echter intensiver Tag: drei Tage vor heute.
+  final lastHard = today.addDays(-3);
+
+  NormalizedSession session(String id, CalendarDay d, int minutes, double hr,
+          {Map<String, int> zones = const {}}) =>
+      NormalizedSession(
+        id: id,
+        athleteId: _jan,
+        source: NormalizedSessionSource.manual,
+        sourceId: id,
+        startedAtUtcUs:
+            DateTime(d.year, d.month, d.day, 7).toUtc().microsecondsSinceEpoch,
+        durationSeconds: minutes * 60,
+        movingTimeSeconds: minutes * 60,
+        modality: XcModality.running,
+        isIndoor: false,
+        title: id,
+        internalMetrics: SessionInternalMetrics(
+          averageHeartRateBpm: hr,
+          peakHeartRateBpm: (hr + 12).round(),
+          timeInHrZonesSeconds: zones,
+        ),
+      );
+
+  /// 120 Tage Historie: jeden 7. Tag intensiv (HF-Zone 5), sonst 40 min
+  /// locker. [slowRecovery]: HRV am nächsten und übernächsten Morgen nach
+  /// intensiven Tagen deutlich unter der Basis.
+  CoachStore build({required bool slowRecovery}) {
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    final us = now.microsecondsSinceEpoch;
+    for (final a in [_jan, _karina]) {
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: 60,
+              modalities: {TrainingModality.running, TrainingModality.bikeIndoor},
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: a,
+        nowUtcUs: us,
+      );
+    }
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Steiralauf',
+        day: today.addDays(65),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 8100,
+      ),
+      id: 'goal',
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: us,
+    );
+    s.platform.recordAttribute(
+      id: 'hfmax',
+      athleteId: _jan,
+      attribute: AthleteAttribute.maxHeartRateBpm,
+      value: 190,
+      unit: 'bpm',
+      effectiveFromUtcUs: DateTime(2026, 1, 1).microsecondsSinceEpoch,
+      recordedAtUtcUs: us,
+    );
+    final hard = <CalendarDay>{
+      for (var k = 0; k < 17; k++) lastHard.addDays(-7 * k),
+    };
+    for (var i = 1; i <= 120; i++) {
+      final d = today.addDays(-i);
+      s.storage.saveNormalizedSession(
+        hard.contains(d)
+            ? session('hard${d.key}', d, 45, 172,
+                zones: const {'z3': 600, 'z4': 600, 'z5': 1200})
+            : session('easy${d.key}', d, 40, 135),
+        nowUtcUs: us,
+      );
+    }
+    for (var i = 0; i <= 120; i++) {
+      final d = today.addDays(-i);
+      final factor = !slowRecovery
+          ? 1.0
+          : hard.contains(d.addDays(-1))
+          ? 0.8
+          : hard.contains(d.addDays(-2))
+          ? 0.85
+          : 1.0;
+      s.platform.setAppState(
+        key: 'xc.personal.$_jan.day.${d.key}.hrv',
+        value: jsonEncode({
+          'hrvSummary': {
+            'lastNightAvg': (60 * math.exp(0.08 * math.sin(i * 1.7)) * factor)
+                .roundToDouble(),
+          },
+        }),
+        nowUtcUs: us,
+      );
+    }
+    return s;
+  }
+
+  List<String> karinaPlan(CoachStore s) => [
+    for (final d in s.today.week(_karina, now: now, days: 14))
+      '${d.day.key} ${d.minutes} ${d.reason}',
+  ];
+
+  test('slow recovery after hard days is learned and changes the plan', () {
+    final fast = build(slowRecovery: false);
+    final slow = build(slowRecovery: true);
+    addTearDown(fast.db.dispose);
+    addTearDown(slow.db.dispose);
+
+    final learnedFast = fast.today.responseProfile(_jan, now: now);
+    final learnedSlow = slow.today.responseProfile(_jan, now: now);
+    final lag2 = learnedSlow.of(ResponseCategory.intense, 2)!;
+    expect(lag2.n, greaterThanOrEqualTo(TrainingResponseModel.minimumN));
+    expect(lag2.verdict, ResponseVerdict.costly);
+    expect(learnedSlow.intenseNeedsThirdEasyDay, isTrue);
+    expect(learnedFast.intenseNeedsThirdEasyDay, isFalse);
+    expect(
+      learnedFast.of(ResponseCategory.intense, 2)!.verdict,
+      isNot(ResponseVerdict.costly),
+    );
+
+    // Heute ist der dritte Tag nach dem letzten echten intensiven Tag.
+    final slowWeek = slow.today.week(_jan, now: now, days: 14);
+    final fastWeek = fast.today.week(_jan, now: now, days: 14);
+    final slowToday = slowWeek.first.decision!;
+    expect(slowToday.backwardTrace['Wochenplanung'], contains('XC-REAKTION-1'));
+    expect(slowWeek.first.isIntense, isFalse);
+    expect(
+      fastWeek.first.decision?.backwardTrace['Wochenplanung'] ?? '',
+      isNot(contains('XC-REAKTION-1')),
+    );
+
+    // Im gelernten Plan liegen zwischen intensiven Tagen (echte und
+    // geplante) mindestens drei lockere Tage.
+    final intense = [
+      lastHard,
+      for (final d in slowWeek)
+        if (d.isIntense) d.day,
+    ];
+    for (var i = 1; i < intense.length; i++) {
+      expect(intense[i - 1].daysUntil(intense[i]), greaterThanOrEqualTo(4),
+          reason: '${intense[i - 1].key} → ${intense[i].key}');
+    }
+    expect(
+      [
+        for (final d in fastWeek)
+          if (d.reason.contains('XC-REAKTION-1')) d,
+      ],
+      isEmpty,
+    );
+  });
+
+  test('the learned response is persisted per athlete and does not leak', () {
+    final s = build(slowRecovery: false);
+    addTearDown(s.db.dispose);
+    final karinaBefore = karinaPlan(s);
+
+    final slow = build(slowRecovery: true);
+    addTearDown(slow.db.dispose);
+    expect(karinaPlan(slow), karinaBefore,
+        reason: 'Jans Erholungsreaktion ändert Karinas Plan nicht');
+    expect(slow.today.responseProfile(_karina, now: now).nights, 0);
+
+    final snap = slow.model.evaluate(_jan, now: now);
+    final response = (snap.document['response'] as Map).cast<String, dynamic>();
+    expect(response['intenseNeedsThirdEasyDay'], isTrue);
+    expect(response['rule'], 'XC-REAKTION-1');
+    final stored = slow.db.raw.select(
+      "SELECT COUNT(*) AS n FROM athlete_model_snapshot "
+      "WHERE athlete_id = ? AND document LIKE '%XC-REAKTION-1%'",
+      [_jan],
+    );
+    expect(stored.single['n'], greaterThanOrEqualTo(1));
+    final karina = slow.model.evaluate(_karina, now: now);
+    expect(
+      (karina.document['response'] as Map)['intenseNeedsThirdEasyDay'],
+      isFalse,
+    );
+  });
+
+  test('a new night updates what the coach has learned', () {
+    final s = build(slowRecovery: true);
+    addTearDown(s.db.dispose);
+    final before = s.today.responseProfile(_jan, now: now);
+    // Neuer Tag mit neuer Nacht: Der Datenstand ändert sich, der Coach
+    // rechnet die Reaktion neu (nicht aus dem Speicher des Vortags).
+    final tomorrow = now.add(const Duration(days: 1));
+    s.platform.setAppState(
+      key: 'xc.personal.$_jan.day.${today.addDays(1).key}.hrv',
+      value: jsonEncode({
+        'hrvSummary': {'lastNightAvg': 61.0},
+      }),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    final after = s.today.responseProfile(_jan, now: tomorrow);
+    expect(after.nights, before.nights + 1);
+    expect(after.to, today.addDays(1));
+  });
+}

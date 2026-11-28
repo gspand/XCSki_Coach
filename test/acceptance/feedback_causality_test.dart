@@ -26,6 +26,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/training_need/need_types.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 typedef PlanContent = List<(String, String, int)>;
@@ -251,12 +252,17 @@ void main() {
           contains(TrainingNeedType.vo2max),
           reason: 'Vorbedingung: VO2max-Bedarf (letzter harter Reiz alt)',
         );
+        // Harter geplanter Tag: VO2max-Bedarf oder der Ski-Stufentest
+        // (maximaler Reiz, XC-DIAG). Mit der Steigerungsgrenze (XC-UMFANG-2)
+        // kann der Stufentest der einzige harte Tag dieser fünf sein.
+        bool plannedHard(CoachDay d) =>
+            d.decision?.primaryNeed?.type == TrainingNeedType.vo2max ||
+            d.decision?.actionType == CoachingActionType.diagnosticSession;
+        final hardBefore = janBefore.week.sublist(1, 6).where(plannedHard);
         expect(
-          janBefore.week.sublist(1, 6).any(
-            (d) => d.decision?.primaryNeed?.type == TrainingNeedType.vo2max,
-          ),
-          isTrue,
-          reason: 'Vorbedingung: harter VO2max-Tag in den nächsten 5 Tagen geplant',
+          hardBefore,
+          isNotEmpty,
+          reason: 'Vorbedingung: harter Tag in den nächsten 5 Tagen geplant',
         );
         final hardStart = now.subtract(const Duration(minutes: 105));
         s.storage.saveNormalizedSession(
@@ -302,6 +308,11 @@ void main() {
           reason: 'Zone-5-Zeit: sensorgemessen',
         );
         expect(janAfter.week.sublist(1, 3).any((d) => d.isIntense), isFalse);
+        expect(
+          janAfter.week.sublist(1, 3).where(plannedHard),
+          isEmpty,
+          reason: 'Kausal: der vorher geplante harte Tag rückt aus den Folgetagen',
+        );
         expect(janAfter.week.first.doneMinutes,
             janBefore.week.first.minutes + 45);
         current[jan] = janAfter;
@@ -309,11 +320,11 @@ void main() {
 
         // --- Karina: 90 min Ercolina, Wochenbudget 180 min (Testprofil).
         final kBefore = base[karina]!;
-        expect(
-          kBefore.week.sublist(1, 7).any((d) => d.reason.contains('Wochenbudget')),
-          isFalse,
-          reason: 'Vorbedingung: Budget greift ohne die neue Einheit nicht',
-        );
+        // Budgetbegrenzte Ruhetage nennen das Budget (XC-UMFANG-2); bei 3 h
+        // kann es schon ohne die neue Einheit greifen.
+        // Kausal ist: Die echten 90 min kürzen die Folgetage (siehe unten).
+        bool budgetNamed(List<CoachDay> w) =>
+            w.sublist(1, 7).any((d) => d.reason.contains('Wochenbudget'));
         s.storage.saveNormalizedSession(
           _session(karina, 'feedback-karina', now.subtract(const Duration(hours: 3)),
               90, XcModality.ercolinaDoublePoling, hr: 120),
@@ -322,7 +333,7 @@ void main() {
         final kAfter = _observe(s, karina, now);
         expect(kAfter.week.first.doneMinutes, 90);
         expect(
-          kAfter.week.sublist(1, 7).any((d) => d.reason.contains('Wochenbudget')),
+          budgetNamed(kAfter.week),
           isTrue,
           reason: 'Regel Wochenbudget: echte 90 min zählen im 7-Tage-Fenster',
         );

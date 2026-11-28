@@ -221,6 +221,22 @@ class XCAthleteStateBuilder {
     return DiagnosticsState(references: byModality);
   }
 
+  /// Physiologie für die Reizklassifikation, wie sie [buildState] verwendet;
+  /// `individualMaxHr` gibt an, ob eine persönliche HFmax vorliegt (ohne sie
+  /// werden HF-Reize nicht klassifiziert).
+  ({AthletePhysiology physiology, bool individualMaxHr}) classificationPhysiology({
+    required AthletePhysiologyState profile,
+    required List<DiagnosticReference> diagnostics,
+    required DateTime asOf,
+  }) {
+    final diag = _buildDiagnosticsState(diagnostics, asOf);
+    final resolved = _resolvePhysiology(profile, diag);
+    return (
+      physiology: _buildAthletePhysiology(resolved, diag),
+      individualMaxHr: resolved.maxHeartRateBpm != null,
+    );
+  }
+
   AthletePhysiology _buildAthletePhysiology(
     AthletePhysiologyState profile,
     DiagnosticsState diagnostics,
