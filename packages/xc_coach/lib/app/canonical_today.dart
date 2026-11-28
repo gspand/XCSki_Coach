@@ -169,7 +169,16 @@ class CanonicalTodayService {
     this.classicPreferredOf,
     this.cycleOf,
     this.profileModalitiesOf,
+    this.dayOverrideOf,
   });
+
+  /// XC-TAG-1: time and sports of one date that differ from the weekly
+  /// availability (holiday, training camp, ski trip during the week).
+  final ({int minutes, Set<XcModality> modalities})? Function(
+    String athleteId,
+    CalendarDay day,
+  )?
+  dayOverrideOf;
 
   /// Sportarten aus dem Athletenprofil. Gilt, solange keine
   /// Wochenverfügbarkeit gepflegt ist – statt einer Loipen-Annahme.
@@ -206,6 +215,13 @@ class CanonicalTodayService {
   /// Predicted cycle day of [day] for athletes with cycle-aware planning
   /// (natural cycle, tracking on, adaptation not switched off); else null.
   final int? Function(String athleteId, CalendarDay day)? cycleOf;
+
+  bool _skiException(String athleteId, CalendarDay day) =>
+      dayOverrideOf
+          ?.call(athleteId, day)
+          ?.modalities
+          .any(ModalityDoseModel.isSnow) ??
+      false;
 
   /// XC-ZYKLUS-1: no hard session on the first two days of menstruation.
   String? _cycleBlock(String athleteId, CalendarDay day) {
@@ -431,7 +447,8 @@ class CanonicalTodayService {
       final weekdayDef = goalRepository
           .availabilityOf(athleteId)
           ?.weekday(DateTime(day.year, day.month, day.day).weekday);
-      if (weekdayDef?.restDay ?? false) {
+      if ((weekdayDef?.restDay ?? false) &&
+          dayOverrideOf?.call(athleteId, day) == null) {
         result.add(
           CoachDay(
             day: day,
@@ -469,9 +486,20 @@ class CanonicalTodayService {
       );
       final offeredMinutes = availability.availableMinutes;
       final cap = phase.minuteFactor;
+      // XC-TAG-1: a ski day of a holiday in the next six days shares the
+      // window with this day; its 90 minutes are kept free, so the earlier
+      // days do not use up the limit.
+      final reserved = budget == null || _skiException(athleteId, day)
+          ? 0
+          : [
+              for (var k = 1; k <= 6 && i + k < days; k++)
+                if (_skiException(athleteId, day.addDays(k)))
+                  ModalityDoseModel.snowMinimumMinutes,
+            ].fold(0, (a, b) => a + b);
       final left = budget == null
           ? null
           : budget -
+          reserved -
           result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
           recent
               .take(6 - result.length.clamp(0, 6))
@@ -541,7 +569,9 @@ class CanonicalTodayService {
               )
               .restDay ??
           false;
-      if (_trainingStreak(result, recent) >= 6 && !tomorrowRest) {
+      final tomorrowFree =
+          tomorrowRest && dayOverrideOf?.call(athleteId, day.addDays(1)) == null;
+      if (_trainingStreak(result, recent) >= 6 && !tomorrowFree) {
         result.add(
           CoachDay(
             day: day,
@@ -1446,6 +1476,12 @@ class CanonicalTodayService {
             : const {XcModality.skiSkating, XcModality.skiClassic},
       );
     }
+    final exception = dayOverrideOf?.call(athleteId, day);
+    if (exception != null && exception.modalities.isNotEmpty) {
+      allowed
+        ..clear()
+        ..addAll(exception.modalities);
+    }
     if (!ignoreChoice) {
       if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
         allowed
@@ -1482,11 +1518,13 @@ class CanonicalTodayService {
     final assumed = allowed.every(ModalityDoseModel.isSnow)
         ? ModalityDoseModel.snowMinimumMinutes
         : 60;
+    // An exception for this date: the athlete has exactly this time.
+    if (exception != null) target = exception.minutes;
     return DayAvailability(
       date: nowUtc,
       targetMinutes: target,
-      availableMinutes: dayDef?.minutes ?? assumed,
-      assumption: dayDef == null
+      availableMinutes: exception?.minutes ?? dayDef?.minutes ?? assumed,
+      assumption: dayDef == null && exception == null
           ? (fromProfile.isNotEmpty
                 ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
                 : 'Vorschlag für einen Tag mit Loipe und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.')

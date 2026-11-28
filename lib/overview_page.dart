@@ -34,6 +34,7 @@ import 'targets_view.dart';
 import 'today_home.dart';
 import 'training_targets.dart';
 import 'xc_design.dart';
+import 'lactate_training.dart';
 
 class OverviewPage extends StatefulWidget {
   const OverviewPage({
@@ -656,8 +657,8 @@ class _OverviewPageState extends State<OverviewPage> {
                 ),
         ),
         XcCard(
-          title: 'Laktat-Stufentests',
-          period: 'Gemessene Proben über der Belastung',
+          title: 'Laktat',
+          period: 'Stufentests und Proben im Training',
           icon: Icons.water_drop_outlined,
           onDetails: widget.onDiagnostics,
           detailsLabel: 'Diagnostik',
@@ -680,6 +681,10 @@ class _OverviewPageState extends State<OverviewPage> {
               ],
               if (tests.$1.isEmpty && tests.$2.isEmpty)
                 const DataState('Kein Stufentest gespeichert.'),
+              TrainingLactateCharts(
+                store: widget.store,
+                athlete: widget.athlete,
+              ),
             ],
           ),
         ),
@@ -1749,6 +1754,7 @@ class _ProfileCard extends StatelessWidget {
     final refs = IntensityReferences.load(store, athlete);
     final bike = refs.tests['cycling'];
     final run = refs.tests['running'];
+    final la2 = (bike ?? run)?.lt2Lactate ?? 4.0;
     String date(DateTime d) => '${d.day}.${d.month}.${d.year}';
     final ski = store.db.raw
         .select(
@@ -1789,20 +1795,34 @@ class _ProfileCard extends StatelessWidget {
             : '${run.lt2Hr} bpm · ${deNumber(run.lt2Load, 1)} km/h',
         run == null ? '—' : 'Test ${date(run.date)}',
       ),
-      (
-        'Ercolina-Schwelle',
-        refs.ercolinaThreshold == null
-            ? 'nicht bestimmt'
-            : '${refs.ercolinaThreshold!.round()} W (Zyklusleistung)',
-        refs.ercolinaDate == null
-            ? '—'
-            : 'beste Dauerleistung ${date(refs.ercolinaDate!)}',
-      ),
-      (
-        'Skating-Schwelle',
-        'nicht gemessen',
-        'Stufentest auf Ski oder Skiroller mit Lactate Scout fehlt',
-      ),
+      if (refs.lactatePower['ercolina']?.loadAt(la2) case final w?)
+        (
+          'Ercolina-Schwelle',
+          '${w.round()} W bei ${deNumber(la2, 1)} mmol/L',
+          '${refs.lactatePower['ercolina']!.n} Laktatproben im Training',
+        )
+      else
+        (
+          'Ercolina-Schwelle',
+          refs.ercolinaThreshold == null
+              ? 'nicht bestimmt'
+              : '${refs.ercolinaThreshold!.round()} W (Zyklusleistung)',
+          refs.ercolinaDate == null
+              ? '—'
+              : 'beste Dauerleistung ${date(refs.ercolinaDate!)}',
+        ),
+      if (refs.lactate['ski']?.hrAt(la2) case final hr?)
+        (
+          'Ski-Schwelle',
+          '$hr bpm bei ${deNumber(la2, 1)} mmol/L',
+          '${refs.lactate['ski']!.n} Laktatproben im Training',
+        )
+      else
+        (
+          'Skating-Schwelle',
+          'nicht gemessen',
+          'Stufentest auf Ski oder Skiroller mit Lactate Scout fehlt',
+        ),
       (
         'HFmax',
         refs.maxHr == null ? 'unbekannt' : '${refs.maxHr} bpm',

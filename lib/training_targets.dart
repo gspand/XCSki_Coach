@@ -157,7 +157,12 @@ class IntensityReferences {
     required this.ercolinaDate,
     required this.today,
     this.lactate = const {},
+    this.lactatePower = const {},
   });
+
+  /// Power ↔ lactate per sport ('cycling', 'ercolina') from training
+  /// samples with power.
+  final Map<String, LactateHeartRelation> lactatePower;
 
   final int? maxHr;
 
@@ -201,6 +206,7 @@ class IntensityReferences {
       bike: PowerHeartRelation.fromRides(store, athlete, today),
       ercolinaThreshold: estimate?.watt,
       lactate: LactateHeartRelation.load(store, athlete),
+      lactatePower: LactateHeartRelation.loadPower(store, athlete),
       ercolinaDate: estimate == null
           ? null
           : DateTime.fromMicrosecondsSinceEpoch(estimate.sessionStartedAtUtcUs),
@@ -219,10 +225,12 @@ String lactateSportOf(XcModality m) => m.isErcolina
         _ => 'other',
       };
 
-/// ln(lactate) = alpha + beta · heart rate, fitted to the lactate samples
-/// of one sport (≥ 4 exact samples with heart rate, ≥ 12 bpm and a
-/// lactate ratio ≥ 1.8 apart). Lactate rises exponentially with the load;
-/// on a log scale the relation is close to linear in the range measured.
+/// ln(lactate) = alpha + beta · load, fitted to the lactate samples of one
+/// sport – load is the heart rate (bpm) or, on the bike and the Ercolina,
+/// the power (W). Needs ≥ 4 exact samples spread over ≥ 12 bpm (or ≥ 15 %
+/// of the mean power) with a lactate ratio ≥ 1.8. Lactate rises
+/// exponentially with the load; on a log scale the relation is close to
+/// linear in the range measured.
 class LactateHeartRelation {
   const LactateHeartRelation({
     required this.sport,
@@ -232,30 +240,52 @@ class LactateHeartRelation {
     required this.minLactate,
     required this.maxLactate,
     required this.last,
+    this.unit = 'bpm',
+    this.points = const [],
   });
-  final String sport;
+  final String sport, unit;
   final double alpha, beta, minLactate, maxLactate;
   final int n;
   final DateTime last;
 
-  /// Heart rate at [lactate] mmol/L, or null far outside the measured range.
-  int? hrAt(double lactate) {
+  /// The samples behind the fit: (load, mmol/L).
+  final List<(double, double)> points;
+
+  /// Load (bpm or W) at [lactate] mmol/L, or null far outside the measured
+  /// range.
+  double? loadAt(double lactate) {
     if (lactate < minLactate / 1.5 || lactate > maxLactate * 1.5) return null;
-    return ((math.log(lactate) - alpha) / beta).round();
+    return (math.log(lactate) - alpha) / beta;
   }
+
+  int? hrAt(double lactate) => loadAt(lactate)?.round();
+
+  double lactateAt(double load) => math.exp(alpha + beta * load);
 
   static LactateHeartRelation? fit(
     String sport,
     List<({double hr, double lactate, DateTime at})> samples,
+  ) => _fit(sport, 'bpm', [for (final s in samples) (s.hr, s.lactate, s.at)]);
+
+  static LactateHeartRelation? fitPower(
+    String sport,
+    List<({double watt, double lactate, DateTime at})> samples,
+  ) => _fit(sport, 'W', [for (final s in samples) (s.watt, s.lactate, s.at)]);
+
+  static LactateHeartRelation? _fit(
+    String sport,
+    String unit,
+    List<(double, double, DateTime)> samples,
   ) {
     if (samples.length < 4) return null;
-    final xs = [for (final s in samples) s.hr];
-    final ys = [for (final s in samples) math.log(s.lactate)];
-    final las = [for (final s in samples) s.lactate];
-    final hrSpan = xs.reduce(math.max) - xs.reduce(math.min);
-    final laLow = las.reduce(math.min), laHigh = las.reduce(math.max);
-    if (hrSpan < 12 || laHigh / laLow < 1.8) return null;
+    final xs = [for (final s in samples) s.$1];
+    final ys = [for (final s in samples) math.log(s.$2)];
+    final las = [for (final s in samples) s.$2];
+    final span = xs.reduce(math.max) - xs.reduce(math.min);
     final mx = xs.reduce((a, b) => a + b) / xs.length;
+    final laLow = las.reduce(math.min), laHigh = las.reduce(math.max);
+    final minSpan = unit == 'W' ? math.max(10.0, .15 * mx) : 12.0;
+    if (span < minSpan || laHigh / laLow < 1.8) return null;
     final my = ys.reduce((a, b) => a + b) / ys.length;
     var sxy = 0.0, sxx = 0.0;
     for (var i = 0; i < xs.length; i++) {
@@ -266,41 +296,56 @@ class LactateHeartRelation {
     if (!beta.isFinite || beta <= 0) return null;
     return LactateHeartRelation(
       sport: sport,
+      unit: unit,
       alpha: my - beta * mx,
       beta: beta,
       n: samples.length,
       minLactate: laLow,
       maxLactate: laHigh,
-      last: samples.map((s) => s.at).reduce((a, b) => a.isAfter(b) ? a : b),
+      last: samples.map((s) => s.$3).reduce((a, b) => a.isAfter(b) ? a : b),
+      points: [for (final s in samples) (s.$1, s.$2)],
     );
+  }
+
+  /// Exact samples with a sport, time and [key] ('heartRate' or 'powerW').
+  static Map<String, List<(double, double, DateTime)>> samplesBySport(
+    CoachStore store,
+    String athlete,
+    String key,
+  ) {
+    final bySport = <String, List<(double, double, DateTime)>>{};
+    for (final d in currentScoutSamples(store, athlete)) {
+      final x = (d[key] as num?)?.toDouble();
+      final la = (d['number'] as num?)?.toDouble();
+      final sport = d['sport'] as String?;
+      final at = d['sampledAtUs'] as int?;
+      if (d['kind'] != 'exact' || x == null || x <= 0 || la == null) continue;
+      if (la <= 0 || sport == null || at == null) continue;
+      bySport.putIfAbsent(sport, () => []).add((
+        x,
+        la,
+        DateTime.fromMicrosecondsSinceEpoch(at),
+      ));
+    }
+    return bySport;
   }
 
   static Map<String, LactateHeartRelation> load(
     CoachStore store,
     String athlete,
-  ) {
-    final bySport =
-        <String, List<({double hr, double lactate, DateTime at})>>{};
-    for (final d in currentScoutSamples(store, athlete)) {
-      final hr = (d['heartRate'] as num?)?.toDouble();
-      final la = (d['number'] as num?)?.toDouble();
-      final sport = d['sport'] as String?;
-      final at = d['sampledAtUs'] as int?;
-      if (d['kind'] != 'exact' || hr == null || la == null || la <= 0) {
-        continue;
-      }
-      if (sport == null || at == null) continue;
-      bySport.putIfAbsent(sport, () => []).add((
-        hr: hr,
-        lactate: la,
-        at: DateTime.fromMicrosecondsSinceEpoch(at),
-      ));
-    }
-    return {
-      for (final e in bySport.entries)
-        if (fit(e.key, e.value) case final r?) e.key: r,
-    };
-  }
+  ) => {
+    for (final e in samplesBySport(store, athlete, 'heartRate').entries)
+      if (_fit(e.key, 'bpm', e.value) case final r?) e.key: r,
+  };
+
+  /// Power ↔ lactate per sport (cycling, Ercolina).
+  static Map<String, LactateHeartRelation> loadPower(
+    CoachStore store,
+    String athlete,
+  ) => {
+    for (final e in samplesBySport(store, athlete, 'powerW').entries)
+      if (_fit(e.key, 'W', e.value) case final r?) e.key: r,
+  };
 }
 
 class StepTestReference {
@@ -390,10 +435,15 @@ class PowerHeartRelation {
     required this.n,
     required this.from,
     required this.maxHr,
+    this.fromLactate = false,
   });
   final double a, b, sd;
   final int n;
   final DateTime from;
+
+  /// Built from lactate samples in training (power and heart rate at the
+  /// same lactate), not from whole rides.
+  final bool fromLactate;
 
   /// Highest average heart rate inside the data; above it is extrapolated.
   final double maxHr;
@@ -489,7 +539,8 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     // Hofmann model: base below LTP1, development zone between LTP1 and LTP2.
     final l1 = test.lt1Hr, l2 = test.lt2Hr;
     final bike = p.modality == XcModality.cycling
-        ? refs.bike ??
+        ? _bikeFromLactate(refs, test) ??
+              refs.bike ??
               (test.unit == 'W' && test.lt2Hr > test.lt1Hr
                   ? PowerHeartRelation(
                       b:
@@ -568,7 +619,12 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
                     ? '; dein eigener Test (bestätigt)'
                     : ''}.',
     );
-    if (bike != null && bike.n == 0) {
+    if (bike != null && bike.fromLactate) {
+      sources.add(
+        'Watt aus ${bike.n} eigenen Laktatproben mit Leistung im Training '
+        '(zuletzt ${_date(bike.from)}): Watt und Puls beim selben Laktat.',
+      );
+    } else if (bike != null && bike.n == 0) {
       sources.add('Watt aus dem Test (zwischen LTP1 und LTP2 interpoliert).');
     } else if (bike != null) {
       sources.add(
@@ -712,6 +768,31 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
 
 const _trainingMethod = 'Laktatproben im Training';
 
+/// Bike power ↔ heart rate through lactate: power and heart rate at the
+/// LT1 and LT2 lactate of the athlete's own training samples.
+PowerHeartRelation? _bikeFromLactate(
+  IntensityReferences refs,
+  StepTestReference test,
+) {
+  final power = refs.lactatePower['cycling'];
+  final heart = refs.lactate['cycling'];
+  if (power == null) return null;
+  final w1 = power.loadAt(test.lt1Lactate), w2 = power.loadAt(test.lt2Lactate);
+  final h1 = heart?.loadAt(test.lt1Lactate) ?? test.lt1Hr.toDouble();
+  final h2 = heart?.loadAt(test.lt2Lactate) ?? test.lt2Hr.toDouble();
+  if (w1 == null || w2 == null || h2 <= h1 || w2 <= w1) return null;
+  final b = (w2 - w1) / (h2 - h1);
+  return PowerHeartRelation(
+    a: w1 - b * h1,
+    b: b,
+    sd: 0,
+    n: power.n,
+    from: power.last,
+    maxHr: h2,
+    fromLactate: true,
+  );
+}
+
 /// Thresholds from training samples: heart rate at the lactate of the
 /// athlete's own step test (or 2 and 4 mmol/L without one).
 StepTestReference? _fromTraining(
@@ -819,11 +900,15 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
       .where((w) => w.title == p.title || w.id == p.templateId)
       .firstOrNull;
   if (workout == null) return null;
-  final ftp = refs.ercolinaThreshold;
   final mx = refs.maxHr;
   final reference = refs.tests['cycling'] ?? refs.tests['running'];
   final relation = refs.lactate['ercolina'];
   final la1 = reference?.lt1Lactate ?? 2.0, la2 = reference?.lt2Lactate ?? 4.0;
+  // XC-LAKTAT-2: power at the LT2 lactate of own Ercolina samples replaces
+  // the estimate from the best sustained power.
+  final power = refs.lactatePower['ercolina'];
+  final lactateFtp = power?.loadAt(la2);
+  final ftp = lactateFtp ?? refs.ercolinaThreshold;
   final hr1 = relation?.hrAt(la1), hr2 = relation?.hrAt(la2);
   final calibrated = hr1 != null && hr2 != null && hr2 > hr1;
   TargetBand band(int percent) {
@@ -936,7 +1021,13 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
           'Wiederholung 10 % weniger Leistung.',
     ],
     sources: [
-      ftp == null
+      lactateFtp != null
+          ? 'Ercolina-Schwelle ${lactateFtp.round()} W: Leistung bei '
+                '${_d(la2)} mmol/L aus ${power!.n} eigenen Laktatproben '
+                '(zuletzt ${_date(power.last)})'
+                '${refs.ercolinaThreshold == null ? '' : '; die Schätzung aus der Dauerleistung lag bei ${refs.ercolinaThreshold!.round()} W'}; '
+                'Prozentwerte aus dem Ercolina-Protokoll ${workout.id}.'
+          : ftp == null
           ? 'Keine Ercolina-Schwelle bestimmt.'
           : 'Ercolina-Schwelle ${ftp.round()} W aus der besten Dauerleistung '
                 '(90 % der besten 8 min bzw. 95 % der besten 20 min)'
@@ -961,6 +1052,9 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
               'mit Puls in der Einheit erfassen – sie kalibriert deine Ercolina-Bereiche.',
     calibration: calibrated
         ? null
+        : lactateFtp != null
+        ? 'Watt-Schwelle aus deinen Laktatproben. Für die Pulsbereiche fehlt der '
+              'Puls bei den Proben – mit Brustgurt fahren.'
         : 'Noch keine persönliche Laktatkurve auf der Ercolina. Ab vier Proben mit '
               'Puls über verschiedene Intensitäten rechnet der Coach Puls und Laktat '
               'für die Ercolina selbst um; ein Stufentest (5 × 4 min steigend) geht schneller.',

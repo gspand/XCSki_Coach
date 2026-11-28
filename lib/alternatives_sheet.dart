@@ -3,11 +3,13 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
 
 import 'coach_plan.dart';
 import 'coach_store.dart';
+import 'day_exception_sheet.dart';
 import 'plan_evidence.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
@@ -28,6 +30,7 @@ Future<bool> showAlternatives(
   );
   final refs = IntensityReferences.load(store, athlete);
   final chosen = store.chosenModality(athlete, day.day);
+  var holiday = false;
   final changed = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -48,8 +51,45 @@ Future<bool> showAlternatives(
               store.chooseModality(athlete, day.day, null);
               Navigator.pop(context, true);
             },
+      // XC-TAG-1: a weekday on the trail (holiday, ski trip) – ski instead.
+      onSki: (day.modality ?? '').startsWith('Langlauf')
+          ? null
+          : (m) {
+              final old = store.dayException(athlete, day.day);
+              store.setDayException(
+                athlete,
+                day.day,
+                day.day,
+                DayException(
+                  minutes: old != null && old.minutes >= 90
+                      ? old.minutes
+                      : (day.minutes >= 90 ? day.minutes : 120),
+                  modalities: {
+                    XcModality.skiSkating,
+                    XcModality.skiClassic,
+                    ...?old?.modalities,
+                  },
+                  note: old?.note ?? 'Loipe',
+                ),
+              );
+              store.chooseModality(athlete, day.day, m);
+              Navigator.pop(context, true);
+            },
+      onHoliday: () {
+        holiday = true;
+        Navigator.pop(context, false);
+      },
     ),
   );
+  if (holiday && context.mounted) {
+    return showDayException(
+      context,
+      store: store,
+      athlete: athlete,
+      from: day.day,
+      skiTrip: true,
+    );
+  }
   return changed ?? false;
 }
 
@@ -61,7 +101,11 @@ class _AlternativesSheet extends StatelessWidget {
     required this.chosenLabel,
     required this.onChoose,
     required this.onReset,
+    required this.onSki,
+    required this.onHoliday,
   });
+  final ValueChanged<XcModality>? onSki;
+  final VoidCallback onHoliday;
   final PlanDay day;
   final List<DailyCoachingDecision> options;
   final IntensityReferences refs;
@@ -95,7 +139,8 @@ class _AlternativesSheet extends StatelessWidget {
                     day.isRest
                         ? 'Geplant ist ein Ruhetag. Wenn du trotzdem trainieren willst:'
                         : 'Statt „${day.title}“ (${formatMinutes(day.minutes)}). '
-                              'Zwei Vorschläge ohne Langlauf, passend zu deinem aktuellen Bedarf und deiner Erholung:',
+                              'Langlauf, wenn du an diesem Tag auf die Loipe kannst, oder zwei '
+                              'Vorschläge ohne Langlauf, passend zu Bedarf und Erholung:',
                     style: XcType.small(c),
                   ),
                   if (chosenLabel != null) ...[
@@ -106,6 +151,10 @@ class _AlternativesSheet extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: Gap.m),
+                  if (onSki != null) ...[
+                    _SkiInstead(onSki: onSki!, onHoliday: onHoliday),
+                    const SizedBox(height: Gap.m),
+                  ],
                   if (options.isEmpty)
                     const DataState(
                       'Ohne Langlauf passt heute keine Einheit in Zeit und Erholung.',
@@ -168,6 +217,71 @@ class _AlternativesSheet extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// «Ich kann auf die Loipe»: the day becomes a ski day (≥ 90 min).
+class _SkiInstead extends StatelessWidget {
+  const _SkiInstead({required this.onSki, required this.onHoliday});
+  final ValueChanged<XcModality> onSki;
+  final VoidCallback onHoliday;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(Gap.m),
+      decoration: BoxDecoration(
+        color: c.accent.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.accent.withValues(alpha: .35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              XcIconBadge(Icons.downhill_skiing, color: c.accent),
+              const SizedBox(width: Gap.s),
+              Expanded(
+                child: Text(
+                  'Heute auf die Loipe? (Urlaub, Skitag unter der Woche)',
+                  style: XcType.section(c),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Gap.xs),
+          Text(
+            'Der Coach plant den Tag als Langlauftag mit mindestens 90 min – '
+            'Inhalt nach deinem Bedarf, Wochenbudget gilt weiter.',
+            style: XcType.small(c),
+          ),
+          const SizedBox(height: Gap.s),
+          Wrap(
+            spacing: Gap.s,
+            runSpacing: Gap.xs,
+            children: [
+              FilledButton.icon(
+                onPressed: () => onSki(XcModality.skiSkating),
+                icon: const Icon(Icons.downhill_skiing, size: 18),
+                label: const Text('Skating'),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => onSki(XcModality.skiClassic),
+                icon: const Icon(Icons.downhill_skiing, size: 18),
+                label: const Text('Klassisch'),
+              ),
+              TextButton.icon(
+                onPressed: onHoliday,
+                icon: const Icon(Icons.beach_access_outlined, size: 18),
+                label: const Text('Mehrere Tage / Urlaub …'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

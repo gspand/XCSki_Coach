@@ -128,6 +128,75 @@ void main() {
     expect(t.calibration, isNull);
   });
 
+  test('XC-LAKTAT-2: own Ercolina samples set the watt threshold', () {
+    final at = DateTime(2026, 11, 20);
+    final power = LactateHeartRelation.fitPower('ercolina', [
+      (watt: 60.0, lactate: 1.3, at: at),
+      (watt: 75.0, lactate: 1.9, at: at),
+      (watt: 90.0, lactate: 3.0, at: at),
+      (watt: 105.0, lactate: 5.0, at: at),
+      (watt: 115.0, lactate: 7.0, at: at),
+    ])!;
+    final w2 = power.loadAt(5.49)!;
+    expect(w2, inInclusiveRange(100, 112));
+    final own = IntensityReferences(
+      maxHr: refs.maxHr,
+      maxHrEstimated: true,
+      tests: refs.tests,
+      bike: refs.bike,
+      ercolinaThreshold: refs.ercolinaThreshold,
+      ercolinaDate: refs.ercolinaDate,
+      today: today,
+      lactatePower: {'ercolina': power},
+    );
+    final f = WorkoutFamily.standardFamilies.firstWhere(
+      (f) =>
+          f.modality == XcModality.ercolinaDoublePoling &&
+          f.allowedVariants.any(
+            (v) => v.name.contains('E2 Kraftausdauer EB 40min'),
+          ),
+    );
+    final v = f.allowedVariants.firstWhere(
+      (v) => v.name.contains('E2 Kraftausdauer EB 40min'),
+    );
+    final p = f.buildPrescription(
+      availableMinutes: v.totalDurationMinutes,
+      diagnostics: const DiagnosticsState(),
+      doseCeilingMinutes: v.totalDurationMinutes,
+    );
+    final t = targetsFor(p, own)!;
+    final work = t.phases.firstWhere((s) => s.name.startsWith('Intervall'));
+    // E2 steps at 108 %: ± 5 % around the lactate threshold, not 84 W.
+    expect(work.band.wattLow, (w2 * 1.03).round());
+    expect(t.sources.first, contains('Laktatproben'));
+    expect(t.calibration, contains('Brustgurt'));
+  });
+
+  test('bike watts from lactate samples with power and heart rate', () {
+    final at = DateTime(2026, 11, 20);
+    final own = IntensityReferences(
+      maxHr: refs.maxHr,
+      maxHrEstimated: true,
+      tests: refs.tests,
+      bike: refs.bike,
+      ercolinaThreshold: refs.ercolinaThreshold,
+      ercolinaDate: refs.ercolinaDate,
+      today: today,
+      lactatePower: {
+        'cycling': LactateHeartRelation.fitPower('cycling', [
+          (watt: 120.0, lactate: 1.2, at: at),
+          (watt: 160.0, lactate: 1.8, at: at),
+          (watt: 200.0, lactate: 3.0, at: at),
+          (watt: 240.0, lactate: 5.6, at: at),
+        ])!,
+      },
+    );
+    final t = targetsFor(_variant('fam_bike_base', '60m'), own)!;
+    expect(t.sources.join(), contains('Laktatproben mit Leistung'));
+    final main = t.phases[1].band;
+    expect(main.wattHigh, greaterThan(main.wattLow!));
+  });
+
   test('a lactate relation needs spread', () {
     final at = DateTime(2026, 11, 20);
     expect(

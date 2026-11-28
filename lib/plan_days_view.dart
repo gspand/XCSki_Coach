@@ -7,6 +7,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'alternatives_sheet.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
+import 'day_exception_sheet.dart';
 import 'plan_evidence.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
@@ -193,6 +194,13 @@ class CoachPlanView extends StatelessWidget {
                             ),
                         ],
                       ),
+                      const SizedBox(height: Gap.s),
+                      DayExceptionBar(
+                        store: store,
+                        athlete: athlete,
+                        today: day,
+                        onChanged: () => refresh(() {}),
+                      ),
                       for (final MapEntry(key: monday, value: days)
                           in weeks.entries) ...[
                         const SizedBox(height: Gap.l),
@@ -208,6 +216,13 @@ class CoachPlanView extends StatelessWidget {
                           narrow: narrow,
                           history: (d) => store.plan.history(athlete, d),
                           cycle: (d) => store.cycleOn(athlete, d),
+                          exception: (d) => switch (store.dayException(
+                            athlete,
+                            d,
+                          )) {
+                            final e? => e.note.isEmpty ? 'Ausnahme' : e.note,
+                            null => null,
+                          },
                           onSchedule: onSchedule,
                           onAlternative: (d) async {
                             if (await showAlternatives(
@@ -270,7 +285,11 @@ class _WeekCard extends StatelessWidget {
     required this.onSchedule,
     required this.onAlternative,
     this.cycle,
+    this.exception,
   });
+
+  /// XC-TAG-1: the exception of a day, if any («Urlaub · Loipe 2 h 30»).
+  final String? Function(CalendarDay)? exception;
 
   /// Cycle day and phase of a day, for cycle-aware planning.
   final ({int day, String phase, bool predicted})? Function(CalendarDay)? cycle;
@@ -393,6 +412,7 @@ class _WeekCard extends StatelessWidget {
                   ? null
                   : () => onAlternative(d),
               cycle: cycle?.call(d.day),
+              exception: exception?.call(d.day),
             ),
           ],
         ],
@@ -446,8 +466,10 @@ class _PlanDayRow extends StatefulWidget {
     required this.onSchedule,
     this.onAlternative,
     this.cycle,
+    this.exception,
   });
   final ({int day, String phase, bool predicted})? cycle;
+  final String? exception;
   final PlanDay day;
   final bool isToday, narrow;
   final List<PlanDay> Function() history;
@@ -550,6 +572,8 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             if (d.modality != null && !d.isRest)
                               _Chip(d.modality!, c.muted),
                             if (d.fixed) _Chip('selbst eingetragen', c.power),
+                            if (widget.exception case final e?)
+                              _Chip(e, c.accent, icon: Icons.beach_access),
                             if (widget.cycle case final z?)
                               _Chip(
                                 'Zyklustag ${z.day} · ${z.phase}',

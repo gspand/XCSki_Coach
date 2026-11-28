@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:xc_coach/app/athlete_model_service.dart';
 import 'package:xc_coach/app/athlete_onboarding.dart';
@@ -99,6 +100,44 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-TAG-1: time and sports of one date instead of the weekly
+  /// availability (holiday, ski trip during the week). Null: the week rule.
+  DayException? dayException(String athlete, CalendarDay day) =>
+      DayException.decode(platform.appState('xc.day.$athlete.${day.key}'));
+
+  /// Sets [exception] for every day from [from] to [to]; null removes it.
+  void setDayException(
+    String athlete,
+    CalendarDay from,
+    CalendarDay to,
+    DayException? exception,
+  ) {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    for (var d = from; !to.isBefore(d); d = d.addDays(1)) {
+      platform.setAppState(
+        key: 'xc.day.$athlete.${d.key}',
+        value: exception?.encode() ?? '',
+        nowUtcUs: now,
+      );
+      // An earlier single-sport choice would hide the new sports.
+      if (chosenModality(athlete, d) case final m?
+          when exception != null && !exception.modalities.contains(m)) {
+        chooseModality(athlete, d, null);
+      }
+    }
+    today.invalidate(athlete);
+  }
+
+  /// Upcoming days with an exception, from [from] on (at most 60 days).
+  List<(CalendarDay, DayException)> dayExceptions(
+    String athlete,
+    CalendarDay from,
+  ) => [
+    for (var i = 0; i < 60; i++)
+      if (dayException(athlete, from.addDays(i)) case final e?)
+        (from.addDays(i), e),
+  ];
+
   /// Wish for a lot of classic skiing this season; replans the days ahead.
   bool classicPreferred(String athlete) =>
       platform.appState('xc.pref.$athlete.classic') == '1';
@@ -199,6 +238,10 @@ class CoachStore {
           final h? => (h * 60).round(),
           null => null,
         },
+    dayOverrideOf: (athlete, day) {
+      final e = dayException(athlete, day);
+      return e == null ? null : (minutes: e.minutes, modalities: e.modalities);
+    },
     modalityChoiceOf: (athlete, day) {
       final key = platform.appState('xc.choice.$athlete.${day.key}');
       return XcModality.values.where((m) => m.key == key).firstOrNull;
@@ -380,5 +423,40 @@ void initializeArchive(String destination, String? source) {
     }
   } finally {
     lock.closeSync();
+  }
+}
+
+/// One date that differs from the weekly availability (XC-TAG-1).
+class DayException {
+  const DayException({
+    required this.minutes,
+    required this.modalities,
+    this.note = '',
+  });
+  final int minutes;
+  final Set<XcModality> modalities;
+  final String note;
+
+  bool get skiing => modalities.any(
+    (m) => m == XcModality.skiSkating || m == XcModality.skiClassic,
+  );
+
+  String encode() => jsonEncode({
+    'min': minutes,
+    'mod': [for (final m in modalities) m.key],
+    'note': note,
+  });
+
+  static DayException? decode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    return DayException(
+      minutes: j['min'] as int,
+      modalities: {
+        for (final k in (j['mod'] as List).cast<String>())
+          ...XcModality.values.where((m) => m.key == k),
+      },
+      note: j['note'] as String? ?? '',
+    );
   }
 }

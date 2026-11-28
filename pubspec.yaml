@@ -1,7 +1,7 @@
 name: xc_ski_coach
 description: Privater Langlaufcoach für Jan und Karina.
 publish_to: none
-version: 0.29.0+32
+version: 0.30.0+33
 environment:
   sdk: ^3.12.2
 workspace:

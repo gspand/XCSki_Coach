@@ -76,6 +76,8 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | `PaletteScope` / `activePalette` | hält die Palette für Painter und ältere Helfer ohne `BuildContext` aktuell und baut beim Wechsel hell/dunkel alles neu auf |
 | `Period` | gemeinsamer Zeitraumfilter 4 Wochen / 12 Wochen / Saison (ab 1. Mai) |
 | Einheit im Detail | dunkles Kennzahlenfeld; Verlaufsspuren mit gemeinsamer Zeitachse (eine Spur je Größe, ein Wert je ~3 px gemittelt, Puls in Zonenfarben, Runden als feine Senkrechte, Laktat als beschriftete Punkte, ein Ablesefeld für alle Spuren); Zonenbalken Z5→Z1 mit bpm-Grenzen; Strecke als Linie nach Pulszone ohne Kartenkacheln (Start grün, Ziel dunkel); Kennzahl-Kacheln mit ⓘ; Rundentabelle mit schnellster Runde grün und Puls in Zonenfarbe |
+| `XcLactateChart` – `curve` | angepasste Beziehung aus Trainingsproben als eine Linie; Proben bleiben einzelne Punkte (keine Verbindung verstreuter Werte) |
+| `DayExceptionBar` | „Urlaub & Ausnahmen“ im Plan mit den kommenden Ausnahmen als entfernbare Chips |
 | `TechniqueChooser` | Umschalter Skating / Klassisch / Doppelstock; schrumpft bei großer Schrift statt zu überlaufen |
 
 ## Diagramm-Vertrag

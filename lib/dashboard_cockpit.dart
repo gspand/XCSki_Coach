@@ -15,6 +15,7 @@ import 'coach_store.dart';
 import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'today_home.dart';
+import 'session_analysis.dart';
 
 Color get _ink => activePalette.ink;
 Color get _muted => activePalette.muted;
@@ -100,7 +101,19 @@ class DashboardCockpit extends StatelessWidget {
           onConnect: onConnect,
           onOpen: onRecovery,
         );
-        final recent = _RecentCard(sessions: sessions, onOpen: onAnalysis);
+        final recent = _RecentCard(
+          sessions: sessions,
+          onOpen: onAnalysis,
+          onSession: (session) => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SessionAnalysisScreen(
+                store: store,
+                athlete: athlete,
+                session: session,
+              ),
+            ),
+          ),
+        );
         final history = _HistoryCard(
           store: store,
           athlete: athlete,
@@ -870,9 +883,10 @@ class _RecoveryTrends extends StatelessWidget {
 }
 
 class _RecentCard extends StatelessWidget {
-  const _RecentCard({required this.sessions, this.onOpen});
+  const _RecentCard({required this.sessions, this.onOpen, this.onSession});
   final List<NormalizedSession> sessions;
   final VoidCallback? onOpen;
+  final ValueChanged<NormalizedSession>? onSession;
 
   @override
   Widget build(BuildContext context) {
@@ -892,45 +906,51 @@ class _RecentCard extends StatelessWidget {
               children: [
                 for (final s in recent.take(6))
                   Expanded(
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 46,
-                          child: Text(
-                            '${s.startedAtLocal.day}.${s.startedAtLocal.month}.',
-                            style: TextStyle(fontSize: 12, color: _muted),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            s.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, color: _ink),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            [
-                              _hm(s.movingTimeSeconds ~/ 60),
-                              if (s.externalMetrics.averagePowerWatt
-                                  case final w? when w >= 5)
-                                '${w.round()} W',
-                              if (s.internalMetrics.averageHeartRateBpm
-                                  case final hr?)
-                                '${hr.round()} bpm',
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: _ink,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: onSession == null ? null : () => onSession!(s),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 46,
+                            child: Text(
+                              '${s.startedAtLocal.day}.${s.startedAtLocal.month}.',
+                              style: TextStyle(fontSize: 12, color: _muted),
                             ),
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            child: Text(
+                              s.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: _ink),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              [
+                                _hm(s.movingTimeSeconds ~/ 60),
+                                if (s.externalMetrics.averagePowerWatt
+                                    case final w? when w >= 5)
+                                  '${w.round()} W',
+                                if (s.internalMetrics.averageHeartRateBpm
+                                    case final hr?)
+                                  '${hr.round()} bpm',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: _ink,
+                              ),
+                            ),
+                          ),
+                          if (onSession != null)
+                            Icon(Icons.chevron_right, size: 16, color: _muted),
+                        ],
+                      ),
                     ),
                   ),
               ],

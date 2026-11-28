@@ -1468,7 +1468,12 @@ class XcLactateChart extends StatefulWidget {
     required this.tests,
     required this.unit,
     this.height = 170,
+    this.curve,
   });
+
+  /// A fitted relation (e.g. from training samples): drawn as one line
+  /// instead of connecting scattered samples.
+  final double Function(double load)? curve;
 
   /// (label, color, points (load, mmol/L), thresholds (label, load)).
   final List<(String, Color, List<(double, double)>, List<(String, double)>)>
@@ -1542,6 +1547,7 @@ class _XcLactateChartState extends State<XcLactateChart> {
                     xAxis,
                     yAxis,
                     selected,
+                    curve: widget.curve,
                   ),
                 ),
               ),
@@ -1611,8 +1617,10 @@ class _LactatePainter extends CustomPainter {
     this.unit,
     this.xAxis,
     this.yAxis,
-    this.selected,
-  );
+    this.selected, {
+    this.curve,
+  });
+  final double Function(double)? curve;
   final List<(String, Color, List<(double, double)>, List<(String, double)>)>
   tests;
   final XcColors colors;
@@ -1673,18 +1681,38 @@ class _LactatePainter extends CustomPainter {
         3,
       );
     }
+    if (curve case final f?) {
+      final path = Path();
+      var open = false;
+      for (var i = 0; i <= 60; i++) {
+        final v = xAxis.lo + (xAxis.hi - xAxis.lo) * i / 60;
+        final la = f(v);
+        if (la > yAxis.hi) break;
+        final o = Offset(x(v), y(la));
+        open ? path.lineTo(o.dx, o.dy) : path.moveTo(o.dx, o.dy);
+        open = true;
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = c.lactate.withValues(alpha: .85)
+          ..strokeWidth = 2.2
+          ..style = PaintingStyle.stroke,
+      );
+    }
     for (final (ti, (_, color, points, thresholds)) in tests.indexed) {
       final latest = ti == tests.length - 1;
       if (points.isEmpty) continue;
       final sorted = [...points]..sort((a, b) => a.$1.compareTo(b.$1));
       final offsets = [for (final p in sorted) Offset(x(p.$1), y(p.$2))];
-      canvas.drawPath(
-        _monotonePath(offsets),
-        Paint()
-          ..color = color.withValues(alpha: latest ? .9 : .45)
-          ..strokeWidth = latest ? 2.2 : 1.5
-          ..style = PaintingStyle.stroke,
-      );
+      if (curve == null)
+        canvas.drawPath(
+          _monotonePath(offsets),
+          Paint()
+            ..color = color.withValues(alpha: latest ? .9 : .45)
+            ..strokeWidth = latest ? 2.2 : 1.5
+            ..style = PaintingStyle.stroke,
+        );
       for (final o in offsets) {
         canvas.drawCircle(o, latest ? 4.4 : 3.4, Paint()..color = c.surface);
         canvas.drawCircle(o, latest ? 3.2 : 2.4, Paint()..color = color);
