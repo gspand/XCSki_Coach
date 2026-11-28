@@ -264,6 +264,8 @@ class CanonicalTodayService {
     final projected = <NormalizedSession>[];
     final result = <CoachDay>[];
     final recent = _recentTraining(athleteId, today);
+    final realBefore = _realMinutesBefore(athleteId, today);
+    final historyKnown = _historyKnown(first.state);
     // Training already recorded today replaces today's plan in the outlook:
     // it is in the load history, and its real minutes count for the budget.
     final doneToday = _doneToday(athleteId, today, moment);
@@ -372,25 +374,37 @@ class CanonicalTodayService {
       );
       final needs = needEngine.evaluate(state: state);
       var availability = _availabilityOf(athleteId, day, dayStart.toUtc());
+      final offeredMinutes = availability.availableMinutes;
       final cap = phase.minuteFactor;
-      final budget = weeklyBudgetOf?.call(athleteId);
+      final userBudget = weeklyBudgetOf?.call(athleteId);
+      final progression = historyKnown
+          ? _progressionCap(realBefore, result, counted, today, day)
+          : null;
+      final progressionBinds =
+          progression != null &&
+          (userBudget == null || progression < userBudget);
+      final budget = progressionBinds ? progression : userBudget;
       final left = budget == null
           ? null
           : budget -
-                result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
-                recent
-                    .take(6 - result.length.clamp(0, 6))
-                    .fold<int>(0, (a, d) => a + d.minutes);
+          result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
+          recent
+              .take(6 - result.length.clamp(0, 6))
+              .fold<int>(0, (a, d) => a + d.minutes);
       if (cap < 1 || (left != null && left < availability.availableMinutes)) {
+        final minutes = math.max(
+          20,
+          math.min(
+            (availability.availableMinutes * cap).round(),
+            left ?? availability.availableMinutes,
+          ),
+        );
         availability = DayAvailability(
           date: availability.date,
-          availableMinutes: math.max(
-            20,
-            math.min(
-              (availability.availableMinutes * cap).round(),
-              (left ?? availability.availableMinutes).toInt(),
-            ),
-          ),
+          availableMinutes: minutes,
+          targetMinutes: availability.targetMinutes == null
+              ? null
+              : math.min(availability.targetMinutes!, minutes),
           assumption: availability.assumption,
           allowedModalities: availability.allowedModalities,
           environment: availability.environment,
@@ -406,12 +420,28 @@ class CanonicalTodayService {
             phase: phase,
             special: 'Ruhetag',
             specialMinutes: 0,
-            note:
-                'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
+            note: progressionBinds
+                ? 'Wochenplanung: Das Wochenbudget ist durch die Steigerungsgrenze '
+                      'auf $budget min begrenzt und in den letzten sieben Tagen '
+                      'ausgeschöpft (höchstens ${progressionFactor.toString().replaceAll('.', ',')} × dein '
+                      'Wochenschnitt der letzten vier Wochen'
+                      '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
+                : 'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
           ),
         );
         continue;
       }
+      final progressionNote = left == null || left >= offeredMinutes
+          ? null
+          : progressionBinds
+          ? 'Wochenplanung: Die Steigerungsgrenze lässt in diesen sieben Tagen '
+                'nur noch $left min zu (höchstens '
+                '${progressionFactor.toString().replaceAll('.', ',')} × dein '
+                'Wochenschnitt der letzten vier Wochen = $budget min'
+                '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
+          : 'Wochenplanung: Das Wochenbudget von $budget min lässt in diesen '
+                'sieben Tagen nur noch $left min zu – zu wenig für eine '
+                'sinnvolle Einheit.';
       // The streak rest moves onto a fixed rest day of the availability
       // when that is tomorrow – two rest days in a row cost a training day.
       final tomorrowRest =
@@ -511,6 +541,18 @@ class CanonicalTodayService {
         if (only.prescribedWorkout != null) onSnow = only;
       }
       final decision = onSnow ?? decide(availability);
+      if (decision.prescribedWorkout == null && progressionNote != null) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note: progressionNote,
+          ),
+        );
+        continue;
+      }
       result.add(CoachDay(day: day, phase: phase, decision: decision));
       if (decision.prescribedWorkout case final p?) {
         projected.add(_projectedSession(athleteId, day, p));
@@ -1002,6 +1044,96 @@ class CanonicalTodayService {
       notes: const [
         'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
       ],
+    );
+  }
+
+  /// XC-UMFANG-2 · Steigerungsgrenze: Ein Sieben-Tage-Fenster enthält
+  /// höchstens das 1,3-Fache des Wochenschnitts der 28 Tage davor (echte
+  /// Minuten, ab heute die geplanten). So wächst der Umfang von Woche zu
+  /// Woche, aber nicht sprunghaft. Vorsichtsheuristik: Gabbett 2016
+  /// (https://doi.org/10.1136/bjsports-2015-095788) beschreibt erhöhtes
+  /// Risiko oberhalb ~1,3–1,5; das Konsens-Statement M03 (Bourdon et al.
+  /// 2017, https://doi.org/10.1123/IJSPP.2017-0208) und Impellizzeri et al.
+  /// 2020 (https://doi.org/10.1123/ijspp.2019-0864) betonen, dass es keinen
+  /// validierten universellen Grenzwert gibt. Untergrenze 150 min/Woche
+  /// (WHO 2020, https://doi.org/10.1136/bjsports-2020-102955).
+  static const progressionFactor = 1.3;
+  static const progressionFloorMinutes = 150;
+
+  /// Die Grenze braucht eine belastbare Historie: mindestens 21 der letzten
+  /// 28 Tage bekannt (Training, bestätigte oder laut Uhr trainingsfreie
+  /// Tage). Unbekannt ist nicht null – ohne Historie gilt nur das Budget.
+  static bool _historyKnown(XCAthleteState state) =>
+      state.dataCoverage.observedTrainingDays28d > 0 &&
+      state.dataCoverage.unknownDays28d <= 7;
+
+  static int _progressionCap(
+    Map<CalendarDay, int> realBefore,
+    List<CoachDay> planned,
+    int Function(CoachDay) counted,
+    CalendarDay today,
+    CalendarDay day,
+  ) {
+    final from = day.addDays(-28);
+    var sum = 0;
+    for (final e in realBefore.entries) {
+      if (!e.key.isBefore(from) && e.key.isBefore(today)) sum += e.value;
+    }
+    for (final d in planned) {
+      if (!d.day.isBefore(from) && d.day.isBefore(day)) sum += counted(d);
+    }
+    return math.max(
+      progressionFloorMinutes,
+      (progressionFactor * sum / 4).round(),
+    );
+  }
+
+  /// Echte Trainingsminuten je Tag der 28 Tage vor [today] (parallele
+  /// Aufzeichnungen einmal).
+  Map<CalendarDay, int> _realMinutesBefore(String athleteId, CalendarDay today) {
+    final from = today.addDays(-28);
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs:
+            DateTime(today.year, today.month, today.day).microsecondsSinceEpoch -
+            1,
+        limit: null,
+      ),
+    );
+    final minutes = <CalendarDay, int>{};
+    for (final s in sessions) {
+      final d = CalendarDay.ofLocal(s.startedAtLocal);
+      minutes[d] = (minutes[d] ?? 0) + s.movingTimeSeconds ~/ 60;
+    }
+    return minutes;
+  }
+
+  /// Umfangsstand für die Anzeige: Wochenschnitt der letzten 28 Tage und die
+  /// daraus folgende Grenze für die nächsten sieben Tage.
+  ({int chronicWeeklyMinutes, int? capMinutes, int? budgetMinutes, bool historyKnown})
+  volumeStatus(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final real = _realMinutesBefore(athleteId, today);
+    final sum = real.values.fold(0, (a, b) => a + b);
+    final known = _historyKnown(of(athleteId, now: moment).state);
+    final cap = known
+        ? _progressionCap(real, const [], (d) => d.minutes, today, today)
+        : null;
+    final budget = weeklyBudgetOf?.call(athleteId);
+    return (
+      chronicWeeklyMinutes: (sum / 4).round(),
+      capMinutes: cap == null
+          ? budget
+          : (budget == null ? cap : math.min(cap, budget)),
+      budgetMinutes: budget,
+      historyKnown: known,
     );
   }
 

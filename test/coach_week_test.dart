@@ -729,6 +729,90 @@ void main() {
     );
   });
 
+  // XC-UMFANG-2: Steigerungsgrenze aus dem echten Wochenschnitt.
+  int sevenDays(List<CoachDay> w, int from) =>
+      w.sublist(from, from + 7).fold(0, (a, d) => a + d.minutes);
+
+  test('volume grows at most 1.3 × the four-week average, capped by budget',
+      () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: 120,
+            modalities: {TrainingModality.running, TrainingModality.bikeIndoor},
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.platform.setAppState(
+      key: 'xc.budget.$_jan.weeklyMinutes',
+      value: '600',
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    // Vier Wochen täglich 25 min = 175 min/Woche, alle Tage bekannt.
+    for (var d = 1; d <= 28; d++) {
+      s.storage.saveNormalizedSession(
+        real(
+          'v$d',
+          DateTime(2026, 11, 26 - d, 7),
+          25,
+          XcModality.running,
+          hr: 135,
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    final status = s.today.volumeStatus(_jan, now: now);
+    expect(status.historyKnown, isTrue);
+    expect(status.chronicWeeklyMinutes, 175);
+    expect(status.capMinutes, 228, reason: '1,3 × 175');
+    final week = s.today.week(_jan, now: now, days: 14);
+    for (var i = 0; i + 7 <= week.length; i++) {
+      expect(sevenDays(week, i), lessThanOrEqualTo(600), reason: week[i].day.key);
+    }
+    // Erste Woche innerhalb der Grenze, zweite darf wachsen.
+    expect(sevenDays(week, 0), lessThanOrEqualTo(228));
+    expect(sevenDays(week, 7), greaterThanOrEqualTo(sevenDays(week, 0)));
+    expect(
+      week.any((d) => d.reason.contains('Steigerungsgrenze')),
+      isTrue,
+      reason: 'die Grenze, nicht das Budget, begrenzt',
+    );
+  });
+
+  test('without history there is no progression cap: unknown is not zero', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    final status = s.today.volumeStatus(_jan, now: now);
+    expect(status.historyKnown, isFalse);
+    expect(status.capMinutes, isNull);
+  });
+
+  test('a lower own budget wins over the progression cap', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    for (var d = 1; d <= 28; d++) {
+      s.storage.saveNormalizedSession(
+        real('b$d', DateTime(2026, 11, 26 - d, 7), 60, XcModality.running, hr: 135),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.platform.setAppState(
+      key: 'xc.budget.$_jan.weeklyMinutes',
+      value: '200',
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    final status = s.today.volumeStatus(_jan, now: now);
+    expect(status.capMinutes, 200);
+  });
+
   test('training recorded today replaces today\'s plan in the outlook', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

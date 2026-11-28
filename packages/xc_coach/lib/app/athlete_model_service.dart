@@ -178,6 +178,7 @@ class AthleteModelService {
           : _decisionForDay(nextDay, state.technique, capacity)),
     };
     final plan = [for (final d in week.take(planDays)) _planDay(d)];
+    final vol = today.volumeStatus(athleteId, now: moment);
 
     final cov = state.dataCoverage;
     final load = state.trainingLoad;
@@ -236,6 +237,18 @@ class AthleteModelService {
           },
       ],
       'readiness': readiness.toJson(),
+      'volume': {
+        'chronicWeeklyMinutes': vol.chronicWeeklyMinutes,
+        if (vol.capMinutes != null) 'capMinutes': vol.capMinutes,
+        'historyKnown': vol.historyKnown,
+        if (vol.budgetMinutes != null) 'budgetMinutes': vol.budgetMinutes,
+        'plannedNext7Minutes': [
+          for (final d in week.take(7)) d.minutes,
+        ].fold<int>(0, (a, b) => a + b),
+        'rule':
+            'Höchstens ${CanonicalTodayService.progressionFactor.toString().replaceAll('.', ',')} × Wochenschnitt der letzten 28 Tage, '
+            'gedeckelt durch das Wochenbudget (Vorsichtsheuristik, M03)',
+      },
       'forecast': forecast.toJson(),
       'decision': decision,
       'plan': plan,

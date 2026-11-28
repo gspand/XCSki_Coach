@@ -230,6 +230,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
             ),
           ),
         Text(_coverage(snap), style: _muted),
+        Text(_volume(snap), style: _muted),
         Text(
           'Bereitschaft: ${(snap.document['readiness'] as Map)['label']} · '
           '${((snap.document['readiness'] as Map)['signals'] as List).join(' · ')}',
@@ -305,6 +306,17 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       ],
     ),
   );
+
+  static String _volume(AthleteModelSnapshot snap) {
+    final v = (snap.document['volume'] as Map?)?.cast<String, dynamic>();
+    if (v == null) return '';
+    String h(Object? m) =>
+        '${(((m as num?) ?? 0) / 60).toStringAsFixed(1).replaceAll('.', ',')} h';
+    return 'Umfang: Schnitt der letzten 4 Wochen ${h(v['chronicWeeklyMinutes'])}/Woche, '
+        '${v['historyKnown'] == true ? 'Grenze für 7 Tage ${h(v['capMinutes'])}' : 'keine Steigerungsgrenze (Historie unvollständig)'}'
+        '${v['budgetMinutes'] == null ? '' : ' (Budget ${h(v['budgetMinutes'])})'}, '
+        'geplant ${h(v['plannedNext7Minutes'])}. ${v['rule']}.';
+  }
 
   static String _coverage(AthleteModelSnapshot snap) {
     final c = (snap.document['coverage'] as Map).cast<String, dynamic>();
