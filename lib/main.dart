@@ -55,6 +55,7 @@ import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
 import 'app_sidebar.dart';
+import 'recovery_analysis.dart';
 
 /// Light or dark appearance, chosen in the menu and stored per device.
 final themeMode = ValueNotifier(ThemeMode.light);
@@ -710,6 +711,18 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         onGarmin: () => visit(
           GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
           refresh: true,
+        ),
+        onRecovery: () => visit(
+          RecoveryAnalysisScreen(
+            store: s,
+            athlete: id,
+            name: a.name,
+            day: day,
+            onConnect: () => visit(
+              GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+              refresh: true,
+            ),
+          ),
         ),
       ),
       6 => DiaryPage(

@@ -40,6 +40,7 @@ class DashboardCockpit extends StatelessWidget {
     this.onState,
     this.onAnalysis,
     this.onConnect,
+    this.onRecovery,
     this.lastNight,
   });
 
@@ -51,7 +52,7 @@ class DashboardCockpit extends StatelessWidget {
   final Widget? lastNight;
   final List<PlanDay> week;
   final CalendarDay day;
-  final VoidCallback? onPlan, onState, onAnalysis, onConnect;
+  final VoidCallback? onPlan, onState, onAnalysis, onConnect, onRecovery;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +92,7 @@ class DashboardCockpit extends StatelessWidget {
           archive: archive,
           day: day,
           onConnect: onConnect,
+          onOpen: onRecovery,
         );
         final recent = _RecentCard(sessions: sessions, onOpen: onAnalysis);
         final history = _HistoryCard(
@@ -169,12 +171,13 @@ class RecoveryTile extends StatelessWidget {
     required this.archive,
     required this.day,
     this.onConnect,
+    this.onOpen,
   });
 
   final ObjectiveRecoveryContext? recovery;
   final GarminArchive archive;
   final CalendarDay day;
-  final VoidCallback? onConnect;
+  final VoidCallback? onConnect, onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +202,7 @@ class RecoveryTile extends StatelessWidget {
     return _Card(
       kicker: 'ERHOLUNG · LETZTE NACHT',
       icon: Icons.bedtime_outlined,
-      onOpen: onConnect,
+      onOpen: measured.isEmpty ? onConnect : (onOpen ?? onConnect),
       openLabel: measured.isEmpty ? 'Garmin-Daten laden' : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -787,10 +790,11 @@ class _RecoveryTrends extends StatelessWidget {
     required this.archive,
     required this.day,
     this.onConnect,
+    this.onOpen,
   });
   final GarminArchive archive;
   final CalendarDay day;
-  final VoidCallback? onConnect;
+  final VoidCallback? onConnect, onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -812,8 +816,8 @@ class _RecoveryTrends extends StatelessWidget {
     return _Card(
       kicker: 'ERHOLUNG · 28 TAGE',
       icon: Icons.monitor_heart_outlined,
-      onOpen: onConnect,
-      openLabel: days < 7 ? 'Garmin-Historie laden' : 'Garmin',
+      onOpen: days < 7 ? onConnect : (onOpen ?? onConnect),
+      openLabel: days < 7 ? 'Garmin-Historie laden' : 'Gesamtauswertung',
       trailing: Text(
         '$days/28 Tage',
         style: TextStyle(color: days < 7 ? _warn : _muted, fontSize: 12.5),

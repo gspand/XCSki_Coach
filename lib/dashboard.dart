@@ -15,6 +15,7 @@ import 'dashboard_cockpit.dart';
 import 'dashboard_insights.dart';
 import 'dashboard_history.dart';
 import 'health_trend.dart';
+import 'recovery_analysis.dart';
 import 'heart_rate_estimate.dart';
 import 'garmin_connect_screen.dart';
 import 'garmin_personal.dart';
@@ -219,6 +220,20 @@ class _SkiDashboardState extends State<SkiDashboard> {
       layout = order;
       hidden = off;
     });
+  }
+
+  Future<void> recovery() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RecoveryAnalysisScreen(
+          store: widget.store,
+          athlete: widget.athlete,
+          name: widget.name,
+          day: widget.day,
+          onConnect: connect,
+        ),
+      ),
+    );
   }
 
   Future<void> connect() async {
@@ -447,6 +462,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
       archive: archive,
       day: now,
       onConnect: connect,
+      onOpen: recovery,
     );
     final lastGarmin = [
       ...widget.store.db.raw
@@ -551,6 +567,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         onState: widget.onState,
                         onAnalysis: widget.onAnalysis,
                         onConnect: connect,
+                        onRecovery: recovery,
                       ),
                       const SizedBox(height: 26),
                       _label('DETAILS'),

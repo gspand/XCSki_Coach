@@ -2,6 +2,12 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.26.0
+
+- Neue Seite „Erholung im Überblick“ (`lib/recovery_analysis.dart`): Klick auf „Erholung · 28 Tage“ und „Erholung · letzte Nacht“ (Analyse) sowie auf die Erholungskarte (Heute) öffnet die Gesamtauswertung statt Garmin; Garmin bleibt oben rechts erreichbar und für fehlende Daten.
+- Inhalt: Zeitraum 4 W / 12 W / 6 M / 1 J; Erholung heute mit Signalen und Datenlage; 6 Kacheln (Ø 7 Tage gegen Normalbereich); Verläufe HRV, Ruhepuls, Body Battery, Stress, Atemfrequenz mit Tageswert, 7-Tage-Mittel, Normalband und Trend je 4 Wochen; Schlaf und Schlafphasen je Woche; Trainingsumfang gegen HRV-Wochenmittel; HRV und Ruhepuls am Morgen nach Ruhetag, lockerem und langem Tag; Wochentabelle mit Abweichungen farbig.
+- Normalbereich wie auf Heute: 60 Tage bis gestern, ab 14 Messungen. Fehlende Nächte bleiben Lücken. Regression `test/recovery_analysis_test.dart`; Vorschauseiten „erholung“ und „dunkel-erholung“.
+
 ## Aktualisierung mit der privaten Mac-Version 0.25.0
 
 - Gesamtgestaltung neu: Schrift Inter, Seitenleiste mit Athletenwechsel und Renn-Countdown statt Material-Leiste, einheitliche Flächen mit weichem Schatten, Hero-Verläufe, Symbol-Kacheln, Kapsel-Knöpfe und Umschalter, neue Heute- und Ziel-Karte, gleich hohe Kennzahl-Kacheln, Wochenkarten ohne Trennung mitten im Wort. Geprüft an allen Vorschauseiten (hell, dunkel, Tablet, Handy, große Schrift) mit echten Daten.

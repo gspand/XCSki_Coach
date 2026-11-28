@@ -45,6 +45,17 @@ Trainingsdaten zählen ab 1.1.2019; ältere Garmin-Aktivitäten werden weder gel
 
 Spalte „Training“: Minuten im gespeicherten 14-Tage-Plan je Zweck (`PlanDay.purpose`). `lib/performance_profile.dart`.
 
+## Erholung im Überblick (0.26.0)
+
+| Element | Inhalt | Quelle |
+|---|---|---|
+| Erholung heute | Status und Signale der letzten Nacht wie im Coach | `ObjectiveRecoveryContext` |
+| Kacheln | Ø 7 Tage, Abweichung zum Normalbereich (60 Tage bis gestern) | Garmin |
+| Verläufe | Tageswert, 7-Tage-Mittel, Normalband, linearer Trend je 4 Wochen | Garmin |
+| Schlafphasen | Tief/REM/leicht, Ø je Nacht und Woche | Garmin sleep |
+| Training und Erholung | Wochenstunden gegen HRV-Wochenmittel; HRV/Ruhepuls am Morgen nach Ruhetag, < 75 min, ≥ 75 min | Garmin, Ercolina, Sessions |
+| Wochenwerte | Training, HRV, Ruhepuls, Schlaf, Schlafwert, Body Battery, Stress | Garmin, Sessions |
+
 ## Gleiche Zahl überall
 
 - Wochenumfang: eine Funktion (`trainingSessions`) für Heute, Tagebuch und Plan/Ist.

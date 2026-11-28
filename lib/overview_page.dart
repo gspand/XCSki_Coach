@@ -49,6 +49,7 @@ class OverviewPage extends StatefulWidget {
     required this.onStatus,
     required this.onDiagnostics,
     required this.onGarmin,
+    this.onRecovery,
   });
 
   final CoachStore store;
@@ -63,6 +64,9 @@ class OverviewPage extends StatefulWidget {
       onStatus,
       onDiagnostics,
       onGarmin;
+
+  /// Opens the full recovery analysis; falls back to Garmin.
+  final VoidCallback? onRecovery;
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -672,8 +676,10 @@ class _OverviewPageState extends State<OverviewPage> {
           figure: '$nights',
           figureUnit: 'Nächte mit Schlaf',
           icon: Icons.bedtime_outlined,
-          onDetails: widget.onGarmin,
-          detailsLabel: 'Garmin',
+          onDetails: widget.onRecovery ?? widget.onGarmin,
+          detailsLabel: widget.onRecovery == null
+              ? 'Garmin'
+              : 'Gesamtauswertung',
           source: garmin.setting('historyComplete') == '1'
               ? 'Garmin-Historie seit 2019 geladen; Nächte ohne Messung bleiben leer.'
               : 'Lücken bleiben leer. Ältere Werte: Garmin › „Mit Garmin anmelden“.',
