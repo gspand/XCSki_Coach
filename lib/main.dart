@@ -6,11 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:xc_coach/app/ercolina_normalization.dart';
-import 'package:xc_coach/app/intelligence_factory.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
-import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/database/session_repository.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/ui/analysis/unified_analysis_screen.dart';
@@ -19,7 +18,6 @@ import 'package:xc_coach/ui/athlete/athlete_state_view_screen.dart';
 import 'package:xc_coach/ui/design_system.dart';
 import 'package:xc_coach/ui/ercolina/training_goals_list_screen.dart';
 import 'package:xc_coach/ui/female_athlete/female_athlete_screen.dart';
-import 'package:xc_coach/ui/intelligence/giulia_coach.dart';
 import 'package:xc_coach/ui/plan/plan_screen.dart';
 import 'package:xc_coach/ui/plan/plan_view_model.dart';
 import 'package:xc_coach/ui/today/today_screen.dart';
@@ -59,6 +57,8 @@ import 'garmin_cycle.dart';
 import 'provider_import.dart';
 import 'recovery_analysis.dart';
 import 'load_analysis.dart';
+import 'session_analysis.dart';
+import 'ski_technique.dart';
 
 /// Light or dark appearance, chosen in the menu and stored per device.
 final themeMode = ValueNotifier(ThemeMode.light);
@@ -465,6 +465,11 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       } catch (_) {
         // Cycle data stays as entered; the next sync tries again.
       }
+      try {
+        SkiTechniqueBook(s, a.id).apply();
+      } catch (_) {
+        // Techniques stay as imported; the next start applies them again.
+      }
     }
     scheduleDay();
     startGarmin();
@@ -509,8 +514,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     );
     try {
       final oldCheck = service.archive.setting('lastPushCheck');
-      final n = await service.synchronize();
+      var n = await service.synchronize();
       if (syncGarminCycle(s, profile) > 0) s.cycleChanged(profile);
+      // A re-imported unit must keep the technique the athlete assigned.
+      n += SkiTechniqueBook(s, profile).apply();
       if (mounted && id == profile) {
         if (n > 0) {
           changed();
@@ -643,24 +650,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
   }
 
-  void chat(AthleteSummary a) {
-    visit(
-      GiuliaCoachScreen(
-        coach: giuliaCoachFor(
-          todayFor: (id) => s.today.of(id).decision,
-          database: s.db,
-          platform: s.platform,
-          organizationId: organization,
-          userId: owner,
-        ),
-        athletes: [a],
-        questions: defaultGiuliaQuestions,
-        showCloseButton: true,
-        initialAthleteId: id,
-        storage: s.storage,
-      ),
-    );
-  }
+  void openSession(NormalizedSession session) => visit(
+    SessionAnalysisScreen(store: s, athlete: id, session: session),
+    refresh: true,
+  );
 
   Future<void> edit() async {
     if (await editAthleteDialog(
@@ -770,6 +763,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         name: a.name,
         day: day,
         onList: () => setState(() => section = 4),
+        onChanged: changed,
+        onOpenSession: openSession,
       ),
       3 => SkiDashboard(
         key: ValueKey('$id-$revision-${day.key}'),
@@ -797,12 +792,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         recommendationHeader: (vm) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            WorkoutHeader(
-              workout: vm,
-              planNote: today.dayNote,
-              label: 'Coach fragen',
-              onPressed: () => chat(a),
-            ),
+            WorkoutHeader(workout: vm, planNote: today.dayNote),
             if (s.plan.days(id).first.targets case final t?) ...[
               const SizedBox(height: 12),
               TrainingTargetsView(targets: t),
@@ -834,7 +824,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         onInputsChanged: changed,
         showAppBar: false,
         showAthleteSwitcher: false,
-        onOpenGiulia: () => chat(a),
         onOpenDevelopment: () => setState(() => section = 2),
         onNavigateToSection: (_) => setState(() => section = 2),
       ),
@@ -904,7 +893,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         key: ValueKey(id),
         athleteState: today.state,
         athleteName: a.name,
-        onAskGiulia: () => chat(a),
         onEditProfile: edit,
       ),
       _ => UnifiedAnalysisScreen(
@@ -914,6 +902,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         storage: s.storage,
         sessions: sessions,
         reports: SessionReportReader(sessions),
+        onOpenSession: openSession,
       ),
     };
     final wide = MediaQuery.sizeOf(context).width >= 850;
@@ -965,8 +954,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             goals();
           case 'profile':
             edit();
-          case 'chat':
-            chat(a);
           case 'sources':
             visit(Connections(store: s, athlete: a), refresh: true);
           case 'watch':
@@ -1047,7 +1034,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
         PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
         PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
-        PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
         PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
         PopupMenuItem(
           value: 'theme',

@@ -3,9 +3,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'ski_technique.dart';
 import 'week_plan_actual.dart';
 import 'xc_design.dart';
 
@@ -17,11 +19,14 @@ class DiaryPage extends StatelessWidget {
     required this.name,
     required this.day,
     required this.onList,
+    required this.onChanged,
+    this.onOpenSession,
   });
   final CoachStore store;
   final String athlete, name;
   final CalendarDay day;
-  final VoidCallback onList;
+  final VoidCallback onList, onChanged;
+  final ValueChanged<NormalizedSession>? onOpenSession;
 
   @override
   Widget build(BuildContext context) {
@@ -59,11 +64,16 @@ class DiaryPage extends StatelessWidget {
                         style: XcType.small(c),
                       ),
                       const SizedBox(height: Gap.m),
+                      OpenTechniqueCard(
+                        book: SkiTechniqueBook(store, athlete),
+                        onChanged: onChanged,
+                      ),
                       WeekPlanActual(
                         key: ValueKey('week-$athlete-${day.key}'),
                         store: store,
                         athlete: athlete,
                         day: day,
+                        onOpenSession: onOpenSession,
                       ),
                       const SizedBox(height: Gap.m),
                       Align(

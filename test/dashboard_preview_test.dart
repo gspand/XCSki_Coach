@@ -22,6 +22,9 @@ import 'package:xc_ski_coach/xc_design.dart';
 import 'package:xc_ski_coach/app_sidebar.dart';
 import 'package:xc_ski_coach/recovery_analysis.dart';
 import 'package:xc_ski_coach/load_analysis.dart';
+import 'package:xc_ski_coach/session_analysis.dart';
+import 'package:xc_ski_coach/ski_technique.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
@@ -30,11 +33,14 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 void main() {
   final archive = Platform.environment['XC_PREVIEW_ARCHIVE'];
   final out = Platform.environment['XC_PREVIEW_OUT'];
+  // Optional subset, e.g. XC_PREVIEW_PAGES=einheit,tagebuch
+  final only = Platform.environment['XC_PREVIEW_PAGES']?.split(',');
   testWidgets('dashboard preview with real data', (tester) async {
     await _loadFonts();
     final s = CoachStore(GiuliaDatabase.open(archive!));
     for (final a in s.athletes) {
       applyHeartRateEstimate(s, a.id);
+      SkiTechniqueBook(s, a.id).apply();
     }
     addTearDown(s.db.dispose);
     // The app's own coach, with budget, limits and Garmin recovery.
@@ -55,7 +61,23 @@ void main() {
       'dunkel-belastung',
       'kalender',
       'daten',
+      'einheit',
+      'dunkel-einheit',
+      'einheit-ercolina',
     ];
+    NormalizedSession? latest(String athlete, String where) {
+      final id = s.db.raw.select(
+        'SELECT id FROM normalized_session_record WHERE athlete_id = ? AND $where '
+        'ORDER BY started_at_utc_us DESC LIMIT 1',
+        [athlete],
+      ).firstOrNull?['id'];
+      if (id == null) return null;
+      return s.storage
+          .loadNormalizedSessions(athlete, limit: null)
+          .where((x) => x.id == id)
+          .firstOrNull;
+    }
+
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -67,6 +89,7 @@ void main() {
     ]) {
       for (final a in s.athletes) {
         for (final page in pages) {
+          if (only != null && !only.contains(page)) continue;
           tester.view.physicalSize = Size(width, width < 600 ? 24000 : 6000);
           final key = GlobalKey();
           if (page == 'heute' && label == 'window') {
@@ -97,7 +120,30 @@ void main() {
               name: a.name,
               day: day,
               onList: () {},
+              onChanged: () {},
             ),
+            'einheit' || 'dunkel-einheit' || 'einheit-ercolina' => () {
+              final session = page == 'einheit-ercolina'
+                  ? latest(
+                      a.id,
+                      "modality = 'ercolina_double_poling' AND duration_seconds >= 1200",
+                    )
+                  : latest(
+                          a.id,
+                          "json_type(data_json, '\$.rawMetadata.garmin.samples') = 'array' AND modality LIKE 'ski%'",
+                        ) ??
+                        latest(
+                          a.id,
+                          "json_type(data_json, '\$.rawMetadata.garmin.samples') = 'array'",
+                        );
+              if (session == null) return const SizedBox(height: 200);
+              return SessionAnalysisView(
+                detail: SessionDetail.load(s, a.id, session),
+                store: s,
+                athlete: a.id,
+                onChanged: () {},
+              );
+            }(),
             'plan' || 'plan-offen' || 'dunkel-plan' => CoachPlanView(
               store: s,
               athlete: a.id,
@@ -178,7 +224,10 @@ void main() {
                               selected: switch (page) {
                                 'heute' || 'dunkel' => 0,
                                 'plan' || 'plan-offen' || 'dunkel-plan' => 1,
-                                'tagebuch' => 2,
+                                'tagebuch' ||
+                                'einheit' ||
+                                'dunkel-einheit' ||
+                                'einheit-ercolina' => 2,
                                 _ => 3,
                               },
                               onSelect: (_) {},

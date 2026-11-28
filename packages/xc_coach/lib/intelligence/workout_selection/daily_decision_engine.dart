@@ -542,12 +542,23 @@ class DailyDecisionEngine {
         continue;
       }
 
-      // 7.2 Zeitbudget
-      if (p.totalDurationMinutes > effectiveAvailableMinutes) {
+      // 7.2 Machbarkeit von Modalität und Equipment
+      if (!availability.isModalityFeasible(p.modality)) {
         candidate.reject(
           stage: RejectionStage.feasibilityFilter,
           reason:
-              'Erfordert ${p.totalDurationMinutes} min, heute stehen jedoch nur $effectiveAvailableMinutes min zur Verfügung.',
+              'Modalität ${p.modality.label} heute mangels Schnee, Equipment oder Umgebung nicht machbar.',
+        );
+        continue;
+      }
+
+      // 7.3 Zeitbudget
+      if (p.totalDurationMinutes > effectiveAvailableMinutes) {
+        candidate.reject(
+          stage: RejectionStage.feasibilityFilter,
+          reason: ModalityDoseModel.isSnow(p.modality)
+              ? 'Auf Schnee mindestens ${ModalityDoseModel.snowMinimumMinutes} min, damit sich die Anfahrt lohnt; heute stehen nur $effectiveAvailableMinutes min zur Verfügung.'
+              : 'Erfordert ${p.totalDurationMinutes} min, heute stehen jedoch nur $effectiveAvailableMinutes min zur Verfügung.',
         );
         continue;
       }
@@ -561,15 +572,6 @@ class DailyDecisionEngine {
         continue;
       }
 
-      // 7.3 Machbarkeit von Modalität und Equipment
-      if (!availability.isModalityFeasible(p.modality)) {
-        candidate.reject(
-          stage: RejectionStage.feasibilityFilter,
-          reason:
-              'Modalität ${p.modality.label} heute mangels Schnee, Equipment oder Umgebung nicht machbar.',
-        );
-        continue;
-      }
     }
 
     // -------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import 'package:xc_coach/intelligence/workout_selection/availability_context.dar
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_family.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/data_coverage_state.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/goal_context.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
@@ -357,11 +358,11 @@ void main() {
   group('Die Regel selbst', () {
     test('Fortschritt ist eine Stufe des Katalogs, kein Faktor', () {
       // Die Stufen stehen in der Bibliothek, nicht in einer Formel. Skating
-      // bietet 45, 50, 60, 65, 75, 80, 90, 120, 150 und 180 Minuten.
-      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 50);
-      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 80), 90);
+      // auf Schnee bietet 90, 95, 100, 120, 150 und 180 Minuten (XC-SKI-90).
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 90);
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 90), 95);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 90),
+        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 100),
         120,
       );
       // Die Ercolina-Stufen kommen jetzt aus der Geraetebibliothek: nach 45
@@ -437,6 +438,26 @@ void main() {
           reason: 'Die Einstiegsdosis ist die kleinste angebotene Stufe.',
         );
       }
+    });
+
+    test('XC-SKI-90: auf Schnee dauert jede Einheit mindestens 90 min', () {
+      for (final family in WorkoutFamily.standardFamilies) {
+        if (!ModalityDoseModel.isSnow(family.modality)) continue;
+        for (final v in family.allowedVariants) {
+          expect(
+            v.totalDurationMinutes,
+            greaterThanOrEqualTo(ModalityDoseModel.snowMinimumMinutes),
+            reason: '${family.id}_${v.id}',
+          );
+        }
+      }
+      // Rollski und Ercolina bleiben davon unberührt.
+      expect(
+        ModalityDoseModel.nextVariantAbove(XcModality.ercolinaDoublePoling, 0),
+        lessThan(90),
+      );
+      final dose = doseOf(stateWith(const []), XcModality.skiClassic);
+      expect(dose.ceilingMinutes, 90);
     });
 
     test('die Regel ist versioniert', () {

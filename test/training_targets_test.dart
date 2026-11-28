@@ -76,18 +76,67 @@ void main() {
     },
   );
 
-  test('skating intervals include the breaks and no invented lactate', () {
-    final p = _variant('fam_skate_thresh', '3x8');
-    final t = targetsFor(p, refs)!;
-    expect(t.totalMinutes, 60);
-    final work = t.phases.firstWhere((s) => s.name == 'Intervall');
-    expect((work.repeats, work.minutes), (3, 8));
-    final pause = t.phases.firstWhere((s) => s.name == 'Pause');
-    expect((pause.repeats, pause.minutes), (2, 3));
-    expect((work.band.hrLow, work.band.hrHigh), (161, 171));
-    expect(t.phases.every((s) => s.band.lactateHigh == null), isTrue);
-    expect(t.phases.every((s) => s.band.wattLow == null), isTrue);
-    expect(t.calibration, contains('Lactate Scout'));
+  test(
+    'skating intervals: breaks, easy volume and lactate from the own test',
+    () {
+      final p = _variant('fam_skate_thresh', '3x8');
+      final t = targetsFor(p, refs)!;
+      // XC-SKI-90: on snow the intervals sit in at least 90 minutes.
+      expect(t.totalMinutes, 90);
+      final work = t.phases.firstWhere((s) => s.name == 'Intervall');
+      expect((work.repeats, work.minutes), (3, 8));
+      final pause = t.phases.firstWhere((s) => s.name == 'Pause');
+      expect((pause.repeats, pause.minutes), (2, 3));
+      expect((work.band.hrLow, work.band.hrHigh), (161, 171));
+      // Lactate at the thresholds transfers between sports: LT1 + 1 to
+      // LT2 − 0.5 of the bike test.
+      expect(work.band.lactateLow, closeTo(2.7, 1e-9));
+      expect(work.band.lactateHigh, closeTo(4.99, 1e-9));
+      expect(t.phases.first.band.lactateHigh, isNull);
+      expect(t.phases.every((s) => s.band.wattLow == null), isTrue);
+      expect(t.lactateCheck, contains('Lactate Scout'));
+      expect(t.calibration, contains('Laktatprobe'));
+    },
+  );
+
+  test('own lactate samples in training place the ski heart rate', () {
+    final at = DateTime(2026, 11, 20);
+    final relation = LactateHeartRelation.fit('ski', [
+      (hr: 130.0, lactate: 1.2, at: at),
+      (hr: 142.0, lactate: 1.6, at: at),
+      (hr: 155.0, lactate: 2.6, at: at),
+      (hr: 168.0, lactate: 4.4, at: at),
+      (hr: 174.0, lactate: 6.0, at: at),
+    ])!;
+    expect(relation.hrAt(1.7), inInclusiveRange(140, 148));
+    final own = IntensityReferences(
+      maxHr: refs.maxHr,
+      maxHrEstimated: true,
+      tests: refs.tests,
+      bike: refs.bike,
+      ercolinaThreshold: refs.ercolinaThreshold,
+      ercolinaDate: refs.ercolinaDate,
+      today: today,
+      lactate: {'ski': relation},
+    );
+    final t = targetsFor(_variant('fam_skate_base', '90m'), own)!;
+    final main = t.phases.firstWhere((s) => s.name == 'Hauptteil').band;
+    final lt1 = relation.hrAt(1.7)!;
+    expect((main.hrLow, main.hrHigh), (lt1 - 16, lt1 - 3));
+    expect(main.lactateHigh, 1.7);
+    expect(t.sources.join(), contains('Laktatproben im Training'));
+    expect(t.calibration, isNull);
+  });
+
+  test('a lactate relation needs spread', () {
+    final at = DateTime(2026, 11, 20);
+    expect(
+      LactateHeartRelation.fit('ski', [
+        for (final hr in [140.0, 142.0, 144.0, 146.0])
+          (hr: hr, lactate: 1.5, at: at),
+      ]),
+      isNull,
+    );
   });
 
   test('Ercolina E2 uses the device threshold and the protocol steps', () {
@@ -118,5 +167,6 @@ void main() {
     final work = t.phases.firstWhere((s) => s.name.startsWith('Intervall'));
     expect((work.repeats, work.minutes), (5, 3));
     expect((work.band.wattLow, work.band.wattHigh), (87, 95));
+    expect(t.lactateCheck, contains('Lactate Scout'));
   });
 }

@@ -27,6 +27,7 @@ import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dar
 import 'package:xc_coach/workout_engine/ercolina_canonical_library.dart';
 
 import 'coach_store.dart';
+import 'scout_samples.dart';
 
 class TargetBand {
   const TargetBand({
@@ -155,9 +156,14 @@ class IntensityReferences {
     required this.ercolinaThreshold,
     required this.ercolinaDate,
     required this.today,
+    this.lactate = const {},
   });
 
   final int? maxHr;
+
+  /// Personal heart rate ↔ lactate relation per sport from the lactate
+  /// samples taken in training ('ski', 'ercolina', 'running', 'cycling').
+  final Map<String, LactateHeartRelation> lactate;
   final bool maxHrEstimated;
   final Map<String, StepTestReference> tests;
   final PowerHeartRelation? bike;
@@ -194,11 +200,106 @@ class IntensityReferences {
       tests: tests,
       bike: PowerHeartRelation.fromRides(store, athlete, today),
       ercolinaThreshold: estimate?.watt,
+      lactate: LactateHeartRelation.load(store, athlete),
       ercolinaDate: estimate == null
           ? null
           : DateTime.fromMicrosecondsSinceEpoch(estimate.sessionStartedAtUtcUs),
       today: today,
     );
+  }
+}
+
+/// Sport key of a modality for lactate relations.
+String lactateSportOf(XcModality m) => m.isErcolina
+    ? 'ercolina'
+    : switch (m.sportGroup) {
+        'skiing' => 'ski',
+        'cycling' => 'cycling',
+        'running' => 'running',
+        _ => 'other',
+      };
+
+/// ln(lactate) = alpha + beta · heart rate, fitted to the lactate samples
+/// of one sport (≥ 4 exact samples with heart rate, ≥ 12 bpm and a
+/// lactate ratio ≥ 1.8 apart). Lactate rises exponentially with the load;
+/// on a log scale the relation is close to linear in the range measured.
+class LactateHeartRelation {
+  const LactateHeartRelation({
+    required this.sport,
+    required this.alpha,
+    required this.beta,
+    required this.n,
+    required this.minLactate,
+    required this.maxLactate,
+    required this.last,
+  });
+  final String sport;
+  final double alpha, beta, minLactate, maxLactate;
+  final int n;
+  final DateTime last;
+
+  /// Heart rate at [lactate] mmol/L, or null far outside the measured range.
+  int? hrAt(double lactate) {
+    if (lactate < minLactate / 1.5 || lactate > maxLactate * 1.5) return null;
+    return ((math.log(lactate) - alpha) / beta).round();
+  }
+
+  static LactateHeartRelation? fit(
+    String sport,
+    List<({double hr, double lactate, DateTime at})> samples,
+  ) {
+    if (samples.length < 4) return null;
+    final xs = [for (final s in samples) s.hr];
+    final ys = [for (final s in samples) math.log(s.lactate)];
+    final las = [for (final s in samples) s.lactate];
+    final hrSpan = xs.reduce(math.max) - xs.reduce(math.min);
+    final laLow = las.reduce(math.min), laHigh = las.reduce(math.max);
+    if (hrSpan < 12 || laHigh / laLow < 1.8) return null;
+    final mx = xs.reduce((a, b) => a + b) / xs.length;
+    final my = ys.reduce((a, b) => a + b) / ys.length;
+    var sxy = 0.0, sxx = 0.0;
+    for (var i = 0; i < xs.length; i++) {
+      sxy += (xs[i] - mx) * (ys[i] - my);
+      sxx += (xs[i] - mx) * (xs[i] - mx);
+    }
+    final beta = sxy / sxx;
+    if (!beta.isFinite || beta <= 0) return null;
+    return LactateHeartRelation(
+      sport: sport,
+      alpha: my - beta * mx,
+      beta: beta,
+      n: samples.length,
+      minLactate: laLow,
+      maxLactate: laHigh,
+      last: samples.map((s) => s.at).reduce((a, b) => a.isAfter(b) ? a : b),
+    );
+  }
+
+  static Map<String, LactateHeartRelation> load(
+    CoachStore store,
+    String athlete,
+  ) {
+    final bySport =
+        <String, List<({double hr, double lactate, DateTime at})>>{};
+    for (final d in currentScoutSamples(store, athlete)) {
+      final hr = (d['heartRate'] as num?)?.toDouble();
+      final la = (d['number'] as num?)?.toDouble();
+      final sport = d['sport'] as String?;
+      final at = d['sampledAtUs'] as int?;
+      if (d['kind'] != 'exact' || hr == null || la == null || la <= 0) {
+        continue;
+      }
+      if (sport == null || at == null) continue;
+      bySport.putIfAbsent(sport, () => []).add((
+        hr: hr,
+        lactate: la,
+        at: DateTime.fromMicrosecondsSinceEpoch(at),
+      ));
+    }
+    return {
+      for (final e in bySport.entries)
+        if (fit(e.key, e.value) case final r?) e.key: r,
+    };
   }
 }
 
@@ -375,11 +476,15 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   String? lactateCheck;
   late TargetBand easy, main, pause;
 
-  final test = switch (p.modality) {
-    XcModality.cycling => refs.tests['cycling'],
-    XcModality.running => refs.tests['running'],
-    _ => null,
-  };
+  final reference = refs.tests['cycling'] ?? refs.tests['running'];
+  final relation = refs.lactate[lactateSportOf(p.modality)];
+  final test =
+      switch (p.modality) {
+        XcModality.cycling => refs.tests['cycling'],
+        XcModality.running => refs.tests['running'],
+        _ => null,
+      } ??
+      _fromTraining(relation, reference);
   if (test != null) {
     // Hofmann model: base below LTP1, development zone between LTP1 and LTP2.
     final l1 = test.lt1Hr, l2 = test.lt2Hr;
@@ -448,15 +553,20 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     };
     final age = test.ageYears(refs.today);
     sources.add(
-      '${p.modality == XcModality.cycling ? 'Radtest' : 'Lauftest'} '
-      '${_date(test.date)}: LTP1 ${test.lt1Hr} bpm / ${_d(test.lt1Lactate)} mmol/L, '
-      'LTP2 ${test.lt2Hr} bpm / ${_d(test.lt2Lactate)} mmol/L, '
-      'Ruhelaktat im Test ${_d(test.baselineLactate)} mmol/L (Auswertung ${test.method})'
-      '${test.unconfirmed
-          ? '; importierter Befund, Zuordnung zu dir nicht bestätigt'
-          : test.confirmed
-          ? '; dein eigener Test (bestätigt)'
-          : ''}.',
+      test.method == _trainingMethod
+          ? 'Puls aus ${relation!.n} eigenen Laktatproben im Training '
+                '(${p.modality.label}, zuletzt ${_date(relation.last)}): '
+                '${_d(test.lt1Lactate)} mmol/L bei ${test.lt1Hr} bpm, '
+                '${_d(test.lt2Lactate)} mmol/L bei ${test.lt2Hr} bpm.'
+          : '${p.modality == XcModality.cycling ? 'Radtest' : 'Lauftest'} '
+                '${_date(test.date)}: LTP1 ${test.lt1Hr} bpm / ${_d(test.lt1Lactate)} mmol/L, '
+                'LTP2 ${test.lt2Hr} bpm / ${_d(test.lt2Lactate)} mmol/L, '
+                'Ruhelaktat im Test ${_d(test.baselineLactate)} mmol/L (Auswertung ${test.method})'
+                '${test.unconfirmed
+                    ? '; importierter Befund, Zuordnung zu dir nicht bestätigt'
+                    : test.confirmed
+                    ? '; dein eigener Test (bestätigt)'
+                    : ''}.',
     );
     if (bike != null && bike.n == 0) {
       sources.add('Watt aus dem Test (zwischen LTP1 und LTP2 interpoliert).');
@@ -469,7 +579,7 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
         '${main.hrHigh! > bike.maxHr ? ' Oberhalb von ${bike.maxHr.round()} bpm hochgerechnet.' : ''}',
       );
     }
-    if (age > 1) {
+    if (age > 1 && test.method != _trainingMethod) {
       calibration =
           'Der Test ist ${_d(age)} Jahre alt. Ein neuer '
           '${p.modality == XcModality.cycling ? 'Rad-Stufentest mit Favero und Lactate Scout (Start 60 W, +20 W alle 2 min, Laktat am Ende jeder Stufe)' : 'Lauf-Stufentest mit Lactate Scout'} '
@@ -502,22 +612,38 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   } else {
     // No personal step test for this sport: heart rate from HFmax only.
     final mx = refs.maxHr;
-    TargetBand pct(double lo, double hi) => TargetBand(
+    final la = _lactateRange(level, reference);
+    TargetBand pct(
+      double lo,
+      double hi, [
+      (double?, double?) l = (null, null),
+    ]) => TargetBand(
       hrLow: mx == null ? null : (mx * lo).round(),
       hrHigh: mx == null ? null : (mx * hi).round(),
+      lactateLow: l.$1,
+      lactateHigh: l.$2,
     );
     easy = pct(.60, .68);
     pause = pct(.60, .70);
     main = switch (level) {
-      _Level.easy => pct(.60, .68),
-      _Level.base => pct(.65, .72),
-      _Level.long => pct(.64, .72),
-      _Level.threshold => pct(.82, .87),
-      _Level.hard => pct(.87, .92),
+      _Level.easy => pct(.60, .68, la),
+      _Level.base => pct(.65, .72, la),
+      _Level.long => pct(.64, .72, la),
+      _Level.threshold => pct(.82, .87, la),
+      _Level.hard => pct(.87, .92, la),
     };
+    sources.add(
+      reference == null
+          ? 'Laktatbereich nach der Olympiatoppen-Intensitätsskala (I1–I5).'
+          : 'Laktatbereich aus deinem ${reference.sport == 'cycling' ? 'Rad' : 'Lauf'}test '
+                '${_date(reference.date)}; Laktatwerte an den Schwellen übertragen sich '
+                'zwischen Sportarten besser als der Puls.',
+    );
     steering = level == _Level.threshold || level == _Level.hard
-        ? 'Puls und Atmung geben die Belastung vor (keine Leistungsmessung).'
-        : 'Puls und Sprechtest geben die Belastung vor: ganze Sätze sprechen können.';
+        ? 'Laktat und Puls geben die Belastung vor; der Puls ist für '
+              '${p.modality.label} nur aus HFmax geschätzt.'
+        : 'Puls und Sprechtest geben die Belastung vor, Laktat bestätigt: '
+              'ganze Sätze sprechen können.';
     deviations.add(
       'Puls über ${main.hrHigh ?? '–'} bpm bei gewohntem Tempo: langsamer, '
       'besonders an Anstiegen.',
@@ -535,9 +661,22 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
                 'nach der Olympiatoppen-Skala; keine sportartspezifische Schwelle gemessen.',
     );
     calibration =
-        'Für ${p.modality.label} gibt es keine persönliche Laktatkurve und keine '
-        'Leistungsmessung. Ein Stufentest mit Lactate Scout in dieser Bewegungsform '
-        '(z. B. 5 × 5 min steigend, Laktat am Ende jeder Stufe) liefert Puls- und Laktatbereiche.';
+        'Für ${p.modality.label} gibt es noch keine persönliche Laktatkurve. '
+        'Jede Laktatprobe, die du in einer Einheit mit Puls erfasst, zählt: Ab vier '
+        'Proben über verschiedene Intensitäten rechnet der Coach Puls und Laktat '
+        'für ${p.modality.label} selbst um.';
+  }
+  if (main.lactateHigh != null || main.lactateLow != null) {
+    lactateCheck ??= level == _Level.hard
+        ? 'Lactate Scout: eine Probe 1 min nach dem letzten Intervall. Erwartet '
+              '≥ ${_d(main.lactateLow ?? 4)} mmol/L; deutlich darunter war die '
+              'Intensität zu niedrig. Probe in der Einheit erfassen.'
+        : 'Lactate Scout: eine Probe nach ${math.min(30, structure.main ~/ 2 + 10)} min '
+              'im Hauptteil, ohne lange anzuhalten. Ziel '
+              '${main.lactateLow == null ? '≤ ' : '${_d(main.lactateLow!)}–'}'
+              '${_d(main.lactateHigh ?? main.lactateLow!)} mmol/L. Höher: langsamer und nach '
+              '10 min erneut messen. Probe mit Puls in der Einheit erfassen – sie '
+              'kalibriert deine Bereiche.';
   }
 
   final phases = <TargetPhase>[
@@ -569,6 +708,57 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     sources: sources,
     calibration: calibration,
   );
+}
+
+const _trainingMethod = 'Laktatproben im Training';
+
+/// Thresholds from training samples: heart rate at the lactate of the
+/// athlete's own step test (or 2 and 4 mmol/L without one).
+StepTestReference? _fromTraining(
+  LactateHeartRelation? relation,
+  StepTestReference? reference,
+) {
+  if (relation == null) return null;
+  final la1 = reference?.lt1Lactate ?? 2.0;
+  final la2 = reference?.lt2Lactate ?? 4.0;
+  final hr1 = relation.hrAt(la1), hr2 = relation.hrAt(la2);
+  if (hr1 == null || hr2 == null || hr2 <= hr1) return null;
+  return StepTestReference(
+    id: 'training-${relation.sport}',
+    date: relation.last,
+    sport: relation.sport,
+    lt1Hr: hr1,
+    lt2Hr: hr2,
+    lt1Lactate: la1,
+    lt2Lactate: la2,
+    baselineLactate: reference?.baselineLactate ?? 1.0,
+    lt1Load: 0,
+    lt2Load: 0,
+    unit: '',
+    method: _trainingMethod,
+    confirmed: true,
+  );
+}
+
+/// Lactate range of a level: personal from a step test, otherwise the
+/// Olympiatoppen intensity scale (I1 0,8–1,5 · I2 1,5–2,5 · I3 2,5–4 ·
+/// I4 4–6 mmol/L).
+(double?, double?) _lactateRange(_Level level, StepTestReference? t) {
+  if (t == null) {
+    return switch (level) {
+      _Level.easy => (null, 1.5),
+      _Level.base => (null, 2.0),
+      _Level.long => (null, 2.0),
+      _Level.threshold => (2.5, 4.0),
+      _Level.hard => (4.0, null),
+    };
+  }
+  return switch (level) {
+    _Level.easy => (null, t.baselineLactate + .3),
+    _Level.base || _Level.long => (null, t.lt1Lactate),
+    _Level.threshold => (t.lt1Lactate + 1, t.lt2Lactate - .5),
+    _Level.hard => (t.lt2Lactate, null),
+  };
 }
 
 typedef _Structure = ({
@@ -631,7 +821,19 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   if (workout == null) return null;
   final ftp = refs.ercolinaThreshold;
   final mx = refs.maxHr;
+  final reference = refs.tests['cycling'] ?? refs.tests['running'];
+  final relation = refs.lactate['ercolina'];
+  final la1 = reference?.lt1Lactate ?? 2.0, la2 = reference?.lt2Lactate ?? 4.0;
+  final hr1 = relation?.hrAt(la1), hr2 = relation?.hrAt(la2);
+  final calibrated = hr1 != null && hr2 != null && hr2 > hr1;
   TargetBand band(int percent) {
+    final la = percent >= 115
+        ? (la2, null)
+        : percent >= 100
+        ? (la1 + 1, la2 - .5)
+        : percent >= 80
+        ? (null, la1)
+        : (null, null);
     // VO2max steps (≥ 115 %) sit higher than threshold steps; the upper
     // body alone rarely reaches the running HFmax.
     final hr = percent >= 115
@@ -641,11 +843,24 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
         : percent >= 80
         ? (.72, .82)
         : (.60, .70);
+    // Own lactate samples on the Ercolina place the pulse personally:
+    // threshold steps between LT1 and LT2, VO2max above LT2.
+    final own = !calibrated
+        ? null
+        : percent >= 115
+        ? (hr2 + 3, mx == null ? hr2 + 14 : math.min(hr2 + 14, mx - 4))
+        : percent >= 100
+        ? ((hr1 + .6 * (hr2 - hr1)).round(), hr2 - 3)
+        : percent >= 80
+        ? (hr1 - 16, hr1 - 3)
+        : (hr1 - 35, hr1 - 18);
     return TargetBand(
       wattLow: ftp == null ? null : (ftp * (percent - 5) / 100).round(),
       wattHigh: ftp == null ? null : (ftp * (percent + 5) / 100).round(),
-      hrLow: mx == null ? null : (mx * hr.$1).round(),
-      hrHigh: mx == null ? null : (mx * hr.$2).round(),
+      hrLow: own?.$1 ?? (mx == null ? null : (mx * hr.$1).round()),
+      hrHigh: own?.$2 ?? (mx == null ? null : (mx * hr.$2).round()),
+      lactateLow: la.$1,
+      lactateHigh: la.$2,
     );
   }
 
@@ -727,12 +942,28 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
                 '(90 % der besten 8 min bzw. 95 % der besten 20 min)'
                 '${refs.ercolinaDate == null ? '' : ' am ${_date(refs.ercolinaDate!)}'}; '
                 'Prozentwerte aus dem Ercolina-Protokoll ${workout.id}.',
-      if (mx != null)
+      if (calibrated)
+        'Puls aus ${relation!.n} eigenen Laktatproben auf der Ercolina '
+            '(zuletzt ${_date(relation.last)}): ${_d(la1)} mmol/L bei $hr1 bpm, '
+            '${_d(la2)} mmol/L bei $hr2 bpm.'
+      else if (mx != null)
         'Puls aus HFmax $mx bpm nach Olympiatoppen-Skala; auf der Ercolina nicht kalibriert.',
+      reference == null
+          ? 'Laktatbereich nach der Olympiatoppen-Intensitätsskala.'
+          : 'Laktatbereich aus deinem ${reference.sport == 'cycling' ? 'Rad' : 'Lauf'}test '
+                '${_date(reference.date)}.',
     ],
-    calibration:
-        'Keine persönliche Laktatkurve auf der Ercolina. Ein Ercolina-Stufentest '
-        'mit Lactate Scout (z. B. 5 × 4 min steigend) liefert Laktat- und Pulsbereiche für diesen Gerätemodus.',
+    lactateCheck: phases.any((p) => p.band.lactateLow != null)
+        ? 'Lactate Scout: eine Probe am Ende eines Intervalls (Belastung) und eine '
+              '1 min nach dem letzten. Probe mit Puls in der Einheit erfassen – sie '
+              'kalibriert deine Ercolina-Bereiche.'
+        : 'Lactate Scout: eine Probe nach 20 min, Ziel ≤ ${_d(la1)} mmol/L. Probe '
+              'mit Puls in der Einheit erfassen – sie kalibriert deine Ercolina-Bereiche.',
+    calibration: calibrated
+        ? null
+        : 'Noch keine persönliche Laktatkurve auf der Ercolina. Ab vier Proben mit '
+              'Puls über verschiedene Intensitäten rechnet der Coach Puls und Laktat '
+              'für die Ercolina selbst um; ein Stufentest (5 × 4 min steigend) geht schneller.',
   );
 }
 

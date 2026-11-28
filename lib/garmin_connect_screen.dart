@@ -11,6 +11,7 @@ import 'garmin_login.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'giulia_garmin_panel.dart';
+import 'ski_technique.dart';
 
 class GarminConnectScreen extends StatefulWidget {
   const GarminConnectScreen({
@@ -571,6 +572,16 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   service: business,
                   name: widget.name,
                   onBusy: (v) => setState(() => businessBusy = v),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: WatchSkatingQuestion(
+                  book: SkiTechniqueBook(
+                    widget.archive.store,
+                    widget.archive.athlete,
+                  ),
+                  onChanged: () => setState(() {}),
                 ),
               ),
               if (widget.archive.cycleApplies)

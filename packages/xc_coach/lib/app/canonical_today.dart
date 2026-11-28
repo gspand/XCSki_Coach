@@ -1000,7 +1000,8 @@ class CanonicalTodayService {
     }
     if (!availability.hasSnow ||
         !availability.isModalityFeasible(modality) ||
-        availability.availableMinutes < 60) {
+        availability.availableMinutes <
+            ModalityDoseModel.snowMinimumMinutes) {
       return null;
     }
     final steps = IntensityPrescription(
@@ -1018,16 +1019,19 @@ class CanonicalTodayService {
       title: '${modality.label} Feldstufentest (6 × 4 min)',
       modality: modality,
       family: WorkoutFamilyType.assessmentWorkout,
-      totalDurationMinutes: 60,
+      // XC-SKI-90: the trip to the trail is worth 90 minutes; the rest is
+      // easy volume after the last step.
+      totalDurationMinutes: 90,
       warmupMinutes: 15,
       workMinutes: 30,
-      cooldownMinutes: 15,
+      cooldownMinutes: 45,
       structureDescription:
           '15 min locker einlaufen. 6 Stufen × 4 min auf derselben flachen '
           'bis leicht ansteigenden Runde, von sehr locker (RPE 2) '
           'gleichmäßig steigend bis maximal (RPE 9–10). Nach jeder Stufe '
           '30–60 s Pause: Laktat (Lactate Scout), HF der letzten 30 s und '
-          'Rundenzeit notieren. 15 min ausfahren. Werte in LaLa als '
+          'Rundenzeit notieren. Danach 45 min ruhig in Zone 1/2 ausfahren. '
+          'Werte in LaLa als '
           'Stufentest ${modality.label} eintragen.',
       workIntensity: steps,
       recoveryIntensity: IntensityPrescription(
@@ -1316,14 +1320,19 @@ class CanonicalTodayService {
               );
       }
     }
+    // Without a definition: 60 minutes, on snow alone the 90 minutes a
+    // trip to the trail needs (XC-SKI-90).
+    final assumed = allowed.every(ModalityDoseModel.isSnow)
+        ? ModalityDoseModel.snowMinimumMinutes
+        : 60;
     return DayAvailability(
       date: nowUtc,
       targetMinutes: target,
-      availableMinutes: dayDef?.minutes ?? 60,
+      availableMinutes: dayDef?.minutes ?? assumed,
       assumption: dayDef == null
           ? (fromProfile.isNotEmpty
-                ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
-                : 'Vorschlag für einen Tag mit Loipe und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.')
+                ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+                : 'Vorschlag für einen Tag mit Loipe und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.')
           : null,
       allowedModalities: allowed,
       minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},

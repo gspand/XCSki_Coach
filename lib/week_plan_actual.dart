@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'xc_design.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
@@ -27,10 +28,14 @@ class WeekPlanActual extends StatefulWidget {
     required this.store,
     required this.athlete,
     required this.day,
+    this.onOpenSession,
   });
   final CoachStore store;
   final String athlete;
   final CalendarDay day;
+
+  /// Opens the full analysis of one recording.
+  final ValueChanged<NormalizedSession>? onOpenSession;
 
   @override
   State<WeekPlanActual> createState() => _WeekPlanActualState();
@@ -176,12 +181,17 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
                     children: [
                       Icon(sportIcon(e.key), size: 20, color: c.accent),
                       const SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(e.key, style: XcType.small(c)),
-                          Text(formatMinutes(e.value), style: XcType.number(c)),
-                        ],
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(e.key, style: XcType.small(c)),
+                            Text(
+                              formatMinutes(e.value),
+                              style: XcType.number(c),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -224,7 +234,11 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
           ),
           for (final (i, d) in days.indexed) ...[
             if (i > 0) Divider(height: 1, color: c.line),
-            _DayRow(entry: d, today: widget.day),
+            _DayRow(
+              entry: d,
+              today: widget.day,
+              onOpenSession: widget.onOpenSession,
+            ),
           ],
         ],
       ),
@@ -233,9 +247,10 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
 }
 
 class _DayRow extends StatefulWidget {
-  const _DayRow({required this.entry, required this.today});
+  const _DayRow({required this.entry, required this.today, this.onOpenSession});
   final DayPlanActual entry;
   final CalendarDay today;
+  final ValueChanged<NormalizedSession>? onOpenSession;
 
   @override
   State<_DayRow> createState() => _DayRowState();
@@ -431,7 +446,12 @@ class _DayRowState extends State<_DayRow> {
                           'Das kann ausgelassenes Training oder eine fehlende Synchronisierung sein.',
                           style: XcType.small(c).copyWith(color: c.warn),
                         ),
-                      for (final u in e.units) _UnitDetail(unit: u, entry: e),
+                      for (final u in e.units)
+                        _UnitDetail(
+                          unit: u,
+                          entry: e,
+                          onOpen: widget.onOpenSession,
+                        ),
                       if (e.units.isNotEmpty || e.planned?.targets != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -479,9 +499,10 @@ String _unitFacts(TrainingUnit u) {
 }
 
 class _UnitDetail extends StatelessWidget {
-  const _UnitDetail({required this.unit, required this.entry});
+  const _UnitDetail({required this.unit, required this.entry, this.onOpen});
   final TrainingUnit unit;
   final DayPlanActual entry;
+  final ValueChanged<NormalizedSession>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -518,11 +539,23 @@ class _UnitDetail extends StatelessWidget {
               style: TextStyle(color: c.muted),
             ),
           for (final r in unit.records)
-            Text(
-              '  ${r.title} · ${formatMinutes(r.movingTimeSeconds ~/ 60)}'
-              '${r.externalMetrics.averagePowerWatt == null ? '' : ' · ${r.externalMetrics.averagePowerWatt!.round()} W über die ganze Aufzeichnung'}'
-              '${r.internalMetrics.averageHeartRateBpm == null ? '' : ' · Ø ${r.internalMetrics.averageHeartRateBpm!.round()} bpm'}',
-              style: TextStyle(color: c.muted, fontSize: 12.5),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '  ${r.title} · ${formatMinutes(r.movingTimeSeconds ~/ 60)}'
+                    '${r.externalMetrics.averagePowerWatt == null ? '' : ' · ${r.externalMetrics.averagePowerWatt!.round()} W über die ganze Aufzeichnung'}'
+                    '${r.internalMetrics.averageHeartRateBpm == null ? '' : ' · Ø ${r.internalMetrics.averageHeartRateBpm!.round()} bpm'}',
+                    style: TextStyle(color: c.muted, fontSize: 12.5),
+                  ),
+                ),
+                if (onOpen != null)
+                  TextButton.icon(
+                    onPressed: () => onOpen!(r),
+                    icon: const Icon(Icons.analytics_outlined, size: 16),
+                    label: const Text('Auswertung'),
+                  ),
+              ],
             ),
         ],
       ),

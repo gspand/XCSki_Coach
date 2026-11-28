@@ -268,8 +268,8 @@ class WorkoutFamily {
       modality: XcModality.skiSkating,
       primaryStimulus: StimulusType.threshold,
       primaryNeed: TrainingNeedType.threshold,
-      minDurationMinutes: 50,
-      maxDurationMinutes: 90,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.high,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
       secondaryStimuli: [StimulusType.technique, StimulusType.aerobicBase],
@@ -280,12 +280,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '3x8',
           name: 'Skating Schwellenintervalle (3 × 8 min)',
-          totalDurationMinutes: 60,
-          warmupMinutes: 15,
+          totalDurationMinutes: 90,
+          warmupMinutes: 20,
           workMinutes: 24,
-          cooldownMinutes: 15,
+          cooldownMinutes: 40,
           structureDescription:
-              '15 min Einlaufen Z1/Z2, 3 × 8 min EB (Z3) mit je 3 min Trabpause, 15 min Auslaufen Z1.',
+              '20 min Einlaufen Z1/Z2, 3 × 8 min EB (Z3) mit je 3 min Trabpause, 40 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '4 × 8 min',
           regressionVariant: '3 × 6 min',
           terrainGuidance:
@@ -294,12 +294,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '4x8',
           name: 'Skating Schwellenintervalle (4 × 8 min)',
-          totalDurationMinutes: 75,
-          warmupMinutes: 15,
+          totalDurationMinutes: 95,
+          warmupMinutes: 20,
           workMinutes: 32,
-          cooldownMinutes: 19,
+          cooldownMinutes: 34,
           structureDescription:
-              '15 min Einlaufen Z1/Z2, 4 × 8 min EB (Z3) mit je 3 min Trabpause, 19 min Auslaufen Z1.',
+              '20 min Einlaufen Z1/Z2, 4 × 8 min EB (Z3) mit je 3 min Trabpause, 34 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '5 × 8 min',
           regressionVariant: '3 × 8 min',
           terrainGuidance:
@@ -308,12 +308,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '3x10',
           name: 'Skating Schwellenintervalle (3 × 10 min)',
-          totalDurationMinutes: 80,
-          warmupMinutes: 15,
+          totalDurationMinutes: 100,
+          warmupMinutes: 20,
           workMinutes: 30,
-          cooldownMinutes: 29,
+          cooldownMinutes: 44,
           structureDescription:
-              '15 min Einlaufen Z1/Z2, 3 × 10 min EB (Z3) mit je 3 min Trabpause, 29 min Auslaufen Z1.',
+              '20 min Einlaufen Z1/Z2, 3 × 10 min EB (Z3) mit je 3 min Trabpause, 44 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '4 × 10 min',
           regressionVariant: '4 × 8 min',
           terrainGuidance:
@@ -328,8 +328,8 @@ class WorkoutFamily {
       modality: XcModality.skiSkating,
       primaryStimulus: StimulusType.vo2max,
       primaryNeed: TrainingNeedType.vo2max,
-      minDurationMinutes: 45,
-      maxDurationMinutes: 75,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.high,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
       secondaryStimuli: [StimulusType.technique],
@@ -340,12 +340,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '4x4',
           name: 'Skating VO2max HIT (4 × 4 min HIT)',
-          totalDurationMinutes: 50,
-          warmupMinutes: 15,
+          totalDurationMinutes: 90,
+          warmupMinutes: 25,
           workMinutes: 16,
-          cooldownMinutes: 10,
+          cooldownMinutes: 40,
           structureDescription:
-              '15 min Einlaufen inklusive 3 dynamischer Steigerungen, 4 × 4 min Z4 (VO2max) mit je 3 min aktiver Pause, 10 min lockeres Auslaufen.',
+              '25 min Einlaufen Z1/Z2 inklusive 3 dynamischer Steigerungen, 4 × 4 min Z4 (VO2max) mit je 3 min aktiver Pause, 40 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '5 × 4 min',
           regressionVariant: '4 × 3 min',
           terrainGuidance:
@@ -354,12 +354,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '5x4',
           name: 'Skating VO2max HIT (5 × 4 min HIT)',
-          totalDurationMinutes: 65,
-          warmupMinutes: 15,
+          totalDurationMinutes: 100,
+          warmupMinutes: 25,
           workMinutes: 20,
-          cooldownMinutes: 18,
+          cooldownMinutes: 43,
           structureDescription:
-              '15 min Einlaufen inklusive 3 dynamischer Steigerungen, 5 × 4 min Z4 (VO2max) mit je 3 min aktiver Pause, 18 min lockeres Auslaufen.',
+              '25 min Einlaufen Z1/Z2 inklusive 3 dynamischer Steigerungen, 5 × 4 min Z4 (VO2max) mit je 3 min aktiver Pause, 43 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '6 × 4 min',
           regressionVariant: '4 × 4 min',
           terrainGuidance: 'Gleichmäßiger Anstieg (4–8%) mit freier Spur.',
@@ -430,38 +430,14 @@ class WorkoutFamily {
       modality: XcModality.skiSkating,
       primaryStimulus: StimulusType.aerobicBase,
       primaryNeed: TrainingNeedType.aerobicBase,
-      minDurationMinutes: 40,
-      maxDurationMinutes: 90,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.moderate,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
       secondaryStimuli: [StimulusType.technique],
       description:
           'Ruhige Grundlageneinheit mit Gleitgefühl und technischer Ökonomie.',
       allowedVariants: [
-        WorkoutVariant(
-          id: '45m',
-          name: 'Skating Grundlagenausdauer (45 min)',
-          totalDurationMinutes: 45,
-          warmupMinutes: 10,
-          workMinutes: 25,
-          cooldownMinutes: 10,
-          structureDescription:
-              '10 min Einlaufen, 25 min aerobes Grundlagentraining Z2 mit sauberer Bewegungstechnik, 10 min Auslaufen.',
-          terrainGuidance:
-              'Flaches bis leicht kupiertes Gelände; Anstiege mit hoher Frequenz locker nehmen.',
-        ),
-        WorkoutVariant(
-          id: '60m',
-          name: 'Skating Grundlagenausdauer (60 min)',
-          totalDurationMinutes: 60,
-          warmupMinutes: 10,
-          workMinutes: 40,
-          cooldownMinutes: 10,
-          structureDescription:
-              '10 min Einlaufen, 40 min aerobes Grundlagentraining Z2 mit sauberer Bewegungstechnik, 10 min Auslaufen.',
-          terrainGuidance:
-              'Flaches bis leicht kupiertes Gelände; Anstiege drosseln.',
-        ),
         WorkoutVariant(
           id: '90m',
           name: 'Skating Grundlagenausdauer (90 min)',
@@ -483,22 +459,22 @@ class WorkoutFamily {
       modality: XcModality.skiSkating,
       primaryStimulus: StimulusType.technique,
       primaryNeed: TrainingNeedType.technique,
-      minDurationMinutes: 35,
-      maxDurationMinutes: 60,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 90,
       recoveryCost: RecoveryCost.low,
       affectedSystems: {TrainedSystem.neuromuscular},
       description:
           'Schwerpunkt auf Einbeingleiten, Führungsarmarbeit und Geländeübergänge.',
       allowedVariants: [
         WorkoutVariant(
-          id: '45m',
-          name: 'Skating Technik & Koordination (45 min)',
-          totalDurationMinutes: 45,
-          warmupMinutes: 10,
-          workMinutes: 25,
-          cooldownMinutes: 10,
+          id: '90m',
+          name: 'Skating Technik & Koordination (90 min)',
+          totalDurationMinutes: 90,
+          warmupMinutes: 15,
+          workMinutes: 30,
+          cooldownMinutes: 45,
           structureDescription:
-              '10 min Einlaufen, 25 min Technikübungen (Gleiten ohne Stöcke, 1:1 am leichten Anstieg), 10 min Auslaufen.',
+              '15 min Einlaufen, 30 min Technikübungen (Gleiten ohne Stöcke, 1:1 am leichten Anstieg), 45 min ruhig in Zone 1/2 und die Übungen ins Gleiten übertragen.',
           templateId: 'tech-ski',
           terrainGuidance:
               'Flaches, bestens präpariertes Terrain für saubere Kantenkontrolle.',
@@ -516,7 +492,7 @@ class WorkoutFamily {
       modality: XcModality.skiClassic,
       primaryStimulus: StimulusType.aerobicBase,
       primaryNeed: TrainingNeedType.aerobicBase,
-      minDurationMinutes: 40,
+      minDurationMinutes: 90,
       maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.moderate,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
@@ -524,29 +500,6 @@ class WorkoutFamily {
       description:
           'Ruhige Grundlage im Diagonalschritt und Doppelstock; viel Ganzkörperarbeit bei niedriger Intensität.',
       allowedVariants: [
-        WorkoutVariant(
-          id: '45m',
-          name: 'Klassisch Grundlagenausdauer (45 min)',
-          totalDurationMinutes: 45,
-          warmupMinutes: 10,
-          workMinutes: 25,
-          cooldownMinutes: 10,
-          structureDescription:
-              '10 min Einlaufen, 25 min ruhig in Zone 2 mit Wechsel Diagonalschritt / Doppelstock, 10 min Auslaufen.',
-          terrainGuidance:
-              'Flache bis leicht wellige Spur; Anstiege im Diagonalschritt locker.',
-        ),
-        WorkoutVariant(
-          id: '60m',
-          name: 'Klassisch Grundlagenausdauer (60 min)',
-          totalDurationMinutes: 60,
-          warmupMinutes: 10,
-          workMinutes: 40,
-          cooldownMinutes: 10,
-          structureDescription:
-              '10 min Einlaufen, 40 min Zone 2; flach Doppelstock, Anstiege Diagonalschritt, 10 min Auslaufen.',
-          terrainGuidance: 'Wellige Spur; bergauf Puls im Bereich halten.',
-        ),
         WorkoutVariant(
           id: '90m',
           name: 'Klassisch Grundlagenausdauer (90 min)',
@@ -624,8 +577,8 @@ class WorkoutFamily {
       modality: XcModality.skiClassic,
       primaryStimulus: StimulusType.threshold,
       primaryNeed: TrainingNeedType.threshold,
-      minDurationMinutes: 55,
-      maxDurationMinutes: 80,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 90,
       recoveryCost: RecoveryCost.high,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
       secondaryStimuli: [StimulusType.technique, StimulusType.aerobicBase],
@@ -636,12 +589,12 @@ class WorkoutFamily {
         WorkoutVariant(
           id: '4x6',
           name: 'Klassisch Schwellenintervalle (4 × 6 min)',
-          totalDurationMinutes: 60,
-          warmupMinutes: 15,
+          totalDurationMinutes: 90,
+          warmupMinutes: 20,
           workMinutes: 24,
-          cooldownMinutes: 12,
+          cooldownMinutes: 37,
           structureDescription:
-              '15 min Einlaufen, 4 × 6 min EB (Z3) im Diagonalschritt am langen Anstieg, je 3 min locker zurück, 12 min Auslaufen.',
+              '20 min Einlaufen, 4 × 6 min EB (Z3) im Diagonalschritt am langen Anstieg, je 3 min locker zurück, 37 min ruhig in Zone 1/2 ausgleiten.',
           progressionVariant: '5 × 6 min',
           regressionVariant: '3 × 6 min',
           terrainGuidance:
@@ -656,22 +609,22 @@ class WorkoutFamily {
       modality: XcModality.skiClassic,
       primaryStimulus: StimulusType.technique,
       primaryNeed: TrainingNeedType.technique,
-      minDurationMinutes: 35,
-      maxDurationMinutes: 60,
+      minDurationMinutes: 90,
+      maxDurationMinutes: 90,
       recoveryCost: RecoveryCost.low,
       affectedSystems: {TrainedSystem.neuromuscular},
       description:
           'Diagonalschritt ohne Stöcke, Abstoßtiming, Doppelstock mit Zwischenschritt, Übergänge im Gelände.',
       allowedVariants: [
         WorkoutVariant(
-          id: '45m',
-          name: 'Klassisch Technik & Koordination (45 min)',
-          totalDurationMinutes: 45,
-          warmupMinutes: 10,
-          workMinutes: 25,
-          cooldownMinutes: 10,
+          id: '90m',
+          name: 'Klassisch Technik & Koordination (90 min)',
+          totalDurationMinutes: 90,
+          warmupMinutes: 15,
+          workMinutes: 30,
+          cooldownMinutes: 45,
           structureDescription:
-              '10 min Einlaufen, 25 min Übungen (Diagonal ohne Stöcke, Abstoß-Timing, Doppelstock mit Zwischenschritt), 10 min Auslaufen.',
+              '15 min Einlaufen, 30 min Übungen (Diagonal ohne Stöcke, Abstoß-Timing, Doppelstock mit Zwischenschritt), 45 min ruhig in Zone 1/2 und die Übungen in die Spur übertragen.',
           templateId: 'tech-ski',
           terrainGuidance: 'Flache, gut gespurte Loipe und leichter Anstieg.',
         ),
