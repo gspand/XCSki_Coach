@@ -25,6 +25,8 @@ import '../domain/platform.dart';
 import '../intelligence/female_athlete/cycle_evidence_engine.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
 import '../intelligence/planning/planning_models.dart';
+import '../intelligence/technique/technique_model.dart';
+import '../intelligence/xc_athlete_state/device_day_reader.dart';
 import '../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../intelligence/xc_athlete_state/elite_analysis_state.dart';
 import '../intelligence/xc_athlete_state/evidence_model.dart';
@@ -154,6 +156,14 @@ class AthleteStateService {
       subjectiveReadiness: checkIn,
       lastErcolinaSession: lastErcolinaSession,
       physiology: physiology,
+      techniqueAssessments: TechniqueAssessmentRepository(
+        database,
+      ).of(athleteId),
+      deviceObservedRestDays: readDeviceObservedRestDays(
+        database,
+        athleteId: athleteId,
+        asOf: nowUtc,
+      ),
     );
   }
 

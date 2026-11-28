@@ -44,6 +44,7 @@ import '../intelligence/planning/planning_models.dart' show TrainingModality;
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
 import '../intelligence/workout_selection/availability_context.dart';
+import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
 import '../intelligence/workout_selection/objective_recovery.dart';
@@ -161,7 +162,12 @@ class CanonicalTodayService {
     this.minuteCapsOf,
     this.modalityChoiceOf,
     this.classicPreferredOf,
+    this.profileModalitiesOf,
   });
+
+  /// Sportarten aus dem Athletenprofil. Gilt, solange keine
+  /// Wochenverfügbarkeit gepflegt ist – statt einer Loipen-Annahme.
+  final Set<XcModality> Function(String athleteId)? profileModalitiesOf;
 
   /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
   final ObjectiveRecoveryContext? Function(String athleteId, CalendarDay day)?
@@ -285,6 +291,20 @@ class CanonicalTodayService {
           .workouts
           .where((w) => w.isOpen)
           .firstOrNull;
+      if (i == 0 && doneToday >= trainedTodayMinutes) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            doneMinutes: doneToday,
+            objectiveRecovery: first.objectiveRecovery,
+            note:
+                'Heute bereits $doneToday min aufgezeichnet. Die Planung ab '
+                'morgen rechnet mit diesem Training.',
+          ),
+        );
+        continue;
+      }
       if (i == 0) {
         result.add(
           CoachDay(
@@ -435,6 +455,15 @@ class CanonicalTodayService {
 
   /// Minuten echten Trainings heute bis [moment] (parallele Aufzeichnungen
   /// einer Einheit einmal).
+  /// Ab dieser Trainingszeit gilt der heutige Tag als absolviert.
+  static const trainedTodayMinutes = 20;
+
+  /// Minuten bereits aufgezeichneten Trainings heute bis [now].
+  int doneMinutesToday(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    return _doneToday(athleteId, CalendarDay.ofLocal(moment.toLocal()), moment);
+  }
+
   int _doneToday(String athleteId, CalendarDay today, DateTime moment) {
     final sessions = trainingSessions(
       stateService.storage.loadNormalizedSessions(
@@ -522,6 +551,17 @@ class CanonicalTodayService {
   ) {
     final goal = state.goal?.modality;
     if (goal == null || !goal.isSkiing) return null;
+    // Nur reservieren, wenn eine lange Einheit auf Schnee schon dosierbar
+    // ist. Sonst blockierte die Reservierung die lange Einheit an allen
+    // anderen Tagen, und am Schneetag begrenzte die Exposition sie wieder.
+    final skiCeiling = const ModalityDoseModel()
+        .doseFor(
+          modality: goal,
+          exposure: state.skiExposure.exposureOf(goal),
+          coverage: state.dataCoverage,
+        )
+        .ceilingMinutes;
+    if (skiCeiling < 90) return null;
     bool snowDay(CalendarDay d) {
       final a = _availabilityOf(athleteId, d, nowUtc);
       return a.hasSnow &&
@@ -828,8 +868,15 @@ class CanonicalTodayService {
           TrainingModality.bikeOutdoor => {XcModality.cycling},
         },
     };
+    final fromProfile = dayDef == null
+        ? (profileModalitiesOf?.call(athleteId) ?? const <XcModality>{})
+        : const <XcModality>{};
     if (allowed.isEmpty) {
-      allowed.addAll(const {XcModality.skiSkating, XcModality.skiClassic});
+      allowed.addAll(
+        fromProfile.isNotEmpty
+            ? fromProfile
+            : const {XcModality.skiSkating, XcModality.skiClassic},
+      );
     }
     if (!ignoreChoice) {
       if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
@@ -846,7 +893,9 @@ class CanonicalTodayService {
       date: nowUtc,
       availableMinutes: dayDef?.minutes ?? 60,
       assumption: dayDef == null
-          ? 'Vorschlag für einen Tag mit Loipe und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+          ? (fromProfile.isNotEmpty
+                ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+                : 'Vorschlag für einen Tag mit Loipe und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.')
           : null,
       allowedModalities: allowed,
       minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},
@@ -908,10 +957,15 @@ class CoachDay {
     this.specialMinutes,
     this.note,
     this.objectiveRecovery,
+    this.doneMinutes,
   });
 
   final CalendarDay day;
   final CoachPhase phase;
+
+  /// Heute bereits aufgezeichnetes Training. Der Tag wird nicht neu
+  /// verplant; die Folgetage rechnen mit diesen echten Minuten.
+  final int? doneMinutes;
   final DailyCoachingDecision? decision;
 
   /// Eine selbst eingetragene Einheit. Sie gilt unverändert.
@@ -926,6 +980,7 @@ class CoachDay {
   WorkoutPrescription? get prescription => decision?.prescribedWorkout;
 
   String get title =>
+      (doneMinutes != null ? 'Heute trainiert' : null) ??
       special ??
       fixed?.goal ??
       prescription?.title.replaceFirst(_durationSuffix, '') ??
@@ -937,12 +992,15 @@ class CoachDay {
   static final _durationSuffix = RegExp(r' \((\d+ ?min|\d+[.,]?\d* ?h)\)$');
 
   int get minutes =>
+      doneMinutes ??
       specialMinutes ??
       (fixed == null
           ? prescription?.totalDurationMinutes ?? 0
           : (fixed!.durationSeconds / 60).round());
 
   bool get isIntense {
+    // Die Intensität echten Trainings steht im Zustand (Reizhistorie).
+    if (doneMinutes != null) return false;
     if (special != null && specialMinutes != null && specialMinutes! > 30) {
       return true;
     }

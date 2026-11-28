@@ -17,7 +17,10 @@ import 'athlete_state_repository.dart';
 import 'session_report.dart';
 
 class GiuliaIntelligenceDataSource
-    implements IntelligenceDataSource, AthleteStateDataSource {
+    implements
+        IntelligenceDataSource,
+        AthleteStateDataSource,
+        AthleteModelDataSource {
   GiuliaIntelligenceDataSource({
     required this.database,
     required this.platform,
@@ -41,6 +44,19 @@ class GiuliaIntelligenceDataSource
       data: this,
       organizationId: organizationId,
     ).currentOrRefresh(athleteId, nowUtcUs: nowUtcUs);
+  }
+
+  @override
+  Map<String, Object?>? getAthleteModel(String athleteId) {
+    if (!_mayRead(athleteId)) return null;
+    final rows = database.raw.select(
+      '''SELECT document FROM athlete_model_snapshot WHERE athlete_id = ?
+          ORDER BY created_at_utc_us DESC LIMIT 1''',
+      [athleteId],
+    );
+    if (rows.isEmpty) return null;
+    return (jsonDecode(rows.first['document'] as String) as Map)
+        .cast<String, Object?>();
   }
 
   @override

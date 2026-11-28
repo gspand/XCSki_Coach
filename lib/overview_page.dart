@@ -27,6 +27,7 @@ import 'overview_insights.dart';
 import 'performance_profile.dart';
 import 'plan_actual.dart';
 import 'race_estimate.dart';
+import 'race_forecast_card.dart';
 import 'steiralauf_results.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
@@ -286,6 +287,17 @@ class _OverviewPageState extends State<OverviewPage> {
                         ],
                       ),
                       const SizedBox(height: Gap.l),
+                      if (skiGoal && mainGoal.targetSeconds != null) ...[
+                        Text('Prognose', style: XcType.title(c)),
+                        const SizedBox(height: Gap.m - 4),
+                        RaceForecastCard(
+                          store: widget.store,
+                          athlete: widget.athlete,
+                          distanceKm: goalKm,
+                          targetSeconds: mainGoal.targetSeconds!,
+                        ),
+                        const SizedBox(height: Gap.l),
+                      ],
                       Text('Messungen und Erholung', style: XcType.title(c)),
                       const SizedBox(height: Gap.m - 4),
                       ..._measurements(context, grid),

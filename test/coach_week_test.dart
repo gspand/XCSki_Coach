@@ -328,6 +328,63 @@ void main() {
     }
   });
 
+  test('a snow day reserves the long session only when skiing long is '
+      'already dosable', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: weekday >= 5 ? 180 : 60,
+            modalities: {
+              TrainingModality.bikeIndoor,
+              TrainingModality.bikeOutdoor,
+              if (weekday >= 6) ...{
+                TrainingModality.skiSkating,
+                TrainingModality.skiClassic,
+              },
+            },
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    // Long rides are demonstrated, skiing is not (start of the snow season).
+    for (var i = 3; i <= 60; i += 4) {
+      final start = DateTime(2026, 11, 26 - i, 9);
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'ride$i',
+          athleteId: _jan,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'ride$i',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 120 * 60,
+          movingTimeSeconds: 120 * 60,
+          modality: XcModality.cycling,
+          isIndoor: false,
+          title: 'Ausfahrt $i',
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    expect(
+      week.where((d) => d.reason.contains('auf Schnee')),
+      isEmpty,
+      reason: 'Skiing long is not yet dosable, so nothing is reserved',
+    );
+    expect(
+      week.where((d) => d.minutes >= 90),
+      isNotEmpty,
+      reason: 'The long-endurance need must be served somewhere',
+    );
+  });
+
   test('training recorded today replaces today\'s plan in the outlook', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

@@ -58,7 +58,15 @@ void main() {
       expect(d.intensity, isNotNull);
     }
     final titles = {for (final d in plan) d.title};
-    expect(titles.length, greaterThan(2), reason: 'no 14 copies of today');
+    // Without any history the coach plans no hard stimulus (no basis), so
+    // easy days and rest days alternate; still not 14 copies of today.
+    expect(titles.length, greaterThanOrEqualTo(2), reason: 'no 14 copies of today');
+    expect(plan.where((d) => d.isRest), isNotEmpty);
+    expect(
+      s.today.week(_jan, now: now, days: 14).where((d) => d.isIntense),
+      isEmpty,
+      reason: 'no hard session without data',
+    );
     final decision = s.today.of(_jan, now: now).decision;
     expect(
       plan.first.minutes,

@@ -14,7 +14,7 @@ library;
 /// state of an existing database file. Migrations are additive with one
 /// documented exception, `_v9RemoveDemonstrationWorkspace`, which removes the
 /// generated demonstration tenant and says at length why.
-const int giuliaSchemaVersion = 32;
+const int giuliaSchemaVersion = 35;
 
 /// Ordered migrations. Index `n` upgrades a database from version `n` to `n+1`.
 const List<String> giuliaMigrations = <String>[
@@ -50,6 +50,9 @@ const List<String> giuliaMigrations = <String>[
   _v30SideStrokeRecords,
   _v31MeasurementSegments,
   _v32ScoutReadings,
+  _v33RaceForecastSnapshots,
+  _v34AthleteProfile,
+  _v35TechniqueAndModelHistory,
 ];
 
 /// Source records are independent of bilateral clock pairing and display rows.
@@ -2187,6 +2190,85 @@ ALTER TABLE session ADD COLUMN signed_work_j REAL;
 
 const String _v31MeasurementSegments =
     "ALTER TABLE raw_sensor_sample ADD COLUMN measurement_generation INTEGER;";
+
+/// One row per athlete and day. Re-running a day replaces that day's row, so
+/// the history stays one forecast per day and never grows duplicates.
+const String _v33RaceForecastSnapshots = '''
+CREATE TABLE race_forecast_snapshot (
+  athlete_id TEXT NOT NULL REFERENCES athlete(id),
+  forecast_day TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  distance_km REAL NOT NULL CHECK(distance_km > 0),
+  central_seconds INTEGER NOT NULL CHECK(central_seconds > 0),
+  low_seconds INTEGER NOT NULL CHECK(low_seconds > 0),
+  high_seconds INTEGER NOT NULL CHECK(high_seconds >= low_seconds),
+  status TEXT NOT NULL CHECK(status IN ('new_basis', 'carried_forward', 'stale')),
+  basis_key TEXT NOT NULL,
+  basis_day TEXT NOT NULL,
+  basis_age_days INTEGER NOT NULL CHECK(basis_age_days >= 0),
+  form_factor REAL NOT NULL CHECK(form_factor > 0),
+  fatigue_tsb REAL,
+  inputs_json TEXT NOT NULL,
+  reasoning TEXT NOT NULL,
+  created_at_utc_us INTEGER NOT NULL,
+  PRIMARY KEY (athlete_id, forecast_day)
+);
+''';
+
+/// Individuelles Athletenprofil. Alle Angaben sind optional; fehlende Werte
+/// bleiben unbekannt und werden nie geraten. Listen sind JSON-Arrays.
+const String _v34AthleteProfile = '''
+CREATE TABLE athlete_profile (
+  athlete_id TEXT PRIMARY KEY REFERENCES athlete(id),
+  training_years REAL CHECK(training_years IS NULL OR training_years >= 0),
+  sports_json TEXT NOT NULL DEFAULT '[]',
+  weekly_hours_max REAL CHECK(weekly_hours_max IS NULL OR weekly_hours_max > 0),
+  devices_json TEXT NOT NULL DEFAULT '[]',
+  limitations TEXT,
+  preferences TEXT,
+  updated_at_utc_us INTEGER NOT NULL
+);
+''';
+
+/// Technikbewertungen sind ein Verlauf: jede Einschätzung (Athlet, Trainer,
+/// Video, Messung) bleibt erhalten. Der tägliche Modellzustand je Athlet ist
+/// ebenfalls unveränderlich; ein neuer Datenstand erzeugt eine neue Zeile.
+const String _v35TechniqueAndModelHistory = '''
+CREATE TABLE technique_assessment (
+  id TEXT PRIMARY KEY,
+  athlete_id TEXT NOT NULL REFERENCES athlete(id),
+  skill TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  source TEXT NOT NULL CHECK(source IN ('self','coach','video','measurement')),
+  assessed_at_utc_us INTEGER NOT NULL,
+  note TEXT,
+  created_at_utc_us INTEGER NOT NULL
+);
+CREATE INDEX idx_technique_assessment_athlete
+  ON technique_assessment(athlete_id, skill, assessed_at_utc_us DESC);
+CREATE TRIGGER trg_technique_assessment_no_update
+BEFORE UPDATE ON technique_assessment
+BEGIN
+  SELECT RAISE(ABORT, 'technique_assessment ist unveraenderlich');
+END;
+CREATE TABLE athlete_model_snapshot (
+  id TEXT PRIMARY KEY,
+  athlete_id TEXT NOT NULL REFERENCES athlete(id),
+  day TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  input_signature TEXT NOT NULL,
+  document TEXT NOT NULL,
+  created_at_utc_us INTEGER NOT NULL,
+  UNIQUE(athlete_id, day, input_signature)
+);
+CREATE INDEX idx_athlete_model_snapshot_athlete
+  ON athlete_model_snapshot(athlete_id, created_at_utc_us DESC);
+CREATE TRIGGER trg_athlete_model_snapshot_no_update
+BEFORE UPDATE ON athlete_model_snapshot
+BEGIN
+  SELECT RAISE(ABORT, 'athlete_model_snapshot ist unveraenderlich');
+END;
+''';
 
 const String _v32ScoutReadings = '''
 CREATE TABLE xc_scout_revision (

@@ -14,6 +14,7 @@ import '../load/load_calculator.dart';
 import '../load/load_models.dart';
 import '../load/stimulus_models.dart';
 import 'aerobic_threshold_hit_states.dart';
+import '../technique/technique_model.dart';
 import 'data_coverage_state.dart';
 import 'diagnostics_state.dart';
 import 'double_poling_state.dart';
@@ -46,6 +47,8 @@ class XCAthleteStateBuilder {
     SubjectiveReadinessState subjectiveReadiness =
         const SubjectiveReadinessState(),
     Set<DateTime> confirmedRestDays = const {},
+    Set<DateTime> deviceObservedRestDays = const {},
+    List<TechniqueAssessment> techniqueAssessments = const [],
     GoalContext? goal,
     DateTime? lastStravaSync,
     DateTime? lastGarminSync,
@@ -57,7 +60,7 @@ class XCAthleteStateBuilder {
   }) {
     // Inputs may also arrive directly from an in-memory archive reader.
     sessions = sessions
-        .where((s) => s.eligibleForCoach)
+        .where((s) => s.eligibleForCoach && s.plausibleDurationForCoach)
         .toList(growable: false);
     // 1. Diagnostik aufbauen
     final diagState = _buildDiagnosticsState(diagnostics, asOf);
@@ -89,8 +92,9 @@ class XCAthleteStateBuilder {
     final loadState = _buildTrainingLoadState(
       sessions,
       asOf,
-      confirmedRestDays,
+      {...confirmedRestDays, ...deviceObservedRestDays},
       loadPhysiology,
+      athleteConfirmedRestDays: confirmedRestDays,
       hasIndividualHeartRateReference: hasIndividualHeartRateReserve,
       hasCompleteTrainingHistory: hasCompleteTrainingHistory,
       completeTrainingHistoryThrough: completeTrainingHistoryThrough,
@@ -139,6 +143,8 @@ class XCAthleteStateBuilder {
       null,
       lastGarminSync,
       lastErcolinaSession,
+      deviceObservedRestDays: deviceObservedRestDays,
+      loadState: loadState,
     );
 
     final eliteAnalysis = _buildEliteAnalysis(
@@ -166,6 +172,10 @@ class XCAthleteStateBuilder {
       performanceTrends: trendState,
       dataCoverage: coverageState,
       eliteAnalysis: eliteAnalysis,
+      technique: TechniqueProfile.from(
+        techniqueAssessments.where((a) => a.athleteId == athleteId),
+        asOf: asOf,
+      ),
       goal: goal,
     );
   }
@@ -504,9 +514,11 @@ class XCAthleteStateBuilder {
     required bool hasIndividualHeartRateReference,
     required bool hasCompleteTrainingHistory,
     DateTime? completeTrainingHistoryThrough,
+    Set<DateTime> athleteConfirmedRestDays = const {},
   }) {
     if (sessions.isEmpty && confirmedRestDays.isEmpty) {
-      return const TrainingLoadState();
+      // Ohne Daten ist die Abdeckung null, nicht vollständig.
+      return const TrainingLoadState(dataCoverageRatio28d: 0);
     }
 
     // Die EWMA braucht ihre gesamte Vorgeschichte. Eine 42-Tage-Zeitkonstante
@@ -571,6 +583,41 @@ class XCAthleteStateBuilder {
     var hasSrpe = false;
     var hasWork = false;
 
+    // Trainingstage ohne Herzfrequenz: Die interne Last wird aus dem
+    // persönlichen TRIMP/min-Median derselben Modalität geschätzt
+    // (mindestens drei HF-Einheiten ≥ 10 min in 180 Tagen). Ohne diese
+    // Referenz bleibt der Tag unbekannt. Die Schätzung ist eine Heuristik
+    // und wird getrennt ausgewiesen.
+    final trimpPerMinute = <XcModality, double>{};
+    {
+      final samples = <XcModality, List<double>>{};
+      for (final s in eligibleSessions) {
+        if (asOfLocal.difference(s.startedAtLocal).inDays > 180) continue;
+        final minutes = _activeMinutes(s);
+        if (minutes < 10) continue;
+        final trimp = loadCalculator
+            .calculateLoad(
+              s,
+              physiology: physiology,
+              allowGenericHeartRateReference: hasIndividualHeartRateReference,
+            )
+            .internal
+            .trimpBanister;
+        if (trimp == null || trimp <= 0) continue;
+        samples.putIfAbsent(s.modality, () => []).add(trimp / minutes);
+      }
+      for (final entry in samples.entries) {
+        if (entry.value.length < 3) continue;
+        final sorted = [...entry.value]..sort();
+        final mid = sorted.length ~/ 2;
+        trimpPerMinute[entry.key] = sorted.length.isOdd
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+    }
+    final imputedDayKeys = <String>{};
+    final unmeasuredTrainingDayKeys = <String>{};
+
     for (var i = 0; i < dayCount; i++) {
       final date = startDate.add(Duration(days: i));
       final key =
@@ -595,6 +642,13 @@ class XCAthleteStateBuilder {
             dayTrimp += load.internal.trimpBanister!;
             dayHasTrimp = true;
             hasTrimp = true;
+          } else if (trimpPerMinute[s.modality] case final perMin?) {
+            dayTrimp += perMin * _activeMinutes(s);
+            dayHasTrimp = true;
+            hasTrimp = true;
+            imputedDayKeys.add(key);
+          } else {
+            unmeasuredTrainingDayKeys.add(key);
           }
           if (load.perceived.srpeLoad != null) {
             daySrpe += load.perceived.srpeLoad!;
@@ -739,12 +793,56 @@ class XCAthleteStateBuilder {
         .where((input) => input.classification != DayClassification.unknownDay)
         .length;
 
+    String keyOf(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final last28Keys = last28.map((input) => keyOf(input.date)).toSet();
+    final athleteRestKeys = athleteConfirmedRestDays.map(keyOf).toSet();
+    // Gemessen: Trainingstage ganz mit HF-Last und vom Athleten bestätigte
+    // Ruhetage. Geschätzt (TRIMP/min) und abgeleitet (Uhr) zählen getrennt.
+    var measuredTraining = 0;
+    var confirmedRest = 0;
+    var derivedRest = 0;
+    for (final input in last28) {
+      final k = keyOf(input.date);
+      switch (input.classification) {
+        case DayClassification.observedTrainingDay:
+          if (!imputedDayKeys.contains(k)) measuredTraining++;
+        case DayClassification.confirmedRestDay:
+          if (athleteRestKeys.contains(k)) {
+            confirmedRest++;
+          } else {
+            derivedRest++;
+          }
+        case DayClassification.unknownDay:
+          break;
+      }
+    }
+
     return TrainingLoadState(
       banisterTrimpSeries: trimpSeries,
       srpeSeries: srpeSeries,
       workKjSeries: workSeries,
       dataCoverageRatio28d: last28.isEmpty ? 0 : knownDays28 / last28.length,
+      measuredCoverageRatio28d: last28.isEmpty
+          ? 0
+          : (measuredTraining + confirmedRest) / last28.length,
+      measuredLoadDays28d: measuredTraining,
+      derivedRestDays28d: derivedRest,
+      imputedTrimpDays28d: imputedDayKeys.intersection(last28Keys).length,
+      unmeasuredTrainingDays28d: unmeasuredTrainingDayKeys
+          .intersection(last28Keys)
+          .length,
+      trimpPerMinuteReference: {
+        for (final e in trimpPerMinute.entries) e.key.name: e.value,
+      },
     );
+  }
+
+  static double _activeMinutes(NormalizedSession s) {
+    final seconds = s.movingTimeSeconds > 0
+        ? s.movingTimeSeconds
+        : s.durationSeconds;
+    return seconds / 60.0;
   }
 
   StimulusHistoryState _buildStimulusHistory(
@@ -1067,14 +1165,23 @@ class XCAthleteStateBuilder {
     List<DiagnosticReference> diagnostics,
     DateTime? lastStravaSync,
     DateTime? lastGarminSync,
-    DateTime? lastErcolinaSession,
-  ) {
+    DateTime? lastErcolinaSession, {
+    Set<DateTime> deviceObservedRestDays = const {},
+    TrainingLoadState? loadState,
+  }) {
     final confirmedDates = confirmedRestDays
         .map(
           (d) =>
               '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
         )
         .toSet();
+    final deviceDates = deviceObservedRestDays
+        .map(
+          (d) =>
+              '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+        )
+        .toSet()
+        .difference(confirmedDates);
 
     final sessionDays = <String>{};
     var recentSessionCount = 0;
@@ -1095,6 +1202,8 @@ class XCAthleteStateBuilder {
     }
 
     var unknownDays = 0;
+    var deviceRestDays = 0;
+    var confirmedInWindow = 0;
     final startDate = DateTime.utc(
       asOf.year,
       asOf.month,
@@ -1105,7 +1214,12 @@ class XCAthleteStateBuilder {
       final date = startDate.add(Duration(days: i));
       final key =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-      if (!sessionDays.contains(key) && !confirmedDates.contains(key)) {
+      if (sessionDays.contains(key)) continue;
+      if (confirmedDates.contains(key)) {
+        confirmedInWindow++;
+      } else if (deviceDates.contains(key)) {
+        deviceRestDays++;
+      } else {
         unknownDays++;
       }
     }
@@ -1116,12 +1230,16 @@ class XCAthleteStateBuilder {
       lastStravaSync: lastStravaSync,
       lastGarminSync: lastGarminSync,
       lastErcolinaSession: lastErcolinaSession,
-      hrCoverage: sessions.isNotEmpty ? hrSessions / totalSess : 1.0,
-      powerCoverage: sessions.isNotEmpty ? powerSessions / totalSess : 1.0,
+      hrCoverage: recentSessionCount > 0 ? hrSessions / totalSess : 0.0,
+      powerCoverage: recentSessionCount > 0 ? powerSessions / totalSess : 0.0,
       diagnosticsCoverage: diagnostics.isNotEmpty ? 1.0 : 0.0,
       unknownDays28d: unknownDays,
-      confirmedRestDays28d: confirmedDates.length,
+      confirmedRestDays28d: confirmedInWindow,
+      deviceObservedRestDays28d: deviceRestDays,
       observedTrainingDays28d: sessionDays.length,
+      imputedLoadDays28d: loadState?.imputedTrimpDays28d ?? 0,
+      measuredLoadDays28d: loadState?.measuredLoadDays28d ?? 0,
+      unmeasuredTrainingDays28d: loadState?.unmeasuredTrainingDays28d ?? 0,
     );
   }
 

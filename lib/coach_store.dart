@@ -1,5 +1,8 @@
 import 'dart:io';
+import 'package:xc_coach/app/athlete_model_service.dart';
+import 'package:xc_coach/app/athlete_onboarding.dart';
 import 'package:xc_coach/app/athlete_state_service.dart';
+import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -22,6 +25,8 @@ import 'health_trend.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
+// Nur Bootstrap für das historische Archiv. Weitere Athleten werden über das
+// Flag `xc.profile.<id>.enabled` aktiviert und benötigen hier keinen Eintrag.
 const privateProfiles = {'own-athlete': 'Jan', 'karina-puercher': 'Karina'};
 
 class CoachStore {
@@ -111,19 +116,44 @@ class CoachStore {
     return XcModality.values.where((m) => m.key == key).firstOrNull;
   }
 
+  /// Ein Rechenweg je Athlet: Zustand, Limiter, Prognosestatus, Plan.
+  late final model = AthleteModelService(database: db, today: today);
+  late final onboarding = AthleteOnboarding(db);
+
   late final today = CanonicalTodayService(
     stateService: state,
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
-    weeklyBudgetOf: (athlete) => int.tryParse(
-      platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-    ),
+    // Eigenes Wochenbudget hat Vorrang; sonst die Obergrenze aus dem Profil.
+    weeklyBudgetOf: (athlete) =>
+        int.tryParse(
+          platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+        ) ??
+        switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
+          final h? => (h * 60).round(),
+          null => null,
+        },
     modalityChoiceOf: (athlete, day) {
       final key = platform.appState('xc.choice.$athlete.${day.key}');
       return XcModality.values.where((m) => m.key == key).firstOrNull;
     },
     classicPreferredOf: classicPreferred,
+    profileModalitiesOf: (athlete) => {
+      for (final sport in AthleteProfileRepository(db).load(athlete).sports)
+        ...switch (sport) {
+          'skiSkating' => {XcModality.skiSkating},
+          'skiClassic' => {XcModality.skiClassic},
+          'rollerSki' => {
+            XcModality.rollerSkiSkating,
+            XcModality.rollerSkiClassic,
+          },
+          'ercolina' => {XcModality.ercolinaDoublePoling},
+          'running' => {XcModality.running},
+          'cycling' => {XcModality.cycling},
+          _ => const <XcModality>{},
+        },
+    },
     minuteCapsOf: (athlete) {
       final bike = int.tryParse(
         platform.appState('xc.limit.$athlete.cyclingMinutes') ?? '',
@@ -238,7 +268,7 @@ void initializeArchive(String destination, String? source) {
         } else {
           if (store.athletes.length != privateProfiles.length) {
             throw const FormatException(
-              'Im Archiv fehlen die privaten Profile von Jan oder Karina.',
+              'Im Archiv fehlen die historischen Profile des Archivs.',
             );
           }
           if (db.raw.select('PRAGMA quick_check').single.values.single !=

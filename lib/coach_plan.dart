@@ -81,7 +81,10 @@ class PlanDay {
         ? PlanDayKind.race
         : rest
         ? PlanDayKind.rest
-        : (d.fixed != null || d.special != null || p != null)
+        : (d.fixed != null ||
+              d.special != null ||
+              p != null ||
+              d.doneMinutes != null)
         ? PlanDayKind.training
         : PlanDayKind.unplanned;
     return PlanDay(
@@ -93,6 +96,7 @@ class PlanDay {
         PlanDayKind.rest => null,
         PlanDayKind.unplanned => null,
         PlanDayKind.race => 'Wettkampf',
+        PlanDayKind.training when d.doneMinutes != null => 'Absolviert',
         PlanDayKind.training =>
           d.fixed?.intensity ??
               (d.special != null

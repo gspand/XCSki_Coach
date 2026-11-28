@@ -14,6 +14,8 @@ library;
 import '../../domain/xc_modality.dart';
 import '../load/load_models.dart';
 import '../load/stimulus_models.dart';
+import '../technique/technique_model.dart';
+import '../xc_athlete_state/athlete_capacity_state.dart';
 import '../xc_athlete_state/xc_athlete_state.dart';
 import 'assessment_need.dart';
 import 'goal_demand_model.dart';
@@ -136,7 +138,8 @@ class TrainingNeedEngine {
     // -------------------------------------------------------------------------
     // A. Skating-Schwellendiagnostik
     final targetModality = goal?.modality ?? XcModality.skiSkating;
-    if (targetModality == XcModality.skiSkating) {
+    // Ohne Ziel wird keine Skating-Diagnostik angenommen.
+    if (goal?.modality == XcModality.skiSkating) {
       if (!state.diagnostics.hasCurrentSkatingDiagnostics) {
         final hasCycling = state.diagnostics.cycling != null;
         final hasRunning = state.diagnostics.running != null;
@@ -163,8 +166,71 @@ class TrainingNeedEngine {
       }
     }
 
-    // B. Ercolina DP Schwellen-/Kalibrierungs-Assessment
-    if (!state.diagnostics.hasCurrentErcolinaDiagnostics) {
+    if (targetModality == XcModality.skiClassic &&
+        state.diagnostics.classic == null) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_classic_lt2',
+          type: AssessmentNeedType.generalAerobicAssessment,
+          priority: NeedPriority.high,
+          reasons: const [
+            'Klassisch-Schwellenwerte sind unbekannt.',
+            'Tests anderer Sportarten werden nicht als Klassisch-Schwelle übernommen.',
+          ],
+          targetModality: XcModality.skiClassic,
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
+    // A2. Allgemeine aerobe Referenz: ohne jede Diagnostik und ohne
+    // individuelle HFmax gibt es keine persönliche Intensitätssteuerung.
+    if (state.diagnostics.references.isEmpty &&
+        state.eliteAnalysis.physiology.maxHeartRateBpm == null) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_aerobic_reference',
+          type: AssessmentNeedType.generalAerobicAssessment,
+          priority: NeedPriority.high,
+          reasons: const [
+            'Weder Leistungsdiagnostik noch individuelle maximale Herzfrequenz vorhanden.',
+            'Intensitäten bleiben bis dahin auf RPE und Sprechtest gestützt.',
+            'Empfohlen: Stufentest mit Laktat oder ein standardisierter Feldtest in der Hauptsportart.',
+          ],
+          targetModality: targetModality,
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
+    // A3. Technik: unbewertete, für das Ziel relevante Fertigkeiten sind ein
+    // Informationsbedarf und kein behaupteter Technikmangel.
+    final techniqueDiscipline = goal == null
+        ? null
+        : AthleteCapacityState.disciplineOf(goal.modality);
+    if (techniqueDiscipline != null) {
+      final unknown = state.technique.unknownRelevant(techniqueDiscipline);
+      final relevant = state.technique.relevantStates(techniqueDiscipline);
+      if (unknown.length == relevant.length) {
+        informationNeeds.add(
+          AssessmentNeed(
+            id: 'info_technique',
+            type: AssessmentNeedType.techniqueAssessment,
+            priority: NeedPriority.moderate,
+            reasons: const [
+              'Für die Zieldisziplin liegt keine Technikbewertung vor.',
+              'Empfohlen: Selbsteinschätzung, ergänzt durch Trainer- oder Videobewertung.',
+            ],
+            targetModality: targetModality,
+            confidence: NeedConfidence.high,
+          ),
+        );
+      }
+    }
+
+    // B. Ercolina DP Schwellen-/Kalibrierungs-Assessment (nur wer Ercolina nutzt)
+    if (state.doublePoling.lastSessionAt != null &&
+        !state.diagnostics.hasCurrentErcolinaDiagnostics) {
       if (state.doublePoling.calibrationConfidence == null || state.doublePoling.calibrationConfidence! < 0.85) {
         final reasons = [
           'Ercolina-Doppelstock-Referenz ist nicht kalibriert oder diagnostisch ungesichert.',
@@ -263,11 +329,14 @@ class TrainingNeedEngine {
       recoveryReasons.add('$hardStimuliCount72h hochintensive Reize (VO2/Schwelle) in den letzten 72 Stunden');
     }
 
-    // Deskriptives EWMA-Signal (nur stützendes Signal, kein alleiniges Gate!)
+    // Deskriptives EWMA-Signal als Verhältnis (nur stützend, kein alleiniges Gate).
+    // Absolute Salden sind ohne Normierung nicht vergleichbar, daher Verhältnis
+    // und Mindestabdeckung.
     final bState = state.trainingLoad.latestBanisterState;
-    if (bState != null && bState.loadBalance < -15.0) {
+    final acwr = AthleteCapacityState.from(state)['acuteChronicRatio'];
+    if (bState != null && acwr != null && acwr.isKnown && acwr.value! > 1.5) {
       recoveryScore += 1;
-      recoveryReasons.add('Akute Belastung übersteigt chronische Belastung deutlich (LoadBalance ${bState.loadBalance.toStringAsFixed(1)})');
+      recoveryReasons.add('Akut/chronisch-Verhältnis ${acwr.value!.toStringAsFixed(2)} (Heuristik: über 1,5 erhöht)');
     }
 
     if (recoveryScore >= 3) {
@@ -521,6 +590,45 @@ class TrainingNeedEngine {
               sourceEvidenceIds: ['ski_exposure_state'],
             ),
           );
+        }
+      }
+
+      // 5.6b Technik: nur aus vorhandenen Bewertungen, Priorität nach Evidenz.
+      if (techniqueDiscipline != null) {
+        final weak = state.technique.weaknessesFor(techniqueDiscipline);
+        if (weak.isNotEmpty) {
+          final strongest = weak
+              .map((w) => w.state.evidence.index)
+              .reduce((a, b) => a > b ? a : b);
+          final reasons = <String>[
+            for (final w in weak.take(3))
+              '${w.state.skill.label}: ${w.state.rating}/5 '
+                  '(${w.state.source!.label}${w.state.ageDays == null ? '' : ', vor ${w.state.ageDays} Tagen'})',
+            if (strongest <= TechniqueEvidence.weak.index)
+              'Nur Selbsteinschätzung: Trainer- oder Videobewertung würde die Aussage absichern.',
+          ];
+          developmentNeeds.add(
+            TrainingNeed(
+              id: 'need_technique',
+              type: TrainingNeedType.technique,
+              category: NeedCategory.development,
+              priority: strongest >= TechniqueEvidence.moderate.index
+                  ? NeedPriority.high
+                  : NeedPriority.moderate,
+              reasons: reasons,
+              confidence: strongest >= TechniqueEvidence.strong.index
+                  ? NeedConfidence.high
+                  : (strongest >= TechniqueEvidence.moderate.index
+                        ? NeedConfidence.moderate
+                        : NeedConfidence.low),
+              targetModality: targetModality,
+              sourceEvidenceIds: [
+                for (final w in weak) 'technique.${w.state.skill.key}',
+              ],
+            ),
+          );
+          traceMap['technique'] =
+              'Need: Technik -> ${reasons.first} -> Evidenz: Technikprofil';
         }
       }
 

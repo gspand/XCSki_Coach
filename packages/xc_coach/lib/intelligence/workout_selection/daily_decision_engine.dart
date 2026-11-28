@@ -765,15 +765,54 @@ class DailyDecisionEngine {
       }
     }
 
+    // Kein harter Reiz ohne begründeten Bedarf dieses Typs. Ohne Ziel oder
+    // bei unbekannter Belastung entsteht sonst Intensität allein aus der
+    // Spezifitätswertung.
+    final justified = {
+      for (final n in [
+        ...needResult.developmentNeeds,
+        ...needResult.maintenanceNeeds,
+        ...needResult.immediateOpportunities,
+      ])
+        n.type,
+      ?userOverride?.focusNeed,
+    };
+    // Ein ausdrücklich geplanter Plantag ist eine bewusste Vorgabe.
+    for (final candidate in candidates.where(
+      (c) => !c.isRejected && plannedWorkout == null,
+    )) {
+      final p = candidate.prescription;
+      // Dieselbe Definition von «intensiv» wie die Wochenplanung (CoachDay).
+      final hard = p.intendedStimuli.any(
+        (s) =>
+            s == StimulusType.vo2max ||
+            s == StimulusType.threshold ||
+            s == StimulusType.raceSpecific ||
+            s == StimulusType.speedNeuromuscular ||
+            s == StimulusType.doublePolingPower,
+      );
+      if (hard && !justified.contains(p.primaryNeedAddressed)) {
+        candidate.reject(
+          stage: RejectionStage.lowerNeedPriority,
+          reason:
+              'Kein belegter Bedarf für ${p.primaryNeedAddressed.label}; '
+              'ein harter Reiz braucht eine Begründung aus Ziel und Daten.',
+        );
+      }
+    }
+
     // -------------------------------------------------------------------------
     // 9. MULTI-OBJECTIVE SCORING (OHNE PSEUDO-PUNKTE IM ATHLETENTEXT)
     // -------------------------------------------------------------------------
+    // Ohne Ziel gilt die am meisten genutzte Modalität, keine Annahme.
+    final habitual = _habitualModality(state);
     final targetModality =
         userOverride?.preferredModality ??
         state.goal?.modality ??
+        habitual ??
         XcModality.skiSkating;
     // The athlete-facing text compares with the race, not the preference.
-    final raceModality = state.goal?.modality ?? XcModality.skiSkating;
+    final raceModality = state.goal?.modality ?? habitual ?? XcModality.skiSkating;
 
     for (final candidate in candidates.where((c) => !c.isRejected)) {
       final p = candidate.prescription;
@@ -1186,6 +1225,20 @@ String _transferReason(
 /// Aussage über das Angebot, nicht über den Athleten. Eine fehlende kurze
 /// Variante ist eine Lücke im Katalog und wird als solche gemeldet, nicht
 /// durch Überschreiben der Dosis verdeckt.
+/// Modalität mit dem größten Umfang der letzten 90 Tage, oder null.
+XcModality? _habitualModality(XCAthleteState state) {
+  XcModality? best;
+  var most = 0.0;
+  for (final e in state.skiExposure.byModality.entries) {
+    final h = e.value.durationHours90d;
+    if (h > most) {
+      most = h;
+      best = e.key;
+    }
+  }
+  return best;
+}
+
 int _ceilingForPrescription(WorkoutPrescription p, XCAthleteState state) =>
     const ModalityDoseModel()
         .doseFor(
