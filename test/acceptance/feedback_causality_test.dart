@@ -296,6 +296,11 @@ void main() {
             reason: 'Nächster harter Tag frühestens 6 Tage nach dem Reiz');
         // Gemessen intensiver Tag: die nächsten zwei Tage ohne Intensität.
         expect(janAfter.week.first.isIntense, isTrue);
+        expect(
+          janAfter.week.first.doneIntensitySources,
+          contains(StimulusEvidenceSource.heartRate),
+          reason: 'Zone-5-Zeit: sensorgemessen',
+        );
         expect(janAfter.week.sublist(1, 3).any((d) => d.isIntense), isFalse);
         expect(janAfter.week.first.doneMinutes,
             janBefore.week.first.minutes + 45);

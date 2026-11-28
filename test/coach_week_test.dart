@@ -6,6 +6,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -414,6 +415,8 @@ void main() {
     XcModality modality, {
     NormalizedSessionSource source = NormalizedSessionSource.manual,
     double? hr,
+    double? rpe,
+    String? title,
     Map<String, int> zones = const {},
   }) => NormalizedSession(
     id: id,
@@ -425,10 +428,11 @@ void main() {
     movingTimeSeconds: minutes * 60,
     modality: modality,
     isIndoor: true,
-    title: id,
+    title: title ?? id,
     internalMetrics: SessionInternalMetrics(
       averageHeartRateBpm: hr,
       peakHeartRateBpm: hr == null ? null : (hr + 12).round(),
+      rpe: rpe,
       timeInHrZonesSeconds: zones,
     ),
   );
@@ -561,6 +565,98 @@ void main() {
         (r) => r.reason.contains('tatsächlich'),
       ),
       isTrue,
+    );
+  });
+
+  // Herkunft der Intensität: RPE-Intervalle lösen die vorsichtige
+  // Abstandsregel aus, erscheinen aber nicht als sensorgemessen.
+  String? measuredReason(CoachDay d) => d.decision?.rejectedAlternatives
+      .map((r) => r.reason)
+      .where((r) => r.contains('tatsächlich intensiv'))
+      .firstOrNull;
+
+  test('RPE intervals without a sensor trigger spacing but are not sensor-measured',
+      () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    s.storage.saveNormalizedSession(
+      real('rpeHard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
+          rpe: 9, title: 'Intervall 5x4'),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.isIntense, isTrue);
+    expect(week.first.doneIntensitySources, {StimulusEvidenceSource.selfReport});
+    expect(week.first.reason, contains('nicht sensorgemessen'));
+    final reason = measuredReason(week[1]);
+    expect(reason, isNotNull, reason: 'vorsichtige Abstandsregel greift');
+    expect(reason, contains('Selbstauskunft'));
+    expect(reason, contains('nicht sensorgemessen'));
+    expect(reason, isNot(contains('sensorgemessen:')));
+    expect(week.sublist(1, 3).any((d) => d.isIntense), isFalse);
+  });
+
+  test('sensor data are named as sensor-measured', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    s.storage.saveNormalizedSession(
+      real('hrHard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
+          hr: 172, zones: hardZones),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.doneIntensitySources, {StimulusEvidenceSource.heartRate});
+    final reason = measuredReason(week[1]);
+    expect(reason, contains('sensorgemessen: Herzfrequenz'));
+    expect(reason, isNot(contains('nicht sensorgemessen')));
+  });
+
+  test('no intensity evidence: an «Intervall» title alone is not intense', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    s.storage.saveNormalizedSession(
+      real('titleOnly', DateTime(2026, 11, 26, 6), 45, XcModality.running,
+          title: 'Intervall 5x4'),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.doneMinutes, 45);
+    expect(week.first.isIntense, isFalse);
+    expect(measuredReason(week[1]), isNull);
+    expect(measuredReason(week[2]), isNull);
+  });
+
+  test('duplicate recordings: one intense day, sensor copy kept', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    final start = DateTime(2026, 11, 26, 6);
+    // Uhr mit HF und manueller Eintrag mit RPE derselben Einheit.
+    s.storage.saveNormalizedSession(
+      real('dupWatch', start, 45, XcModality.running,
+          source: NormalizedSessionSource.garmin, hr: 172, zones: hardZones),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.storage.saveNormalizedSession(
+      real('dupDiary', start.add(const Duration(seconds: 40)), 45,
+          XcModality.running, rpe: 9, title: 'Intervall 5x4'),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.doneMinutes, 45);
+    // Die Dublettenbereinigung behält die Aufzeichnung der Uhr; der
+    // RPE-Eintrag derselben Einheit zählt nicht zusätzlich.
+    expect(week.first.doneIntensitySources, {StimulusEvidenceSource.heartRate});
+    expect(measuredReason(week[1]), contains('sensorgemessen: Herzfrequenz'));
+    expect(
+      week.sublist(1).any(
+        (d) => d.reason.contains('Zwei intensive Einheiten in den letzten sieben Tagen'),
+      ),
+      isFalse,
+      reason: 'ein Tag, nicht zwei',
     );
   });
 

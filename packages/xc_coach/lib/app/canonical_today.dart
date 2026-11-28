@@ -311,11 +311,13 @@ class CanonicalTodayService {
             day: day,
             phase: phase,
             doneMinutes: doneToday,
-            doneIntense: realIntense.contains(day),
+            doneIntense: realIntense.containsKey(day),
+            doneIntensitySources: realIntense[day] ?? const {},
             objectiveRecovery: first.objectiveRecovery,
             note:
-                'Heute bereits $doneToday min aufgezeichnet. Die Planung ab '
-                'morgen rechnet mit diesem Training.',
+                'Heute bereits $doneToday min aufgezeichnet'
+                '${realIntense.containsKey(day) ? ', intensiv (${intensityBasis(realIntense[day]!)})' : ''}. '
+                'Die Planung ab morgen rechnet mit diesem Training.',
           ),
         );
         continue;
@@ -760,7 +762,7 @@ class CanonicalTodayService {
     List<CoachDay> before,
     CoachPhase phase, {
     required CalendarDay day,
-    Set<CalendarDay> realIntense = const {},
+    Map<CalendarDay, Set<StimulusEvidenceSource>> realIntense = const {},
   }) {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
@@ -769,7 +771,7 @@ class CanonicalTodayService {
       {
         for (final d in before)
           if (d.isIntense) d.day,
-        ...realIntense,
+        ...realIntense.keys,
       },
       day,
       real: realIntense,
@@ -783,38 +785,65 @@ class CanonicalTodayService {
   static String? _intenseSpacing(
     Set<CalendarDay> intense,
     CalendarDay day, {
-    Set<CalendarDay> real = const {},
+    Map<CalendarDay, Set<StimulusEvidenceSource>> real = const {},
   }) {
     bool within(CalendarDay d, int days) {
       final gap = d.daysUntil(day);
       return gap >= 1 && gap <= days;
     }
 
-    final near = intense.where((d) => within(d, 2)).toList();
+    // Jüngster Tag zuerst.
+    final near = intense.where((d) => within(d, 2)).toList()
+      ..sort((a, b) => a.daysUntil(b));
     if (near.isNotEmpty) {
-      final measured = near.where(real.contains).toList();
-      return measured.isEmpty
-          ? 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
-                '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).'
-          : 'Wochenplanung: Am ${_dayLabel(measured.first)} wurde tatsächlich intensiv trainiert '
-                '(gemessen über HF oder Leistung). Zwischen zwei intensiven Einheiten liegen '
-                'mindestens zwei lockere Tage (Walther et al. 2025).';
+      final actual = near.where(real.containsKey).toList();
+      if (actual.isEmpty) {
+        return 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
+            '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).';
+      }
+      final d = actual.first;
+      return 'Wochenplanung: Am ${_dayLabel(d)} wurde tatsächlich intensiv trainiert '
+          '(${intensityBasis(real[d]!)}). Zwischen zwei intensiven Einheiten liegen '
+          'mindestens zwei lockere Tage (Walther et al. 2025).';
     }
-    if (intense.where((d) => within(d, 6)).length >= 2) {
+    final week = intense.where((d) => within(d, 6)).toList();
+    if (week.length >= 2) {
+      final actual = week.where(real.containsKey).toList();
       return 'Wochenplanung: Zwei intensive Einheiten in den letzten sieben Tagen sind erreicht'
-          '${intense.any((d) => within(d, 6) && real.contains(d)) ? ' (inklusive tatsächlich absolvierter)' : ''}.';
+          '${actual.isEmpty ? '' : ' (inklusive tatsächlich absolvierter: ${[for (final d in actual) '${_dayLabel(d)} ${intensityBasis(real[d]!)}'].join('; ')})'}.';
     }
     return null;
   }
 
   static String _dayLabel(CalendarDay d) => '${d.day}.${d.month}.';
 
+  /// Benennt, woraus die Intensität eines echten Tages abgeleitet ist.
+  /// Sensorgemessen heißt nur: Herzfrequenz oder Leistung relativ zur
+  /// Schwelle. RPE, Titel, Plan oder bloße Intervallstruktur sind es nicht.
+  static String intensityBasis(Set<StimulusEvidenceSource> sources) {
+    final sensor = [
+      for (final s in sources)
+        if (s.sensorIntensity) s.label,
+    ];
+    final other = [
+      for (final s in sources)
+        if (!s.sensorIntensity) s.label,
+    ];
+    if (sensor.isNotEmpty) {
+      return 'sensorgemessen: ${sensor.join(', ')}'
+          '${other.isEmpty ? '' : '; zusätzlich ${other.join(', ')}'}';
+    }
+    if (other.isEmpty) return 'Herkunft unbekannt, nicht sensorgemessen';
+    return 'laut ${other.join(', ')}; nicht sensorgemessen, '
+        'die Abstandsregel gilt vorsorglich';
+  }
+
   /// Tage der letzten sechs Tage und heute (bis [moment]), an denen eine
-  /// echte Einheit einen intensiven Reiz zeigte. Nur über HF oder Leistung
-  /// klassifizierte Einheiten zählen; Einheiten ohne Messung bleiben
-  /// unbekannt und werden nicht als intensiv angenommen. Dubletten
-  /// derselben Einheit ergeben denselben Tag.
-  Set<CalendarDay> realIntenseDays(
+  /// echte Einheit einen intensiven Reiz zeigte, mit der Herkunft der
+  /// Intensitätsaussage (Herzfrequenz, Leistung, Selbstauskunft, Plan).
+  /// Einheiten ohne jede Intensitätsevidenz werden nicht als intensiv
+  /// angenommen. Dubletten desselben Tages werden zusammengeführt.
+  Map<CalendarDay, Set<StimulusEvidenceSource>> realIntenseDays(
     String athleteId,
     XCAthleteState state,
     CalendarDay today,
@@ -827,11 +856,17 @@ class CanonicalTodayService {
       StimulusType.doublePolingPower,
       StimulusType.raceSpecific,
     };
-    final ids = {
-      for (final type in intenseTypes)
-        ...?state.stimulusHistory.entries[type]?.recentSessionIds,
-    };
-    if (ids.isEmpty) return const {};
+    final sourcesById = <String, Set<StimulusEvidenceSource>>{};
+    for (final type in intenseTypes) {
+      final entry = state.stimulusHistory.entries[type];
+      if (entry == null) continue;
+      for (final id in entry.recentSessionIds) {
+        sourcesById
+            .putIfAbsent(id, () => <StimulusEvidenceSource>{})
+            .addAll(entry.recentSessionSources[id] ?? const {});
+      }
+    }
+    if (sourcesById.isEmpty) return const {};
     final from = today.addDays(-6);
     final sessions = stateService.storage.loadNormalizedSessions(
       athleteId,
@@ -843,10 +878,18 @@ class CanonicalTodayService {
       toUtcUs: moment.microsecondsSinceEpoch,
       limit: null,
     );
-    return {
-      for (final s in sessions)
-        if (ids.contains(s.id)) CalendarDay.ofLocal(s.startedAtLocal),
-    };
+    final days = <CalendarDay, Set<StimulusEvidenceSource>>{};
+    for (final s in sessions) {
+      final sources = sourcesById[s.id];
+      if (sources == null) continue;
+      days
+          .putIfAbsent(
+            CalendarDay.ofLocal(s.startedAtLocal),
+            () => <StimulusEvidenceSource>{},
+          )
+          .addAll(sources);
+    }
+    return days;
   }
 
   static NormalizedSession _projectedSession(
@@ -931,10 +974,10 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final recovery = recoveryOf?.call(athleteId, day);
-    // Gemessen intensive Tage vor heute (Abstandsregel mit echten Einheiten).
-    final measuredIntense = {
-      for (final d in realIntenseDays(athleteId, state, day, moment))
-        if (d != day) d,
+    // Echte intensive Tage vor heute, mit Herkunft der Intensitätsaussage.
+    final realIntense = {
+      for (final e in realIntenseDays(athleteId, state, day, moment).entries)
+        if (e.key != day) e.key: e.value,
     };
     final decision = engine.decide(
       state: state,
@@ -948,7 +991,11 @@ class CanonicalTodayService {
           ? _snowLongAhead(athleteId, state, day, nowUtc)
           : null,
       intensityBlockReason:
-          _intenseSpacing(measuredIntense, day, real: measuredIntense) ??
+          _intenseSpacing(
+            realIntense.keys.toSet(),
+            day,
+            real: realIntense,
+          ) ??
           _cycleBlock(athleteId, day),
     );
     return CanonicalToday(
@@ -1095,10 +1142,13 @@ class CoachDay {
     this.objectiveRecovery,
     this.doneMinutes,
     this.doneIntense = false,
+    this.doneIntensitySources = const {},
   });
 
-  /// Heute gemessene Intensität des echten Trainings (HF oder Leistung).
+  /// Heute absolviertes Training war intensiv (Herkunft in
+  /// [doneIntensitySources]; nicht zwingend sensorgemessen).
   final bool doneIntense;
+  final Set<StimulusEvidenceSource> doneIntensitySources;
 
   final CalendarDay day;
   final CoachPhase phase;
