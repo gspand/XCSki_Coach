@@ -26,6 +26,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/training_need/need_types.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 typedef PlanContent = List<(String, String, int)>;
@@ -331,6 +332,20 @@ void main() {
           isTrue,
           reason: 'Ohne Verfügbarkeit gelten die Sportarten aus dem Profil',
         );
+        // XC-WOCHE-2 mit echten Einheiten: nach 90 min Ercolina heute morgen
+        // keine gezielte Ercolina-Einheit.
+        final kTomorrow = kAfter.week[1];
+        expect(
+          kTomorrow.decision?.rejectedAlternatives.any(
+                (r) => r.reason.contains('tatsächlich trainiert'),
+              ) ??
+              false,
+          isTrue,
+        );
+        if (kTomorrow.prescription?.modality ==
+            XcModality.ercolinaDoublePoling) {
+          expect(DailyDecisionEngine.kindOf(kTomorrow.prescription!), isNull);
+        }
         current[karina] = kAfter;
         othersUnchanged(karina);
 

@@ -385,6 +385,99 @@ void main() {
     );
   });
 
+  // XC-WOCHE-2 mit echten Einheiten: Nach 90 min echter Ercolina heute folgt
+  // morgen keine gezielte Ercolina-Einheit; lockere Grundlage bliebe erlaubt.
+  void ercolinaOnly(CoachStore s) => s.goals.saveAvailability(
+    WeeklyAvailability([
+      for (var weekday = 1; weekday <= 7; weekday++)
+        WeekdayAvailability(
+          weekday: weekday,
+          minutes: 60,
+          modalities: {TrainingModality.ercolina},
+        ),
+    ]),
+    organizationId: organization,
+    athleteId: _jan,
+    nowUtcUs: now.microsecondsSinceEpoch,
+  );
+
+  NormalizedSession ercolinaSession(String id, DateTime start, int minutes) =>
+      NormalizedSession(
+        id: id,
+        athleteId: _jan,
+        source: NormalizedSessionSource.manual,
+        sourceId: id,
+        startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+        durationSeconds: minutes * 60,
+        movingTimeSeconds: minutes * 60,
+        modality: XcModality.ercolinaDoublePoling,
+        isIndoor: true,
+        title: 'Ercolina $id',
+      );
+
+  test('real Ercolina today blocks a targeted Ercolina session tomorrow', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    ercolinaOnly(s);
+    for (var i = 3; i <= 60; i += 3) {
+      s.storage.saveNormalizedSession(
+        ercolinaSession('hist$i', DateTime(2026, 11, 26 - i, 18), 40),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.storage.saveNormalizedSession(
+      ercolinaSession('today', DateTime(2026, 11, 26, 6), 90),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.doneMinutes, 90);
+    expect(
+      week[1].decision!.rejectedAlternatives.any(
+        (r) => r.reason.contains('tatsächlich trainiert'),
+      ),
+      isTrue,
+      reason: 'die Regel muss auf das echte Training von heute reagieren',
+    );
+    final tomorrow = week[1].prescription;
+    if (tomorrow != null &&
+        tomorrow.modality == XcModality.ercolinaDoublePoling) {
+      expect(
+        DailyDecisionEngine.kindOf(tomorrow),
+        isNull,
+        reason: 'morgen nur lockere Ercolina, keine gezielte Art: ${tomorrow.title}',
+      );
+    }
+  });
+
+  test('real Ercolina yesterday blocks a targeted Ercolina session today', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    ercolinaOnly(s);
+    for (var i = 3; i <= 60; i += 3) {
+      s.storage.saveNormalizedSession(
+        ercolinaSession('hist$i', DateTime(2026, 11, 26 - i, 18), 40),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.storage.saveNormalizedSession(
+      ercolinaSession('yesterday', DateTime(2026, 11, 25, 17), 90),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final decision = s.today.of(_jan, now: now).decision;
+    expect(
+      decision.rejectedAlternatives.any(
+        (r) => r.reason.contains('tatsächlich trainiert'),
+      ),
+      isTrue,
+    );
+    final p = decision.prescribedWorkout;
+    if (p != null && p.modality == XcModality.ercolinaDoublePoling) {
+      expect(DailyDecisionEngine.kindOf(p), isNull, reason: p.title);
+    }
+  });
+
   test('training recorded today replaces today\'s plan in the outlook', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

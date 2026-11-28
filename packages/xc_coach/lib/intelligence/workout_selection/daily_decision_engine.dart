@@ -155,6 +155,7 @@ class DailyDecisionEngine {
     String? longBlockReason,
     Set<String> repeatBlockedKinds = const {},
     String? repeatBlockReason,
+    Map<XcModality, int> realTrainingDayBefore = const {},
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -747,6 +748,23 @@ class DailyDecisionEngine {
             reason:
                 repeatBlockReason ?? 'Gleiche Einheit zu oft in dieser Woche.',
           );
+        }
+      }
+    }
+    // XC-WOCHE-2 mit echten Einheiten: Echtes Training einer Modalität am
+    // Vortag sperrt gezielte Einheitsarten derselben Modalität. Lockere
+    // Grundlage, lange Einheiten und Regeneration bleiben erlaubt.
+    if (realTrainingDayBefore.isNotEmpty) {
+      for (final candidate in candidates.where((c) => !c.isRejected)) {
+        final p = candidate.prescription;
+        final minutes = realTrainingDayBefore[p.modality];
+        if (minutes != null && kindOf(p) != null) {
+          final reason =
+              'Wochenplanung (XC-WOCHE-2): Am Vortag bereits $minutes min '
+              '${p.modality.label} tatsächlich trainiert; dieselbe Modalität '
+              'folgt nicht direkt als gezielte Einheit.';
+          backwardTrace['Wochenplanung echte Einheiten'] = reason;
+          candidate.reject(stage: RejectionStage.recoveryContext, reason: reason);
         }
       }
     }

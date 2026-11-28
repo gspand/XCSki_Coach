@@ -429,6 +429,9 @@ class CanonicalTodayService {
         repeatBlockedKinds: _repeatBlocked(result),
         repeatBlockReason:
             'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
+        realTrainingDayBefore: i == 1
+            ? realTrainingOn(athleteId, today, until: moment)
+            : const {},
       );
       // XC-WOCHE-4/8: a snow day is skied in the chosen technique whenever
       // that fits dose and recovery; otherwise the coach chooses freely.
@@ -455,6 +458,33 @@ class CanonicalTodayService {
 
   /// Minuten echten Trainings heute bis [moment] (parallele Aufzeichnungen
   /// einer Einheit einmal).
+  /// Echtes Training eines Tages je Modalität (Minuten, ab
+  /// [trainedTodayMinutes]); parallele Aufzeichnungen zählen einmal.
+  Map<XcModality, int> realTrainingOn(
+    String athleteId,
+    CalendarDay day, {
+    DateTime? until,
+  }) {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final to = until != null && until.isBefore(end) ? until : end;
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: start.microsecondsSinceEpoch,
+        toUtcUs: to.microsecondsSinceEpoch - 1,
+        limit: null,
+      ),
+    );
+    final minutes = <XcModality, int>{};
+    for (final s in sessions) {
+      minutes[s.modality] =
+          (minutes[s.modality] ?? 0) + s.movingTimeSeconds ~/ 60;
+    }
+    minutes.removeWhere((_, m) => m < trainedTodayMinutes);
+    return minutes;
+  }
+
   /// Ab dieser Trainingszeit gilt der heutige Tag als absolviert.
   static const trainedTodayMinutes = 20;
 
@@ -835,6 +865,7 @@ class CanonicalTodayService {
       longBlockReason: planned == null
           ? _snowLongAhead(athleteId, state, day, nowUtc)
           : null,
+      realTrainingDayBefore: realTrainingOn(athleteId, day.addDays(-1)),
     );
     return CanonicalToday(
       state: state,
