@@ -2,6 +2,11 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.31.0
+
+- Aufgeklappte Einheit (Plan): „Warum genau diese Einheit“ (Ziel und Gründe als Punkte), „Auf welcher Basis“ (Phase, Test/Proben, nächster Kalibrierschritt), „So gehst du vor“ (Vorgaben, Steuerung) und ein Laktat-Block: messen ja/optional/nicht nötig, warum, wann, was bei zu hohem und zu niedrigem Wert. Studien und Änderungen sind eingeklappt.
+- Laktat-Hinweise sind Teil der gespeicherten Vorgaben (`LactateAdvice`); Technik-Einheiten und Ercolina-Stufen unter 3 min haben kein Laktatziel.
+
 ## Aktualisierung mit der privaten Mac-Version 0.30.0
 
 - Urlaub & Ausnahmen (XC-TAG-1): Zeitraum mit eigener Zeit und Sportarten, z. B. Langlauf unter der Woche; im Alternativen Training „Heute auf die Loipe?“ mit Skating/Klassisch. Plantage zeigen die Ausnahme als Chip. Regression `test/day_exception_test.dart`.

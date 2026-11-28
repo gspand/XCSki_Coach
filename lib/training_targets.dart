@@ -99,7 +99,11 @@ class TrainingTargets {
     required this.sources,
     this.lactateCheck,
     this.calibration,
+    this.lactate,
   });
+
+  /// Whether, when and how to react to a lactate sample.
+  final LactateAdvice? lactate;
 
   final List<TargetPhase> phases;
 
@@ -125,6 +129,7 @@ class TrainingTargets {
     'steering': steering,
     'deviations': deviations,
     'lactateCheck': lactateCheck,
+    'lactate': lactate?.toJson(),
     'sources': sources,
     'calibration': calibration,
   });
@@ -140,11 +145,106 @@ class TrainingTargets {
       steering: j['steering'] as String,
       deviations: [for (final d in j['deviations'] as List) d as String],
       lactateCheck: j['lactateCheck'] as String?,
+      lactate: j['lactate'] is Map
+          ? LactateAdvice.fromJson(j['lactate'] as Map<String, dynamic>)
+          : null,
       sources: [for (final s in j['sources'] as List) s as String],
       calibration: j['calibration'] as String?,
     );
   }
 }
+
+/// Lactate in one session: measure or not, when, and what a value above or
+/// below the target means.
+class LactateAdvice {
+  const LactateAdvice({
+    required this.measure,
+    required this.why,
+    this.when,
+    this.ifHigh,
+    this.ifLow,
+  });
+
+  /// 'ja', 'optional' or 'nein'.
+  final String measure;
+  final String why;
+  final String? when, ifHigh, ifLow;
+
+  Map<String, Object?> toJson() => {
+    'measure': measure,
+    'why': why,
+    'when': when,
+    'high': ifHigh,
+    'low': ifLow,
+  };
+
+  static LactateAdvice fromJson(Map<String, dynamic> j) => LactateAdvice(
+    measure: j['measure'] as String? ?? 'optional',
+    why: j['why'] as String? ?? '',
+    when: j['when'] as String?,
+    ifHigh: j['high'] as String?,
+    ifLow: j['low'] as String?,
+  );
+}
+
+const _techniqueAdvice = LactateAdvice(
+  measure: 'nein',
+  why:
+      'Technik und Ökonomie: Laktat sagt hier nichts über den Reiz. Achte auf '
+      'saubere, gleichmäßige Bewegungen.',
+);
+
+/// Advice by intensity level; [unit] names what to reduce («5–10 W», «Tempo»).
+LactateAdvice _advice(
+  _Level level, {
+  required String? when,
+  required String less,
+  required String more,
+}) => switch (level) {
+  _Level.easy => const LactateAdvice(
+    measure: 'nein',
+    why:
+        'Regeneration: Puls und Gefühl reichen, eine Probe bringt hier nichts.',
+  ),
+  _Level.base || _Level.long => LactateAdvice(
+    measure: 'optional',
+    why:
+        'Prüft, ob die Grundlage wirklich unter der ersten Schwelle liegt – '
+        'etwa jede zweite Woche einmal, besonders nach Pausen oder bei neuer Sportart.',
+    when: when,
+    ifHigh:
+        '$less und nach 10 min erneut messen. Bleibt der Wert hoch, ist die '
+        'Ermüdung größer als gedacht: locker beenden statt verlängern.',
+    ifLow: 'Passt – Grundlage darf niedrig sein. Nicht schneller werden.',
+  ),
+  _Level.threshold => LactateAdvice(
+    measure: 'ja',
+    why:
+        'Schwellenreiz wirkt nur im richtigen Bereich – darüber wird es ein '
+        'harter Reiz mit langer Erholung, darunter nur Grundlage.',
+    when: when,
+    ifHigh:
+        'Nächstes Intervall $less, Pause um 1 min verlängern. Zwei Intervalle '
+        'hintereinander zu hoch: ein Intervall streichen.',
+    ifLow:
+        'Nächstes Intervall $more. Puls und Gefühl trotzdem im Blick – bei '
+        'schweren Beinen lieber so lassen.',
+  ),
+  _Level.hard => LactateAdvice(
+    measure: 'ja',
+    why:
+        'Zeigt, ob die Intervalle wirklich über der Schwelle lagen – der Puls '
+        'hinkt bei kurzen Intervallen hinterher.',
+    when: when,
+    ifHigh:
+        'Hoch ist hier gewollt. Bricht die Leistung bzw. das Tempo ein: '
+        'letzte Wiederholung streichen und locker ausfahren.',
+    ifLow:
+        'Die Intervalle waren zu leicht: beim nächsten Mal $more oder die '
+        'Pause kürzen. Fühlst du dich leer, ist niedriges Laktat ein '
+        'Ermüdungszeichen – dann Pause statt mehr Druck.',
+  ),
+};
 
 /// Personal reference values of one athlete, read once per plan calculation.
 class IntensityReferences {
@@ -662,8 +762,7 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       lactateCheck =
           'Lactate Scout: eine Probe nach ${math.min(30, structure.main ~/ 2 + 10)} min '
           'im Hauptteil, ohne anzuhalten. Ziel ${main.lactateLow == null ? '≤' : '${_d(main.lactateLow!)}–'}'
-          '${_d(main.lactateHigh!)} mmol/L. Höher: ${bike != null ? '10–15 W' : 'Tempo'} weniger '
-          'und nach 10 min erneut messen. Ziel und gemessener Wert werden getrennt gespeichert.';
+          '${_d(main.lactateHigh!)} mmol/L.';
     }
   } else {
     // No personal step test for this sport: heart rate from HFmax only.
@@ -725,15 +824,13 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   if (main.lactateHigh != null || main.lactateLow != null) {
     lactateCheck ??= level == _Level.hard
         ? 'Lactate Scout: eine Probe 1 min nach dem letzten Intervall. Erwartet '
-              '≥ ${_d(main.lactateLow ?? 4)} mmol/L; deutlich darunter war die '
-              'Intensität zu niedrig. Probe in der Einheit erfassen.'
+              '≥ ${_d(main.lactateLow ?? 4)} mmol/L.'
         : 'Lactate Scout: eine Probe nach ${math.min(30, structure.main ~/ 2 + 10)} min '
               'im Hauptteil, ohne lange anzuhalten. Ziel '
               '${main.lactateLow == null ? '≤ ' : '${_d(main.lactateLow!)}–'}'
-              '${_d(main.lactateHigh ?? main.lactateLow!)} mmol/L. Höher: langsamer und nach '
-              '10 min erneut messen. Probe mit Puls in der Einheit erfassen – sie '
-              'kalibriert deine Bereiche.';
+              '${_d(main.lactateHigh ?? main.lactateLow!)} mmol/L.';
   }
+  final power = p.modality == XcModality.cycling && main.wattLow != null;
 
   final phases = <TargetPhase>[
     if (structure.warmup > 0)
@@ -763,6 +860,16 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     lactateCheck: lactateCheck,
     sources: sources,
     calibration: calibration,
+    lactate: p.family == WorkoutFamilyType.techniqueFocus
+        ? _techniqueAdvice
+        : _advice(
+            level,
+            when: lactateCheck == null
+                ? null
+                : '$lactateCheck Probe mit Puls in der Einheit erfassen.',
+            less: power ? '10–15 W weniger' : 'etwas langsamer',
+            more: power ? '5–10 W mehr' : 'etwas schneller',
+          ),
   );
 }
 
@@ -911,8 +1018,11 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   final ftp = lactateFtp ?? refs.ercolinaThreshold;
   final hr1 = relation?.hrAt(la1), hr2 = relation?.hrAt(la2);
   final calibrated = hr1 != null && hr2 != null && hr2 > hr1;
-  TargetBand band(int percent) {
-    final la = percent >= 115
+  TargetBand band(int percent, int seconds) {
+    // Under 3 min a step is over before lactate reflects it.
+    final la = seconds < 180
+        ? (null, null)
+        : percent >= 115
         ? (la2, null)
         : percent >= 100
         ? (la1 + 1, la2 - .5)
@@ -979,7 +1089,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
               name: 'Intervall (${s.percentFtp} % Schwelle)',
               minutes: (s.seconds / 60).round(),
               repeats: reps + (trailing ? 1 : 0),
-              band: band(s.percentFtp),
+              band: band(s.percentFtp, s.seconds),
             ),
           )
           ..add(
@@ -987,7 +1097,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
               name: 'Pause',
               minutes: (next.seconds / 60).round(),
               repeats: reps,
-              band: band(next.percentFtp),
+              band: band(next.percentFtp, next.seconds),
             ),
           );
         i = j + (trailing ? 1 : 0);
@@ -1003,7 +1113,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
       TargetPhase(
         name: name,
         minutes: (s.seconds / 60).round(),
-        band: band(s.percentFtp),
+        band: band(s.percentFtp, s.seconds),
       ),
     );
     i++;
@@ -1039,11 +1149,30 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
             '${_d(la2)} mmol/L bei $hr2 bpm.'
       else if (mx != null)
         'Puls aus HFmax $mx bpm nach Olympiatoppen-Skala; auf der Ercolina nicht kalibriert.',
-      reference == null
-          ? 'Laktatbereich nach der Olympiatoppen-Intensitätsskala.'
-          : 'Laktatbereich aus deinem ${reference.sport == 'cycling' ? 'Rad' : 'Lauf'}test '
-                '${_date(reference.date)}.',
+      if (phases.any(
+        (p) => p.band.lactateLow != null || p.band.lactateHigh != null,
+      ))
+        reference == null
+            ? 'Laktatbereich nach der Olympiatoppen-Intensitätsskala.'
+            : 'Laktatbereich aus deinem ${reference.sport == 'cycling' ? 'Rad' : 'Lauf'}test '
+                  '${_date(reference.date)}.',
     ],
+    lactate: p.family == WorkoutFamilyType.techniqueFocus
+        ? _techniqueAdvice
+        : _advice(
+            // Strength endurance above the threshold (E2): a threshold stimulus
+            // (XC-INT-EB).
+            p.family == WorkoutFamilyType.doublePolingSpecific &&
+                    workout.steps.any((s) => s.percentFtp >= 100)
+                ? _Level.threshold
+                : _levelOf(p),
+            when: phases.any((p) => p.band.lactateLow != null)
+                ? 'Am Ende eines Intervalls und 1 min nach dem letzten; Probe mit Puls '
+                      'in der Einheit erfassen.'
+                : 'Nach 20 min, Ziel ≤ ${_d(la1)} mmol/L; Probe mit Puls in der Einheit erfassen.',
+            less: '5–10 W weniger',
+            more: '5 W mehr',
+          ),
     lactateCheck: phases.any((p) => p.band.lactateLow != null)
         ? 'Lactate Scout: eine Probe am Ende eines Intervalls (Belastung) und eine '
               '1 min nach dem letzten. Probe mit Puls in der Einheit erfassen – sie '

@@ -197,6 +197,21 @@ void main() {
     expect(main.wattHigh, greaterThan(main.wattLow!));
   });
 
+  test('lactate advice: measure, when, too high, too low', () {
+    final base = targetsFor(_variant('fam_bike_base', '60m'), refs)!.lactate!;
+    expect(base.measure, 'optional');
+    expect(base.when, contains('1,7 mmol/L'));
+    expect(base.ifHigh, contains('10–15 W weniger'));
+    final thr = targetsFor(_variant('fam_skate_thresh', '3x8'), refs)!;
+    expect(thr.lactate!.measure, 'ja');
+    expect(thr.lactate!.ifHigh, contains('etwas langsamer'));
+    expect(thr.lactate!.ifLow, isNotNull);
+    // Stored plans keep the advice.
+    final back = TrainingTargets.decode(thr.encode())!;
+    expect(back.lactate!.ifHigh, thr.lactate!.ifHigh);
+    expect(back.lactate!.measure, 'ja');
+  });
+
   test('a lactate relation needs spread', () {
     final at = DateTime(2026, 11, 20);
     expect(

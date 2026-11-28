@@ -481,7 +481,7 @@ class _PlanDayRow extends StatefulWidget {
 }
 
 class _PlanDayRowState extends State<_PlanDayRow> {
-  bool open = false;
+  bool open = false, more = false;
 
   @override
   Widget build(BuildContext context) {
@@ -610,61 +610,133 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (d.purpose != null) _Line('Zweck', d.purpose!, c),
-                      if ((d.reason ?? '').isNotEmpty)
-                        _Line('Warum', d.reason!, c),
-                      if (d.phase != null) _Line('Phase', d.phase!, c),
-                      if (d.targets case final t?) ...[
-                        const SizedBox(height: Gap.s),
-                        TrainingTargetsView(targets: t, framed: false),
-                      ],
-                      if (studies.isNotEmpty) ...[
-                        const SizedBox(height: Gap.s),
-                        Text('GRUNDLAGE AUS STUDIEN', style: XcType.label(c)),
-                        for (final s in studies)
+                      if (d.purpose != null || (d.reason ?? '').isNotEmpty) ...[
+                        SectionLabel(
+                          'Warum genau diese Einheit',
+                          Icons.lightbulb_outline,
+                          c,
+                        ),
+                        if (d.purpose != null)
+                          Text(
+                            d.purpose!,
+                            style: XcType.number(c).copyWith(fontSize: 14.5),
+                          ),
+                        for (final r in _sentences(d.reason ?? ''))
                           Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '${s.cite}: ',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  TextSpan(text: '${s.finding} '),
-                                  TextSpan(
-                                    text: s.consequence,
-                                    style: TextStyle(color: c.accent),
-                                  ),
-                                ],
-                              ),
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              '• $r',
                               style: XcType.small(c).copyWith(color: c.ink),
                             ),
                           ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            'Aus den Abstracts der Quellen in der Evidenzbasis; noch ohne fachliche Prüfung der Volltexte.',
-                            style: XcType.small(c).copyWith(fontSize: 11.5),
+                        const SizedBox(height: 14),
+                      ],
+                      SectionLabel(
+                        'Auf welcher Basis',
+                        Icons.dataset_outlined,
+                        c,
+                      ),
+                      if (d.phase != null) _Line('Phase', d.phase!, c),
+                      if (d.targets case final t?) ...[
+                        for (final s in t.sources)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 3),
+                            child: Text(
+                              s,
+                              style: XcType.small(
+                                c,
+                              ).copyWith(fontSize: 12.5, height: 1.35),
+                            ),
                           ),
+                        if (t.calibration != null)
+                          Text(
+                            'Nächster Schritt: ${t.calibration}',
+                            style: XcType.small(
+                              c,
+                            ).copyWith(fontSize: 12.5, color: c.warn),
+                          ),
+                        const SizedBox(height: 14),
+                        SectionLabel(
+                          'So gehst du vor',
+                          Icons.directions_run,
+                          c,
+                        ),
+                        TrainingTargetsView(
+                          targets: t,
+                          framed: false,
+                          showBasis: false,
                         ),
                       ],
-                      if (changed) ...[
-                        const SizedBox(height: Gap.s),
-                        Text('ÄNDERUNGEN', style: XcType.label(c)),
-                        const SizedBox(height: 4),
-                        Text(
-                          d.changeNote!,
-                          style: XcType.small(c).copyWith(color: c.warn),
-                        ),
-                        for (final old in widget.history().skip(1))
-                          Text(
-                            'Version ${old.revision} vom ${old.computedFor.day}.${old.computedFor.month}.: '
-                            '${old.title}${old.minutes > 0 ? ' · ${formatMinutes(old.minutes)}' : ''}',
-                            style: XcType.small(c).copyWith(fontSize: 12),
+                      if (studies.isNotEmpty || changed) ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => setState(() => more = !more),
+                            icon: Icon(
+                              more ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                            ),
+                            label: Text(
+                              [
+                                if (studies.isNotEmpty) 'Studien',
+                                if (changed) 'Änderungen',
+                              ].join(' und '),
+                            ),
                           ),
+                        ),
+                        if (more) ...[
+                          if (studies.isNotEmpty) ...[
+                            const SizedBox(height: Gap.s),
+                            Text(
+                              'GRUNDLAGE AUS STUDIEN',
+                              style: XcType.label(c),
+                            ),
+                            for (final s in studies)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text: '${s.cite}: ',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      TextSpan(text: '${s.finding} '),
+                                      TextSpan(
+                                        text: s.consequence,
+                                        style: TextStyle(color: c.accent),
+                                      ),
+                                    ],
+                                  ),
+                                  style: XcType.small(c).copyWith(color: c.ink),
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Aus den Abstracts der Quellen in der Evidenzbasis; noch ohne fachliche Prüfung der Volltexte.',
+                                style: XcType.small(c).copyWith(fontSize: 11.5),
+                              ),
+                            ),
+                          ],
+                          if (changed) ...[
+                            const SizedBox(height: Gap.s),
+                            Text('ÄNDERUNGEN', style: XcType.label(c)),
+                            const SizedBox(height: 4),
+                            Text(
+                              d.changeNote!,
+                              style: XcType.small(c).copyWith(color: c.warn),
+                            ),
+                            for (final old in widget.history().skip(1))
+                              Text(
+                                'Version ${old.revision} vom ${old.computedFor.day}.${old.computedFor.month}.: '
+                                '${old.title}${old.minutes > 0 ? ' · ${formatMinutes(old.minutes)}' : ''}',
+                                style: XcType.small(c).copyWith(fontSize: 12),
+                              ),
+                          ],
+                        ],
                       ],
                       Wrap(
                         spacing: Gap.s,
@@ -695,6 +767,12 @@ class _PlanDayRowState extends State<_PlanDayRow> {
     );
   }
 }
+
+/// «A. B. C.» → [A, B, C]; the coach's reasons as single points.
+List<String> _sentences(String text) => [
+  for (final p in text.split(RegExp(r'(?<=[.!?])\s+')))
+    if (p.trim().isNotEmpty) p.trim(),
+];
 
 class _Line extends StatelessWidget {
   const _Line(this.label, this.text, this.c);

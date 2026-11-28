@@ -43,9 +43,13 @@ class TrainingTargetsView extends StatelessWidget {
     super.key,
     required this.targets,
     this.framed = true,
+    this.showBasis = true,
   });
   final TrainingTargets targets;
   final bool framed;
+
+  /// Sources and calibration; the plan shows them in its own basis block.
+  final bool showBasis;
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +163,8 @@ class TrainingTargetsView extends StatelessWidget {
                     ),
                 ],
               ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
+            SectionLabel('So steuerst du', Icons.route_outlined, c),
             Text(
               t.steering,
               style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
@@ -169,25 +174,40 @@ class TrainingTargetsView extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 3),
                 child: Text('• $d', style: TextStyle(color: c.ink)),
               ),
-            if (t.lactateCheck != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(t.lactateCheck!, style: TextStyle(color: c.ink)),
+            const SizedBox(height: 14),
+            LactatePanel(targets: t),
+            if (showBasis) ...[
+              const SizedBox(height: 14),
+              SectionLabel(
+                'Worauf die Werte beruhen',
+                Icons.dataset_outlined,
+                c,
               ),
-            const SizedBox(height: 8),
-            for (final s in t.sources)
-              Text(
-                s,
-                style: TextStyle(fontSize: 12, color: c.muted, height: 1.35),
-              ),
-            if (t.calibration != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Nächster Schritt: ${t.calibration}',
-                  style: TextStyle(fontSize: 12.5, color: c.warn, height: 1.35),
+              for (final s in t.sources)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    s,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: c.muted,
+                      height: 1.35,
+                    ),
+                  ),
                 ),
-              ),
+              if (t.calibration != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Nächster Schritt: ${t.calibration}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: c.warn,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+            ],
           ],
         );
       },
@@ -197,6 +217,156 @@ class TrainingTargetsView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: xcSurface(c, radius: 18),
       child: content,
+    );
+  }
+}
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, this.icon, this.c);
+  final String text;
+  final IconData icon;
+  final XcColors c;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        Icon(icon, size: 16, color: c.accent),
+        const SizedBox(width: 6),
+        Flexible(child: Text(text.toUpperCase(), style: XcType.label(c))),
+      ],
+    ),
+  );
+}
+
+/// Lactate: measure yes / optional / no, why, when, and what to do when the
+/// value is above or below the target.
+class LactatePanel extends StatelessWidget {
+  const LactatePanel({super.key, required this.targets});
+  final TrainingTargets targets;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final t = targets;
+    final main = t.phases
+        .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
+        .firstOrNull;
+    final band = main?.band;
+    final hasBand = band?.lactateLow != null || band?.lactateHigh != null;
+    // Plans stored before 0.31 have no advice; their check text still helps.
+    final a =
+        t.lactate ??
+        (t.lactateCheck == null
+            ? null
+            : LactateAdvice(
+                measure: 'optional',
+                why: '',
+                when: t.lactateCheck,
+              ));
+    if (a == null) return const SizedBox.shrink();
+    final (label, color) = switch (a.measure) {
+      'ja' => ('Ja, messen', c.lactate),
+      'nein' => ('Nicht nötig', c.muted),
+      _ => ('Optional', c.accent),
+    };
+    Widget row(String head, String text, {Color? tone}) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final h = Text(
+            head,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: tone ?? c.ink,
+            ),
+          );
+          final body = Text(
+            text,
+            style: TextStyle(fontSize: 13, color: c.ink, height: 1.35),
+          );
+          if (box.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [h, body],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 108, child: h),
+              Expanded(child: body),
+            ],
+          );
+        },
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: c.lactate.withValues(alpha: .06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.lactate.withValues(alpha: .25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.water_drop_outlined, size: 16, color: c.lactate),
+                  const SizedBox(width: 6),
+                  Text('LAKTAT', style: XcType.label(c)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+              if (hasBand)
+                Text(
+                  'Ziel ${bandLactate(band!)}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: c.lactate,
+                  ),
+                ),
+            ],
+          ),
+          if (a.why.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                a.why,
+                style: TextStyle(fontSize: 13, color: c.muted, height: 1.35),
+              ),
+            ),
+          if (a.measure != 'nein' && a.when != null) row('Wann', a.when!),
+          if (a.measure != 'nein' && a.ifHigh != null)
+            row('Zu hoch', a.ifHigh!, tone: c.alert),
+          if (a.measure != 'nein' && a.ifLow != null)
+            row('Zu niedrig', a.ifLow!, tone: c.power),
+        ],
+      ),
     );
   }
 }

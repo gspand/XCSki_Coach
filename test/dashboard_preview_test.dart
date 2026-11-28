@@ -287,7 +287,7 @@ void main() {
           await tester.pumpAndSettle();
           if (page == 'plan-offen') {
             // Open the first two days to show targets, studies and changes.
-            for (final i in [1, 0]) {
+            for (final i in [6, 2, 1, 0]) {
               final more = find.byIcon(Icons.expand_more);
               if (more.evaluate().length > i) {
                 await tester.tap(more.at(i));
