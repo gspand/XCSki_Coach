@@ -26,7 +26,6 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/training_need/need_types.dart';
-import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 typedef PlanContent = List<(String, String, int)>;
@@ -295,6 +294,9 @@ void main() {
         );
         expect(nextHard == -1 || nextHard >= 6, isTrue,
             reason: 'Nächster harter Tag frühestens 6 Tage nach dem Reiz');
+        // Gemessen intensiver Tag: die nächsten zwei Tage ohne Intensität.
+        expect(janAfter.week.first.isIntense, isTrue);
+        expect(janAfter.week.sublist(1, 3).any((d) => d.isIntense), isFalse);
         expect(janAfter.week.first.doneMinutes,
             janBefore.week.first.minutes + 45);
         current[jan] = janAfter;
@@ -332,19 +334,18 @@ void main() {
           isTrue,
           reason: 'Ohne Verfügbarkeit gelten die Sportarten aus dem Profil',
         );
-        // XC-WOCHE-2 mit echten Einheiten: nach 90 min Ercolina heute morgen
-        // keine gezielte Ercolina-Einheit.
-        final kTomorrow = kAfter.week[1];
-        expect(
-          kTomorrow.decision?.rejectedAlternatives.any(
-                (r) => r.reason.contains('tatsächlich trainiert'),
-              ) ??
-              false,
-          isTrue,
-        );
-        if (kTomorrow.prescription?.modality ==
-            XcModality.ercolinaDoublePoling) {
-          expect(DailyDecisionEngine.kindOf(kTomorrow.prescription!), isNull);
+        // Lockere echte Einheit (ohne HFmax nicht als intensiv klassifiziert):
+        // keine Abstandssperre; die Einheitsart wird nicht erraten.
+        expect(kAfter.week.first.isIntense, isFalse);
+        for (final d in kAfter.week.sublist(1, 3)) {
+          expect(
+            d.decision?.rejectedAlternatives.any(
+                  (r) => r.reason.contains('tatsächlich intensiv'),
+                ) ??
+                false,
+            isFalse,
+            reason: d.day.key,
+          );
         }
         current[karina] = kAfter;
         othersUnchanged(karina);

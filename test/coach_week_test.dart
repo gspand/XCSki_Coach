@@ -3,6 +3,7 @@ import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
@@ -385,15 +386,20 @@ void main() {
     );
   });
 
-  // XC-WOCHE-2 mit echten Einheiten: Nach 90 min echter Ercolina heute folgt
-  // morgen keine gezielte Ercolina-Einheit; lockere Grundlage bliebe erlaubt.
-  void ercolinaOnly(CoachStore s) => s.goals.saveAvailability(
+  // Echte Einheiten in der Wochenplanung. Die Art einer absolvierten Einheit
+  // ist aus den Daten nicht bestimmbar; gezählt wird nur ihre gemessene
+  // Intensität (HF/Leistung) in der Abstandsregel für intensive Einheiten.
+  void openAvailability(CoachStore s) => s.goals.saveAvailability(
     WeeklyAvailability([
       for (var weekday = 1; weekday <= 7; weekday++)
         WeekdayAvailability(
           weekday: weekday,
           minutes: 60,
-          modalities: {TrainingModality.ercolina},
+          modalities: {
+            TrainingModality.ercolina,
+            TrainingModality.running,
+            TrainingModality.bikeIndoor,
+          },
         ),
     ]),
     organizationId: organization,
@@ -401,81 +407,161 @@ void main() {
     nowUtcUs: now.microsecondsSinceEpoch,
   );
 
-  NormalizedSession ercolinaSession(String id, DateTime start, int minutes) =>
-      NormalizedSession(
-        id: id,
-        athleteId: _jan,
-        source: NormalizedSessionSource.manual,
-        sourceId: id,
-        startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
-        durationSeconds: minutes * 60,
-        movingTimeSeconds: minutes * 60,
-        modality: XcModality.ercolinaDoublePoling,
-        isIndoor: true,
-        title: 'Ercolina $id',
-      );
+  NormalizedSession real(
+    String id,
+    DateTime start,
+    int minutes,
+    XcModality modality, {
+    NormalizedSessionSource source = NormalizedSessionSource.manual,
+    double? hr,
+    Map<String, int> zones = const {},
+  }) => NormalizedSession(
+    id: id,
+    athleteId: _jan,
+    source: source,
+    sourceId: id,
+    startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+    durationSeconds: minutes * 60,
+    movingTimeSeconds: minutes * 60,
+    modality: modality,
+    isIndoor: true,
+    title: id,
+    internalMetrics: SessionInternalMetrics(
+      averageHeartRateBpm: hr,
+      peakHeartRateBpm: hr == null ? null : (hr + 12).round(),
+      timeInHrZonesSeconds: zones,
+    ),
+  );
 
-  test('real Ercolina today blocks a targeted Ercolina session tomorrow', () {
+  // Hartes Intervalltraining: 20 min in Zone 5 bei HFmax 190.
+  const hardZones = {'z3': 600, 'z4': 600, 'z5': 1200};
+
+  CoachStore withHistory() {
     final s = store(raceInDays: 65);
-    addTearDown(s.db.dispose);
-    ercolinaOnly(s);
+    openAvailability(s);
+    s.platform.recordAttribute(
+      id: 'hfmax',
+      athleteId: _jan,
+      attribute: AthleteAttribute.maxHeartRateBpm,
+      value: 190,
+      unit: 'bpm',
+      effectiveFromUtcUs: DateTime(2026, 1, 1).microsecondsSinceEpoch,
+      recordedAtUtcUs: now.microsecondsSinceEpoch,
+    );
     for (var i = 3; i <= 60; i += 3) {
-      s.storage.saveNormalizedSession(
-        ercolinaSession('hist$i', DateTime(2026, 11, 26 - i, 18), 40),
-        nowUtcUs: now.microsecondsSinceEpoch,
-      );
+      for (final m in [XcModality.ercolinaDoublePoling, XcModality.running]) {
+        s.storage.saveNormalizedSession(
+          real('h$i${m.key}', DateTime(2026, 11, 26 - i, m == XcModality.running ? 7 : 18),
+              40, m, hr: 135),
+          nowUtcUs: now.microsecondsSinceEpoch,
+        );
+      }
     }
+    return s;
+  }
+
+  bool measuredBlock(CoachDay d) =>
+      d.decision?.rejectedAlternatives.any(
+        (r) => r.reason.contains('tatsächlich intensiv'),
+      ) ??
+      false;
+
+  test('easy real training today does not block a targeted session tomorrow', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    // 90 min lockere Ercolina (HF 120) – Intensität gemessen, aber locker.
     s.storage.saveNormalizedSession(
-      ercolinaSession('today', DateTime(2026, 11, 26, 6), 90),
+      real('easy', DateTime(2026, 11, 26, 6), 90, XcModality.ercolinaDoublePoling, hr: 120),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 7);
     expect(week.first.doneMinutes, 90);
-    expect(
-      week[1].decision!.rejectedAlternatives.any(
-        (r) => r.reason.contains('tatsächlich trainiert'),
-      ),
-      isTrue,
-      reason: 'die Regel muss auf das echte Training von heute reagieren',
-    );
-    final tomorrow = week[1].prescription;
-    if (tomorrow != null &&
-        tomorrow.modality == XcModality.ercolinaDoublePoling) {
-      expect(
-        DailyDecisionEngine.kindOf(tomorrow),
-        isNull,
-        reason: 'morgen nur lockere Ercolina, keine gezielte Art: ${tomorrow.title}',
-      );
-    }
+    expect(week.first.isIntense, isFalse);
+    expect(measuredBlock(week[1]), isFalse);
+    expect(measuredBlock(week[2]), isFalse);
   });
 
-  test('real Ercolina yesterday blocks a targeted Ercolina session today', () {
-    final s = store(raceInDays: 65);
+  test('hard real training today blocks intense sessions for two days, '
+      'regardless of the sport', () {
+    final s = withHistory();
     addTearDown(s.db.dispose);
-    ercolinaOnly(s);
-    for (var i = 3; i <= 60; i += 3) {
-      s.storage.saveNormalizedSession(
-        ercolinaSession('hist$i', DateTime(2026, 11, 26 - i, 18), 40),
-        nowUtcUs: now.microsecondsSinceEpoch,
-      );
-    }
+    // Harter Lauf heute; morgen wären Ercolina, Rad oder Lauf möglich.
     s.storage.saveNormalizedSession(
-      ercolinaSession('yesterday', DateTime(2026, 11, 25, 17), 90),
+      real('hard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
+          hr: 172, zones: hardZones),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
-    final decision = s.today.of(_jan, now: now).decision;
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.isIntense, isTrue, reason: 'gemessen intensiv');
+    for (final d in week.sublist(1, 3)) {
+      expect(d.isIntense, isFalse, reason: d.day.key);
+    }
+    expect(measuredBlock(week[1]), isTrue);
+  });
+
+  test('hard real training yesterday blocks an intense session today', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    s.storage.saveNormalizedSession(
+      real('hardYesterday', DateTime(2026, 11, 25, 17), 45,
+          XcModality.ercolinaDoublePoling, hr: 172, zones: hardZones),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final today = s.today.week(_jan, now: now, days: 1).first;
+    expect(today.isIntense, isFalse);
+    expect(measuredBlock(today), isTrue);
+  });
+
+  test('a hard session recorded twice counts once', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    final start = DateTime(2026, 11, 26, 6);
+    s.storage.saveNormalizedSession(
+      real('dupGarmin', start, 45, XcModality.running,
+          source: NormalizedSessionSource.garmin, hr: 172, zones: hardZones),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.storage.saveNormalizedSession(
+      real('dupManual', start.add(const Duration(seconds: 30)), 45,
+          XcModality.running, hr: 172, zones: hardZones),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 7);
+    expect(week.first.doneMinutes, 45, reason: 'parallele Aufzeichnung einmal');
+    expect(week.first.isIntense, isTrue);
+    // Ein intensiver Tag, nicht zwei: die Sieben-Tage-Grenze ist nicht erreicht.
     expect(
-      decision.rejectedAlternatives.any(
-        (r) => r.reason.contains('tatsächlich trainiert'),
+      week.sublist(1).any(
+        (d) => d.reason.contains('Zwei intensive Einheiten in den letzten sieben Tagen'),
+      ),
+      isFalse,
+    );
+  });
+
+  test('real hard sessions count toward the seven-day limit', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    for (final day in [22, 25]) {
+      s.storage.saveNormalizedSession(
+        real('hard$day', DateTime(2026, 11, day, 7), 45, XcModality.running,
+            hr: 172, zones: hardZones),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 3);
+    // 22. und 25. sind gemessen intensiv: heute (26.) kein intensiver Reiz.
+    expect(week.first.isIntense, isFalse);
+    expect(
+      week.first.decision!.rejectedAlternatives.any(
+        (r) => r.reason.contains('tatsächlich'),
       ),
       isTrue,
     );
-    final p = decision.prescribedWorkout;
-    if (p != null && p.modality == XcModality.ercolinaDoublePoling) {
-      expect(DailyDecisionEngine.kindOf(p), isNull, reason: p.title);
-    }
   });
 
   test('training recorded today replaces today\'s plan in the outlook', () {

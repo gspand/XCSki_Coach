@@ -252,6 +252,7 @@ class CanonicalTodayService {
     // Training already recorded today replaces today's plan in the outlook:
     // it is in the load history, and its real minutes count for the budget.
     final doneToday = _doneToday(athleteId, today, moment);
+    final realIntense = realIntenseDays(athleteId, first.state, today, moment);
     int counted(CoachDay d) =>
         d.day == today && doneToday > 0 ? doneToday : d.minutes;
     for (var i = 0; i < days; i++) {
@@ -297,6 +298,7 @@ class CanonicalTodayService {
             day: day,
             phase: phase,
             doneMinutes: doneToday,
+            doneIntense: realIntense.contains(day),
             objectiveRecovery: first.objectiveRecovery,
             note:
                 'Heute bereits $doneToday min aufgezeichnet. Die Planung ab '
@@ -422,16 +424,18 @@ class CanonicalTodayService {
         userOverride: specific == null
             ? null
             : UserOverrideContext(preferredModality: specific),
-        intensityBlockReason: _spacingBlock(result, phase),
+        intensityBlockReason: _spacingBlock(
+          result,
+          phase,
+          day: day,
+          realIntense: realIntense,
+        ),
         longBlockReason:
             _longBlock(result, recent) ??
             _snowLongAhead(athleteId, state, day, dayStart.toUtc()),
         repeatBlockedKinds: _repeatBlocked(result),
         repeatBlockReason:
             'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
-        realTrainingDayBefore: i == 1
-            ? realTrainingOn(athleteId, today, until: moment)
-            : const {},
       );
       // XC-WOCHE-4/8: a snow day is skied in the chosen technique whenever
       // that fits dose and recovery; otherwise the coach chooses freely.
@@ -458,33 +462,6 @@ class CanonicalTodayService {
 
   /// Minuten echten Trainings heute bis [moment] (parallele Aufzeichnungen
   /// einer Einheit einmal).
-  /// Echtes Training eines Tages je Modalität (Minuten, ab
-  /// [trainedTodayMinutes]); parallele Aufzeichnungen zählen einmal.
-  Map<XcModality, int> realTrainingOn(
-    String athleteId,
-    CalendarDay day, {
-    DateTime? until,
-  }) {
-    final start = DateTime(day.year, day.month, day.day);
-    final end = DateTime(day.year, day.month, day.day + 1);
-    final to = until != null && until.isBefore(end) ? until : end;
-    final sessions = trainingSessions(
-      stateService.storage.loadNormalizedSessions(
-        athleteId,
-        fromUtcUs: start.microsecondsSinceEpoch,
-        toUtcUs: to.microsecondsSinceEpoch - 1,
-        limit: null,
-      ),
-    );
-    final minutes = <XcModality, int>{};
-    for (final s in sessions) {
-      minutes[s.modality] =
-          (minutes[s.modality] ?? 0) + s.movingTimeSeconds ~/ 60;
-    }
-    minutes.removeWhere((_, m) => m < trainedTodayMinutes);
-    return minutes;
-  }
-
   /// Ab dieser Trainingszeit gilt der heutige Tag als absolviert.
   static const trainedTodayMinutes = 20;
 
@@ -754,22 +731,89 @@ class CanonicalTodayService {
 
   /// Polarisierte Woche: höchstens zwei intensive Tage in sieben, nie zwei
   /// intensive Tage hintereinander, keine Intensität nach dem Wettkampf.
-  static String? _spacingBlock(List<CoachDay> before, CoachPhase phase) {
+  static String? _spacingBlock(
+    List<CoachDay> before,
+    CoachPhase phase, {
+    required CalendarDay day,
+    Set<CalendarDay> realIntense = const {},
+  }) {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
     }
-    // Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
-    // (preparation) and 3.0 days (competition period) between intense
-    // sessions – at least two easy days in between.
-    if (before.reversed.take(2).any((d) => d.isIntense)) {
-      return 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
-          '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).';
+    return _intenseSpacing({
+      for (final d in before)
+        if (d.isIntense) d.day,
+      ...realIntense,
+    }, day, real: realIntense);
+  }
+
+  /// Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
+  /// (preparation) and 3.0 days (competition period) between intense
+  /// sessions – at least two easy days in between, at most two intense
+  /// sessions in seven days. Counts planned and measured intense days.
+  static String? _intenseSpacing(
+    Set<CalendarDay> intense,
+    CalendarDay day, {
+    Set<CalendarDay> real = const {},
+  }) {
+    bool within(CalendarDay d, int days) {
+      final gap = d.daysUntil(day);
+      return gap >= 1 && gap <= days;
     }
-    final recent = before.reversed.take(6).where((d) => d.isIntense).length;
-    if (recent >= 2) {
-      return 'Wochenplanung: Zwei intensive Einheiten in den letzten sieben Tagen sind erreicht.';
+
+    final near = intense.where((d) => within(d, 2)).toList();
+    if (near.isNotEmpty) {
+      final measured = near.where(real.contains).toList();
+      return measured.isEmpty
+          ? 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
+                '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).'
+          : 'Wochenplanung: Am ${_dayLabel(measured.first)} wurde tatsächlich intensiv trainiert '
+                '(gemessen über HF oder Leistung). Zwischen zwei intensiven Einheiten liegen '
+                'mindestens zwei lockere Tage (Walther et al. 2025).';
+    }
+    if (intense.where((d) => within(d, 6)).length >= 2) {
+      return 'Wochenplanung: Zwei intensive Einheiten in den letzten sieben Tagen sind erreicht'
+          '${intense.any((d) => within(d, 6) && real.contains(d)) ? ' (inklusive tatsächlich absolvierter)' : ''}.';
     }
     return null;
+  }
+
+  static String _dayLabel(CalendarDay d) => '${d.day}.${d.month}.';
+
+  /// Tage der letzten sechs Tage und heute (bis [moment]), an denen eine
+  /// echte Einheit einen intensiven Reiz zeigte. Nur über HF oder Leistung
+  /// klassifizierte Einheiten zählen; Einheiten ohne Messung bleiben
+  /// unbekannt und werden nicht als intensiv angenommen. Dubletten
+  /// derselben Einheit ergeben denselben Tag.
+  Set<CalendarDay> realIntenseDays(
+    String athleteId,
+    XCAthleteState state,
+    CalendarDay today,
+    DateTime moment,
+  ) {
+    const intenseTypes = {
+      StimulusType.vo2max,
+      StimulusType.threshold,
+      StimulusType.speedNeuromuscular,
+      StimulusType.doublePolingPower,
+      StimulusType.raceSpecific,
+    };
+    final ids = {
+      for (final type in intenseTypes)
+        ...?state.stimulusHistory.entries[type]?.recentSessionIds,
+    };
+    if (ids.isEmpty) return const {};
+    final from = today.addDays(-6);
+    final sessions = stateService.storage.loadNormalizedSessions(
+      athleteId,
+      fromUtcUs: DateTime(from.year, from.month, from.day).microsecondsSinceEpoch,
+      toUtcUs: moment.microsecondsSinceEpoch,
+      limit: null,
+    );
+    return {
+      for (final s in sessions)
+        if (ids.contains(s.id)) CalendarDay.ofLocal(s.startedAtLocal),
+    };
   }
 
   static NormalizedSession _projectedSession(
@@ -854,6 +898,11 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final recovery = recoveryOf?.call(athleteId, day);
+    // Gemessen intensive Tage vor heute (Abstandsregel mit echten Einheiten).
+    final measuredIntense = {
+      for (final d in realIntenseDays(athleteId, state, day, moment))
+        if (d != day) d,
+    };
     final decision = engine.decide(
       state: state,
       needResult: needs,
@@ -865,7 +914,7 @@ class CanonicalTodayService {
       longBlockReason: planned == null
           ? _snowLongAhead(athleteId, state, day, nowUtc)
           : null,
-      realTrainingDayBefore: realTrainingOn(athleteId, day.addDays(-1)),
+      intensityBlockReason: _intenseSpacing(measuredIntense, day, real: measuredIntense),
     );
     return CanonicalToday(
       state: state,
@@ -989,7 +1038,11 @@ class CoachDay {
     this.note,
     this.objectiveRecovery,
     this.doneMinutes,
+    this.doneIntense = false,
   });
+
+  /// Heute gemessene Intensität des echten Trainings (HF oder Leistung).
+  final bool doneIntense;
 
   final CalendarDay day;
   final CoachPhase phase;
@@ -1031,7 +1084,7 @@ class CoachDay {
 
   bool get isIntense {
     // Die Intensität echten Trainings steht im Zustand (Reizhistorie).
-    if (doneMinutes != null) return false;
+    if (doneMinutes != null) return doneIntense;
     if (special != null && specialMinutes != null && specialMinutes! > 30) {
       return true;
     }

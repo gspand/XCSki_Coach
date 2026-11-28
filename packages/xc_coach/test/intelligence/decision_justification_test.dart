@@ -70,38 +70,4 @@ void main() {
       isTrue,
     );
   });
-
-  test('echtes Ercolina-Training am Vortag sperrt nur gezielte Ercolina-Arten', () {
-    final state = const XCAthleteStateBuilder().buildState(
-      athleteId: athlete,
-      asOf: asOf,
-      sessions: [for (var d = 2; d <= 40; d += 2) ercolina(d)],
-    );
-    final needs = const TrainingNeedEngine().evaluate(state: state);
-    final decision = const DailyDecisionEngine().decide(
-      state: state,
-      needResult: needs,
-      availability: DayAvailability(
-        date: asOf,
-        availableMinutes: 60,
-        allowedModalities: const {
-          XcModality.ercolinaDoublePoling,
-          XcModality.running,
-        },
-      ),
-      realTrainingDayBefore: const {XcModality.ercolinaDoublePoling: 90},
-    );
-    final blocked = decision.rejectedAlternatives
-        .where((r) => r.reason.contains('tatsächlich trainiert'))
-        .toList();
-    expect(blocked, isNotEmpty);
-    expect(
-      blocked.every((r) => r.modality == XcModality.ercolinaDoublePoling),
-      isTrue,
-    );
-    final p = decision.prescribedWorkout;
-    if (p != null && p.modality == XcModality.ercolinaDoublePoling) {
-      expect(DailyDecisionEngine.kindOf(p), isNull, reason: p.title);
-    }
-  });
 }
