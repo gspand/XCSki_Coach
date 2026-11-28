@@ -296,6 +296,11 @@ class NormalizedSession {
           !rawMetadata.containsKey('sufferScore') &&
           rawMetadata['originalProvider'] != 'strava');
 
+  /// Schutz gegen Aufzeichnungsfehler: Eine Einheit ohne Bewegungszeit, aber
+  /// mit mehr als sechs Stunden Dauer, ist ein Gerätefehler und trägt keine Last.
+  bool get plausibleDurationForCoach =>
+      !(movingTimeSeconds <= 0 && durationSeconds > 6 * 3600);
+
 
   double? get distanceKm =>
       distanceMetres == null ? null : distanceMetres! / 1000.0;

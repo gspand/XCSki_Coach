@@ -144,7 +144,29 @@ class GiuliaDatabase {
         SELECT rowid AS archive_rowid, * FROM main.normalized_session_record n
         WHERE (source = 'strava' AND EXISTS (
             SELECT 1 FROM main.app_state a
-            WHERE a.key = 'xc.history.strava.' || n.athlete_id AND a.value = '1'))
+            WHERE a.key = 'xc.history.strava.' || n.athlete_id AND a.value = '1')
+          AND NOT EXISTS (
+            SELECT 1 FROM main.normalized_session_record o
+            WHERE o.athlete_id = n.athlete_id AND o.source IN ('garmin', 'manual', 'ercolina')
+              AND o.modality = n.modality
+              AND abs(o.started_at_utc_us - n.started_at_utc_us) <= 300000000
+              AND o.duration_seconds > 0 AND n.duration_seconds > 0
+              AND abs(o.duration_seconds - n.duration_seconds) <=
+                  max(90, min(300, round(0.05 * max(o.duration_seconds, n.duration_seconds)))))
+          -- Zeitgleiche Aufzeichnungen sind dieselbe Einheit, auch bei anderer
+          -- oder unbekannter Modalität und bei Aufteilung in Segmente: deckt
+          -- die Summe der Überlappungen mindestens die Hälfte der Strava-Dauer,
+          -- ist die Strava-Zeile eine Dublette.
+          AND (SELECT COALESCE(SUM(max(0,
+                 min(o.started_at_utc_us + o.duration_seconds * 1000000,
+                     n.started_at_utc_us + n.duration_seconds * 1000000) -
+                 max(o.started_at_utc_us, n.started_at_utc_us))), 0)
+               FROM main.normalized_session_record o
+               WHERE o.athlete_id = n.athlete_id
+                 AND o.source IN ('garmin', 'manual', 'ercolina')
+                 AND o.started_at_utc_us < n.started_at_utc_us + n.duration_seconds * 1000000
+                 AND n.started_at_utc_us < o.started_at_utc_us + o.duration_seconds * 1000000)
+              < 0.5 * n.duration_seconds * 1000000)
         OR (source IN ('manual', 'garmin', 'ercolina') AND id NOT GLOB 'strava_*' AND
           json_extract(COALESCE(analysis_json, data_json), '\$.source') = source AND
           json_extract(COALESCE(analysis_json, data_json), '\$.rawMetadata.originalProvider') IS NOT 'strava' AND
