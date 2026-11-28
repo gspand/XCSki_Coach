@@ -896,6 +896,9 @@ class XCAthleteStateBuilder {
           if (!entry.recentSessionIds.contains(s.id)) {
             entry.recentSessionIds.add(s.id);
           }
+          entry.recentSessionSources
+              .putIfAbsent(s.id, () => <StimulusEvidenceSource>{})
+              .addAll(stim.sources);
         }
       }
     }
@@ -1826,6 +1829,7 @@ class _MutableStimulusHistoryEntry {
   int frequency28d = 0;
   double accumulatedMin28d = 0.0;
   final List<String> recentSessionIds = [];
+  final Map<String, Set<StimulusEvidenceSource>> recentSessionSources = {};
 
   StimulusHistoryEntry toImmutable() => StimulusHistoryEntry(
     type: type,
@@ -1836,5 +1840,9 @@ class _MutableStimulusHistoryEntry {
     frequency28d: frequency28d,
     accumulatedExposureMinutes28d: accumulatedMin28d,
     recentSessionIds: List.unmodifiable(recentSessionIds),
+    recentSessionSources: {
+      for (final e in recentSessionSources.entries)
+        e.key: Set.unmodifiable(e.value),
+    },
   );
 }
