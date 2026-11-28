@@ -110,11 +110,7 @@ class _WeekPlanActualState extends State<WeekPlanActual> {
         );
     return Container(
       padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.s),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: c.line),
-      ),
+      decoration: xcSurface(c, radius: Radii.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

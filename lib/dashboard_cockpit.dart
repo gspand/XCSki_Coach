@@ -960,60 +960,62 @@ class _Card extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: activePalette.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(color: _border),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 17, color: _green),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    kicker,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.1,
-                      color: _muted,
-                    ),
-                  ),
-                ),
-                if (trailing case final t?) Flexible(child: t),
-                if (onOpen != null && openLabel != null) ...[
-                  const SizedBox(width: 6),
-                  Flexible(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: xcSurface(activePalette),
+    child: Material(
+      type: MaterialType.transparency,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 17, color: _green),
+                  const SizedBox(width: 7),
+                  Expanded(
                     child: Text(
-                      openLabel!,
+                      kicker,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
-                        color: activePalette.accent,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                        color: _muted,
                       ),
                     ),
                   ),
+                  if (trailing case final t?) Flexible(child: t),
+                  if (onOpen != null && openLabel != null) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        openLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: activePalette.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (onOpen != null)
+                    Icon(Icons.chevron_right, size: 18, color: _muted),
                 ],
-                if (onOpen != null)
-                  Icon(Icons.chevron_right, size: 18, color: _muted),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (expand) Expanded(child: child) else child,
-          ],
+              ),
+              const SizedBox(height: 10),
+              if (expand) Expanded(child: child) else child,
+            ],
+          ),
         ),
       ),
     ),

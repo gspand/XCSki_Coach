@@ -68,11 +68,8 @@ Widget _label(String text, {Color? color}) => Text(
     spacing: 1.2,
   ),
 );
-BoxDecoration _surface({Color? color}) => BoxDecoration(
-  color: color ?? activePalette.surface,
-  borderRadius: BorderRadius.circular(18),
-  border: Border.all(color: _border),
-);
+BoxDecoration _surface({Color? color}) =>
+    xcSurface(activePalette, color: color);
 
 /// Keeps a saved card order and places cards added in a later version right
 /// after their predecessor in the default order.

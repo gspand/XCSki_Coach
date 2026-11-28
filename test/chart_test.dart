@@ -30,14 +30,14 @@ void main() {
   testWidgets('hovering a chart shows the values of that day', (tester) async {
     final out = Platform.environment['XC_PREVIEW_OUT'];
     if (out != null) {
-      final fonts =
-          '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
       await tester.runAsync(() async {
-        final loader = FontLoader('Roboto');
-        for (final f in ['Roboto-Regular.ttf', 'Roboto-Bold.ttf']) {
+        final loader = FontLoader('Inter');
+        for (final w in ['Regular', 'Bold']) {
           loader.addFont(
             Future.value(
-              ByteData.sublistView(File('$fonts/$f').readAsBytesSync()),
+              ByteData.sublistView(
+                File('assets/fonts/inter/Inter-$w.ttf').readAsBytesSync(),
+              ),
             ),
           );
         }
@@ -116,7 +116,9 @@ void main() {
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         final image = await boundary.toImage();
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$out/chart-hover.png').writeAsBytesSync(png!.buffer.asUint8List());
+        File(
+          '$out/chart-hover.png',
+        ).writeAsBytesSync(png!.buffer.asUint8List());
       });
     }
     await gesture.moveTo(const Offset(300, 330));

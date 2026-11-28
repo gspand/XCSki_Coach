@@ -17,6 +17,16 @@ Stand 0.15.0. Quelle: [`lib/xc_design.dart`](../lib/xc_design.dart), Theme in [`
 | Radien `Radii` | Karte 16 · Chip 10 · Balken 3 |
 | Breakpoints (Heute) | Inhalt < 700 → 1 Spalte · < 1100 → 2 · sonst 3; Wochenstreifen < 480 → Liste · < 1000 → 4 je Zeile · sonst 7 |
 
+## Gestaltung ab 0.25.0
+
+- **Schrift:** Inter (SIL Open Font License, `assets/fonts/inter`, Gewichte 400–800) für App, Diagramme und Vorschau; `xcFont`. Überschriften 800 mit engerer Laufweite, Zahlen mit Tabellenziffern.
+- **Seitenleiste** (`lib/app_sidebar.dart`, ab 850 px; unter 1100 px nur Symbole): Kiefern-Verlauf mit Polarlicht-Schimmer, Marke, Athlet mit Initialen und Wechsel, Navigation mit Akzentbalken, „Nächstes Rennen“ mit Countdown, Werkzeuge. Auf dem Handy bleibt die untere Leiste.
+- **Flächen:** `xcSurface` – Haarlinie und weicher, zweistufiger Schatten (hell) bzw. gehobene Fläche (dunkel), Radius 18. Gilt für alle Karten, Kacheln und Analyse-Karten.
+- **Dunkle Hero-Flächen:** `XcHeroSurface` – Verlauf mit Schimmer (Mein Ziel, Weg zum Ziel, Seitenleiste).
+- **Karten-Symbole:** `XcIconBadge` – Symbol auf getöntem Quadrat.
+- **Bedienelemente** im Theme: Kapsel-Knöpfe (gefüllt = Lindgrün, Umriss = Fläche), Umschalter mit dunkler Auswahl, Menüs, Tooltips und Snackbars einheitlich.
+- **Heute-Karte:** Sportsymbol, Intensitäts-Pille, Zielwerte als farbige Kacheln (Leistung/Puls/Laktat), Aktionen unten bündig; Ziel-Karte mit kompakter Prognose-Kachel, Herleitung im Tooltip.
+
 ## Farben (`XcColors`, ThemeExtension)
 
 | Rolle | Hell | Dunkel | Verwendung |

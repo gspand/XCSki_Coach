@@ -678,11 +678,7 @@ class InsightCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: activePalette.surface,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: _border),
-    ),
+    decoration: xcSurface(activePalette),
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

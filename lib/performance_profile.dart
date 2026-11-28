@@ -701,12 +701,8 @@ class _GapHero extends StatelessWidget {
         ),
       ],
     );
-    return Container(
+    return XcHeroSurface(
       padding: EdgeInsets.all(narrow ? Gap.m : Gap.l),
-      decoration: BoxDecoration(
-        color: c.hero,
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -876,7 +872,7 @@ class _TrackPainter extends CustomPainter {
         ..text = TextSpan(
           text: s,
           style: TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: xcFont,
             fontSize: sizePt,
             fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
             color: color ?? c.onHeroMuted,
@@ -992,11 +988,7 @@ class _AbilityTile extends StatelessWidget {
     final inPlan = a.trainedBy.startsWith('im Plan');
     return Container(
       padding: const EdgeInsets.all(Gap.m),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: c.line),
-      ),
+      decoration: xcSurface(c, radius: Radii.card),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

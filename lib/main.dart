@@ -29,6 +29,7 @@ import 'package:xc_coach/database/diagnostics_repository.dart';
 import 'package:xc_coach/products/garmin_fit_import.dart';
 import 'package:xc_coach/ui/lala/lala_area.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
+import 'coach_model_screen.dart';
 import 'coach_store.dart';
 import 'dashboard.dart';
 import 'workout_header.dart';
@@ -53,6 +54,7 @@ import 'month_plan.dart';
 import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
+import 'app_sidebar.dart';
 
 /// Light or dark appearance, chosen in the menu and stored per device.
 final themeMode = ValueNotifier(ThemeMode.light);
@@ -105,6 +107,8 @@ ThemeData xcTheme({bool dark = false}) {
         )
       : light;
   return base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: xcFont),
+    primaryTextTheme: base.primaryTextTheme.apply(fontFamily: xcFont),
     extensions: [x],
     scaffoldBackgroundColor: x.page,
     colorScheme: ColorScheme.fromSeed(
@@ -124,7 +128,118 @@ ThemeData xcTheme({bool dark = false}) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: x.surface,
-      indicatorColor: dark ? x.hero : const Color(0xffdcebc8),
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: x.action.withValues(alpha: dark ? .25 : .7),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: x.ink,
+        ),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: x.line, space: 1, thickness: 1),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        side: WidgetStatePropertyAll(BorderSide(color: x.line)),
+        visualDensity: VisualDensity.compact,
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14),
+        ),
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(
+            fontFamily: xcFont,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? (dark ? x.accent.withValues(alpha: .25) : x.hero)
+              : x.surface,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? (dark ? x.ink : x.onHero)
+              : x.ink,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: const StadiumBorder(),
+        foregroundColor: x.ink,
+        backgroundColor: x.surface,
+        side: BorderSide(color: x.line),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: const StadiumBorder(),
+        backgroundColor: x.action,
+        foregroundColor: x.onAction,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: x.accent,
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: StadiumBorder(side: BorderSide(color: x.line)),
+      backgroundColor: x.surface,
+      labelStyle: TextStyle(
+        fontFamily: xcFont,
+        color: x.ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: x.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: .25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: x.line),
+      ),
+      textStyle: TextStyle(color: x.ink, fontSize: 14),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: x.hero,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: TextStyle(color: x.onHero, fontSize: 12),
+      waitDuration: const Duration(milliseconds: 400),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: x.hero,
+      contentTextStyle: TextStyle(color: x.onHero),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
   );
 }
@@ -324,6 +439,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
     scheduleDay();
     startGarmin();
+    _evaluateModel();
   }
 
   @override
@@ -404,6 +520,21 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   void changed() {
     s.today.invalidate(id);
     setState(() => revision++);
+    _evaluateModel();
+  }
+
+  /// Neue Daten: Modellstand (Zustand, Limiter, Prognosestatus, Plan)
+  /// nach dem Zeichnen neu bewerten und als Tagesstand speichern.
+  void _evaluateModel() {
+    final athlete = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || athlete != id) return;
+      try {
+        s.model.evaluate(athlete);
+      } on Object catch (e) {
+        debugPrint('Modellstand nicht aktualisiert: $e');
+      }
+    });
   }
 
   void selectProfile(String value) {
@@ -735,190 +866,207 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       ),
     };
     final wide = MediaQuery.sizeOf(context).width >= 850;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.landscape_outlined, color: Color(0xff196752)),
-            SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'XC Ski Coach',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.7,
-                ),
-              ),
-            ),
-          ],
+    final tools = <Widget>[
+      if (section == 1)
+        IconButton(
+          tooltip: 'Monatskalender',
+          onPressed: () =>
+              visit(MonthPlan(store: s, athlete: a), refresh: true),
+          icon: const Icon(Icons.calendar_month),
         ),
-        actions: [
-          if (section == 1)
-            IconButton(
-              tooltip: 'Monatskalender',
-              onPressed: () =>
-                  visit(MonthPlan(store: s, athlete: a), refresh: true),
-              icon: const Icon(Icons.calendar_month),
-            ),
-          IconButton(
-            tooltip: 'Garmin Connect',
-            onPressed: () => visit(
-              GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+      IconButton(
+        tooltip: 'Garmin Connect',
+        onPressed: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+        icon: const Icon(Icons.watch_outlined),
+      ),
+    ];
+    final profileMenu = DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        key: const ValueKey('athlete-selector'),
+        value: id,
+        items: [
+          for (final p in profiles)
+            DropdownMenuItem(value: p.id, child: Text(p.name.split(' ').first)),
+        ],
+        onChanged: (v) {
+          if (v != null) selectProfile(v);
+        },
+      ),
+    );
+    final moreMenu = PopupMenuButton<String>(
+      tooltip: 'Profil und Daten',
+      onSelected: (v) {
+        switch (v) {
+          case 'model':
+            visit(
+              CoachModelScreen(
+                store: s,
+                athlete: id,
+                name: a.name,
+                onAthleteCreated: selectProfile,
+              ),
               refresh: true,
-            ),
-            icon: const Icon(Icons.watch_outlined),
-          ),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              key: const ValueKey('athlete-selector'),
-              value: id,
-              items: [
-                for (final p in profiles)
-                  DropdownMenuItem(
-                    value: p.id,
-                    child: Text(p.name.split(' ').first),
-                  ),
-              ],
-              onChanged: (v) {
-                if (v != null) selectProfile(v);
-              },
-            ),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Profil und Daten',
-            onSelected: (v) {
-              switch (v) {
-                case 'goals':
-                  goals();
-                case 'profile':
-                  edit();
-                case 'chat':
-                  chat(a);
-                case 'sources':
-                  visit(Connections(store: s, athlete: a), refresh: true);
-                case 'watch':
-                case 'unwatch':
-                  s.platform.setAppState(
-                    key: 'xc.watch.v2.profile',
-                    value: v == 'watch' ? id : '',
-                    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
-                  );
-                  setState(() => watchKey = null);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        v == 'watch'
-                            ? 'Tagesplan von ${a.name} zur Übertragung vorgemerkt.'
-                            : 'Freigabe beendet. Die Uhr wird beim nächsten Kontakt aktualisiert.',
-                      ),
-                    ),
-                  );
-                case 'tests':
-                  diagnostics();
-                case 'schedule':
-                  visit(Schedule(store: s, athlete: a), refresh: true);
-                case 'academy':
-                  visit(
-                    Scaffold(
-                      appBar: AppBar(
-                        title: const Text('Trainingswissen'),
-                        actions: [
-                          TextButton.icon(
-                            onPressed: () => visit(const EvidenceScreen()),
-                            icon: const Icon(Icons.search),
-                            label: const Text('Quellen suchen'),
-                          ),
-                        ],
-                      ),
-                      body: const AcademyHomeScreen(),
-                    ),
-                  );
-                case 'theme':
-                  themeMode.value = themeMode.value == ThemeMode.dark
-                      ? ThemeMode.light
-                      : ThemeMode.dark;
-                  s.platform.setAppState(
-                    key: 'xc.ui.theme',
-                    value: themeMode.value.name,
-                    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
-                  );
-                case 'cycle':
-                  visit(
-                    FemaleAthleteScreen(
-                      athleteId: id,
-                      femaleRepository: s.state.femaleRepository,
-                      femaleContext: s.state.buildFemaleAthleteContext(
-                        athleteId: id,
-                      ),
-                      onChanged: changed,
-                    ),
-                    refresh: true,
-                  );
-              }
-            },
-            itemBuilder: (_) => [
-              if (Platform.isIOS)
-                PopupMenuItem(
-                  value: "watch",
-                  child: Text(
-                    "Tagesplan von ${a.name.split(' ').first} auf die Uhr",
-                  ),
-                ),
-              if (Platform.isIOS &&
-                  s.platform.appState('xc.watch.v2.profile') == id)
-                const PopupMenuItem(
-                  value: 'unwatch',
-                  child: Text('Watch-Freigabe beenden'),
-                ),
-              PopupMenuItem(
-                value: 'sources',
-                child: Text('Datenquellen & Import'),
-              ),
-              PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
-              PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
-              PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
-              PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
-              PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
-              PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
-              PopupMenuItem(
-                value: 'theme',
-                child: Text(
-                  themeMode.value == ThemeMode.dark
-                      ? 'Helle Darstellung'
-                      : 'Dunkle Darstellung',
+            );
+          case 'goals':
+            goals();
+          case 'profile':
+            edit();
+          case 'chat':
+            chat(a);
+          case 'sources':
+            visit(Connections(store: s, athlete: a), refresh: true);
+          case 'watch':
+          case 'unwatch':
+            s.platform.setAppState(
+              key: 'xc.watch.v2.profile',
+              value: v == 'watch' ? id : '',
+              nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+            );
+            setState(() => watchKey = null);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  v == 'watch'
+                      ? 'Tagesplan von ${a.name} zur Übertragung vorgemerkt.'
+                      : 'Freigabe beendet. Die Uhr wird beim nächsten Kontakt aktualisiert.',
                 ),
               ),
-              if (GarminArchive(s, id).cycleApplies)
-                PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
-            ],
+            );
+          case 'tests':
+            diagnostics();
+          case 'schedule':
+            visit(Schedule(store: s, athlete: a), refresh: true);
+          case 'academy':
+            visit(
+              Scaffold(
+                appBar: AppBar(
+                  title: const Text('Trainingswissen'),
+                  actions: [
+                    TextButton.icon(
+                      onPressed: () => visit(const EvidenceScreen()),
+                      icon: const Icon(Icons.search),
+                      label: const Text('Quellen suchen'),
+                    ),
+                  ],
+                ),
+                body: const AcademyHomeScreen(),
+              ),
+            );
+          case 'theme':
+            themeMode.value = themeMode.value == ThemeMode.dark
+                ? ThemeMode.light
+                : ThemeMode.dark;
+            s.platform.setAppState(
+              key: 'xc.ui.theme',
+              value: themeMode.value.name,
+              nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+            );
+          case 'cycle':
+            visit(
+              FemaleAthleteScreen(
+                athleteId: id,
+                femaleRepository: s.state.femaleRepository,
+                femaleContext: s.state.buildFemaleAthleteContext(athleteId: id),
+                onChanged: changed,
+              ),
+              refresh: true,
+            );
+        }
+      },
+      itemBuilder: (_) => [
+        if (Platform.isIOS)
+          PopupMenuItem(
+            value: "watch",
+            child: Text("Tagesplan von ${a.name.split(' ').first} auf die Uhr"),
           ),
-        ],
-      ),
-      body: Row(
-        children: [
-          if (wide)
-            NavigationRail(
-              extended: MediaQuery.sizeOf(context).width >= 1180,
-              labelType: MediaQuery.sizeOf(context).width >= 1180
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: _area,
-              onDestinationSelected: (i) =>
-                  setState(() => section = _sectionOfArea[i]),
-              destinations: [
-                for (final x in areas)
-                  NavigationRailDestination(
-                    icon: Icon(x.$2),
-                    label: Text(x.$1),
+        if (Platform.isIOS && s.platform.appState('xc.watch.v2.profile') == id)
+          const PopupMenuItem(
+            value: 'unwatch',
+            child: Text('Watch-Freigabe beenden'),
+          ),
+        PopupMenuItem(value: 'sources', child: Text('Datenquellen & Import')),
+        PopupMenuItem(
+          value: 'model',
+          child: Text('Coach-Modell & Einrichtung'),
+        ),
+        PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
+        PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
+        PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
+        PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
+        PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
+        PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
+        PopupMenuItem(
+          value: 'theme',
+          child: Text(
+            themeMode.value == ThemeMode.dark
+                ? 'Helle Darstellung'
+                : 'Dunkle Darstellung',
+          ),
+        ),
+        if (GarminArchive(s, id).cycleApplies)
+          PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
+      ],
+    );
+    final raceGoal = TrainingGoal.primary(
+      s.goals.goalsOf(id).where((g) => g.day != null && !g.day!.isBefore(day)),
+      day,
+    );
+    final raceDay = raceGoal?.day;
+    return Scaffold(
+      appBar: wide
+          ? null
+          : AppBar(
+              title: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.landscape_outlined, color: Color(0xff196752)),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'XC Ski Coach',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.7,
+                      ),
+                    ),
                   ),
-              ],
+                ],
+              ),
+              actions: [...tools, profileMenu, moreMenu],
             ),
-          Expanded(child: page),
-        ],
-      ),
+      body: wide
+          ? Row(
+              children: [
+                XcSidebar(
+                  compact: MediaQuery.sizeOf(context).width < 1100,
+                  items: [for (final x in areas) (x.$1, x.$2)],
+                  selected: _area,
+                  onSelect: (i) => setState(() => section = _sectionOfArea[i]),
+                  profiles: [for (final p in profiles) (p.id, p.name)],
+                  profileId: id,
+                  onProfile: selectProfile,
+                  race: raceGoal == null || raceDay == null
+                      ? null
+                      : (
+                          raceGoal.name,
+                          DateTime(raceDay.year, raceDay.month, raceDay.day)
+                              .difference(
+                                DateTime(day.year, day.month, day.day),
+                              )
+                              .inDays,
+                          '${raceDay.day}.${raceDay.month}.${raceDay.year}',
+                        ),
+                  tools: [...tools, moreMenu],
+                ),
+                Expanded(child: page),
+              ],
+            )
+          : page,
       bottomNavigationBar: wide
           ? null
           : NavigationBar(

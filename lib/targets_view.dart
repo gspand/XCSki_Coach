@@ -195,11 +195,7 @@ class TrainingTargetsView extends StatelessWidget {
     if (!framed) return content;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.line),
-      ),
+      decoration: xcSurface(c, radius: 18),
       child: content,
     );
   }

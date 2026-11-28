@@ -127,6 +127,7 @@ class _OverviewPageState extends State<OverviewPage> {
               }
             },
             width: cols >= 2 ? (inner - Gap.m) * 2 / 3 : inner,
+            stretch: cols >= 2,
           );
           final goal = _GoalCard(
             store: widget.store,
@@ -135,6 +136,7 @@ class _OverviewPageState extends State<OverviewPage> {
             today: widget.today,
             phase: plan.first.phase,
             onGoals: widget.onGoals,
+            stretch: cols >= 2,
           );
           return ListView(
             padding: EdgeInsets.fromLTRB(pad, Gap.l, pad, Gap.xl),
@@ -911,9 +913,13 @@ class _TodayCard extends StatelessWidget {
     required this.onWorkout,
     required this.onAlternative,
     required this.width,
+    this.stretch = false,
   });
   final PlanDay day;
   final double width;
+
+  /// Laid out next to the goal card with a shared height.
+  final bool stretch;
   final CoachStore store;
   final String athlete;
   final CanonicalToday today;
@@ -928,62 +934,115 @@ class _TodayCard extends StatelessWidget {
         .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
         .firstOrNull;
     final reason = (day.reason ?? '').split(RegExp(r'(?<=[.!?])\s')).first;
-    Widget metric(String label, String value, Color color) => Padding(
-      padding: const EdgeInsets.only(bottom: Gap.xs),
+    Widget metric(String label, String value, Color color) => Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: c.isDark ? .14 : .07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border(left: BorderSide(color: color, width: 3)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 6),
-              Text(label, style: XcType.small(c)),
-            ],
+          Text(
+            label.toUpperCase(),
+            style: XcType.label(c).copyWith(fontSize: 10.5, color: color),
           ),
-          const SizedBox(height: 2),
-          Text(value, style: XcType.figure(c, size: 20, color: c.ink)),
+          const SizedBox(height: 3),
+          Text(value, style: XcType.figure(c, size: 21, color: c.ink)),
         ],
       ),
     );
+    final hard = day.intense;
+    final tone = day.isRest ? c.muted : (hard ? c.alert : c.accent);
     return Container(
-      padding: const EdgeInsets.all(Gap.l - 4),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: c.accent.withValues(alpha: .5), width: 1.5),
-      ),
+      padding: const EdgeInsets.all(Gap.l - 2),
+      decoration: xcSurface(c),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('HEUTIGE EINHEIT', style: XcType.label(c)),
-          const SizedBox(height: Gap.xs),
-          Text(
-            day.isRest ? 'Ruhetag' : day.title,
-            style: XcType.title(c).copyWith(fontSize: 26),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Gap.s,
+            runSpacing: Gap.xs,
+            children: [
+              Text('HEUTIGE EINHEIT', style: XcType.label(c)),
+              if (!day.isRest && day.intensity != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    day.intensity!,
+                    style: XcType.small(c).copyWith(
+                      color: tone,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: Gap.xs),
-          Text(
-            day.isRest
-                ? 'Bewusst ohne Training: Anpassung entsteht in der Erholung.'
-                : [
-                    formatMinutes(day.minutes),
-                    ?day.modality,
-                    ?day.intensity,
-                    if (day.purpose != null) 'Zweck: ${day.purpose}',
-                  ].join(' · '),
-            style: XcType.body(c),
+          const SizedBox(height: Gap.s + 2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              XcIconBadge(
+                day.isRest
+                    ? Icons.bedtime_outlined
+                    : sportIcon(day.modality ?? ''),
+                color: tone,
+                size: 48,
+              ),
+              const SizedBox(width: Gap.m - 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      day.isRest ? 'Ruhetag' : day.title,
+                      style: XcType.title(
+                        c,
+                      ).copyWith(fontSize: 27, letterSpacing: -.9),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      day.isRest
+                          ? 'Bewusst ohne Training: Anpassung entsteht in der Erholung.'
+                          : [
+                              formatMinutes(day.minutes),
+                              ?day.modality,
+                              if (day.purpose != null) 'Zweck: ${day.purpose}',
+                            ].join('  ·  '),
+                      style: XcType.body(
+                        c,
+                      ).copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           if (reason.isNotEmpty) ...[
-            const SizedBox(height: Gap.xs),
-            Text(reason, style: XcType.small(c)),
+            const SizedBox(height: Gap.s + 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.auto_awesome_outlined, size: 15, color: c.accent),
+                const SizedBox(width: 6),
+                Expanded(child: Text(reason, style: XcType.small(c))),
+              ],
+            ),
           ],
           if (t != null) ...[
-            const SizedBox(height: Gap.m),
+            const SizedBox(height: Gap.m + 2),
             PhaseBar(
               phases: [
                 for (final p in t.phases)
@@ -1029,29 +1088,43 @@ class _TodayCard extends StatelessWidget {
                 ];
                 // Side by side only when every value fits on one line.
                 final scale = MediaQuery.textScalerOf(context).scale(1);
-                if ((width - 2 * (Gap.l - 4)) / metrics.length < 150 * scale) {
+                if ((width - 2 * (Gap.l - 2)) / metrics.length < 160 * scale) {
                   return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: metrics,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final m in metrics)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: Gap.s),
+                          child: m,
+                        ),
+                    ],
                   );
                 }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [for (final m in metrics) Expanded(child: m)],
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, m) in metrics.indexed) ...[
+                        if (i > 0) const SizedBox(width: Gap.s),
+                        Expanded(child: m),
+                      ],
+                    ],
+                  ),
                 );
               },
             ),
           ],
+          const SizedBox(height: Gap.m + 4),
+          // Buttons sit at the bottom when the card is stretched next to
+          // the goal, so no empty space is left under them.
+          if (stretch && !open) const Spacer(),
+          Divider(height: 1, color: c.line),
           const SizedBox(height: Gap.m),
           Wrap(
             spacing: Gap.s,
             runSpacing: Gap.s,
             children: [
               FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: c.action,
-                  foregroundColor: c.onAction,
-                ),
                 onPressed: onWorkout,
                 icon: const Icon(Icons.arrow_forward, size: 18),
                 label: Text(day.isRest ? 'Ruhetag ansehen' : 'Training öffnen'),
@@ -1088,7 +1161,11 @@ class _GoalCard extends StatelessWidget {
     required this.today,
     required this.phase,
     required this.onGoals,
+    this.stretch = false,
   });
+
+  /// Shares its height with the today card; links move to the bottom.
+  final bool stretch;
   final CoachStore store;
   final String athlete;
   final CalendarDay day;
@@ -1130,12 +1207,8 @@ class _GoalCard extends StatelessWidget {
             distanceKm: km,
             targetSeconds: goal.targetSeconds,
           );
-    return Container(
+    return XcHeroSurface(
       padding: const EdgeInsets.all(Gap.l - 4),
-      decoration: BoxDecoration(
-        color: c.hero,
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1194,25 +1267,64 @@ class _GoalCard extends StatelessWidget {
           ],
           const SizedBox(height: Gap.m),
           if (estimate != null) ...[
-            Text(
-              'Prognose: ≈ ${RaceEstimate.clock(estimate.seconds)} h',
-              style: TextStyle(
-                color: c.onHero,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+            Container(
+              padding: const EdgeInsets.all(Gap.s + 4),
+              decoration: BoxDecoration(
+                color: c.onHero.withValues(alpha: .07),
+                borderRadius: BorderRadius.circular(Radii.chip),
+                border: Border.all(color: c.onHero.withValues(alpha: .10)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'RENNPROGNOSE HEUTE',
+                    style: XcType.label(
+                      c,
+                    ).copyWith(color: c.onHeroMuted, fontSize: 10.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: RaceEstimate.clock(estimate.seconds),
+                          style: XcType.figure(c, color: c.onHero, size: 26),
+                        ),
+                        TextSpan(text: ' h', style: soft),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(estimate.verdict, style: soft),
+                  if (steiralauf)
+                    Text(
+                      'Top 3 der AK in ${top3Years(estimate.seconds)} von ${steiralaufResults.length} Steiraläufen.',
+                      style: soft,
+                    ),
+                ],
               ),
             ),
-            Text(estimate.verdict, style: soft),
-            if (steiralauf)
-              Text(
-                'Mit dieser Zeit wärst du in ${top3Years(estimate.seconds)} von ${steiralaufResults.length} Steiraläufen Top 3 der AK gewesen.',
-                style: soft,
+            const SizedBox(height: Gap.s),
+            Tooltip(
+              message:
+                  'Basis ${estimate.basisLabel}; auf ${deNumber(km!, 0)} km hochgerechnet (Riegel-Formel)'
+                  '${estimate.formNote == null ? '' : ', Form seither ${estimate.formChange} (${estimate.formNote})'}. '
+                  'Ändert sich mit jeder Einheit, die Garmins VO₂max bewegt. Schnee und Wachs des Renntags sind offen.',
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 14, color: c.onHeroMuted),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      'Basis Rennen am ${estimate.basisLabel.split(':').first}, hochgerechnet',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: soft.copyWith(fontSize: 12),
+                    ),
+                  ),
+                ],
               ),
-            Text(
-              'Basis ${estimate.basisLabel}; auf ${deNumber(km!, 0)} km hochgerechnet (Riegel-Formel)'
-              '${estimate.formNote == null ? '' : ', Form seither ${estimate.formChange} (${estimate.formNote})'}. '
-              'Ändert sich mit jeder Einheit, die Garmins VO₂max bewegt. Schnee und Wachs des Renntags sind offen.',
-              style: soft.copyWith(fontSize: 12),
             ),
           ] else if (goal != null) ...[
             Text(
@@ -1231,14 +1343,26 @@ class _GoalCard extends StatelessWidget {
               ),
           ],
           if (source != null) ...[
-            const SizedBox(height: Gap.s),
-            Text(
-              'Quelle: $source',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: soft.copyWith(fontSize: 12),
+            const SizedBox(height: Gap.xs),
+            Tooltip(
+              message: 'Quelle: $source',
+              child: Row(
+                children: [
+                  Icon(Icons.public, size: 14, color: c.onHeroMuted),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      'Termin und Strecke laut Veranstalter',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: soft.copyWith(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
+          if (stretch) const Spacer(),
           const SizedBox(height: Gap.s),
           TextButton(
             onPressed: onGoals,
@@ -1327,7 +1451,15 @@ class _WeekStrip extends StatelessWidget {
                       ),
                       const SizedBox(height: Gap.xs),
                       Text(
-                        d.isRest ? 'Ruhetag' : d.title,
+                        // Long compounds break at their joint, not mid-word.
+                        d.isRest
+                            ? 'Ruhetag'
+                            : d.title
+                                  .replaceAll('Grundlagen', 'Grundlagen\u200B')
+                                  .replaceAll(
+                                    'Kraftausdauer',
+                                    'Kraft\u200Bausdauer',
+                                  ),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: XcType.small(c).copyWith(color: c.ink),

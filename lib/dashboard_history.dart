@@ -84,11 +84,7 @@ class _TrainingHistoryState extends State<TrainingHistory> {
     final total = values.reduce((a, b) => a + b);
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: activePalette.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: activePalette.line),
-      ),
+      decoration: xcSurface(activePalette),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

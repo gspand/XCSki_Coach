@@ -220,11 +220,7 @@ class _Stat extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minWidth: 150),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card - 4),
-        border: Border.all(color: c.line),
-      ),
+      decoration: xcSurface(c, radius: Radii.card - 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -275,11 +271,7 @@ class _WeekCard extends StatelessWidget {
       }
     }
     return Container(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Border.all(color: c.line),
-      ),
+      decoration: xcSurface(c, radius: Radii.card),
       padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -7,12 +7,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 /// Spacing on a 4/8 grid.
+/// The typeface of the app: Inter (SIL Open Font License, bundled in
+/// assets/fonts/inter) with real weights 400–800 and tabular figures.
+const xcFont = 'Inter';
+
 abstract final class Gap {
   static const xs = 4.0, s = 8.0, m = 16.0, l = 24.0, xl = 32.0;
 }
 
 abstract final class Radii {
-  static const card = 16.0, chip = 10.0, bar = 3.0;
+  static const card = 18.0, chip = 10.0, bar = 3.0;
 }
 
 /// Palette of the current theme for painters and helpers without a
@@ -161,6 +165,8 @@ class XcColors extends ThemeExtension<XcColors> {
     ],
   );
 
+  bool get isDark => page.computeLuminance() < .2;
+
   static XcColors of(BuildContext context) =>
       Theme.of(context).extension<XcColors>() ??
       (Theme.of(context).brightness == Brightness.dark ? dark : light);
@@ -178,17 +184,18 @@ class XcColors extends ThemeExtension<XcColors> {
 abstract final class XcType {
   static const _tab = [FontFeature.tabularFigures()];
   static TextStyle title(XcColors c) => TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.w700,
+    fontSize: 24,
+    fontWeight: FontWeight.w800,
     color: c.ink,
-    letterSpacing: -.4,
-    height: 1.2,
+    letterSpacing: -.7,
+    height: 1.15,
   );
   static TextStyle section(XcColors c) => TextStyle(
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: FontWeight.w700,
     color: c.ink,
-    letterSpacing: -.2,
+    letterSpacing: -.35,
+    height: 1.2,
   );
   static TextStyle body(XcColors c) =>
       TextStyle(fontSize: 15, color: c.ink, height: 1.35);
@@ -251,12 +258,13 @@ class XcCard extends StatelessWidget {
       container: true,
       label: semantics,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.s + 4),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(Radii.card),
-          border: Border.all(color: c.line),
+        padding: const EdgeInsets.fromLTRB(
+          Gap.m + 4,
+          Gap.m + 2,
+          Gap.m + 4,
+          Gap.s + 4,
         ),
+        decoration: xcSurface(c),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -265,8 +273,8 @@ class XcCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 20, color: c.accent),
-                  const SizedBox(width: Gap.s),
+                  XcIconBadge(icon!),
+                  const SizedBox(width: Gap.s + 4),
                 ],
                 Expanded(
                   child: Column(
@@ -277,22 +285,33 @@ class XcCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (figure != null)
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: figure,
-                          style: XcType.figure(c, size: 22),
-                        ),
-                        if (figureUnit != null)
+                if (figure != null) ...[
+                  const SizedBox(width: Gap.s),
+                  // Natural width; only shrinks on very narrow screens.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width < 420
+                          ? 110
+                          : double.infinity,
+                    ),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
                           TextSpan(
-                            text: ' $figureUnit',
-                            style: XcType.small(c),
+                            text: figure,
+                            style: XcType.figure(c, size: 22),
                           ),
-                      ],
+                          if (figureUnit != null)
+                            TextSpan(
+                              text: ' $figureUnit',
+                              style: XcType.small(c),
+                            ),
+                        ],
+                      ),
+                      textAlign: TextAlign.right,
                     ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: Gap.m - 4),
@@ -321,6 +340,139 @@ class XcCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The one surface of cards and tiles: hairline, soft layered shadow in
+/// light mode, a slightly lifted surface in dark mode.
+BoxDecoration xcSurface(
+  XcColors c, {
+  Color? color,
+  double radius = Radii.card,
+}) => BoxDecoration(
+  color: color ?? c.surface,
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: c.line.withValues(alpha: c.isDark ? .9 : .65)),
+  boxShadow: c.isDark
+      ? const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+            spreadRadius: -8,
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x0A0F2B26),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+          BoxShadow(
+            color: Color(0x120F2B26),
+            blurRadius: 28,
+            offset: Offset(0, 10),
+            spreadRadius: -10,
+          ),
+        ],
+);
+
+/// Card icon on a tinted rounded square.
+class XcIconBadge extends StatelessWidget {
+  const XcIconBadge(this.icon, {super.key, this.color, this.size = 30});
+  final IconData icon;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final tint = color ?? c.accent;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: c.isDark ? .18 : .11),
+        borderRadius: BorderRadius.circular(size * .3),
+      ),
+      child: Icon(icon, size: size * .6, color: tint),
+    );
+  }
+}
+
+/// The dark hero surface (goal, way to the goal, sidebar): a deep pine
+/// gradient with a faint aurora glow – the one place with atmosphere.
+class XcHeroSurface extends StatelessWidget {
+  const XcHeroSurface({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(Gap.l),
+    this.radius = Radii.card,
+  });
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: DecoratedBox(
+        decoration: xcHeroGradient(c),
+        child: CustomPaint(
+          painter: _AuroraPainter(c),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+BoxDecoration xcHeroGradient(XcColors c) => BoxDecoration(
+  gradient: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color.lerp(c.hero, const Color(0xff1f5a55), .55)!,
+      c.hero,
+      Color.lerp(c.hero, Colors.black, .28)!,
+    ],
+    stops: const [0, .45, 1],
+  ),
+);
+
+class _AuroraPainter extends CustomPainter {
+  _AuroraPainter(this.c);
+  final XcColors c;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    void glow(Offset center, double r, Color color) {
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: center, radius: r)),
+      );
+    }
+
+    final r = math.max(size.width, size.height);
+    glow(
+      Offset(size.width * .92, -size.height * .1),
+      r * .55,
+      c.action.withValues(alpha: .10),
+    );
+    glow(
+      Offset(size.width * .1, size.height * 1.1),
+      r * .5,
+      const Color(0xff4fc3a1).withValues(alpha: .10),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AuroraPainter old) => old.c != c;
 }
 
 /// A designed empty or partial state: what is missing and why.
@@ -459,7 +611,7 @@ String axisDate(DateTime t, {required bool long}) => long
     : '${t.day}.${t.month}.';
 
 TextStyle _axisStyle(XcColors c) => TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: xcFont,
   fontSize: 11.5,
   color: c.muted,
   fontFeatures: const [FontFeature.tabularFigures()],
@@ -479,7 +631,7 @@ void _paintTooltip(
   tp.text = TextSpan(
     text: title,
     style: TextStyle(
-      fontFamily: 'Roboto',
+      fontFamily: xcFont,
       fontSize: 12,
       fontWeight: FontWeight.w700,
       color: c.onHero,
@@ -494,7 +646,7 @@ void _paintTooltip(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: xcFont,
           fontSize: 12,
           color: c.onHero,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -771,7 +923,7 @@ class _LinePainter extends CustomPainter {
         ..text = TextSpan(
           text: bLabel,
           style: TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: xcFont,
             fontSize: 11,
             color: bColor,
             fontWeight: FontWeight.w700,
@@ -794,7 +946,7 @@ class _LinePainter extends CustomPainter {
         ..text = TextSpan(
           text: label,
           style: TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: xcFont,
             fontSize: 11,
             color: color,
             fontWeight: FontWeight.w700,
@@ -1518,7 +1670,7 @@ class _LactatePainter extends CustomPainter {
           ..text = TextSpan(
             text: '$name ${deNumber(load)}',
             style: TextStyle(
-              fontFamily: 'Roboto',
+              fontFamily: xcFont,
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
               color: color,

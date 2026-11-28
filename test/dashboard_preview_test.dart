@@ -19,6 +19,8 @@ import 'package:xc_ski_coach/overview_page.dart';
 import 'package:xc_ski_coach/diary_page.dart';
 import 'package:xc_ski_coach/heart_rate_estimate.dart';
 import 'package:xc_ski_coach/xc_design.dart';
+import 'package:xc_ski_coach/app_sidebar.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
 /// Renders the dashboard of every real profile to PNG files for visual review.
 /// Set XC_PREVIEW_ARCHIVE to a copy of the archive and XC_PREVIEW_OUT to the
@@ -122,11 +124,7 @@ void main() {
           };
           await tester.pumpWidget(
             MaterialApp(
-              theme: xcTheme(dark: page.startsWith('dunkel')).copyWith(
-                textTheme: xcTheme(
-                  dark: page.startsWith('dunkel'),
-                ).textTheme.apply(fontFamily: 'Roboto'),
-              ),
+              theme: xcTheme(dark: page.startsWith('dunkel')),
               builder: (context, child) => MediaQuery(
                 key: ValueKey(XcColors.of(context)),
                 data: MediaQuery.of(
@@ -139,7 +137,69 @@ void main() {
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               home: RepaintBoundary(
                 key: key,
-                child: Scaffold(body: body()),
+                child: Scaffold(
+                  body: width < 850
+                      ? body()
+                      : Row(
+                          children: [
+                            XcSidebar(
+                              compact: width < 1100,
+                              items: const [
+                                ('Heute', Icons.today_outlined),
+                                ('Plan', Icons.calendar_month_outlined),
+                                ('Tagebuch', Icons.menu_book_outlined),
+                                ('Analyse', Icons.insights_outlined),
+                              ],
+                              selected: switch (page) {
+                                'heute' || 'dunkel' => 0,
+                                'plan' || 'plan-offen' || 'dunkel-plan' => 1,
+                                'tagebuch' => 2,
+                                _ => 3,
+                              },
+                              onSelect: (_) {},
+                              profiles: [
+                                for (final p in s.athletes) (p.id, p.name),
+                              ],
+                              profileId: a.id,
+                              onProfile: (_) {},
+                              race: () {
+                                final g = TrainingGoal.primary(
+                                  s.goals
+                                      .goalsOf(a.id)
+                                      .where(
+                                        (g) =>
+                                            g.day != null &&
+                                            !g.day!.isBefore(day),
+                                      ),
+                                  day,
+                                );
+                                final d = g?.day;
+                                if (g == null || d == null) return null;
+                                return (
+                                  g.name,
+                                  DateTime(d.year, d.month, d.day)
+                                      .difference(
+                                        DateTime(day.year, day.month, day.day),
+                                      )
+                                      .inDays,
+                                  '${d.day}.${d.month}.${d.year}',
+                                );
+                              }(),
+                              tools: [
+                                IconButton(
+                                  onPressed: () {},
+                                  icon: const Icon(Icons.watch_outlined),
+                                ),
+                                IconButton(
+                                  onPressed: () {},
+                                  icon: const Icon(Icons.more_horiz),
+                                ),
+                              ],
+                            ),
+                            Expanded(child: body()),
+                          ],
+                        ),
+                ),
               ),
             ),
           );
@@ -161,7 +221,13 @@ void main() {
               }
             }
           }
-          expect(tester.takeException(), isNull);
+          final err = tester.takeException();
+          expect(
+            err,
+            isNull,
+            reason:
+                '$page $label ${a.id}: ${err is FlutterError ? err.toStringDeep() : err}',
+          );
           final columns = find.descendant(
             of: find.byType(ListView),
             matching: find.byType(Column),
@@ -228,6 +294,18 @@ Future<void> _loadFonts() async {
     'Roboto-Light.ttf',
   ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+  // The app's own typeface from the project assets.
+  final inter = FontLoader('Inter');
+  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    inter.addFont(
+      Future.value(
+        ByteData.sublistView(
+          File('assets/fonts/inter/Inter-$w.ttf').readAsBytesSync(),
+        ),
+      ),
+    );
+  }
+  await inter.load();
 }
 
 String _flutterRoot() {

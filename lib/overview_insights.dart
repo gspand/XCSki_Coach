@@ -168,10 +168,27 @@ class KeyFigures extends StatelessWidget {
       builder: (context, box) {
         const gap = Gap.s + 2;
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [for (final t in tiles) SizedBox(width: width, child: t)],
+        // Rows of equal height, so the tiles line up as one instrument panel.
+        return Column(
+          children: [
+            for (var i = 0; i < tiles.length; i += columns) ...[
+              if (i > 0) const SizedBox(height: gap),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + columns; j++) ...[
+                      if (j > i) const SizedBox(width: gap),
+                      SizedBox(
+                        width: width,
+                        child: j < tiles.length ? tiles[j] : null,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
         );
       },
     );
@@ -199,11 +216,7 @@ class _Tile extends StatelessWidget {
       label: '$label: $value $unit, $note',
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(Radii.card - 4),
-          border: Border.all(color: c.line),
-        ),
+        decoration: xcSurface(c, radius: Radii.card - 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

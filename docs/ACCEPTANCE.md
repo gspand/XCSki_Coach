@@ -2,6 +2,10 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.25.0
+
+- Gesamtgestaltung neu: Schrift Inter, Seitenleiste mit Athletenwechsel und Renn-Countdown statt Material-Leiste, einheitliche Flächen mit weichem Schatten, Hero-Verläufe, Symbol-Kacheln, Kapsel-Knöpfe und Umschalter, neue Heute- und Ziel-Karte, gleich hohe Kennzahl-Kacheln, Wochenkarten ohne Trennung mitten im Wort. Geprüft an allen Vorschauseiten (hell, dunkel, Tablet, Handy, große Schrift) mit echten Daten.
+
 ## Aktualisierung mit der privaten Mac-Version 0.24.0
 
 - „Wo du stehst und wo du hinmusst“ neu gestaltet: dunkles Zielfeld mit erreichbarer Spanne (Jan: 2:16–2:24 h), Platz 3 AK 2:22 (−9 %) und Ziel 2:15 (−14 %); Rennzeit-Leiste mit den drei Hebeln (VO₂max −5 bis 8 min, Skitechnik −5 bis 8 min, Schwelle/Ausdauer −3 bis 5 min) und Marken; Fähigkeiten als Kacheln mit Ist ÷ Soll-Balken; Schwerpunkte und fehlende Tests als Chips. Geprüft hell, dunkel, Tablet, Handy und große Schrift.
