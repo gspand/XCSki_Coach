@@ -424,7 +424,25 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
         la1 + 1,
         test.lt2Lactate - .5,
       ),
-      _Level.hard => band(l2 - 2, l2 + 6, test.lt2Lactate, null),
+      // VO2max: above the threshold. The pulse lags in 4-min intervals, so
+      // on the bike the power (106–120 % of LT2) leads.
+      _Level.hard => () {
+        final hrHigh = refs.maxHr == null
+            ? l2 + 14
+            : math.min(l2 + 14, refs.maxHr! - 4);
+        final b = band(l2 + 3, hrHigh, test.lt2Lactate, null);
+        final lt2Watt =
+            w(l2) ?? (test.unit == 'W' ? test.lt2Load.round() : null);
+        return lt2Watt == null
+            ? b
+            : TargetBand(
+                hrLow: b.hrLow,
+                hrHigh: b.hrHigh,
+                wattLow: (lt2Watt * 1.06 / 5).round() * 5,
+                wattHigh: (lt2Watt * 1.20 / 5).round() * 5,
+                lactateLow: b.lactateLow,
+              );
+      }(),
     };
     final age = test.ageYears(refs.today);
     sources.add(
@@ -432,7 +450,11 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       '${_date(test.date)}: LTP1 ${test.lt1Hr} bpm / ${_d(test.lt1Lactate)} mmol/L, '
       'LTP2 ${test.lt2Hr} bpm / ${_d(test.lt2Lactate)} mmol/L, '
       'Ruhelaktat im Test ${_d(test.baselineLactate)} mmol/L (Auswertung ${test.method})'
-      '${test.unconfirmed ? '; importierter Befund, Zuordnung zu dir nicht bestätigt' : test.confirmed ? '; dein eigener Test (bestätigt)' : ''}.',
+      '${test.unconfirmed
+          ? '; importierter Befund, Zuordnung zu dir nicht bestätigt'
+          : test.confirmed
+          ? '; dein eigener Test (bestätigt)'
+          : ''}.',
     );
     if (bike != null && bike.n == 0) {
       sources.add('Watt aus dem Test (zwischen LTP1 und LTP2 interpoliert).');
@@ -564,8 +586,9 @@ _Structure _structure(WorkoutPrescription p) {
   final reps = RegExp(
     r'(\d+)\s*[×x]\s*(\d+)\s*min',
   ).firstMatch(p.structureDescription);
+  // «je 3 min Trabpause», «je 3 min aktiver Pause», «je 3 min locker».
   final pauseMatch = RegExp(
-    r'(\d+)\s*min\s*(Trab|Pause|locker|Erholung)',
+    r'je\s+(\d+)\s*min\s*(?:\w+\s+)?(Trab|Pause|locker|Erholung)',
     caseSensitive: false,
   ).firstMatch(p.structureDescription);
   if (reps != null) {
@@ -607,7 +630,11 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   final ftp = refs.ercolinaThreshold;
   final mx = refs.maxHr;
   TargetBand band(int percent) {
-    final hr = percent >= 100
+    // VO2max steps (≥ 115 %) sit higher than threshold steps; the upper
+    // body alone rarely reaches the running HFmax.
+    final hr = percent >= 115
+        ? (.85, .92)
+        : percent >= 100
         ? (.80, .87)
         : percent >= 80
         ? (.72, .82)

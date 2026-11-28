@@ -192,7 +192,8 @@ void main() {
     test('7./8. Laufen hat genau eine Stufe — CONTENT_GAP_RUNNING', () {
       expect(
         variantsOf(XcModality.running).toSet(),
-        {45},
+        // 45 Grundlage; 50 Schwelle; 45 und 55 VO2max (seit 28.11.2026).
+        {45, 50, 55},
         reason:
             'Ein etablierter Laeufer mit belegten 120 min kann deshalb nicht '
             'mehr als 45 min bekommen. Das Dosismodell erlaubt mehr; die '
@@ -206,7 +207,8 @@ void main() {
     test('9. Rad bietet Grundlage und lange Einheiten (Lücke geschlossen)', () {
       // CONTENT_GAP_CYCLING am 26.11.2026 geschlossen: Ohne Schnee und
       // Skiroller braucht ein Langlaufziel lange Einheiten auf dem Rad.
-      expect(variantsOf(XcModality.cycling).toSet(), {60, 90, 120, 150});
+      // 55 = VO2max-Intervalle (seit 28.11.2026).
+      expect(variantsOf(XcModality.cycling).toSet(), {55, 60, 90, 120, 150});
     });
 
     test('10. Rollski hat keine Familie — CONTENT_GAP_ROLLERSKI', () {
@@ -248,13 +250,13 @@ void main() {
     }
 
     test(
-      '11. Keine Schwelleneinheit unter 60 min — CONTENT_GAP_THRESHOLD_SHORT',
+      '11. Kürzeste Schwelleneinheit 50 min (Lauf) — CONTENT_GAP_THRESHOLD_SHORT teilweise geschlossen',
       () {
         final kuerzeste = kuerzesteFuer(StimulusType.threshold);
         expect(kuerzeste, isNotNull);
         expect(
           kuerzeste,
-          greaterThanOrEqualTo(60),
+          50,
           reason:
               'Ein Athlet mit einer plausiblen Dosis von 40 bis 45 min kann '
               'keinen Schwellenreiz bekommen, auch wenn er ausdruecklich einen '

@@ -2,6 +2,11 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.27.0
+
+- Harte Reize richtig zugeordnet (XC-HIT-2): neue Familien Lauf VO₂max-Bergintervalle, Rad VO₂max, Rad- und Lauf-Schwelle. Jans 14 Tage am 28.11.: Rad VO₂max 5 × 4 min (245–275 W, 172–183 bpm; LT2 232 W / 169 bpm) am 30.11., Rad-Schwelle 3 × 10 min (215–225 W, 160–166 bpm) am 7. und 11.12.; vorher fehlte in Woche 2 jeder harte Reiz.
+- Pausen in Intervallbeschreibungen wie „je 3 min aktiver Pause“ werden erkannt (vorher wurde z. B. „10 min lockeres Auslaufen“ als Pause gelesen).
+
 ## Aktualisierung mit der privaten Mac-Version 0.26.0
 
 - Neue Seite „Erholung im Überblick“ (`lib/recovery_analysis.dart`): Klick auf „Erholung · 28 Tage“ und „Erholung · letzte Nacht“ (Analyse) sowie auf die Erholungskarte (Heute) öffnet die Gesamtauswertung statt Garmin; Garmin bleibt oben rechts erreichbar und für fehlende Daten.

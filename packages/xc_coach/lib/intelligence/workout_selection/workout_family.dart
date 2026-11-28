@@ -828,6 +828,155 @@ class WorkoutFamily {
         ),
       ],
     ),
+    // VO2max für den ganzen Körper: große Muskelmasse, höchste Sauerstoff-
+    // aufnahme. Ercolina-Intervalle belasten vor allem den Oberkörper und
+    // erreichen dort nur einen Teil der VO2max (Doppelstock-VO2peak liegt
+    // deutlich unter der Lauf-VO2max); als VO2max-Reiz bleibt Ganzkörper-
+    // Training ohne Schnee deshalb Laufen bergauf oder Rad.
+    WorkoutFamily(
+      id: 'fam_run_vo2',
+      name: 'Lauf VO2max Bergintervalle',
+      type: WorkoutFamilyType.vo2maxIntervals,
+      modality: XcModality.running,
+      primaryStimulus: StimulusType.vo2max,
+      primaryNeed: TrainingNeedType.vo2max,
+      minDurationMinutes: 45,
+      maxDurationMinutes: 60,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      isLowerBodyDominant: true,
+      description:
+          'Bergauf-Intervalle mit großer Muskelmasse – der direkteste VO2max-Reiz ohne Schnee.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '4x4',
+          name: 'Lauf VO2max Bergintervalle (4 × 4 min)',
+          totalDurationMinutes: 45,
+          warmupMinutes: 15,
+          workMinutes: 25,
+          cooldownMinutes: 5,
+          structureDescription:
+              '15 min Einlaufen mit 3 Steigerungen, 4 × 4 min bergauf hart (Z5, sehr schwer, aber gleichmäßig) '
+              'mit je 3 min Trabpause bergab, 5 min Auslaufen.',
+          progressionVariant: '5 × 4 min',
+          regressionVariant: '4 × 3 min',
+          terrainGuidance:
+              'Gleichmäßiger Anstieg 6–10 %, 4 min durchlaufbar; mit Stöcken als Imitation möglich.',
+        ),
+        WorkoutVariant(
+          id: '5x4',
+          name: 'Lauf VO2max Bergintervalle (5 × 4 min)',
+          totalDurationMinutes: 55,
+          warmupMinutes: 15,
+          workMinutes: 32,
+          cooldownMinutes: 8,
+          structureDescription:
+              '15 min Einlaufen mit 3 Steigerungen, 5 × 4 min bergauf hart (Z5) '
+              'mit je 3 min Trabpause bergab, 8 min Auslaufen.',
+          progressionVariant: '6 × 4 min',
+          regressionVariant: '4 × 4 min',
+          terrainGuidance:
+              'Gleichmäßiger Anstieg 6–10 %; mit Stöcken als Skigang-Imitation noch spezifischer.',
+        ),
+      ],
+    ),
+    // Schwelle ohne Schnee: Rad und Laufen. Ohne diese Familien gab es
+    // ausserhalb der Ercolina (60–95 min) keinen Schwellenreiz.
+    WorkoutFamily(
+      id: 'fam_bike_threshold',
+      name: 'Rad Schwellenintervalle',
+      type: WorkoutFamilyType.thresholdIntervals,
+      modality: XcModality.cycling,
+      primaryStimulus: StimulusType.threshold,
+      primaryNeed: TrainingNeedType.threshold,
+      minDurationMinutes: 55,
+      maxDurationMinutes: 75,
+      recoveryCost: RecoveryCost.moderate,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      isLowerBodyDominant: true,
+      description:
+          'Lange Intervalle knapp unter der Schwelle – hebt die Leistung an LT2.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '3x10',
+          name: 'Rad Schwellenintervalle (3 × 10 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 15,
+          workMinutes: 36,
+          cooldownMinutes: 9,
+          structureDescription:
+              '15 min Einfahren, 3 × 10 min an der Schwelle (Z4, kontrolliert hart) '
+              'mit je 3 min locker kurbeln, 9 min Ausfahren.',
+          progressionVariant: '3 × 12 min',
+          regressionVariant: '3 × 8 min',
+          terrainGuidance:
+              'Rolle oder langer gleichmäßiger Anstieg; Leistung über alle Blöcke gleich.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_run_threshold',
+      name: 'Lauf Schwellenintervalle',
+      type: WorkoutFamilyType.thresholdIntervals,
+      modality: XcModality.running,
+      primaryStimulus: StimulusType.threshold,
+      primaryNeed: TrainingNeedType.threshold,
+      minDurationMinutes: 45,
+      maxDurationMinutes: 60,
+      recoveryCost: RecoveryCost.moderate,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      isLowerBodyDominant: true,
+      description:
+          'Schwellenintervalle zu Fuß, gern bergauf mit Stöcken als Skigang-Imitation.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '4x6',
+          name: 'Lauf Schwellenintervalle (4 × 6 min)',
+          totalDurationMinutes: 50,
+          warmupMinutes: 15,
+          workMinutes: 30,
+          cooldownMinutes: 5,
+          structureDescription:
+              '15 min Einlaufen, 4 × 6 min an der Schwelle (Z4) mit je 2 min Trabpause, 5 min Auslaufen.',
+          progressionVariant: '5 × 6 min',
+          regressionVariant: '3 × 6 min',
+          terrainGuidance:
+              'Welliges Gelände oder leichter Anstieg; Tempo so, dass der letzte Block gleich schnell ist.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_bike_vo2',
+      name: 'Rad VO2max Intervalle',
+      type: WorkoutFamilyType.vo2maxIntervals,
+      modality: XcModality.cycling,
+      primaryStimulus: StimulusType.vo2max,
+      primaryNeed: TrainingNeedType.vo2max,
+      minDurationMinutes: 50,
+      maxDurationMinutes: 65,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
+      isLowerBodyDominant: true,
+      description:
+          'Rad-Intervalle an der VO2max – gelenkschonend, auf der Rolle exakt nach Watt steuerbar.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '5x4',
+          name: 'Rad VO2max Intervalle (5 × 4 min)',
+          totalDurationMinutes: 55,
+          warmupMinutes: 15,
+          workMinutes: 32,
+          cooldownMinutes: 8,
+          structureDescription:
+              '15 min Einfahren mit 3 kurzen Antritten, 5 × 4 min hart (Z5) bei 90–100 U/min '
+              'mit je 3 min locker kurbeln, 8 min Ausfahren.',
+          progressionVariant: '5 × 5 min',
+          regressionVariant: '4 × 4 min',
+          terrainGuidance:
+              'Rolle oder gleichmäßiger Anstieg ohne Ampeln und Abfahrten.',
+        ),
+      ],
+    ),
     WorkoutFamily(
       id: 'fam_bike_base',
       name: 'Rad Grundlagenausdauer',
