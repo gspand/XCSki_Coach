@@ -25,6 +25,7 @@ import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'overview_insights.dart';
 import 'performance_profile.dart';
+import 'plan_evidence.dart';
 import 'plan_actual.dart';
 import 'race_estimate.dart';
 import 'race_forecast_card.dart';
