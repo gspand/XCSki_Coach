@@ -2,6 +2,8 @@
 /// and which part of the current plan trains it.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -30,12 +32,16 @@ class Ability {
     required this.status,
     required this.trainedBy,
     this.trend,
+    this.ratio,
   });
   final String name, meaning, now, source, target;
   final AbilityStatus status;
 
   /// «+6 % in 4 Wochen» etc.
   final String? trend;
+
+  /// Ist ÷ Soll where both are numbers (1 = reached).
+  final double? ratio;
 
   /// What in the current 14-day plan works on it.
   final String trainedBy;
@@ -287,6 +293,7 @@ class PerformanceProfile {
         target: vo2Target == null
             ? 'ohne Garmin-Wert offen'
             : '≥ ${de(vo2Target)}${vo2LastYear != null && vo2LastYear >= vo2! * 1.03 ? ' (Vorjahr)' : ' (+3 %)'}',
+        ratio: vo2 == null || vo2Target == null ? null : vo2 / vo2Target,
         status: vo2Target == null
             ? AbilityStatus.unknown
             : (vo2! >= vo2Target - .05
@@ -306,6 +313,7 @@ class PerformanceProfile {
         now: '${base.toStringAsFixed(1).replaceAll('.', ',')} h / 28 Tage',
         source: 'Einheiten mit Grundlagenreiz (Coach)',
         target: '≥ 12 h / 28 Tage',
+        ratio: base / 12,
         status: base >= 12 ? AbilityStatus.onTrack : AbilityStatus.gap,
         trainedBy: trained(const ['Aerobe Grundlage']),
       ),
@@ -317,6 +325,7 @@ class PerformanceProfile {
             ? 'keine Skieinheit; Ercolina trainiert Kraft, nicht die Technik'
             : 'davon Skating ${hours(skatingHours)}',
         target: '≥ 6 h / 28 Tage, mehrheitlich Skating',
+        ratio: snowHours / 6,
         status: snowHours >= 6 ? AbilityStatus.onTrack : AbilityStatus.gap,
         trainedBy: plannedSki == 0
             ? 'im 14-Tage-Plan keine Skieinheit'
@@ -330,6 +339,7 @@ class PerformanceProfile {
             'wie im Coach'
             '${longest == 0 ? '' : '; längste Einheit insgesamt ${formatMinutes(longest ~/ 60)}'}',
         target: '≥ 4 h / 28 Tage, eine Einheit ≥ 2:30 bis Mitte Jänner',
+        ratio: longSki / 4,
         status: longSki >= 4 ? AbilityStatus.onTrack : AbilityStatus.gap,
         trainedBy: trained(const [
           'Langzeitausdauer',
@@ -452,191 +462,647 @@ class PerformanceProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
-    Color tone(AbilityStatus s) => switch (s) {
-      AbilityStatus.onTrack => c.ok,
-      AbilityStatus.gap => c.warn,
-      AbilityStatus.unknown => c.muted,
-    };
-    String label(AbilityStatus s) => switch (s) {
-      AbilityStatus.onTrack => 'erreicht',
-      AbilityStatus.gap => 'Lücke',
-      AbilityStatus.unknown => 'offen',
-    };
-    final gaps = profile.abilities
-        .where((a) => a.status == AbilityStatus.gap)
-        .map((a) => a.name)
-        .toList();
-    return XcCard(
-      title: 'Fähigkeiten: Ist und Soll',
-      period:
-          'Fähigkeiten für dein Ziel · Ist, Soll und was der Plan dafür tut',
-      icon: Icons.track_changes,
-      source:
-          'VO₂max-Soll: Vorjahreswert, mindestens +3 % – realistisch für eine Saison. Den ganzen Rückstand nur über die VO₂max '
-          'aufzuholen hieße +10–20 %, das ist nicht plausibel. Hebel-Prozente sind Faustregeln, keine Messungen; Schnee und Wachs am Renntag sind offen. Grundlage ≥ 12 h/28 Tage ist die Coach-Schwelle für eine solide Basis; '
-          'Langzeitausdauer wie der Coach: ≥ 4 h in Skieinheiten ab 90 min in 28 Tagen; Skitechnik: ≥ 6 h auf Schnee oder Skiroller. Prozente = eingesparte Rennzeit. Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit). '
-          'Für Schnelligkeit und anaerobe Kapazität gibt es keinen Zielwert aus Daten – ein Ercolina-Test 6 × 10 s und 3 min maximal liefert die Ausgangslage.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (profile.gap case final g?) _GapBlock(gap: g),
-          if (gaps.isNotEmpty ||
-              profile.focus.isNotEmpty ||
-              profile.tests.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.all(Gap.s + 4),
-              margin: const EdgeInsets.only(bottom: Gap.m),
-              decoration: BoxDecoration(
-                color: c.surfaceMuted,
-                borderRadius: BorderRadius.circular(Radii.chip),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cols = box.maxWidth >= 1250
+            ? 4
+            : box.maxWidth >= 900
+            ? 3
+            : (box.maxWidth >= 620 ? 2 : 1);
+        final tiles = [for (final a in profile.abilities) _AbilityTile(a)];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (profile.gap case final g?)
+              _GapHero(gap: g, narrow: box.maxWidth < 620)
+            else
+              const DataState(
+                'Für den Weg zum Ziel fehlt noch eine Rennprognose (rennähnliche Skieinheit).',
               ),
-              child: Text.rich(
-                TextSpan(
+            const SizedBox(height: Gap.l),
+            Wrap(
+              spacing: Gap.m,
+              runSpacing: Gap.xs,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Fähigkeiten: Ist und Soll', style: XcType.section(c)),
+                Wrap(
+                  spacing: Gap.s,
+                  runSpacing: Gap.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (gaps.isNotEmpty) ...[
-                      const TextSpan(
-                        text: 'Lücken zum Ziel: ',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                    for (final (s, text) in [
+                      (AbilityStatus.gap, 'Lücke'),
+                      (AbilityStatus.onTrack, 'erreicht'),
+                      (AbilityStatus.unknown, 'offen'),
+                    ])
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _StatusDot(_tone(c, s)),
+                          const SizedBox(width: 4),
+                          Text(
+                            text,
+                            style: XcType.small(c).copyWith(fontSize: 12),
+                          ),
+                        ],
                       ),
-                      TextSpan(text: '${gaps.join(', ')}. '),
-                    ],
-                    if (profile.focus.isNotEmpty) ...[
-                      const TextSpan(
-                        text: 'Trainingsschwerpunkte des Coaches: ',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: Gap.s),
+            for (var i = 0; i < tiles.length; i += cols) ...[
+              if (i > 0) const SizedBox(height: Gap.m),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + cols; j++) ...[
+                      if (j > i) const SizedBox(width: Gap.m),
+                      Expanded(
+                        child: j < tiles.length
+                            ? tiles[j]
+                            : const SizedBox.shrink(),
                       ),
-                      TextSpan(text: '${profile.focus.join(', ')}. '),
-                    ],
-                    if (profile.tests.isNotEmpty) ...[
-                      const TextSpan(
-                        text: 'Fehlt zur Einschätzung: ',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(text: '${profile.tests.join(', ')}.'),
                     ],
                   ],
                 ),
-                style: XcType.small(c).copyWith(color: c.ink),
+              ),
+            ],
+            if (profile.focus.isNotEmpty || profile.tests.isNotEmpty) ...[
+              const SizedBox(height: Gap.l),
+              _ChipGroup(
+                title: 'Schwerpunkte des Coaches',
+                icon: Icons.track_changes,
+                items: profile.focus,
+                color: c.accent,
+              ),
+              if (profile.tests.isNotEmpty) ...[
+                const SizedBox(height: Gap.m),
+                _ChipGroup(
+                  title: 'Fehlt für eine sichere Einschätzung',
+                  icon: Icons.science_outlined,
+                  items: profile.tests,
+                  color: c.warn,
+                ),
+              ],
+            ],
+            const SizedBox(height: Gap.m),
+            Text(
+              'VO₂max-Soll: Vorjahreswert, mindestens +3 % – realistisch für eine Saison; den ganzen Rückstand nur über die VO₂max '
+              'aufzuholen hieße +10–20 %. Hebel-Minuten sind Faustregeln, keine Messungen; Schnee und Wachs am Renntag sind offen. '
+              'Grundlage ≥ 12 h und Langzeitausdauer ≥ 4 h in Skieinheiten ab 90 min (je 28 Tage) sind die Schwellen des Coaches. '
+              'Ercolina-Werte sind Zyklusleistung (Arbeit ÷ Zeit) aus dem Training, keine Maximaltests.',
+              style: XcType.small(c).copyWith(fontSize: 12),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+Color _tone(XcColors c, AbilityStatus s) => switch (s) {
+  AbilityStatus.onTrack => c.ok,
+  AbilityStatus.gap => c.warn,
+  AbilityStatus.unknown => c.muted,
+};
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot(this.color);
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 9,
+    height: 9,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+}
+
+String _hm(int seconds) =>
+    '${seconds ~/ 3600}:${(seconds % 3600 ~/ 60).toString().padLeft(2, '0')}';
+
+/// The way from today's forecast to the target: race time as a track, each
+/// lever as a segment, the reachable range, the age-group third and the
+/// target as markers.
+class _GapHero extends StatelessWidget {
+  const _GapHero({required this.gap, required this.narrow});
+  final RaceGap gap;
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final f = gap.forecastSeconds;
+    final colors = [c.heartRate, c.accent, c.lactate];
+    final saves = [
+      for (final l in gap.levers)
+        ((f * l.lowPercent / 100).round(), (f * l.highPercent / 100).round()),
+    ];
+    final best = f - saves.fold<int>(0, (a, s) => a + s.$2);
+    final worst = f - saves.fold<int>(0, (a, s) => a + s.$1);
+    final need = gap.percent;
+    final (verdict, tone) = need <= gap.low
+        ? ('Zielzeit mit diesen Hebeln realistisch', c.ok)
+        : need <= gap.high
+        ? ('Zielzeit erreichbar, wenn alle Hebel greifen', c.warn)
+        : ('Zielzeit braucht zusätzlich gute Bedingungen', c.alert);
+    final onHero = c.onHero, muted = c.onHeroMuted;
+    Widget stat(String label, String value, String note, [Color? color]) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: XcType.label(c).copyWith(color: muted, fontSize: 11),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: XcType.figure(c, color: color ?? onHero, size: 22),
+            ),
+            Text(note, style: XcType.small(c).copyWith(color: muted)),
+          ],
+        );
+    final ref = gap.reference;
+    final headline = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'ERREICHBAR BIS ZUM RENNEN',
+          style: XcType.label(c).copyWith(color: c.action),
+        ),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '${_hm(best)} – ${_hm(worst)}',
+                style: XcType.figure(c, color: onHero, size: 40),
+              ),
+              TextSpan(
+                text: ' h',
+                style: XcType.body(c).copyWith(color: muted),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          'aus der Prognose ${RaceEstimate.clock(f)} h, wenn die Hebel greifen',
+          style: XcType.small(c).copyWith(color: muted),
+        ),
+      ],
+    );
+    final stats = Wrap(
+      spacing: Gap.l,
+      runSpacing: Gap.s,
+      children: [
+        if (ref case (final label, final seconds))
+          stat(
+            label.replaceAll(' (Median 2015–2026)', ''),
+            _hm(seconds),
+            '−${deNumber(gap.percentTo(seconds))} % · Median 2015–2026',
+            seconds >= best ? c.action : null,
+          ),
+        stat(
+          'Dein Ziel',
+          _hm(gap.targetSeconds),
+          '−${deNumber(need)} % · ${((f - gap.targetSeconds) / 60).round()} min',
+        ),
+      ],
+    );
+    return Container(
+      padding: EdgeInsets.all(narrow ? Gap.m : Gap.l),
+      decoration: BoxDecoration(
+        color: c.hero,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (narrow) ...[
+            headline,
+            const SizedBox(height: Gap.m),
+            stats,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: headline),
+                const SizedBox(width: Gap.l),
+                stats,
+              ],
+            ),
+          const SizedBox(height: Gap.l),
+          SizedBox(
+            height: 96,
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _TrackPainter(
+                forecast: f,
+                target: gap.targetSeconds,
+                reference: ref,
+                saves: saves,
+                colors: colors,
+                palette: c,
               ),
             ),
-          for (final (i, a) in profile.abilities.indexed) ...[
-            if (i > 0) Divider(height: 1, color: c.line),
+          ),
+          const SizedBox(height: Gap.m),
+          for (final (i, l) in gap.levers.indexed)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Flex(
-                direction: narrow ? Axis.vertical : Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: Gap.s),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: narrow ? null : 210,
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: colors[i],
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(width: Gap.s),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: tone(a.status),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                a.name,
-                                style: XcType.number(
-                                  c,
-                                ).copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ],
-                        ),
+                        Text(l.name, style: XcType.number(c, color: onHero)),
                         Text(
-                          a.meaning,
-                          style: XcType.small(c).copyWith(fontSize: 12),
+                          l.basis,
+                          style: XcType.small(c).copyWith(color: muted),
                         ),
                       ],
                     ),
                   ),
-                  if (narrow) const SizedBox(height: 6),
-                  _Cell(
-                    narrow: narrow,
-                    flex: 3,
-                    head: 'IST',
-                    value: a.now.isEmpty ? '—' : a.now,
-                    note: [a.source, ?a.trend].join(' · '),
-                  ),
-                  _Cell(
-                    narrow: narrow,
-                    flex: 3,
-                    head: 'FÜR DEIN ZIEL',
-                    value: a.target,
-                    note: label(a.status),
-                    noteColor: tone(a.status),
-                  ),
-                  _Cell(
-                    narrow: narrow,
-                    flex: 3,
-                    head: 'TRAINING',
-                    value: a.trainedBy,
-                    small: true,
+                  const SizedBox(width: Gap.s),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '−${(saves[i].$1 / 60).round()} bis ${(saves[i].$2 / 60).round()} min',
+                        style: XcType.number(c, color: onHero),
+                      ),
+                      Text(
+                        '${deNumber(l.lowPercent)}–${deNumber(l.highPercent)} %',
+                        style: XcType.small(c).copyWith(color: muted),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-          ],
+          const SizedBox(height: Gap.xs),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Gap.m,
+              vertical: Gap.s,
+            ),
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: .18),
+              borderRadius: BorderRadius.circular(Radii.chip),
+              border: Border.all(color: tone.withValues(alpha: .5)),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  need <= gap.high ? Icons.flag_outlined : Icons.ac_unit,
+                  size: 18,
+                  color: onHero,
+                ),
+                const SizedBox(width: Gap.s),
+                Expanded(
+                  child: Text(
+                    '$verdict · zusammen ${deNumber(gap.low)}–${deNumber(gap.high)} % '
+                    '(${(saves.fold(0, (a, s) => a + s.$1) / 60).round()}–${(saves.fold(0, (a, s) => a + s.$2) / 60).round()} min)',
+                    style: XcType.number(c, color: onHero),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _Cell extends StatelessWidget {
-  const _Cell({
-    required this.narrow,
-    required this.flex,
-    required this.head,
-    required this.value,
-    this.note,
-    this.noteColor,
-    this.small = false,
+class _TrackPainter extends CustomPainter {
+  _TrackPainter({
+    required this.forecast,
+    required this.target,
+    required this.reference,
+    required this.saves,
+    required this.colors,
+    required this.palette,
   });
-  final bool narrow, small;
-  final int flex;
-  final String head, value;
-  final String? note;
-  final Color? noteColor;
+  final int forecast, target;
+  final (String, int)? reference;
+  final List<(int, int)> saves;
+  final List<Color> colors;
+  final XcColors palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = palette;
+    final best = forecast - saves.fold<int>(0, (a, s) => a + s.$2);
+    final worst = forecast - saves.fold<int>(0, (a, s) => a + s.$1);
+    final fastest = [best, target, ?reference?.$2].reduce(math.min);
+    final lo = fastest - 120, hi = forecast + 90;
+    double x(num t) => (hi - t) / (hi - lo) * size.width;
+    const cy = 48.0, th = 16.0;
+    final tp = TextPainter(textDirection: TextDirection.ltr);
+    void text(
+      String s,
+      double at,
+      double top, {
+      Color? color,
+      bool bold = false,
+      double sizePt = 12,
+    }) {
+      tp
+        ..text = TextSpan(
+          text: s,
+          style: TextStyle(
+            fontFamily: 'Roboto',
+            fontSize: sizePt,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+            color: color ?? c.onHeroMuted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        )
+        ..layout();
+      final left = (at - tp.width / 2).clamp(0.0, size.width - tp.width);
+      tp.paint(canvas, Offset(left, top));
+    }
+
+    // Time ticks every 5 minutes.
+    final firstTick = (lo / 300).ceil() * 300;
+    for (var t = firstTick; t <= hi; t += 300) {
+      canvas.drawLine(
+        Offset(x(t), cy + th / 2 + 4),
+        Offset(x(t), cy + th / 2 + 8),
+        Paint()..color = c.onHeroMuted.withValues(alpha: .5),
+      );
+      if ((t ~/ 300) % 2 == 0) {
+        text(_hm(t), x(t), cy + th / 2 + 10, sizePt: 10.5);
+      }
+    }
+    final track = RRect.fromRectAndRadius(
+      Rect.fromLTRB(0, cy - th / 2, size.width, cy + th / 2),
+      const Radius.circular(th / 2),
+    );
+    canvas.drawRRect(track, Paint()..color = c.onHero.withValues(alpha: .10));
+    canvas.save();
+    canvas.clipRRect(track);
+    var cum = forecast;
+    for (final (i, (low, _)) in saves.indexed) {
+      canvas.drawRect(
+        Rect.fromLTRB(x(cum), cy - th / 2, x(cum - low), cy + th / 2),
+        Paint()..color = colors[i],
+      );
+      cum -= low;
+    }
+    // The extra if every lever reaches its upper end: striped.
+    final range = Rect.fromLTRB(x(worst), cy - th / 2, x(best), cy + th / 2);
+    canvas.drawRect(range, Paint()..color = c.onHero.withValues(alpha: .18));
+    final stripe = Paint()
+      ..color = c.onHero.withValues(alpha: .35)
+      ..strokeWidth = 2;
+    canvas.save();
+    canvas.clipRect(range);
+    for (var sx = range.left - th; sx < range.right + th; sx += 7) {
+      canvas.drawLine(
+        Offset(sx, cy + th / 2),
+        Offset(sx + th, cy - th / 2),
+        stripe,
+      );
+    }
+    canvas.restore();
+    canvas.restore();
+
+    void marker(
+      int t,
+      String label,
+      Color color, {
+      required bool above,
+      bool solid = true,
+    }) {
+      final mx = x(t);
+      final pen = Paint()
+        ..color = color
+        ..strokeWidth = 2;
+      final top = above ? 16.0 : cy - th / 2 - 4;
+      final bottom = above ? cy + th / 2 + 4 : 82.0;
+      if (solid) {
+        canvas.drawLine(Offset(mx, top), Offset(mx, bottom), pen);
+      } else {
+        for (var y = top; y < bottom; y += 6) {
+          canvas.drawLine(
+            Offset(mx, y),
+            Offset(mx, math.min(y + 3, bottom)),
+            pen,
+          );
+        }
+      }
+      canvas.drawCircle(
+        Offset(mx, above ? top : bottom),
+        3.5,
+        Paint()..color = color,
+      );
+      text(label, mx, above ? 0 : 84, color: color, bold: true, sizePt: 11.5);
+    }
+
+    marker(forecast, 'Prognose ${_hm(forecast)}', c.onHero, above: true);
+    marker(target, 'Ziel ${_hm(target)}', c.action, above: true);
+    if (reference case (_, final r)) {
+      marker(r, 'Platz 3 AK ${_hm(r)}', c.onHero, above: false, solid: false);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter old) => true;
+}
+
+class _AbilityTile extends StatelessWidget {
+  const _AbilityTile(this.a);
+  final Ability a;
 
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
-    final body = Padding(
-      padding: EdgeInsets.only(left: narrow ? 15 : Gap.m, bottom: 4),
+    final tone = _tone(c, a.status);
+    final label = switch (a.status) {
+      AbilityStatus.onTrack => 'erreicht',
+      AbilityStatus.gap => 'Lücke',
+      AbilityStatus.unknown => 'offen',
+    };
+    final inPlan = a.trainedBy.startsWith('im Plan');
+    return Container(
+      padding: const EdgeInsets.all(Gap.m),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: c.line),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(head, style: XcType.label(c).copyWith(fontSize: 10)),
-          Text(
-            value,
-            style: small
-                ? XcType.small(c).copyWith(color: c.ink)
-                : XcType.number(c),
+          Row(
+            children: [
+              Expanded(child: Text(a.name, style: XcType.section(c))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: tone.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  label,
+                  style: XcType.small(c).copyWith(
+                    fontSize: 12,
+                    color: tone,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
-          if (note != null && note!.isNotEmpty)
-            Text(
-              note!,
-              style: XcType.small(c).copyWith(
-                fontSize: 12,
-                color: noteColor ?? c.muted,
-                fontWeight: noteColor == null ? null : FontWeight.w700,
+          const SizedBox(height: 2),
+          Text(a.meaning, style: XcType.small(c).copyWith(fontSize: 12)),
+          const SizedBox(height: Gap.s),
+          Text(a.now.isEmpty ? '—' : a.now, style: XcType.figure(c, size: 21)),
+          if (a.ratio case final r?) ...[
+            const SizedBox(height: Gap.s),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Stack(
+                children: [
+                  Container(height: 8, color: c.line),
+                  FractionallySizedBox(
+                    widthFactor: r.clamp(0.0, 1.0),
+                    child: Container(height: 8, color: tone),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Text(
+                  '${(r * 100).clamp(0, 999).round()} %',
+                  style: XcType.small(c).copyWith(
+                    fontSize: 12,
+                    color: tone,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                Flexible(
+                  child: Text(
+                    'Soll ${a.target}',
+                    textAlign: TextAlign.right,
+                    style: XcType.small(c).copyWith(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 4),
+            Text(
+              'Soll: ${a.target}',
+              style: XcType.small(c).copyWith(color: c.ink, fontSize: 12.5),
+            ),
+          ],
+          const SizedBox(height: Gap.s),
+          Text(
+            [a.source, ?a.trend].join(' · '),
+            style: XcType.small(c).copyWith(fontSize: 11.5),
+          ),
+          const Spacer(),
+          const SizedBox(height: Gap.s),
+          Divider(height: 1, color: c.line),
+          const SizedBox(height: Gap.s),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                inPlan ? Icons.event_available : Icons.event_busy_outlined,
+                size: 15,
+                color: inPlan ? c.accent : c.muted,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  a.trainedBy,
+                  style: XcType.small(
+                    c,
+                  ).copyWith(fontSize: 12, color: inPlan ? c.ink : c.muted),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
-    return narrow ? body : Expanded(flex: flex, child: body);
+  }
+}
+
+class _ChipGroup extends StatelessWidget {
+  const _ChipGroup({
+    required this.title,
+    required this.icon,
+    required this.items,
+    required this.color,
+  });
+  final String title;
+  final IconData icon;
+  final List<String> items;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Flexible(child: Text(title, style: XcType.label(c))),
+          ],
+        ),
+        const SizedBox(height: Gap.xs),
+        Wrap(
+          spacing: Gap.s,
+          runSpacing: Gap.s,
+          children: [
+            for (final item in items)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .10),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: color.withValues(alpha: .35)),
+                ),
+                child: Text(
+                  item,
+                  style: XcType.small(c).copyWith(color: c.ink, fontSize: 12.5),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -748,180 +1214,6 @@ class ErcolinaPowerCard extends StatelessWidget {
                 ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Forecast against target and what each lever can realistically bring.
-class _GapBlock extends StatelessWidget {
-  const _GapBlock({required this.gap});
-  final RaceGap gap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = XcColors.of(context);
-    String pct(double v) => v.toStringAsFixed(0);
-    final need = gap.percent;
-    final minutes = ((gap.forecastSeconds - gap.targetSeconds) / 60).round();
-    final (verdict, tone) = need <= 0
-        ? ('Prognose liegt schon im Ziel.', c.ok)
-        : need <= gap.low
-        ? ('Mit diesen Hebeln realistisch erreichbar.', c.ok)
-        : need <= gap.high
-        ? ('Erreichbar, wenn alle Hebel greifen.', c.warn)
-        : (
-            'Mehr als die Hebel realistisch hergeben – das Ziel braucht zusätzlich gute Bedingungen.',
-            c.alert,
-          );
-    final scale = [need, gap.high, 1.0].reduce((a, b) => a > b ? a : b);
-    return Container(
-      margin: const EdgeInsets.only(bottom: Gap.m),
-      padding: const EdgeInsets.all(Gap.m),
-      decoration: BoxDecoration(
-        color: c.surfaceMuted,
-        borderRadius: BorderRadius.circular(Radii.chip),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: need <= 0
-                      ? 'Kein Rückstand'
-                      : '${pct(need)} % schneller zum Ziel',
-                  style: XcType.figure(c, size: 24),
-                ),
-                TextSpan(
-                  text: need <= 0
-                      ? ''
-                      : '  Prognose ${RaceEstimate.clock(gap.forecastSeconds)} → Ziel ${RaceEstimate.clock(gap.targetSeconds)} ($minutes min)',
-                  style: XcType.small(c),
-                ),
-              ],
-            ),
-          ),
-          if (gap.reference case (final label, final seconds)) ...[
-            const SizedBox(height: 2),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Für $label ${RaceEstimate.clock(seconds)}: ',
-                    style: XcType.small(c),
-                  ),
-                  TextSpan(
-                    text: '${pct(gap.percentTo(seconds))} %',
-                    style: XcType.number(
-                      c,
-                      color: gap.percentTo(seconds) <= gap.low
-                          ? c.ok
-                          : gap.percentTo(seconds) <= gap.high
-                          ? c.warn
-                          : c.alert,
-                    ),
-                  ),
-                  TextSpan(
-                    text: gap.percentTo(seconds) <= gap.low
-                        ? ' – mit den Hebeln realistisch'
-                        : gap.percentTo(seconds) <= gap.high
-                        ? ' – wenn alle Hebel greifen'
-                        : ' – mehr als die Hebel hergeben',
-                    style: XcType.small(c),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: Gap.s),
-          for (final l in gap.levers)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l.name, style: XcType.number(c)),
-                        Text(
-                          l.basis,
-                          style: XcType.small(c).copyWith(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: Gap.s),
-                  Expanded(
-                    flex: 4,
-                    child: LayoutBuilder(
-                      builder: (context, box) => Stack(
-                        children: [
-                          Container(
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: c.line,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                          ),
-                          Positioned(
-                            left: box.maxWidth * l.lowPercent / scale,
-                            width:
-                                box.maxWidth *
-                                ((l.highPercent - l.lowPercent) / scale).clamp(
-                                  .02,
-                                  1,
-                                ),
-                            child: Container(
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: c.accent.withValues(alpha: .45),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 0,
-                            width: box.maxWidth * l.lowPercent / scale,
-                            child: Container(
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: c.accent,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 64,
-                    child: Text(
-                      '${pct(l.lowPercent)}–${pct(l.highPercent)} %',
-                      textAlign: TextAlign.right,
-                      style: XcType.number(c),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Divider(height: Gap.m, color: c.line),
-          Row(
-            children: [
-              Expanded(
-                child: Text(verdict, style: XcType.number(c, color: tone)),
-              ),
-              Text(
-                'zusammen ${pct(gap.low)}–${pct(gap.high)} %',
-                style: XcType.number(c),
-              ),
-            ],
-          ),
         ],
       ),
     );
