@@ -2,6 +2,14 @@
 
 Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem Mac, dem tatsächlichen GIULIA-v31-Archiv, seinem redigierten Vergleichsstand und separaten synthetischen Regressionen. Eine bestandene Softwareprüfung weist genau den beschriebenen Pfad nach. Neu verbundene reale Uhren, Labortests, bestehende Garmin-Konten und fachliche Freigaben haben eigene Abnahmebedingungen.
 
+## Aktualisierung mit der privaten Mac-Version 0.28.0
+
+- Datenfehler behoben: Garmin-Sportarten wie „road_biking“, „virtual_ride“, „skate_skiing_ws“, „hiking“ blieben „unbekannt“ – bei Jan 655 Einheiten, darunter 323 Rennradfahrten (807 h). Beim ersten Start werden gespeicherte Einheiten einmal neu zugeordnet (`xc.sport.classification=v2`). Regression `garmin_sport_types_test.dart`.
+- Sollwerte und Umfang aus dem Wochenbudget (XC-UMFANG-1), Wiedereinstieg nach der Saisonpause (XC-DOSIS-SAISON), zwei lange Einheiten pro Woche (XC-WOCHE-2). Jans Woche 30.11.–6.12.: 7,9 h (vorher 6,8 h), Wochenende 2 h Skating + 1,5 h klassisch; die Ski-Dosis steigt mit jedem Skitag.
+- Neue Seite „Belastung im Überblick“ (`lib/load_analysis.dart`): Status mit Form, akut : chronisch und Umfang; Umfang und Intensität je Woche; Fitness/Ermüdung/Form; Belastungssprünge; lange Einheiten; Monotonie; Wochentabelle. Erreichbar über „Belastung“ und „Umfang“ (Analyse) sowie die Karten auf Heute.
+- Erklärtexte unter Karten und Diagrammen hinter ⓘ (`XcInfo`); die Karten zeigen nur Diagramm und Kennzahl.
+- Zyklusangepasstes Training (XC-ZYKLUS-1) mit Garmin-Zyklusdaten (`lib/garmin_cycle.dart`).
+
 ## Aktualisierung mit der privaten Mac-Version 0.27.0
 
 - Harte Reize richtig zugeordnet (XC-HIT-2): neue Familien Lauf VO₂max-Bergintervalle, Rad VO₂max, Rad- und Lauf-Schwelle. Jans 14 Tage am 28.11.: Rad VO₂max 5 × 4 min (245–275 W, 172–183 bpm; LT2 232 W / 169 bpm) am 30.11., Rad-Schwelle 3 × 10 min (215–225 W, 160–166 bpm) am 7. und 11.12.; vorher fehlte in Woche 2 jeder harte Reiz.

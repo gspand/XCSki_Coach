@@ -72,6 +72,7 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | Intensität je Woche | locker (Z1–Z2) / mittel (Z3) / hart (Z4–Z5) / ohne Puls je Woche; Sekundenpuls, sonst ganze Einheit nach Ø-Puls (Session-Methode) |
 | Weg zum Ziel (Heute) | dunkles Feld wie „Mein Ziel“: erreichbare Spanne groß, Platz 3 AK und Ziel als Kennzahlen; Rennzeit-Leiste von der Prognose nach rechts (schneller), je Hebel ein farbiges Segment (unteres Ende), schraffiert die Spanne bis zum oberen Ende, Marken für Prognose, Platz 3 AK (gestrichelt) und Ziel (Akzent); darunter eine Legende („So liest du die Leiste“: farbig = mindestens, schraffiert = zusätzlich wenn alle Hebel voll greifen, Marken) und je Hebel warum er schneller macht, Stand und Training, mit Minuten und Prozent; Urteil als Band |
 | Fähigkeits-Kacheln | je Fähigkeit eine Karte: Status-Pille (Lücke/erreicht/offen), Ist groß, Fortschrittsbalken Ist ÷ Soll in der Statusfarbe, Soll, Quelle, Fußzeile „im Plan …“; 4/3/2/1 Spalten nach Breite; Schwerpunkte und fehlende Tests als Chips |
+| `XcInfo` | ⓘ neben Titeln: Methode, Quelle und Lesehilfe auf Hover/Tippen statt Fußnote; `XcCard.source` erscheint so |
 | `PaletteScope` / `activePalette` | hält die Palette für Painter und ältere Helfer ohne `BuildContext` aktuell und baut beim Wechsel hell/dunkel alles neu auf |
 | `Period` | gemeinsamer Zeitraumfilter 4 Wochen / 12 Wochen / Saison (ab 1. Mai) |
 
