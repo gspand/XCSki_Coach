@@ -51,6 +51,8 @@ import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/user_override_context.dart';
 import '../domain/training_sessions.dart';
 import '../intelligence/workout_selection/workout_prescription.dart';
+import '../intelligence/training_need/need_types.dart';
+import '../intelligence/workout_selection/intensity_prescription.dart';
 import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import 'athlete_state_service.dart';
@@ -266,6 +268,7 @@ class CanonicalTodayService {
     // it is in the load history, and its real minutes count for the budget.
     final doneToday = _doneToday(athleteId, today, moment);
     final realIntense = realIntenseDays(athleteId, first.state, today, moment);
+    var assessmentPlanned = false;
     int counted(CoachDay d) =>
         d.day == today && doneToday > 0 ? doneToday : d.minutes;
     for (var i = 0; i < days; i++) {
@@ -435,6 +438,38 @@ class CanonicalTodayService {
           ),
         );
         continue;
+      }
+      // Diagnostik einplanen: Solange die Schwelle der Zieldisziplin
+      // unbekannt ist, ein Feldstufentest am ersten geeigneten Schneetag.
+      if (!assessmentPlanned) {
+        final test = _assessmentFor(first, availability, phase);
+        if (test != null &&
+            modalityChoiceOf?.call(athleteId, day) == null &&
+            _spacingBlock(
+                  result,
+                  phase,
+                  day: day,
+                  realIntense: realIntense,
+                ) ==
+                null) {
+          assessmentPlanned = true;
+          final decision = DailyCoachingDecision(
+            decisionDate: dayStart.toUtc(),
+            athleteId: athleteId,
+            actionType: CoachingActionType.diagnosticSession,
+            prescribedWorkout: test,
+            coachingReason:
+                'Diagnostik: Die Schwelle in ${test.modality.label} ist nicht '
+                'gemessen. Bis dahin beruhen Ski-Intensitäten auf der '
+                'HFmax-Schätzung und RPE, und die Rennprognose bleibt '
+                'eingeschränkt. Der Stufentest liefert persönliche HF-, '
+                'Laktat- und Tempobereiche.',
+            confidence: NeedConfidence.high,
+          );
+          result.add(CoachDay(day: day, phase: phase, decision: decision));
+          projected.add(_projectedSession(athleteId, day, test));
+          continue;
+        }
       }
       final specific =
           modalityChoiceOf?.call(athleteId, day) ??
@@ -890,6 +925,84 @@ class CanonicalTodayService {
           .addAll(sources);
     }
     return days;
+  }
+
+  /// Feldstufentest in der Zieldisziplin, wenn deren Schwelle unbekannt
+  /// ist und der Tag Schnee, Zeit und Phase dafür bietet. Protokoll nach
+  /// der LaLa-Planungsregel (mindestens 6 Stufen à mindestens 120 s);
+  /// individuelle Schwellen, keine festen 4 mmol/L (Faude et al. 2009,
+  /// C-LA01).
+  static WorkoutPrescription? _assessmentFor(
+    CanonicalToday first,
+    DayAvailability availability,
+    CoachPhase phase,
+  ) {
+    if (phase != CoachPhase.base &&
+        phase != CoachPhase.specific &&
+        phase != CoachPhase.open) {
+      return null;
+    }
+    final ids = first.needs.informationNeeds.map((n) => n.id).toSet();
+    final modality = ids.contains('info_skating_lt2')
+        ? XcModality.skiSkating
+        : ids.contains('info_classic_lt2')
+        ? XcModality.skiClassic
+        : null;
+    if (modality == null) return null;
+    // Nur auf tatsächlich gepflegter Verfügbarkeit (kein angenommener
+    // Schneetag) und nur bei erfasstem Training: ein Maximaltest ohne
+    // bekannte Trainingsbasis wird nicht geplant.
+    if (availability.assumption != null ||
+        first.state.dataCoverage.observedTrainingDays28d == 0) {
+      return null;
+    }
+    if (!availability.hasSnow ||
+        !availability.isModalityFeasible(modality) ||
+        availability.availableMinutes < 60) {
+      return null;
+    }
+    final steps = IntensityPrescription(
+      modality: modality,
+      targetType: IntensityTargetType.rpe,
+      zoneLabel: 'Stufentest RPE 2 → 10',
+      rationale:
+          'Mindestens 6 Stufen à mindestens 120 s (LaLa-Protokollregel); '
+          'Auswertung mit individuellen Schwellen statt fixer 4 mmol/L '
+          '(Faude et al. 2009).',
+      rpeTarget: 'RPE 2 → 10 in 6 Stufen',
+    );
+    return WorkoutPrescription(
+      id: 'assessment-step-${modality.key}',
+      title: '${modality.label} Feldstufentest (6 × 4 min)',
+      modality: modality,
+      family: WorkoutFamilyType.assessmentWorkout,
+      totalDurationMinutes: 60,
+      warmupMinutes: 15,
+      workMinutes: 30,
+      cooldownMinutes: 15,
+      structureDescription:
+          '15 min locker einlaufen. 6 Stufen × 4 min auf derselben flachen '
+          'bis leicht ansteigenden Runde, von sehr locker (RPE 2) '
+          'gleichmäßig steigend bis maximal (RPE 9–10). Nach jeder Stufe '
+          '30–60 s Pause: Laktat (Lactate Scout), HF der letzten 30 s und '
+          'Rundenzeit notieren. 15 min ausfahren. Werte in LaLa als '
+          'Stufentest ${modality.label} eintragen.',
+      workIntensity: steps,
+      recoveryIntensity: IntensityPrescription(
+        modality: modality,
+        targetType: IntensityTargetType.rpe,
+        zoneLabel: 'Pause für die Laktatprobe',
+        rationale: 'Kurze Pause; Probe innerhalb von 60 s nach Stufenende.',
+        rpeTarget: 'Stehen oder langsam rollen',
+      ),
+      intendedStimuli: const [StimulusType.threshold],
+      primaryNeedAddressed: TrainingNeedType.threshold,
+      recoveryCost: RecoveryCost.high,
+      isAssessmentWorkout: true,
+      notes: const [
+        'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
+      ],
+    );
   }
 
   static NormalizedSession _projectedSession(

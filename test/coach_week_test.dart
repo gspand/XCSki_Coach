@@ -8,6 +8,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
@@ -254,9 +255,11 @@ void main() {
     );
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 14);
+    // Diagnostiktage laufen in der Zieldisziplin; der Wunsch gilt dem Training.
     final snow = [
       for (final d in week.skip(1))
-        if (_weekday(d.day) >= 6)
+        if (_weekday(d.day) >= 6 &&
+            !(d.prescription?.isAssessmentWorkout ?? false))
           if (d.prescription?.modality case final m?
               when m == XcModality.skiClassic || m == XcModality.skiSkating)
             m,
@@ -657,6 +660,72 @@ void main() {
       ),
       isFalse,
       reason: 'ein Tag, nicht zwei',
+    );
+  });
+
+  test('an unknown ski threshold schedules one field step test on a snow day',
+      () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    snowWeekends(s);
+    for (var i = 2; i <= 26; i += 2) {
+      s.storage.saveNormalizedSession(
+        real('base$i', DateTime(2026, 11, 26 - i, 7), 45, XcModality.running),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    final tests = [
+      for (var i = 0; i < week.length; i++)
+        if (week[i].prescription?.isAssessmentWorkout ?? false) i,
+    ];
+    expect(tests, hasLength(1), reason: 'höchstens ein Test in 14 Tagen');
+    final i = tests.single;
+    expect(i, greaterThan(0), reason: 'nicht heute');
+    expect(_weekday(week[i].day), greaterThanOrEqualTo(6), reason: 'Schneetag');
+    expect(week[i].prescription!.modality, XcModality.skiSkating);
+    expect(week[i].decision!.actionType, CoachingActionType.diagnosticSession);
+    expect(week[i].isIntense, isTrue);
+    for (var j = i - 2; j <= i + 2; j++) {
+      if (j == i || j < 0 || j >= week.length) continue;
+      expect(week[j].isIntense, isFalse, reason: 'Abstand zu ${week[j].day.key}');
+    }
+  });
+
+  test('no step test without training history', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    snowWeekends(s);
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    expect(
+      week.where((d) => d.prescription?.isAssessmentWorkout ?? false),
+      isEmpty,
+    );
+  });
+
+  test('without snow no ski step test is planned', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: 90,
+            modalities: {TrainingModality.running, TrainingModality.bikeIndoor},
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    expect(
+      week.where((d) => d.prescription?.isAssessmentWorkout ?? false),
+      isEmpty,
     );
   });
 

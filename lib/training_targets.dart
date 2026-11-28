@@ -359,7 +359,9 @@ String _date(DateTime d) => '${d.day}.${d.month}.${d.year}';
 
 /// Targets of one prescription for this athlete, or null without a workout.
 TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
-  if (p == null) return null;
+  // Ein Stufentest legt seine Bereiche selbst fest; vorgegebene Zielbänder
+  // würden das Ergebnis vorwegnehmen.
+  if (p == null || p.isAssessmentWorkout) return null;
   if (p.modality == XcModality.ercolinaDoublePoling) {
     final e = _ercolina(p, refs);
     if (e != null) return e;

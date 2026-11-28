@@ -643,6 +643,8 @@ class XCAthleteStateBuilder {
     }
     final imputedDayKeys = <String>{};
     final unmeasuredTrainingDayKeys = <String>{};
+    // Je Tag die Sportarten, deren Last ohne Herzfrequenz blieb.
+    final hrMissingModalities = <String, Set<XcModality>>{};
 
     for (var i = 0; i < dayCount; i++) {
       final date = startDate.add(Duration(days: i));
@@ -673,8 +675,10 @@ class XCAthleteStateBuilder {
             dayHasTrimp = true;
             hasTrimp = true;
             imputedDayKeys.add(key);
+            hrMissingModalities.putIfAbsent(key, () => {}).add(s.modality);
           } else {
             unmeasuredTrainingDayKeys.add(key);
+            hrMissingModalities.putIfAbsent(key, () => {}).add(s.modality);
           }
           if (load.perceived.srpeLoad != null) {
             daySrpe += load.perceived.srpeLoad!;
@@ -861,6 +865,16 @@ class XCAthleteStateBuilder {
       trimpPerMinuteReference: {
         for (final e in trimpPerMinute.entries) e.key.name: e.value,
       },
+      hrMissingDaysByModality28d: () {
+        final counts = <String, int>{};
+        for (final e in hrMissingModalities.entries) {
+          if (!last28Keys.contains(e.key)) continue;
+          for (final m in e.value) {
+            counts[m.label] = (counts[m.label] ?? 0) + 1;
+          }
+        }
+        return counts;
+      }(),
     );
   }
 

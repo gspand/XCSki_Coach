@@ -190,4 +190,27 @@ void main() {
     expect(decision.actionType, isNot(CoachingActionType.restDay));
     expect(decision.prescribedWorkout, isNotNull);
   });
+
+  test('überwiegend geschätzte Last: HF-Gurt in der betroffenen Sportart', () {
+    final sessions = [
+      for (final d in [25, 22, 19]) _ercolina('ref$d', daysAgo(d), 30, hr: 140),
+      for (var d = 1; d <= 18; d += 1) _ercolina('nohr$d', daysAgo(d), 25),
+    ];
+    final state = builder.buildState(
+      athleteId: _athlete,
+      asOf: asOf,
+      sessions: sessions,
+      physiology: _physiology,
+    );
+    expect(state.trainingLoad.measuredCoverageRatio28d, lessThan(0.5));
+    expect(
+      state.trainingLoad.hrMissingDaysByModality28d[XcModality.ercolinaDoublePoling.label],
+      18,
+    );
+    final need = const TrainingNeedEngine()
+        .evaluate(state: state)
+        .informationNeeds
+        .singleWhere((n) => n.id == 'info_hr_coverage');
+    expect(need.reasons.last, contains(XcModality.ercolinaDoublePoling.label));
+  });
 }

@@ -133,6 +133,28 @@ class TrainingNeedEngine {
       );
     }
 
+    // Sensorlücke: Belastung überwiegend geschätzt statt gemessen.
+    final load = state.trainingLoad;
+    final missing = load.hrMissingDaysByModality28d.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    if (load.measuredCoverageRatio28d < 0.5 && missing.isNotEmpty) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_hr_coverage',
+          type: AssessmentNeedType.dataCoverageAssessment,
+          priority: NeedPriority.moderate,
+          reasons: [
+            'Nur ${(load.measuredCoverageRatio28d * 100).round()} % der letzten '
+                '28 Tage haben eine gemessene Belastung (Herzfrequenz).',
+            'Ohne HF: ${[for (final e in missing) '${e.key} an ${e.value} Tagen'].join(', ')}.',
+            'Empfohlen: HF-Gurt bei ${missing.first.key} koppeln, damit Last und '
+                'Intensität gemessen statt geschätzt werden.',
+          ],
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
     // -------------------------------------------------------------------------
     // 3. INFORMATION NEEDS (DIAGNOSTIK & ASSESSMENT)
     // -------------------------------------------------------------------------
