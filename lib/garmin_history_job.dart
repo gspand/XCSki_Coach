@@ -155,6 +155,26 @@ class GarminHistoryJob {
           if (_stop) rethrow;
         }
       }
+      // XC-HF-3: HR curves for activities that only have Garmin's summary.
+      var curves = 0;
+      while (!_stop) {
+        try {
+          curves += await g.loadCurves(cancelled: () => _stop, progress: _report);
+          break;
+        } on GarminFailure catch (e) {
+          if (e.status != 429 || _stop) rethrow;
+          final until =
+              DateTime.tryParse(archive.setting('retryAfter') ?? '') ??
+              DateTime.now().toUtc().add(const Duration(minutes: 15));
+          final local = until.toLocal();
+          _report(
+            'Garmin-Abruflimit erreicht – Pulskurven laden um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr weiter.',
+          );
+          while (!_stop && DateTime.now().toUtc().isBefore(until)) {
+            await Future<void>.delayed(const Duration(seconds: 5));
+          }
+        }
+      }
       if (!complete) archive.set('historyComplete', '1');
       archive.set('activityHistory', '1');
       if (compareAll) {
@@ -168,6 +188,7 @@ class GarminHistoryJob {
       _report(
         'Fertig: $activities neue Aktivitäten und $records Tageswerte abgerufen'
         '${changed == 0 ? '' : ', bei $changed Einheiten die in Garmin geänderte Sportart übernommen'}'
+        '${curves == 0 ? '' : ', bei $curves Einheiten die Pulskurve nachgeladen'}'
         '${skipped == 0 ? '' : ', $skipped bereits geladene Tage übersprungen'}'
         '${failed.isEmpty ? '' : '; nicht lesbar: ${failed.entries.map((f) => f.key == 'activity' ? '${f.value} Aktivitäten ohne gültige Dauer' : '${garminSeries[f.key] ?? f.key} an ${f.value} Tagen').join(', ')}'}.',
       );

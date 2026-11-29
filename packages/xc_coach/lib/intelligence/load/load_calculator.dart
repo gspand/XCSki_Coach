@@ -19,6 +19,7 @@ library;
 import 'dart:math' as math;
 
 import '../../domain/normalized_session.dart';
+import '../../domain/normalized_session_stream_analysis.dart';
 import '../../domain/xc_modality.dart';
 import 'load_models.dart';
 import 'stimulus_models.dart';
@@ -113,6 +114,44 @@ class LoadCalculator {
   ///
   /// Unterstützt den Abgleich zwischen geplanten Reizen ([plannedStimulusType], [plannedStimuli])
   /// und tatsächlich nachgewiesenen physiologischen Ist-Reizen.
+  /// Zone 4 (87–92 % HFmax) for at least 10 min in one session is a
+  /// threshold stimulus: the shortest threshold sessions in the literature
+  /// accumulate 10–20 min near LT2 (e.g. 4 × 4 min at 85–95 % HFmax, Helgerud
+  /// et al. 2007; Seiler 2010).
+  static const thresholdZoneSeconds = 600;
+
+  /// Sessions with only mean and peak HR (most of a multi-year Garmin
+  /// history): an interval or tempo session reaches ≥ 92 % HFmax at its
+  /// peak – about LT2 (Seiler 2010: LT2 ≈ 87–92 % HFmax; Jan's lab tests
+  /// 2021/22: 89–92 %) – with a mean of ≥ 78 % HFmax over 20–180 min. An
+  /// easy session stays below one of the two; a single hill sprint in a
+  /// long easy ride keeps the mean low. Peaks above HFmax + 5 are sensor
+  /// artefacts and do not count. A screening rule, not a measurement:
+  /// confidence 0.6, only with an individual HFmax and only when the
+  /// session has no zones or HR curve. Validated against the sessions with
+  /// HR curves in the replay (test/audit/real_intensity_diagnosis_test.dart).
+  static bool _summaryThreshold({
+    required Map<String, int> zones,
+    required double? hrMean,
+    required int? hrPeak,
+    required double durationMin,
+    required double maxHeartRate,
+    required bool allowed,
+  }) =>
+      allowed &&
+      zones.isEmpty &&
+      hrMean != null &&
+      hrPeak != null &&
+      hrPeak <= maxHeartRate + 5 &&
+      hrPeak >= summaryPeakShare * maxHeartRate &&
+      hrMean >= summaryMeanShare * maxHeartRate &&
+      hrMean < .85 * maxHeartRate &&
+      durationMin >= 20 &&
+      durationMin <= 180;
+
+  static const summaryPeakShare = .92;
+  static const summaryMeanShare = .78;
+
   StimulusLedger calculateStimuli(
     NormalizedSession session, {
     AthletePhysiology physiology = const AthletePhysiology(),
@@ -133,7 +172,21 @@ class LoadCalculator {
         session.externalMetrics.averagePowerWatt;
     final intervalWatt = session.externalMetrics.intervalAveragePowerWatt;
     final effectiveWatt = intervalWatt ?? sessionWatt;
-    final zones = session.internalMetrics.timeInHrZonesSeconds;
+    // Time in zones: the recording's own zones, else derived from the HR
+    // histogram of the stream (same Olympiatoppen I1–I5 bounds) – but only
+    // against an individual HFmax. Before, sessions without provider zones
+    // (Garmin history, Strava streams) never showed a hard stimulus: a
+    // 5 × 4 min interval session has a mean HR far below 85 % HFmax, and
+    // the replay of five years of real data found no hard day at all
+    // (29.11.2026). Time in zone is the accepted session measure of
+    // intensity (Seiler & Kjerland 2006; Sylta et al. 2014).
+    final providerZones = session.internalMetrics.timeInHrZonesSeconds;
+    final zones = providerZones.isNotEmpty || !allowGenericHeartRateReference
+        ? providerZones
+        : heartRateZonesFromStreamFeatures(
+            session.rawMetadata[normalizedStreamFeaturesKey],
+            maxHeartRateBpm: physiology.maxHeartRateBpm.round(),
+          );
     final classifiedZoneSeconds = zones.values.fold<int>(
       0,
       (sum, value) => sum + value,
@@ -335,17 +388,46 @@ class LoadCalculator {
           complianceRate: 1.0,
         ),
       );
-    } else if (allowGenericHeartRateReference &&
-        hrMean != null &&
-        hrMean >= physiology.maxHeartRateBpm * 0.85) {
-      // Hohe mittlere HF ohne Z5-Akkumulation = Schwellenbelastung / Tempodauer, kein VO2max!
+    } else if (_summaryThreshold(
+      zones: zones,
+      hrMean: hrMean,
+      hrPeak: session.internalMetrics.peakHeartRateBpm,
+      durationMin: durationMin,
+      maxHeartRate: physiology.maxHeartRateBpm,
+      allowed: allowGenericHeartRateReference,
+    )) {
       stimuli.add(
         TrainingStimulus(
           type: StimulusType.threshold,
           modality: modality,
           technique: session.technique,
           evidence:
-              'Hohe mittlere HF (Ø ${hrMean.toStringAsFixed(0)} bpm / ${(hrMean / physiology.maxHeartRateBpm * 100).toStringAsFixed(0)}% HRmax) ohne Z5-Intervallnachweis indiziert Schwellen-/Tempobelastung',
+              'Geschätzt aus Mittel- und Spitzen-HF (Ø ${hrMean!.toStringAsFixed(0)}, '
+              'max ${session.internalMetrics.peakHeartRateBpm} bpm): Die Einheit '
+              'hatte Abschnitte im Schwellenbereich; keine HF-Kurve vorhanden',
+          sources: const {StimulusEvidenceSource.heartRate},
+          confidence: 0.6,
+          primaryEnergySystem: 'aerobic_glycolytic_threshold',
+          origin: plannedStimulusType == StimulusType.threshold
+              ? StimulusOrigin.verified
+              : StimulusOrigin.observed,
+          plannedType: plannedStimulusType,
+          complianceRate: 1.0,
+        ),
+      );
+    } else if ((zones['z4'] ?? 0) >= thresholdZoneSeconds ||
+        (allowGenericHeartRateReference &&
+            hrMean != null &&
+            hrMean >= physiology.maxHeartRateBpm * 0.85)) {
+      // Hohe mittlere HF ohne Z5-Akkumulation = Schwellenbelastung / Tempodauer, kein VO2max!
+      stimuli.add(
+        TrainingStimulus(
+          type: StimulusType.threshold,
+          modality: modality,
+          technique: session.technique,
+          evidence: (zones['z4'] ?? 0) >= thresholdZoneSeconds
+              ? '${((zones['z4'] ?? 0) / 60).toStringAsFixed(0)} min in Zone 4 (87–92 % HFmax, Schwellenbereich)'
+              : 'Hohe mittlere HF (Ø ${hrMean!.toStringAsFixed(0)} bpm / ${(hrMean / physiology.maxHeartRateBpm * 100).toStringAsFixed(0)}% HRmax) ohne Z5-Intervallnachweis indiziert Schwellen-/Tempobelastung',
           sources: const {StimulusEvidenceSource.heartRate},
           confidence: 0.85,
           primaryEnergySystem: 'aerobic_glycolytic_threshold',

@@ -71,6 +71,7 @@ class GiuliaDatabase {
     _migrate();
     _createEligibleViews();
     _backfillNormalizedSessionAnalysis();
+    _backfillGarminSampleFeatures();
   }
 
   // Connection-local read models also work on immutable archives. Keep the
@@ -243,6 +244,45 @@ class GiuliaDatabase {
             [jsonEncode(decoded), row['id']],
           );
         }
+      }
+      raw.execute('COMMIT');
+    } catch (_) {
+      raw.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// Garmin sessions whose analysis projection was built before the HR
+  /// samples of the FIT import were read: rebuilt once from the full JSON.
+  /// Checked rows get an empty feature map, so the next start skips them.
+  void _backfillGarminSampleFeatures() {
+    if (version < 26) return;
+    final rows = raw.select(
+      '''SELECT id, data_json FROM normalized_session_record
+          WHERE analysis_json IS NOT NULL
+            AND json_extract(analysis_json, '\$.source') = 'garmin'
+            AND json_type(analysis_json, '\$.rawMetadata.streamFeatures')
+                IS NULL''',
+    );
+    if (rows.isEmpty) return;
+    raw.execute('BEGIN IMMEDIATE');
+    try {
+      for (final row in rows) {
+        final decoded = jsonDecode(row['data_json'] as String);
+        if (decoded is! Map<String, dynamic>) continue;
+        final compact = compactNormalizedSessionForAnalysis(decoded);
+        final metadata = compact['rawMetadata'];
+        final map = metadata is Map
+            ? <String, dynamic>{
+                for (final e in metadata.entries) e.key.toString(): e.value,
+              }
+            : <String, dynamic>{};
+        map.putIfAbsent(normalizedStreamFeaturesKey, () => <String, dynamic>{});
+        compact['rawMetadata'] = map;
+        raw.execute(
+          'UPDATE normalized_session_record SET analysis_json = ? WHERE id = ?',
+          [jsonEncode(compact), row['id']],
+        );
       }
       raw.execute('COMMIT');
     } catch (_) {

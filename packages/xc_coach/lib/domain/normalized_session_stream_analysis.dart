@@ -38,8 +38,12 @@ Map<String, dynamic> compactNormalizedSessionForAnalysis(
   };
   // Full provider payload stays in data_json. Avoid decoding GPS tracks
   // from multi-year Garmin history on each recommendation.
-  metadata.remove('garmin');
-  final streams = metadata.remove('streams');
+  final garmin = metadata.remove('garmin');
+  // Strava keeps streams as arrays; Garmin (FIT import) keeps samples with
+  // an ISO timestamp. Both give the same HR histogram – before, the Garmin
+  // samples were dropped here and no Garmin session had time in zones
+  // (replay with real data, 29.11.2026).
+  final streams = metadata.remove('streams') ?? garminSampleStreams(garmin);
   if (streams is Map) {
     final movingTimeSeconds =
         (source['movingTimeSeconds'] as num?)?.toInt() ?? 0;
@@ -53,6 +57,37 @@ Map<String, dynamic> compactNormalizedSessionForAnalysis(
   }
   compact['rawMetadata'] = metadata;
   return compact;
+}
+
+/// Strava-like streams (`time` in s from the start, `heartrate`, `watts`)
+/// from the samples of a Garmin import; null without heart rate.
+Map<String, dynamic>? garminSampleStreams(Object? garmin) {
+  if (garmin is! Map) return null;
+  final samples = garmin['samples'];
+  if (samples is! List || samples.isEmpty) return null;
+  DateTime? first;
+  final time = <double>[], heartRate = <double>[], watts = <double>[];
+  var withHeartRate = 0, withPower = 0;
+  for (final x in samples) {
+    if (x is! Map) continue;
+    final stamp = x['timestamp'];
+    final t = stamp is String ? DateTime.tryParse(stamp) : null;
+    if (t == null) continue;
+    first ??= t;
+    time.add(t.difference(first).inMilliseconds / 1000);
+    final hr = (x['heartRate'] as num?)?.toDouble() ?? 0;
+    final w = (x['power'] as num?)?.toDouble() ?? 0;
+    if (hr > 0) withHeartRate++;
+    if (w > 0) withPower++;
+    heartRate.add(hr);
+    watts.add(w);
+  }
+  if (withHeartRate < 2) return null;
+  return {
+    'time': time,
+    'heartrate': heartRate,
+    if (withPower > 0) 'watts': watts,
+  };
 }
 
 /// Extracts a compact heart-rate time histogram and observed peak power.

@@ -1,8 +1,13 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+// ignore: depend_on_referenced_packages
+import 'package:fit_sdk/fit_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -53,6 +58,8 @@ void main() {
             'userProfileId': 41,
             'bodyBatteryMostRecentValue': 82,
           };
+        } else if (p == '/download-service/files/activity/12') {
+          return http.Response.bytes(intervalFit(), 200);
         } else if (p.endsWith('/activities')) {
           body = [activity];
         } else if (p == '/wellness-service/wellness/dailySleepData/Testkonto') {
@@ -198,4 +205,50 @@ void main() {
       isEmpty,
     );
   });
+  test('HR curves of summary-only activities are loaded once (XC-HF-3)', () async {
+    final g = connection(karina);
+    await g.identifySession(date);
+    g.bind();
+    activity['maxHR'] = 186;
+    await g.sync(start: date, end: date, extended: false);
+    expect(await g.loadCurves(), 1);
+    final s = store.storage.loadNormalizedSessions(karina).single;
+    final zones = heartRateZonesFromStreamFeatures(
+      s.rawMetadata[normalizedStreamFeaturesKey],
+      maxHeartRateBpm: 196,
+    );
+    expect((zones['z5'] ?? 0) ~/ 60, 9);
+    paths.clear();
+    expect(await g.loadCurves(), 0);
+    expect(paths, isEmpty, reason: 'nothing fetched twice');
+  });
+}
+
+/// 10 min at 130 bpm and 10 min at 185 bpm, one record per second.
+Uint8List intervalFit() {
+  final e = Encode()..open();
+  void write(Mesg m) {
+    e.writeMesgDefinition(MesgDefinition.fromMesg(m));
+    e.writeMesg(m);
+  }
+
+  int at(int s) =>
+      DateTime.utc(2026, 11, 26, 6).millisecondsSinceEpoch ~/ 1000 +
+      s -
+      631065600;
+  write(
+    FileIdMesg()
+      ..setFieldValue(FileIdMesg.fieldType, 4)
+      ..setFieldValue(FileIdMesg.fieldManufacturer, Manufacturer.garmin)
+      ..setFieldValue(FileIdMesg.fieldProduct, 1)
+      ..setFieldValue(FileIdMesg.fieldTimeCreated, at(0)),
+  );
+  for (var s = 0; s < 1200; s++) {
+    write(
+      RecordMesg()
+        ..setFieldValue(RecordMesg.fieldTimestamp, at(s))
+        ..setFieldValue(RecordMesg.fieldHeartRate, s < 600 ? 130 : 185),
+    );
+  }
+  return e.close();
 }
