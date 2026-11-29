@@ -444,6 +444,7 @@ class AthleteStateService {
         TrainingModality.bikeIndoor ||
         TrainingModality.bikeOutdoor => XcModality.cycling,
         TrainingModality.running => XcModality.running,
+        TrainingModality.rollerSki => XcModality.rollerSkiSkating,
       };
 
   XcModality _mapDiagnosticSport(DiagnosticSport sport) => switch (sport) {

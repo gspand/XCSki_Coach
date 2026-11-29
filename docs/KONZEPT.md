@@ -138,16 +138,18 @@ Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intens
 
 | Platz | Schnee | Rollski | Ercolina | Laufen / Skigang | Rad |
 |---|---|---|---|---|---|
-| Locker | Skating/Klassisch Grundlage 90–180 | Rollski Grundlage 45–120 | Doppelstock Grundlage | Lauf locker 30–75 | Rad locker 45–120 |
-| Lang | Skating/Klassisch lang 120–240 | Rollski lang 120–180 | – | – | Rad lang 120–240 (nur ohne Ski) |
-| Schwelle | 3 × 10, 4 × 8 (Skating), 4 × 6 (Klassisch) | 4 × 8, 5 × 6 | EB-Protokolle | Skigang bergauf 5 × 6, Lauf 4 × 6 | 3 × 10 |
+| Locker | Skating/Klassisch Grundlage 90–180 | Rollski Grundlage 45–90 | Doppelstock Grundlage | Lauf locker 30–75 | Rad locker 45–120 |
+| Lang | Skating/Klassisch lang 120–240 | Rollski lang 105–150 | – | – | Rad lang 120–240 (nur ohne Ski) |
+| Schwelle | 3 × 10, 4 × 8 (Skating), 4 × 6 (Klassisch) | 4 × 8, 3 × 12 | EB-Protokolle | Skigang bergauf 5 × 6, Lauf 4 × 6 | 3 × 10 |
 | VO₂max | 4 × 4, 5 × 4 | 5 × 4 bergauf | VO₂-Protokolle | Skigang/Bergintervalle 4–5 × 4 | 5 × 4 |
-| Renntempo | 3 × 15 min im Zieltempo (spezifische Phase) | 3 × 12 | – | – | – |
+| Renntempo | 3 × 15 min im Zieltempo (spezifische Phase) | 3 × 15 | – | – | – |
 | Technik | Saisonstart, Gangwechsel (XC15–18) | Technik Rollski | Technik Doppelstock | – | – |
 | Kraft | Maximalkraft Oberkörper/Rumpf 2 × pro Woche (4–5 × 4–6 Wdh. schwer), Stabi (RG01) | | | | |
 | Test | Feldstufentest Skating mit Laktat | Rollski-Stufentest | Ercolina-Stufen | | Radstufentest |
 
 Neu gegenüber dem bisherigen Katalog: Rollski (Skating, Klassisch, Doppelstock) für locker, lang, Schwelle, VO₂max und Technik; Skigang/Imitation als skispezifischer harter Reiz ohne Schnee; Renntempo; Maximalkraft als eigene Einheit neben Stabi. Rollski wird in der Verfügbarkeit als eigene Sportart angeboten.
+
+Stand der Umsetzung (XC-KAT-1): Rollski Skating und Klassisch (Grundlage, lang, Schwelle 4 × 8 / 3 × 12, VO₂max 5 × 4 bergauf), Skigang-Schwelle 5 × 6 min bergauf und Renntempo 3 × 15 min (Schnee und Rollski) sind im Katalog. Renntempo ist nur in den letzten acht Wochen bis fünf Tage vor dem Rennen wählbar und kommt dann höchstens einmal in sechs Tagen auf einen Schwellenplatz. Doppelstock auf Rollski bleibt bei Ercolina und den Doppelstock-Teilen der Klassik-Einheiten; der Rollski-Stufentest folgt mit der Validierung.
 
 ## 5. Validierung
 

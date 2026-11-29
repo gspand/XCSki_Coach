@@ -92,7 +92,8 @@ enum TrainingModality {
   bikeOutdoor('cycling', 'Rad draußen', maxMinutes: 360),
   skiSkating('langlauf', 'Langlauf Skating', maxMinutes: 300),
   skiClassic('langlauf', 'Langlauf klassisch', maxMinutes: 300),
-  running('running', 'Laufen', maxMinutes: 90);
+  running('running', 'Laufen', maxMinutes: 90),
+  rollerSki('langlauf', 'Rollski', maxMinutes: 180);
 
   const TrainingModality(this.sportKey, this.label, {required this.maxMinutes});
 
@@ -315,7 +316,9 @@ class PlanningPolicy {
             : skiGoal
             ? 0.7
             : 0.5,
-      TrainingModality.skiSkating || TrainingModality.skiClassic => 0.7,
+      TrainingModality.skiSkating ||
+      TrainingModality.skiClassic ||
+      TrainingModality.rollerSki => 0.7,
       TrainingModality.running => skiGoal ? 0.6 : 0.5,
       TrainingModality.bikeIndoor || TrainingModality.bikeOutdoor => 0.5,
     };

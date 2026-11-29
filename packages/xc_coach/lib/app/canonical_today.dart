@@ -1820,6 +1820,10 @@ class CanonicalTodayService {
           TrainingModality.running => {XcModality.running},
           TrainingModality.bikeIndoor ||
           TrainingModality.bikeOutdoor => {XcModality.cycling},
+          TrainingModality.rollerSki => {
+            XcModality.rollerSkiSkating,
+            XcModality.rollerSkiClassic,
+          },
         },
     };
     final fromProfile = dayDef == null
@@ -1947,6 +1951,7 @@ class CanonicalTodayService {
                 : TrainingEnvironment.outdoorTrailOrRoad),
       hasSnow: hasSnow,
       hasErcolina: hasErcolina,
+      hasRollerSki: allowed.any((m) => m.isRollerSkiing),
     );
   }
 

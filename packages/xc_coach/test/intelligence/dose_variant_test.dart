@@ -212,25 +212,33 @@ void main() {
       expect(variantsOf(XcModality.cycling).toSet(), {45, 55, 60, 90, 120, 150});
     });
 
-    test('10. Rollski hat keine Familie — CONTENT_GAP_ROLLERSKI', () {
+    test('10. Rollski ist verschreibbar, ab der Einstiegsdosis', () {
       for (final modality in [
         XcModality.rollerSkiSkating,
         XcModality.rollerSkiClassic,
-        XcModality.rollerSkiDoublePoling,
       ]) {
+        final minutes = variantsOf(modality);
+        // Die kürzeste Einheit passt in die Einstiegsdosis (45 min), damit
+        // ein Athlet ohne Rollski-Historie überhaupt beginnen kann.
         expect(
-          variantsOf(modality),
-          isEmpty,
-          reason:
-              '${modality.name} ist nicht verschreibbar, obwohl es im '
-              'Sommer die spezifischste Modalitaet waere. '
-              'CONTENT_GAP_ROLLERSKI.',
+          minutes.reduce((a, b) => a < b ? a : b),
+          ModalityDoseModel.entryMinutesFor(modality),
         );
-        // Die Einstiegsdosis ist eine Eigenschaft der Belastungsart, nicht
-        // des Katalogs: Rollski hat eine (45), aber keine Einheit, die man
-        // darunter verschreiben koennte. Genau das ist die Luecke.
-        expect(ModalityDoseModel.entryMinutesFor(modality), greaterThan(0));
+        for (final f in WorkoutFamily.standardFamilies.where(
+          (f) => f.modality == modality,
+        )) {
+          for (final v in f.allowedVariants) {
+            expect(
+              v.structureDescription,
+              contains('Helm'),
+              reason: '${v.name}: Rollski ohne Sicherheitshinweis',
+            );
+          }
+        }
       }
+      // Doppelstock auf Rollski bleibt ohne eigene Familie: Ercolina und
+      // Doppelstock-Teile der Klassik-Einheiten decken ihn ab.
+      expect(variantsOf(XcModality.rollerSkiDoublePoling), isEmpty);
     });
 
     // -----------------------------------------------------------------------

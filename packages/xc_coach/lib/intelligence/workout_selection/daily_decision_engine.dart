@@ -414,8 +414,18 @@ class DailyDecisionEngine {
     // -------------------------------------------------------------------------
     final candidates = <WorkoutCandidate>[];
 
+    // Renntempo gehört in die wettkampfspezifische Phase: die letzten acht
+    // Wochen vor dem Rennen, nicht in die Woche direkt davor (Konzept,
+    // Abschnitt 4; Trainingspraxis).
+    final daysToRace = state.goal?.daysUntilGoal(asOf: asOf);
+    final racePaceWindow =
+        daysToRace != null && daysToRace >= 5 && daysToRace <= 56;
     for (final family in WorkoutFamily.standardFamilies) {
       if (family.type == WorkoutFamilyType.activeRecovery) continue;
+      if (family.primaryStimulus == StimulusType.raceSpecific &&
+          !racePaceWindow) {
+        continue;
+      }
 
       // Zwei getrennte Obergrenzen: wie viel Zeit da ist, und was diese
       // Modalitaet fuer diesen Athleten derzeit hergibt. Beide sind Grenzen,
@@ -860,6 +870,13 @@ class DailyDecisionEngine {
     final raceModality =
         state.goal?.modality ?? habitual ?? XcModality.skiSkating;
 
+    final race = state.stimulusHistory.entries[StimulusType.raceSpecific];
+    final lastRace = [
+      race?.lastObservedAt,
+      race?.lastPlannedAt,
+    ].nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final racePaceDue =
+        lastRace == null || asOf.difference(lastRace).inDays >= 6;
     for (final candidate in candidates.where((c) => !c.isRejected)) {
       final p = candidate.prescription;
       var score = 0.0;
@@ -1003,6 +1020,17 @@ class DailyDecisionEngine {
         // schon in der angepassten Dauer und braucht keine zweite Zeile.
         matchReasons.add(
           'Belastbarkeit für ${p.modality.label} derzeit nicht beurteilbar',
+        );
+      }
+
+      // E4. Renntempo in der wettkampfspezifischen Phase (Kandidat nur im
+      // Fenster, siehe oben): einmal pro Woche vor der reinen Schwelle,
+      // sonst Schwelle und VO₂max wie gewohnt (Trainingspraxis).
+      if (p.intendedStimuli.first == StimulusType.raceSpecific &&
+          racePaceDue) {
+        score += 12.0;
+        matchReasons.add(
+          'Noch $daysToRace Tage bis zum Rennen: Renntempo in der Renntechnik üben',
         );
       }
 
