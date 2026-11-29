@@ -42,6 +42,12 @@ class _Day {
   String coachRule = '';
   ObjectiveRecoveryStatus recovery = ObjectiveRecoveryStatus.unknown;
   double? hrv; // night ending this day, ms
+  // XC-HART-1: the week's prescription (set on Mondays) and whether the
+  // day's slot was hard although the day came out easy, with the reason.
+  String weekLabel = '';
+  int weekHard = 0;
+  bool slotHard = false;
+  String easyReason = '';
   bool get actualIntense => actualHardSeconds >= 600;
   bool get actualTrained => actualMinutes >= 20;
 }
@@ -210,7 +216,23 @@ List<_Day> _replay({
       ..coachRule = _rule(c.reason)
       ..recovery =
           c.objectiveRecovery?.status ?? ObjectiveRecoveryStatus.unknown
-      ..hrv = hrvOf[d];
+      ..hrv = hrvOf[d]
+      ..slotHard = c.slot?.kind.isHard ?? false;
+    if (r.slotHard && !c.isIntense) {
+      r.easyReason =
+          c.objectiveRecovery?.status == ObjectiveRecoveryStatus.strained ||
+              c.objectiveRecovery?.status == ObjectiveRecoveryStatus.severe
+          ? 'Erholungswerte'
+          : c.reason.length > 60
+          ? c.reason.substring(0, 60)
+          : c.reason;
+    }
+    if (DateTime(d.year, d.month, d.day).weekday == 1) {
+      final v = s.today.weekVolume(athlete, d, now: morning);
+      r
+        ..weekLabel = v.label
+        ..weekHard = v.hardSessions;
+    }
     r.actualMinutes = 0;
   }
   // What was actually done, from the same eligible sessions.
@@ -292,6 +314,39 @@ String _report(
     '- Wochenumfang echt Ø ${mean(actual).round()} min '
     '(min ${actual.reduce(math.min)}, max ${actual.reduce(math.max)}), '
     'Coach Ø ${mean(coach).round()} min',
+  );
+  // XC-HART-1: distribution of proposed hard days per week, by the
+  // week's prescription; and why hard slots came out easy.
+  final byLabel = <String, List<(int, int)>>{};
+  for (final w in weeks) {
+    if (w.first.weekLabel.isEmpty) continue;
+    byLabel.putIfAbsent(w.first.weekLabel, () => []).add((
+      w.where((d) => d.coachIntense).length,
+      w.first.weekHard,
+    ));
+  }
+  for (final e in byLabel.entries) {
+    final ws = e.value;
+    String share(bool Function(int) f) =>
+        '${(100 * ws.where((x) => f(x.$1)).length / ws.length).round()} %';
+    b.writeln(
+      '- ${e.key} (${ws.length} Wochen, Vorgabe Ø '
+      '${mean([for (final x in ws) x.$2]).toStringAsFixed(2)} hart): '
+      'Coach 0 hart ${share((h) => h == 0)}, 1 ${share((h) => h == 1)}, '
+      '2 ${share((h) => h == 2)}, 3+ ${share((h) => h >= 3)}',
+    );
+  }
+  final turned = <String, int>{};
+  for (final d in days.where((d) => d.slotHard && !d.coachIntense)) {
+    turned[d.easyReason] = (turned[d.easyReason] ?? 0) + 1;
+  }
+  final top = turned.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  b.writeln(
+    '- Harte Plätze, die locker wurden: '
+    '${turned.values.fold(0, (a, c) => a + c)} von '
+    '${days.where((d) => d.slotHard).length}; '
+    '${top.take(4).map((e) => '«${e.key}» ${e.value}').join('; ')}',
   );
   b.writeln(
     '- Harte Tage/Woche echt Ø ${mean([for (final w in weeks) w.where((d) => d.actualIntense).length]).toStringAsFixed(2)}, '
