@@ -366,6 +366,99 @@ void main() {
     expect(s.chosenModality(_jan, saturday), isNull);
   });
 
+  group('XC-WAHL-1: a sport chosen for a rest day is planned', () {
+    test('today, when the week rules made it a rest day', () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      noRamp(s);
+      snowWeekends(s);
+      // Six training days in a row: the coach plans today as rest
+      // (XC-WOCHE-1).
+      for (var i = 1; i <= 6; i++) {
+        final start = DateTime(2026, 11, 26 - i, 9);
+        s.storage.saveNormalizedSession(
+          NormalizedSession(
+            id: 'run$i',
+            athleteId: _jan,
+            source: NormalizedSessionSource.manual,
+            sourceId: 'run$i',
+            startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+            durationSeconds: 45 * 60,
+            movingTimeSeconds: 45 * 60,
+            modality: XcModality.running,
+            isIndoor: false,
+            title: 'Lauf $i',
+          ),
+          nowUtcUs: now.microsecondsSinceEpoch,
+        );
+      }
+      s.today.invalidate(_jan);
+      final before = s.today.of(_jan, now: now).decision;
+      expect(before.prescribedWorkout, isNull);
+      expect(before.actionType, CoachingActionType.restDay);
+      final options = s.today.alternatives(_jan, today, now: now);
+      expect(options, isNotEmpty);
+      final cycling = options
+          .where((o) => o.prescribedWorkout!.modality == XcModality.cycling)
+          .firstOrNull;
+      expect(cycling, isNotNull);
+      s.chooseModality(_jan, today, XcModality.cycling);
+      final after = s.today.of(_jan, now: now).decision;
+      expect(after.prescribedWorkout?.modality, XcModality.cycling);
+      expect(
+        s.today.week(_jan, now: now).first.prescription?.modality,
+        XcModality.cycling,
+      );
+      s.chooseModality(_jan, today, null);
+      expect(s.today.of(_jan, now: now).decision.prescribedWorkout, isNull);
+    });
+
+    test('a rest day of the availability, today and in the outlook', () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      noRamp(s);
+      final restWeekday = today.addDays(2);
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: 90,
+              restDay:
+                  weekday == now.weekday ||
+                  weekday == now.add(const Duration(days: 2)).weekday,
+              modalities: {
+                TrainingModality.bikeIndoor,
+                TrainingModality.running,
+              },
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: _jan,
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      expect(s.today.of(_jan, now: now).decision.prescribedWorkout, isNull);
+      for (final d in [today, restWeekday]) {
+        final options = s.today.alternatives(_jan, d, now: now);
+        expect(options, isNotEmpty, reason: d.key);
+        s.chooseModality(_jan, d, XcModality.cycling);
+      }
+      expect(
+        s.today.of(_jan, now: now).decision.prescribedWorkout?.modality,
+        XcModality.cycling,
+      );
+      final week = s.today.week(_jan, now: now);
+      for (final d in [today, restWeekday]) {
+        expect(
+          week.firstWhere((p) => p.day == d).prescription?.modality,
+          XcModality.cycling,
+          reason: d.key,
+        );
+      }
+    });
+  });
+
   test('with a wish for classic, snow days are mostly classic', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

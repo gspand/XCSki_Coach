@@ -495,7 +495,8 @@ class CanonicalTodayService {
           .availabilityOf(athleteId)
           ?.weekday(DateTime(day.year, day.month, day.day).weekday);
       if ((weekdayDef?.restDay ?? false) &&
-          dayOverrideOf?.call(athleteId, day) == null) {
+          dayOverrideOf?.call(athleteId, day) == null &&
+          modalityChoiceOf?.call(athleteId, day) == null) {
         result.add(
           CoachDay(
             day: day,
@@ -676,6 +677,69 @@ class CanonicalTodayService {
     String? info,
   })
   _limitDay({
+    required String athleteId,
+    required CalendarDay day,
+    required CalendarDay today,
+    required DateTime dayStartUtc,
+    required CoachPhase phase,
+    required CalendarDay? raceDay,
+    required int index,
+    required int horizon,
+    required List<CoachDay> planned,
+    required int Function(CoachDay) counted,
+    required List<({int minutes, bool specific, bool long})> recent,
+    required Map<CalendarDay, int> realBefore,
+  }) {
+    final limits = _weekLimits(
+      athleteId: athleteId,
+      day: day,
+      today: today,
+      dayStartUtc: dayStartUtc,
+      phase: phase,
+      raceDay: raceDay,
+      index: index,
+      horizon: horizon,
+      planned: planned,
+      counted: counted,
+      recent: recent,
+      realBefore: realBefore,
+    );
+    // XC-WAHL-1: the athlete chose a sport for a day the week limits made a
+    // rest day («Alternatives Training» on «Ruhetag»). The choice is
+    // explicit and wins for this day: it is planned with the same
+    // availability the sheet showed its suggestions with, the following
+    // days count it against the budget. Before, the choice was saved but
+    // the day stayed «Ruhetag» (Jan, 29.11.2026).
+    final choice = modalityChoiceOf?.call(athleteId, day);
+    final restByLimits =
+        limits.restNote != null ||
+        limits.availability.availableMinutes < chosenMinimumMinutes;
+    if (choice == null || !restByLimits) return limits;
+    return (
+      availability: _availabilityOf(athleteId, day, dayStartUtc),
+      restNote: null,
+      limitNote: null,
+      info:
+          'Deine Wahl: ${choice.label} statt Ruhetag. Die folgenden Tage '
+          'rechnen mit dieser Einheit.',
+    );
+  }
+
+  /// Shortest session a chosen day is planned with (XC-WAHL-1).
+  static const chosenMinimumMinutes = 30;
+
+  /// A rest day of the weekly availability has no time; a sport chosen for
+  /// it gets the 60 minutes a day without a definition has.
+  static int _minutesForChoice(int minutes) =>
+      minutes < chosenMinimumMinutes ? 60 : minutes;
+
+  ({
+    DayAvailability availability,
+    String? restNote,
+    String? limitNote,
+    String? info,
+  })
+  _weekLimits({
     required String athleteId,
     required CalendarDay day,
     required CalendarDay today,
@@ -1271,6 +1335,7 @@ class CanonicalTodayService {
     );
     final needs = needEngine.evaluate(state: state);
     final base = _availabilityOf(athleteId, day, asOf, ignoreChoice: true);
+    final baseMinutes = _minutesForChoice(base.availableMinutes);
     final options = <XcModality>{
       ...base.allowedModalities.where(
         (m) => !(m.isSkiing && !m.isErcolina) && !m.isRollerSkiing,
@@ -1290,8 +1355,8 @@ class CanonicalTodayService {
       final availability = DayAvailability(
         date: asOf,
         availableMinutes: minutes != null && minutes >= 30
-            ? math.min(minutes, base.availableMinutes)
-            : base.availableMinutes,
+            ? math.min(minutes, baseMinutes)
+            : baseMinutes,
         allowedModalities: {...options},
         environment: TrainingEnvironment.outdoorTrailOrRoad,
         hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
@@ -2077,11 +2142,13 @@ class CanonicalTodayService {
         ..clear()
         ..addAll(exception.modalities);
     }
+    var chosen = false;
     if (!ignoreChoice) {
       if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
         allowed
           ..clear()
           ..add(choice);
+        chosen = true;
       }
     }
     final hasSnow =
@@ -2124,8 +2191,12 @@ class CanonicalTodayService {
     ];
     return DayAvailability(
       date: nowUtc,
-      targetMinutes: target,
-      availableMinutes: exception?.minutes ?? dayDef?.minutes ?? assumed,
+      targetMinutes: chosen && target != null && target < chosenMinimumMinutes
+          ? null
+          : target,
+      availableMinutes: chosen
+          ? _minutesForChoice(exception?.minutes ?? dayDef?.minutes ?? assumed)
+          : exception?.minutes ?? dayDef?.minutes ?? assumed,
       assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
       minuteCaps: _minuteCaps(athleteId, dayDef?.modalities),
