@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -250,10 +249,13 @@ ThemeData xcTheme({bool dark = false}) {
   );
 }
 
-void _initializeCoachArchive((String, String?, bool) paths) {
-  initializeArchive(paths.$1, paths.$2, withPrivateProfiles: paths.$3);
+void _createEmptyArchive(String path) {
+  initializeArchive(path, null, withPrivateProfiles: false);
 }
 
+/// Öffnet das Archiv auf dem Gerät. Beim ersten Start legt es ein leeres an,
+/// und die Einrichtung erstellt das eigene Profil. Danach geht es direkt in
+/// die App.
 class ArchiveStart extends StatefulWidget {
   const ArchiveStart({super.key});
   @override
@@ -262,9 +264,7 @@ class ArchiveStart extends StatefulWidget {
 
 class _ArchiveStartState extends State<ArchiveStart> {
   CoachStore? store;
-  bool busy = true;
   String? error;
-  late String path;
 
   @override
   void initState() {
@@ -272,43 +272,19 @@ class _ArchiveStartState extends State<ArchiveStart> {
     open();
   }
 
-  Future<void> open({
-    bool create = false,
-    bool import = false,
-    bool fresh = false,
-  }) async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
+  Future<void> open() async {
+    setState(() => error = null);
     try {
       final directory = await getApplicationSupportDirectory();
       await directory.create(recursive: true);
-      path = '${directory.path}/xc-coach.db';
-      if (create || import || fresh) {
-        final file = import
-            ? await openFile(
-                acceptedTypeGroups: const [
-                  XTypeGroup(
-                    label: 'GIULIA-Archiv',
-                    extensions: ['db', 'sqlite', 'sqlite3'],
-                    uniformTypeIdentifiers: ['public.data'],
-                  ),
-                ],
-              )
-            : null;
-        if (import && file == null) return;
-        final destination = path;
-        final source = file?.path;
-        await compute(_initializeCoachArchive, (destination, source, !fresh));
+      final path = '${directory.path}/xc-coach.db';
+      if (!File(path).existsSync()) {
+        await compute(_createEmptyArchive, path);
       }
-      if (File(path).existsSync()) {
-        store = CoachStore(GiuliaDatabase.open(path));
-      }
+      final opened = CoachStore(GiuliaDatabase.open(path));
+      if (mounted) setState(() => store = opened);
     } catch (e) {
-      error = e.toString();
-    } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => error = e.toString());
     }
   }
 
@@ -323,59 +299,26 @@ class _ArchiveStartState extends State<ArchiveStart> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Icon(Icons.nordic_walking, size: 48),
-                  ),
-                  const SizedBox(height: 22),
-                  Text(
-                    'XC Ski Coach',
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Richte dein Profil in wenigen Schritten ein: Ziel, '
-                    'aktuelle Form und wann du trainieren kannst. Wer schon ein '
-                    'GIULIA-Archiv hat, übernimmt es mit seiner Trainingshistorie.',
-                  ),
-                  const SizedBox(height: 24),
-                  if (busy)
-                    const LinearProgressIndicator()
-                  else ...[
-                    FilledButton.icon(
-                      key: const Key('start-onboarding'),
-                      onPressed: () => open(fresh: true),
-                      icon: const Icon(Icons.flag_outlined),
-                      label: const Text('Neu einrichten'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => open(import: true),
-                      icon: const Icon(Icons.folder_open),
-                      label: const Text('GIULIA-Archiv übernehmen'),
-                    ),
-                    TextButton(
-                      onPressed: () => open(create: true),
-                      child: const Text('Jan & Karina mit leeren Profilen'),
-                    ),
-                  ],
-                  if (error != null)
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: error == null
+                ? const CircularProgressIndicator()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: open,
+                        child: const Text('Erneut versuchen'),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
