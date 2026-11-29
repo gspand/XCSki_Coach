@@ -65,6 +65,7 @@ import '../intelligence/response/training_response.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import '../training/active_recovery.dart';
 import 'athlete_state_service.dart';
+import 'season_arc.dart';
 import 'week_review.dart';
 import 'week_volume.dart';
 
@@ -320,6 +321,7 @@ class CanonicalTodayService {
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
 
@@ -687,10 +689,13 @@ class CanonicalTodayService {
   List<DaySlot> slotsOf(
     String athleteId,
     DateTime moment,
-    XCAthleteState state,
-  ) {
+    XCAthleteState state, {
+    bool asPlanned = false,
+  }) {
     final today = CalendarDay.ofLocal(moment.toLocal());
-    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    final key =
+        '$athleteId|${today.key}|${generation(athleteId)}'
+        '${asPlanned ? '|m' : ''}';
     final cached = _slotMemo[key];
     if (cached != null) return cached;
     final raceDate = state.goal?.raceDate;
@@ -699,9 +704,37 @@ class CanonicalTodayService {
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
     final realBefore = _realMinutesBefore(athleteId, today, days: 91);
     final realIntense = realIntenseDays(athleteId, state, today, moment);
-    final doneToday = _doneToday(athleteId, today, moment);
+    final doneToday = asPlanned ? 0 : _doneToday(athleteId, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final availability = goalRepository.availabilityOf(athleteId);
+    // XC-HART-1 · A hard session the plan proposed on a day that passed is
+    // used, done or not (each day as planned that morning). Before,
+    // each morning replanned the week's two hard sessions from today, so a
+    // skipped session came back the next day and the next – up to seven
+    // proposed hard days a week (real-data replay, 29.11.2026: 3.1 per
+    // week for an athlete with 0.2–0.5). A missed key session is dropped,
+    // not stacked (Seiler 2010: hard days stay spaced; Trainingspraxis).
+    final weekStart = today.weekStart;
+    final plannedHard = <CalendarDay>{
+      // The week's days for the count, the days before for the spacing
+      // across the week boundary (one level: a morning plan of a past day
+      // looks back only to its Monday, which bounds the recursion).
+      for (
+        var d = asPlanned || weekStart.isBefore(today.addDays(-3))
+            ? weekStart
+            : today.addDays(-3);
+        d.isBefore(today);
+        d = d.addDays(1)
+      )
+        if (slotsOf(
+              athleteId,
+              DateTime(d.year, d.month, d.day, 7, 30),
+              state,
+              asPlanned: true,
+            ).first
+            case final s when s.day == d && s.kind.isHard && !s.locked)
+          d,
+    };
     final days = <ComposerDay>[];
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
@@ -799,33 +832,20 @@ class CanonicalTodayService {
         PastDay(
           e.key,
           e.value,
-          intense: realIntense.containsKey(e.key),
+          // A proposed hard day keeps its spacing too: the next hard
+          // session comes after the easy days that would have followed it.
+          intense:
+              realIntense.containsKey(e.key) || plannedHard.contains(e.key),
           runningMinutes: realRunning[e.key] ?? 0,
+          plannedHard: plannedHard.contains(e.key),
         ),
+      for (final d in plannedHard)
+        if (!realBefore.containsKey(d))
+          PastDay(d, 0, intense: true, plannedHard: true),
     ];
     // Weeks known as training weeks also count when the watch saw a rest
     // day with 0 minutes (no entry): the composer reads missing days as 0.
-    final composer = WeekComposer(
-      // XC-REAKTION-1: if intense days still weigh two mornings later, three
-      // easy days follow instead of two.
-      minHardGapDays: response.intenseNeedsThirdEasyDay ? 4 : 3,
-      runningFactor: personalRulesOf(athleteId).volume.autoRampUp
-          ? progressionFactor
-          : null,
-      runningFloorMinutes: runningFloorMinutes,
-      fillWeek:
-          (ownVolumeOf?.call(athleteId) ?? false) &&
-          !personalRulesOf(athleteId).volume.autoRampUp,
-      ercolinaMaxMinutes: engine.doseModel
-          .doseFor(
-            modality: XcModality.ercolinaDoublePoling,
-            exposure: state.skiExposure.exposureOf(
-              XcModality.ercolinaDoublePoling,
-            ),
-            coverage: state.dataCoverage,
-          )
-          .ceilingMinutes,
-    );
+    final composer = _composerFor(athleteId, state, response);
     final prescriptions = <CalendarDay, WeekPrescription>{};
     final slots = composer.compose(
       days: days,
@@ -870,6 +890,274 @@ class CanonicalTodayService {
         ),
     ];
     return slots;
+  }
+
+  /// The week composer with the athlete's settings: one place for the
+  /// plan (slotsOf) and the season arc (seasonArc).
+  WeekComposer _composerFor(
+    String athleteId,
+    XCAthleteState state,
+    TrainingResponseProfile response,
+  ) => WeekComposer(
+    // XC-REAKTION-1: if intense days still weigh two mornings later, three
+    // easy days follow instead of two.
+    minHardGapDays: response.intenseNeedsThirdEasyDay ? 4 : 3,
+    runningFactor: personalRulesOf(athleteId).volume.autoRampUp
+        ? progressionFactor
+        : null,
+    runningFloorMinutes: runningFloorMinutes,
+    fillWeek:
+        (ownVolumeOf?.call(athleteId) ?? false) &&
+        !personalRulesOf(athleteId).volume.autoRampUp,
+    ercolinaMaxMinutes: engine.doseModel
+        .doseFor(
+          modality: XcModality.ercolinaDoublePoling,
+          exposure: state.skiExposure.exposureOf(
+            XcModality.ercolinaDoublePoling,
+          ),
+          coverage: state.dataCoverage,
+        )
+        .ceilingMinutes,
+  );
+
+  /// Die Tage, die der Saisonbogen festlegt: Rennen, Aktivierung am Tag
+  /// davor, weitere Rennen und die Regeneration danach – dieselben Regeln
+  /// wie im 14-Tage-Plan ([slotsOf]).
+  LockedDay? _seasonLock(
+    CalendarDay day,
+    CalendarDay? raceDay,
+    XCAthleteState state,
+    SideRaceDay? side,
+    DayAvailability a,
+  ) {
+    final phase = CoachPhase.on(day, raceDay);
+    if (phase == CoachPhase.race) {
+      final seconds = state.goal?.targetDurationSeconds;
+      return LockedDay(
+        minutes: seconds == null ? 120 : (seconds / 60).round(),
+        intense: true,
+        reason: 'Wettkampf',
+      );
+    }
+    if (raceDay != null && day.daysUntil(raceDay) == 1) {
+      return const LockedDay(minutes: 25, reason: 'Aktivierung');
+    }
+    if (side != null) {
+      return LockedDay(
+        minutes: side.role == SideRaceRole.recovery
+            ? math.min(side.minutes, a.availableMinutes)
+            : side.minutes,
+        intense: side.role == SideRaceRole.race,
+        reason: side.reason,
+      );
+    }
+    if (phase == CoachPhase.recovery) {
+      return LockedDay(
+        minutes: math.min(recoveryMinutes, a.availableMinutes),
+        reason: 'Regeneration nach dem Wettkampf',
+      );
+    }
+    return null;
+  }
+
+  final Map<String, SeasonArc> _arcMemo = {};
+
+  /// XC-SAISON-1 · Der Saisonbogen bis zum Rennen (ohne Rennziel: acht
+  /// Wochen). Die Wochen im 14-Tage-Plan sind die geplanten; danach schreibt
+  /// er die Wochenvorgabe mit denselben Regeln fort und baut jede Woche mit
+  /// demselben Planer, als würde plangemäß trainiert.
+  SeasonArc seasonArc(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    if (_arcMemo[key] case final arc?) return arc;
+    final first = of(athleteId, now: moment);
+    final state = first.state;
+    final raceDate = state.goal?.raceDate;
+    final raceDay = raceDate == null
+        ? null
+        : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+    final slots = slotsOf(athleteId, moment, state);
+    final quality = {
+      for (final q in planQuality(athleteId, now: moment)) q.monday: q.quality,
+    };
+    final response = responseProfile(athleteId, now: moment);
+    final composer = _composerFor(athleteId, state, response);
+    final minutes = <CalendarDay, int>{
+      ..._realMinutesBefore(athleteId, today, days: 91),
+      for (final s in slots) s.day: s.totalMinutes,
+    };
+    final intense = <CalendarDay>{
+      ...realIntenseDays(athleteId, state, today, moment).keys,
+      for (final s in slots)
+        if (s.kind.isHard) s.day,
+    };
+    final availability = goalRepository.availabilityOf(athleteId);
+    final sides = sideRaces(athleteId, raceDay);
+    final horizonEnd = today.addDays(planHorizonDays);
+    final lastMonday = raceDay == null
+        ? today.weekStart.addDays(7 * 7)
+        : raceDay.weekStart;
+    // The threshold focus closes after three weeks with two threshold
+    // sessions (the same rule [thresholdGap] reads from real sessions).
+    var thresholdWeeks = 0;
+    bool? blockThreshold;
+    final weeks = <SeasonWeek>[];
+    for (
+      var monday = today.weekStart;
+      !lastMonday.isBefore(monday) && weeks.length < 52;
+      monday = monday.addDays(7)
+    ) {
+      // A week counts as planned when the 14-day plan holds all of it; a
+      // week the horizon cuts is composed whole and keeps the planned days.
+      final planned = monday.addDays(6).isBefore(horizonEnd);
+      // The focus is chosen per block: at its start, kept to its deload.
+      blockThreshold ??= thresholdGap(state) && thresholdWeeks < 3;
+      final lockedSpecial = <CalendarDay, int>{
+        for (var k = 0; k < 7; k++)
+          if (_seasonLock(
+                monday.addDays(k),
+                raceDay,
+                state,
+                sides[monday.addDays(k)],
+                _availabilityOf(
+                  athleteId,
+                  monday.addDays(k),
+                  DateTime(
+                    monday.addDays(k).year,
+                    monday.addDays(k).month,
+                    monday.addDays(k).day,
+                    7,
+                  ).toUtc(),
+                ),
+              )
+              case final l?)
+            monday.addDays(k): l.minutes,
+      };
+      final p = weekPrescription(
+        athleteId,
+        monday: monday,
+        minutesSoFar: {
+          for (final e in minutes.entries)
+            if (e.key.isBefore(monday)) e.key: e.value,
+        },
+        raceDay: raceDay,
+        state: state,
+        lockedSpecial: lockedSpecial,
+        realKnownBefore: today,
+        thresholdFocus: blockThreshold,
+      );
+      final WeekQuality q;
+      var plannedMinutes = 0;
+      var weekSlots = const <DaySlot>[];
+      if (planned) {
+        for (var k = 0; k < 7; k++) {
+          plannedMinutes += minutes[monday.addDays(k)] ?? 0;
+        }
+        q = quality[monday] ?? const WeekQuality([]);
+      } else {
+        final days = <ComposerDay>[
+          for (var k = 0; k < 7; k++)
+            () {
+              final d = monday.addDays(k);
+              final a = _availabilityOf(
+                athleteId,
+                d,
+                DateTime(d.year, d.month, d.day, 7).toUtc(),
+              );
+              final def = availability?.weekday(
+                DateTime(d.year, d.month, d.day).weekday,
+              );
+              final locked = _seasonLock(d, raceDay, state, sides[d], a);
+              return ComposerDay(
+                day: d,
+                availableMinutes: a.availableMinutes,
+                sports: _slotSports(a),
+                fixedRest: def?.restDay ?? false,
+                locked: locked,
+                secondMinutes: def != null && def.hasSecond
+                    ? def.secondMinutes
+                    : 0,
+              );
+            }(),
+        ];
+        final past = [
+          for (final e in minutes.entries)
+            if (e.key.isBefore(monday) && !e.key.isBefore(monday.addDays(-91)))
+              PastDay(e.key, e.value, intense: intense.contains(e.key)),
+        ];
+        final week = composer.compose(
+          days: days,
+          past: past,
+          prescriptionOf: (_, _) => p,
+        );
+        weekSlots = week;
+        final inPlan = {for (final s in slots) s.day};
+        for (final s in week) {
+          if (inPlan.contains(s.day)) {
+            plannedMinutes += minutes[s.day] ?? 0;
+            continue;
+          }
+          minutes[s.day] = s.totalMinutes;
+          plannedMinutes += s.totalMinutes;
+          if (s.kind.isHard ||
+              (s.locked &&
+                  (days.firstWhere((d) => d.day == s.day).locked?.intense ??
+                      false))) {
+            intense.add(s.day);
+          }
+        }
+        q = WeekQuality.of(
+          slots: week,
+          days: days,
+          before: {
+            for (final e in minutes.entries)
+              if (e.key.isBefore(monday)) e.key: e.value,
+          },
+          intenseBefore: {
+            for (final d in intense)
+              if (d.isBefore(monday)) d,
+          },
+          budget: p.minutes,
+          taper: p.taper,
+          fill: composer.fillWeek,
+          minHardGapDays: composer.minHardGapDays,
+        );
+      }
+      if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {
+        thresholdWeeks++;
+      }
+      if (p.label != 'Aufbauwoche') blockThreshold = null;
+      final mid = CoachPhase.on(monday.addDays(3), raceDay);
+      weeks.add(
+        SeasonWeek(
+          monday: monday,
+          prescription: p,
+          phase: mid.label,
+          quality: q,
+          planned: planned,
+          plannedMinutes: plannedMinutes,
+          slots: weekSlots,
+          focus: switch (p.label) {
+            'Entlastungswoche' => BlockFocus.deload,
+            'Taper' || 'Regenerationswoche' => BlockFocus.taper,
+            'Einstiegswoche' => BlockFocus.entry,
+            'Wettkampfspezifische Woche' => BlockFocus.specific,
+            _ when p.hard.where((h) => h == SlotKind.threshold).length >= 2 =>
+              BlockFocus.threshold,
+            _ => BlockFocus.base,
+          },
+        ),
+      );
+    }
+    final arc = SeasonArc(
+      weeks: weeks,
+      blocks: SeasonArc.blocksOf(weeks),
+      goalName: state.goal?.name,
+      raceDay: raceDay,
+    );
+    _arcMemo[key] = arc;
+    return arc;
   }
 
   final Map<String, List<({CalendarDay monday, WeekQuality quality})>>
@@ -925,12 +1213,22 @@ class CanonicalTodayService {
     required XCAthleteState state,
     Map<CalendarDay, int> lockedSpecial = const {},
     CalendarDay? realKnownBefore,
+    bool? thresholdFocus,
   }) {
-    final (:userBudget, :chronic, :cap, :deload) = _volumeLimits(
+    final (:userBudget, :chronic, :cap, deload: due) = _volumeLimits(
       athleteId,
       monday,
       minutesSoFar,
     );
+    // XC-SAISON-1: no deload in the week before the taper – the taper is
+    // the recovery; a deload before it made three light weeks in a row
+    // and the build before the race one week shorter (Bosquet et al. 2007;
+    // Mujika & Padilla 2003: the taper follows the last overload).
+    final taperNext =
+        raceDay != null &&
+        [for (var k = 7; k < 14; k++) CoachPhase.on(monday.addDays(k), raceDay)]
+            .any((p) => p == CoachPhase.taper || p == CoachPhase.race);
+    final deload = taperNext ? null : due;
     double meanBefore(CalendarDay start) =>
         _meanWeekBefore(start, minutesSoFar);
     final limits = [?userBudget, ?cap, ?deload?.minutes];
@@ -1019,7 +1317,7 @@ class CanonicalTodayService {
       label = 'Wettkampfspezifische Woche';
       longShare = .35;
     } else {
-      hard = thresholdGap(state)
+      hard = (thresholdFocus ?? thresholdGap(state))
           ? const [SlotKind.threshold, SlotKind.threshold]
           : const [SlotKind.threshold, SlotKind.vo2max];
       label = 'Aufbauwoche';

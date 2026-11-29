@@ -100,6 +100,22 @@ void main() {
                   fill: fill,
                 );
                 scores.add(q.score);
+                // XC-HART-1: never more hard days than the week asks for –
+                // two in build weeks, one in deload and taper, one under
+                // the low-volume line.
+                final hard = week.where((s) => s.kind.isHard).length;
+                final allowed = p.minutes < composer.lowVolumeMinutes
+                    ? 1
+                    : p.hard.length;
+                if (hard > allowed) {
+                  byRule['harte-tage-obergrenze'] =
+                      (byRule['harte-tage-obergrenze'] ?? 0) + 1;
+                  faults.add(
+                    '${entry.key} · $volume min · ${phase.name} · Woche '
+                    '${w + 1}: harte-tage-obergrenze $hard > $allowed\n    '
+                    '${week.join(' | ')}',
+                  );
+                }
                 for (final v in q.plannerFaults) {
                   byRule[v.rule] = (byRule[v.rule] ?? 0) + 1;
                   faults.add(

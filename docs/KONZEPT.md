@@ -159,6 +159,30 @@ Der Rückblick steht in „Ziel & Entwicklung“ als eine Karte: geplant, gemach
 
 Umsetzung (XC-RUECKBLICK-1): „Geplant“ ist der Plan, den der Coach am Montagmorgen der Woche mit dem damaligen Datenstand gerechnet hat; er wird beim Nachrechnen nicht als Entscheidung gespeichert. „Gemacht“ ist die Bewegungszeit der Aufzeichnungen, „hart“ ein belegter intensiver Reiz. Die Karte zeigt Umfang, harte Einheiten, längste Einheit, Trainingstage und den skispezifischen Anteil und nennt, was der Planer daraus für diese Woche macht. Die Wirkungen der Tabelle oben sind bereits im Planer: Die Steigerungsgrenze rechnet vom echten Schnitt, verpasste Reize rücken nicht zusammen, die Schwellenlücke setzt 2 × Schwelle, HRV wirkt über XC-ERHOLUNG-2.
 
+### 3.5.2 Saisonbogen: Ziel → Phasen → Blöcke → Woche → Einheit (XC-SAISON-1)
+
+Der Bogen ist kein zweiter Planer. `CanonicalTodayService.seasonArc` schreibt die Wochenvorgabe (Umfang, harte Reize, lange Einheit, Entlastung, Taper) vom aktuellen Montag bis zur Rennwoche fort und baut jede Woche mit demselben `WeekComposer`, als würde plangemäß trainiert. Die Wochen im 14-Tage-Plan sind die geplanten, danach ist es die Prognose bei unveränderten Einstellungen. Rückmeldung (Training, HRV, Laktat, Tests) ändert den Ist-Stand und damit beim nächsten Rechnen den ganzen Bogen.
+
+- **Blöcke (Mesozyklen):** Aufbauwochen bis einschließlich der Entlastungswoche (3:1, Issurin 2010). Ein Phasenwechsel beginnt einen neuen Block, Taper und Rennen sind ein eigener Block (Bosquet et al. 2007).
+- **Schwerpunkt je Block:** wird am Blockbeginn gewählt und hält bis zur Entlastung. Fehlt Schwellenarbeit (Jan: rund 95 % Z1), heißt der erste Block «Schwelle entwickeln» mit 2 × Schwelle pro Woche; sonst «Grundlage und Schwelle» (polarisiert, Seiler 2010), in den letzten acht Wochen «Wettkampfspezifisch».
+- **Zweck jeder Woche:** «Woche 2 von 3 im Block «Schwelle entwickeln» · noch 9 Wochen bis Steiralauf» plus der Zweck des Blocks.
+
+**Prüfraster über ganze Saisons** (`test/season_arc_test.dart`, 72 Saisons: vier Verfügbarkeitsmuster × Steigerungsgrenze an/aus × Coach/420/900 min × 5/10/20 Wochen bis zum Rennen). Geprüft auf jeder Ebene:
+- Saison: der Bogen endet in der Rennwoche; davor liegt der Taper mit 35–75 % der Aufbauwochen. Direkt vor dem Taper kommt keine Entlastung. Die Steigerung bleibt höchstens 1,3 × der letzten vier Wochen. Es kommen nie mehr als vier Aufbauwochen ohne Entlastung.
+- Block: höchstens fünf Wochen. Die Entlastung ist die letzte Woche des Blocks. Die lange Einheit schrumpft innerhalb eines Blocks nicht.
+- Woche: Jede Prognosewoche hat 0 Planerfehler nach XC-WOCHE-12. Der Planer setzt die Vorgabe um, höchstens 30 min darüber und nicht mehr als 15 % darunter, es sei denn, die Verfügbarkeit ist der Grund und die Woche sagt das. Jede Aufbauwoche hat zwei harte Einheiten.
+
+Lücken, die das Raster zwischen den Ebenen fand und die jetzt geschlossen sind:
+1. **Entlastung:** Eine Woche, die nachträglich eine Entlastung gewesen wäre, aber voll trainiert wurde, blockierte die nächste Entlastung. Bei Jan liefen fünf Aufbauwochen am Stück. Jetzt zählt nur eine genommene Entlastung (≤ 80 % der drei Wochen davor).
+2. **Taper:** Lockere Taper-Einheiten waren fest auf 60 min gekappt, und was die Kappung nicht trug, ging verloren (270 statt 431 min, −58 % statt −45 %). Jetzt wächst die Kappung mit dem Taper-Umfang (ein Siebtel der Woche, 45–120 min), und die übrigen Tage nehmen den Rest auf.
+3. **Ruhetage:** Minuten, die die Serien- oder Häufigkeitsregel durch einen Ruhetag wegnahm, waren verloren (420 → 375 min). Jetzt gehen sie an die anderen lockeren Tage, mit denselben Grenzen.
+4. **Vor dem Taper:** Eine Entlastung direkt davor machte drei leichte Wochen am Stück. Jetzt ist der Taper die Erholung nach der letzten Belastung (Mujika & Padilla 2003).
+5. **Renn- und Aktivierungstage:** Sie fehlten in der Vorgabe der Rennwoche. Der Bogen nutzt jetzt dieselben festen Tage wie der Plan.
+
+### 3.5.3 Harte Tage über die Tage hinweg (XC-HART-1)
+
+Der Coach rechnet jeden Morgen neu. Bis Build 57 verteilte er dabei die harten Einheiten der Woche jedes Mal ab heute: Eine ausgelassene Einheit kam am nächsten Morgen wieder. Im Echtdaten-Replay ergab das 3,1 vorgeschlagene harte Tage pro Woche für einen Athleten mit 0,2–0,5 echten. Nachgestellt mit einem Athleten, der nur locker trainiert: vor PR #43 4, mit #43 7, jetzt 2. Regel: Eine harte Einheit, die der Plan an einem vergangenen Tag vorgeschlagen hat (so wie er an jenem Morgen rechnete), ist verbraucht, ob gemacht oder nicht. Sie hält auch den Abstand zur nächsten. Verpasste Reize werden nicht nachgeschoben (Seiler 2010: harte Tage bleiben getrennt; Trainingspraxis). Geprüft wird das in `test/hard_days_replay_test.dart` (Tag für Tag, 8 Wochen, 3/10/15 h, Athlet folgt oder lässt alles Harte aus): höchstens die harten Einheiten der Woche, mindestens zwei lockere Tage dazwischen. Das Wochenraster prüft zusätzlich die Obergrenze je Umfangsklasse und Phase: 2 im Aufbau, 1 in Entlastung und Taper, 1 unter der Kleinumfangsgrenze.
+
 ## 4. Einheitenkatalog
 
 Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intensität (Zone, bpm, W, mmol/L aus der eigenen Diagnostik), Pausen, Auslaufen, Hinweise zur Ausführung und zur Kontrolle, Quelle oder „Trainingspraxis“. Tests beschreiben genau, wie und was gemessen wird.
@@ -285,6 +309,8 @@ In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:
 - Losnegard T (2019). Energy system contribution during competitive cross-country skiing. Eur J Appl Physiol 119:1675–1690.
 - Maunder E, Seiler S, Mildenhall MJ, Kilding AE, Plews DJ (2021). The importance of 'durability' in the physiological profiling of endurance athletes. Sports Med 51:1619–1628.
 - Østerås H, Helgerud J, Hoff J (2002). Maximal strength-training effects on force-velocity and force-power relationships explain increases in aerobic performance in humans. Eur J Appl Physiol 88:255–263.
+- Issurin VB (2010). New horizons for the methodology and physiology of training periodization. Sports Med 40:189–206.
+- Mujika I, Padilla S (2003). Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 35:1182–1187.
 - Rønnestad BR, Mujika I (2014). Optimizing strength training for running and cycling endurance performance: a review. Scand J Med Sci Sports 24:603–612.
 - Sandbakk Ø, Holmberg H-C (2017). Physiological capacity and training routines of elite cross-country skiers: approaching the upper limits of human endurance. Int J Sports Physiol Perform 12:1003–1011.
 - Seiler S, Kjerland GØ (2006). Quantifying training intensity distribution in elite endurance athletes: is there evidence for an "optimal" distribution? Scand J Med Sci Sports 16:49–56.
