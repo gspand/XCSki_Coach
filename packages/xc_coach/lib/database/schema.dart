@@ -2201,8 +2201,27 @@ CREATE TABLE xc_scout_revision (
 );
 ''';
 
-/// The weekly training volume a target time was set for. A target time is
-/// only meaningful together with the hours behind it; when availability
-/// changes, the goal time is re-projected from this anchor.
-const String _v33GoalReferenceVolume =
-    'ALTER TABLE training_goal ADD COLUMN reference_weekly_minutes INTEGER;';
+/// The weekly training volume a target time was set for, and the athlete's
+/// own race and time-trial results. A target time is only meaningful together
+/// with the hours behind it; own results calibrate the prediction personally.
+const String _v33GoalReferenceVolume = '''
+ALTER TABLE training_goal ADD COLUMN reference_weekly_minutes INTEGER;
+
+CREATE TABLE race_result (
+  id TEXT PRIMARY KEY,
+  organization_id TEXT NOT NULL REFERENCES organization(id),
+  athlete_id TEXT NOT NULL REFERENCES athlete(id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'race',
+  modality TEXT NOT NULL,
+  result_date TEXT NOT NULL,
+  distance_km REAL NOT NULL CHECK(distance_km > 0),
+  result_seconds INTEGER NOT NULL CHECK(result_seconds > 0),
+  weekly_hours_override REAL,
+  created_at_utc_us INTEGER NOT NULL,
+  updated_at_utc_us INTEGER NOT NULL,
+  archived_at_utc_us INTEGER,
+  sync_state TEXT NOT NULL DEFAULT 'pending'
+);
+CREATE INDEX idx_race_result_athlete ON race_result(athlete_id);
+''';
