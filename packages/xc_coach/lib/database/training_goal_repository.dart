@@ -91,6 +91,13 @@ class SqliteTrainingGoalRepository {
           },
           restDay: (row['rest_day'] as int) != 0,
           longDay: (row['long_day'] as int) != 0,
+          secondMinutes: row['second_minutes'] as int? ?? 0,
+          secondTime:
+              SessionTime.values
+                  .where((t) => t.name == row['second_time'])
+                  .firstOrNull ??
+              SessionTime.midday,
+          secondFasted: (row['second_fasted'] as int? ?? 0) != 0,
         ),
     ]);
   }
@@ -105,12 +112,16 @@ class SqliteTrainingGoalRepository {
       database.raw.execute(
         '''INSERT INTO training_availability(
              organization_id, athlete_id, weekday, minutes, modalities_json,
-             rest_day, long_day, updated_at_utc_us)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             rest_day, long_day, second_minutes, second_time,
+             second_fasted, updated_at_utc_us)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(athlete_id, weekday) DO UPDATE SET
              minutes = excluded.minutes,
              modalities_json = excluded.modalities_json,
              rest_day = excluded.rest_day, long_day = excluded.long_day,
+             second_minutes = excluded.second_minutes,
+             second_time = excluded.second_time,
+             second_fasted = excluded.second_fasted,
              updated_at_utc_us = excluded.updated_at_utc_us,
              sync_state = 'pending' ''',
         [
@@ -121,6 +132,9 @@ class SqliteTrainingGoalRepository {
           jsonEncode([for (final item in day.modalities) item.name]),
           day.restDay ? 1 : 0,
           day.longDay ? 1 : 0,
+          day.secondMinutes,
+          day.secondTime.name,
+          day.secondFasted ? 1 : 0,
           nowUtcUs,
         ],
       );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart'
+    show SessionTime;
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/training_week_page.dart';
 
@@ -68,6 +70,32 @@ void main() {
       await tester.pumpAndSettle();
       final monday1 = s.goals.availabilityOf(id)!.weekday(1);
       expect(monday1.minutes, 180);
+
+      // XC-DOPPEL-1: a second window, 30 min early and fasted, is stored.
+      await tester.tap(find.byKey(const ValueKey('availability-1')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('day-second-30')));
+      await tester.tap(find.byKey(const ValueKey('day-second-30')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('day-second-time-morning')),
+      );
+      await tester.tap(find.byKey(const ValueKey('day-second-time-morning')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('day-second-fasted')),
+      );
+      await tester.tap(find.byKey(const ValueKey('day-second-fasted')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('day-save')));
+      await tester.tap(find.byKey(const ValueKey('day-save')));
+      await tester.pumpAndSettle();
+      final second = s.goals.availabilityOf(id)!.weekday(1);
+      expect(second.minutes, 180);
+      expect(second.secondMinutes, 30);
+      expect(second.secondTime, SessionTime.morning);
+      expect(second.secondFasted, isTrue);
+      expect(find.textContaining('+ 30 min früh, nüchtern'), findsOneWidget);
       w = s.today.weekVolume(id, monday);
       expect(w.availableMinutes, greaterThan(before ?? 0));
 

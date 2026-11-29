@@ -166,9 +166,7 @@ class CoachPlanView extends StatelessWidget {
                                     Icons.date_range_outlined,
                                   ),
                                   onPressed: onTrainingWeek,
-                                  child: const Text(
-                                    'Trainingswoche & Umfang',
-                                  ),
+                                  child: const Text('Trainingswoche & Umfang'),
                                 ),
                             ],
                             builder: (context, menu, _) => OutlinedButton.icon(
@@ -637,7 +635,10 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                               UnitChip(u),
                             if (!d.isRest && !d.isUnplanned)
                               _Chip(
-                                formatMinutes(d.minutes),
+                                d.second == null
+                                    ? formatMinutes(d.minutes)
+                                    : '${formatMinutes(d.mainMinutes)} + '
+                                          '${formatMinutes(d.second!.minutes)}',
                                 tone,
                                 icon: Icons.schedule,
                               ),
@@ -663,6 +664,19 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             maxLines: open ? null : 2,
                             overflow: open ? null : TextOverflow.ellipsis,
                             style: XcType.small(c).copyWith(color: c.ink),
+                          ),
+                        ],
+                        if (d.second case final s?) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            key: ValueKey('plan-second-${d.day.key}'),
+                            'Zweiteinheit ${s.time.toLowerCase()}'
+                            '${s.fasted ? ', nüchtern' : ''}: ${s.title} · '
+                            '${formatMinutes(s.minutes)} locker',
+                            style: XcType.small(c).copyWith(
+                              color: c.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                         if (targets != null && targets.isNotEmpty) ...[
@@ -695,6 +709,25 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                     children: [
                       if (d.description case final w?) ...[
                         WorkoutDescriptionView(description: w, framed: false),
+                        const SizedBox(height: 14),
+                      ],
+                      if (d.second case final s?) ...[
+                        SectionLabel(
+                          'Zweiteinheit · ${s.time}'
+                          '${s.fasted ? ' · nüchtern' : ''}',
+                          Icons.wb_twilight,
+                          c,
+                        ),
+                        Text(
+                          '${s.title} · ${formatMinutes(s.minutes)}. Immer '
+                          'locker: Sie trägt Umfang, ohne die Haupteinheit zu '
+                          'stören.',
+                          style: XcType.small(c).copyWith(color: c.ink),
+                        ),
+                        if (s.description case final w?) ...[
+                          const SizedBox(height: 6),
+                          WorkoutDescriptionView(description: w, framed: false),
+                        ],
                         const SizedBox(height: 14),
                       ],
                       if (d.purpose != null || (d.reason ?? '').isNotEmpty) ...[

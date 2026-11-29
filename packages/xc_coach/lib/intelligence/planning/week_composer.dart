@@ -31,6 +31,7 @@ library;
 import 'dart:math' as math;
 
 import '../../domain/training_plan.dart';
+import 'week_quality.dart';
 
 /// Der Platz eines Tages in der Woche.
 enum SlotKind {
@@ -85,9 +86,14 @@ class ComposerDay {
     this.fixedRest = false,
     this.locked,
     this.exception = false,
+    this.secondMinutes = 0,
   });
 
   final CalendarDay day;
+
+  /// XC-DOPPEL-1: das zweite Zeitfenster des Tages (Früh, Mittag, Abend)
+  /// aus der Trainingswoche; 0: kein zweites Fenster.
+  final int secondMinutes;
 
   /// XC-TAG-1: eine eigene Ausnahme für das Datum (Urlaub, Skitag). Ein
   /// Skitag als Ausnahme wird die lange Einheit der Woche.
@@ -172,11 +178,44 @@ class DaySlot {
     this.sport,
     this.reason = '',
     this.locked = false,
+    this.secondMinutes = 0,
+    this.secondSport,
+    this.secondNote = '',
   });
 
   final CalendarDay day;
   final SlotKind kind;
+
+  /// Minuten der Haupteinheit; die Zweiteinheit steht in [secondMinutes].
   final int minutes;
+
+  /// XC-DOPPEL-1: lockere Zweiteinheit im zweiten Zeitfenster; 0: keine.
+  final int secondMinutes;
+  final SlotSport? secondSport;
+
+  /// Warum ein zweites Fenster an diesem Tag nicht genutzt wird.
+  final String secondNote;
+
+  /// Haupt- und Zweiteinheit.
+  int get totalMinutes => minutes + secondMinutes;
+
+  DaySlot copyWith({
+    int? minutes,
+    SlotSport? sport,
+    int? secondMinutes,
+    SlotSport? secondSport,
+    String? secondNote,
+  }) => DaySlot(
+    day: day,
+    kind: kind,
+    minutes: minutes ?? this.minutes,
+    sport: sport ?? this.sport,
+    reason: reason,
+    locked: locked,
+    secondMinutes: secondMinutes ?? this.secondMinutes,
+    secondSport: secondMinutes == 0 ? null : secondSport ?? this.secondSport,
+    secondNote: secondNote ?? this.secondNote,
+  );
 
   /// Bevorzugte Sportart; null bei Ruhe oder festem Tag.
   final SlotSport? sport;
@@ -191,7 +230,8 @@ class DaySlot {
 
   @override
   String toString() =>
-      '${day.key} ${kind.name}${sport == null ? '' : '/${sport!.name}'} $minutes';
+      '${day.key} ${kind.name}${sport == null ? '' : '/${sport!.name}'} $minutes'
+      '${secondMinutes == 0 ? '' : ' + ${secondSport?.name} $secondMinutes'}';
 }
 
 class WeekComposer {
@@ -203,12 +243,48 @@ class WeekComposer {
   /// long session and the hard days instead of being dropped.
   final bool fillWeek;
 
+  /// XC-ERCOLINA-1: longest Ercolina session the athlete's dose allows
+  /// (ModalityDoseModel: longest observed plus one catalogue step).
+  final int ercolinaMaxMinutes;
+
+  /// XC-WOCHE-11: an easy day carries at most the mean session of a
+  /// six-day week, between 90 and 135 min (below a very long session), before extra minutes lengthen
+  /// single days. World-class XC skiers train 10–14 sessions a week; volume
+  /// rises through frequency and mid-length sessions, with one long session
+  /// (Sandbakk & Holmberg 2017, doi:10.1123/ijspp.2016-0749; Solli et al.
+  /// 2017, doi:10.3389/fphys.2017.01069). The exact cap is Trainingspraxis.
+  static int mediumSessionCap(int weekMinutes) =>
+      (((weekMinutes / 6) / 15).round() * 15).clamp(
+        90,
+        WeekQuality.veryLongMinutes - 15,
+      );
+
+  /// Longest easy session of a sport: Ercolina by the athlete's dose, an
+  /// easy run at most 75 min (bones and tendons, Nielsen et al. 2014).
+  static int sportCap(SlotSport? sport, [int ercolina = 75]) => switch (sport) {
+    SlotSport.ercolina => ercolina,
+    SlotSport.running => 75,
+    _ => 1 << 20,
+  };
+
+  /// XC-WOCHE-11: a day beside the long session is at most this share of
+  /// it (Trainingspraxis: no two very long days in a row).
+  static const neighbourShare = 0.6;
+
+  /// XC-DOPPEL-1: a second session is easy and at most this long.
+  static const maxSecondMinutes = 60;
+  static const minSecondMinutes = 20;
+
+  /// XC-ERCOLINA-1: the shortest Ercolina programme (E1 Technik).
+  static const minErcolinaMinutes = 25;
+
   const WeekComposer({
     this.minEasyMinutes = 45,
     this.minHardGapDays = 3,
     this.maxStreak = 6,
     this.minHardMinutes = 60,
     this.fillWeek = false,
+    this.ercolinaMaxMinutes = 75,
     this.snowMinimumMinutes = 90,
     this.lowFrequencyDays = 4,
     this.lowVolumeMinutes = 240,
@@ -335,8 +411,11 @@ class WeekComposer {
         runLeft,
       );
       for (final s in slots) {
-        minutes[s.day] = s.minutes;
-        if (s.sport == SlotSport.running) running[s.day] = s.minutes;
+        minutes[s.day] = s.totalMinutes;
+        final run =
+            (s.sport == SlotSport.running ? s.minutes : 0) +
+            (s.secondSport == SlotSport.running ? s.secondMinutes : 0);
+        if (run > 0) running[s.day] = run;
         if (s.kind.isHard || (s.locked && _lockedIntense(week, s.day))) {
           intense.add(s.day);
         }
@@ -523,19 +602,63 @@ class WeekComposer {
             _gapOk(d.day, isIntense))
           d,
     ];
+    // A long day before this one: this week's long slot or a long real or
+    // planned day of the week before.
+    bool longOn(CalendarDay d) {
+      final s = slots[d];
+      if (s != null) return s.kind == SlotKind.long || s.minutes >= 150;
+      return (minutes[d] ?? 0) >= 150;
+    }
+
     final chosenHard = _pickHard(
       hardCandidates,
       hardWanted.length,
       longDay?.day,
       isIntense,
       lowVolume: lowVolume,
+      longOn: longOn,
     );
     final hardKinds = [...hardWanted];
-    for (final d in chosenHard) {
+    // XC-WOCHE-11: frequency before duration, but snow before another
+    // sport. Only when 90-min snow hard days would leave at most
+    // [lowFrequencyDays] training days are the hard sessions shorter on
+    // another sport: at 300 min a week, two snow hard days and a long one
+    // left three training days and two pairs of rest days.
+    final open = free.where((d) => !slots.containsKey(d.day)).length;
+    final already = slots.values.where((s) => s.minutes > 0).length;
+    int daysWith(int hard, int perHard) =>
+        already +
+        hard +
+        math.max(
+          0,
+          math.min(
+            open - hard,
+            math.max(0, budget - hard * perHard) ~/ minEasy,
+          ),
+        );
+    final n = chosenHard.length;
+    final tight =
+        daysWith(n, snowMinimumMinutes) <= lowFrequencyDays &&
+        daysWith(n, 70) > daysWith(n, snowMinimumMinutes);
+    // XC-WOCHE-9 decided up front: would the second hard session leave at
+    // most [lowFrequencyDays] training days, there is one – and its minutes
+    // become easy days instead of being demoted afterwards.
+    var hardDays = chosenHard;
+    if (n > 1 &&
+        daysWith(n, tight ? 70 : snowMinimumMinutes) <= lowFrequencyDays) {
+      hardDays = hardDays.take(1).toList();
+    }
+    for (final d in hardDays) {
       // Ist der Wochenumfang aufgebraucht, entfällt der zweite Reiz.
       if (budget < minHardMinutes - 15) break;
       final kind = hardKinds.removeAt(0);
-      final m = _hardMinutes(d, kind, budget, taper: p.taper);
+      final m = _hardMinutes(
+        d,
+        kind,
+        budget,
+        taper: p.taper,
+        noSnow: tight && d.sports.any((x) => x != SlotSport.snow),
+      );
       slots[d.day] = DaySlot(
         day: d.day,
         kind: kind,
@@ -580,12 +703,18 @@ class WeekComposer {
     // Ruhetage am besten verteilt (keine drei am Stück, möglichst keine
     // zwei), bei Gleichstand die mit der meisten Zeit.
     if (easy.length > easyDays) {
-      List<ComposerDay> choose(int n) =>
-          _bestTrainingDays(easy, n, monday, (d) {
-            if (d.isBefore(first)) return restBefore(d);
-            final slot = slots[d];
-            return slot != null && slot.minutes == 0;
-          }, (d) => slots[d.addDays(1)]);
+      List<ComposerDay> choose(int n) => _bestTrainingDays(
+        easy,
+        n,
+        monday,
+        (d) {
+          if (d.isBefore(first)) return restBefore(d);
+          final slot = slots[d];
+          return slot != null && slot.minutes == 0;
+        },
+        (d) => slots[d.addDays(1)],
+        longOn,
+      );
       var keep = choose(easyDays);
       // Ein Schneetag kostet mindestens 90 min: passen die gewählten Tage
       // nicht ins Budget, einer weniger.
@@ -614,7 +743,14 @@ class WeekComposer {
     }
 
     // Lockere Minuten nach verfügbarer Zeit verteilen.
-    final share = _distribute(easy, budget, minEasy, snowBump: !p.taper);
+    final mediumCap = p.taper ? null : mediumSessionCap(p.minutes);
+    final share = _distribute(
+      easy,
+      budget,
+      minEasy,
+      snowBump: !p.taper,
+      cap: mediumCap,
+    );
     final usedSports = <SlotSport, int>{};
     easy.sort((a, b) => a.day.compareTo(b.day));
     for (final d in easy) {
@@ -647,6 +783,15 @@ class WeekComposer {
     var left =
         (budget - easy.fold<int>(0, (a, d) => a + (slots[d.day]?.minutes ?? 0)))
             .toInt();
+
+    // XC-DOPPEL-1: second sessions in the athlete's second time window.
+    final seconds = _seconds(week, slots, p, left, runLeft, (l, r) {
+      left = l;
+      runLeft = r;
+    });
+    // XC-ERCOLINA-1: one Ercolina session a week where the device is there.
+    left = _ercolinaWeek(week, slots, seconds, left, minEasy, taper: p.taper);
+
     if (fillWeek && left >= 15 && !p.taper) {
       ComposerDay? dayOf(CalendarDay d) =>
           week.where((w) => w.day == d).firstOrNull;
@@ -655,14 +800,7 @@ class WeekComposer {
         final m = math.min(limit, s.minutes + left) ~/ 15 * 15;
         final add = m - s.minutes;
         if (add < 15) return;
-        slots[s.day] = DaySlot(
-          day: s.day,
-          kind: s.kind,
-          minutes: m,
-          sport: s.sport,
-          reason: s.reason,
-          locked: s.locked,
-        );
+        slots[s.day] = s.copyWith(minutes: m);
         left -= add;
       }
 
@@ -676,11 +814,86 @@ class WeekComposer {
           ),
         );
       }
-      for (final d in chosenHard) {
+      for (final d in hardDays) {
         final s = slots[d.day];
         final day = dayOf(d.day);
         if (s == null || !s.kind.isHard || day == null || left < 15) continue;
         grow(s, math.min(day.availableMinutes, maxHardSlotMinutes));
+      }
+    }
+
+    // XC-WOCHE-11: frequency before duration. Minutes the medium sessions
+    // cannot carry lengthen single days only now, in this order:
+    // 1. easy days away from the long session, below a very long session;
+    // 2. hard days, a longer easy part around the intervals;
+    // 3. the neighbours of the long day, at most [neighbourShare] of it;
+    // What still does not fit stays out of the week instead of a second
+    // very long day; [WeekQuality] tells the athlete and names the levers
+    // (more time on the short days, a second time window).
+    // Ercolina and easy runs keep their own limits.
+    if (mediumCap != null && left >= 15) {
+      final longMinutes = longDay == null
+          ? 0
+          : slots[longDay.day]?.minutes ?? 0;
+      bool besideLong(CalendarDay d) =>
+          longDay != null && d.daysUntil(longDay.day).abs() == 1;
+      final belowLong = WeekQuality.veryLongMinutes - 15;
+      void grow(ComposerDay d, int limit) {
+        final s = slots[d.day];
+        if (s == null || s.minutes == 0 || left < 15) return;
+        final cap = math.min(limit, sportCap(s.sport, ercolinaMaxMinutes));
+        final m = math.min(cap, s.minutes + left) ~/ 15 * 15;
+        if (m - s.minutes < 15) return;
+        left -= m - s.minutes;
+        slots[d.day] = s.copyWith(minutes: m);
+      }
+
+      final byDay = [...easy]..sort((a, b) => a.day.compareTo(b.day));
+      for (final d in byDay) {
+        if (!besideLong(d.day)) {
+          grow(d, math.min(d.availableMinutes, belowLong));
+        }
+      }
+      for (final d in hardDays) {
+        if (slots[d.day]?.kind.isHard ?? false) {
+          grow(d, math.min(d.availableMinutes, maxHardSlotMinutes));
+        }
+      }
+      // The long session, at most a third of the week and 30 min above the
+      // longest session of the last eight weeks (Trainingspraxis: the long
+      // session grows in steps, like the weekly volume).
+      if (longDay != null && slots[longDay.day]?.kind == SlotKind.long) {
+        var longest = 0;
+        for (var k = 1; k <= 56; k++) {
+          longest = math.max(longest, minutes[monday.addDays(-k)] ?? 0);
+        }
+        grow(
+          longDay,
+          math.min(
+            longDay.availableMinutes,
+            math.min(
+              math.max(90, (p.minutes / 3).round()),
+              math.max(slots[longDay.day]!.minutes, longest + 30),
+            ),
+          ),
+        );
+      }
+      final longNow = longDay == null
+          ? longMinutes
+          : slots[longDay.day]?.minutes ?? longMinutes;
+      for (final d in byDay) {
+        if (besideLong(d.day)) {
+          grow(
+            d,
+            math.min(
+              d.availableMinutes,
+              math.min(
+                belowLong,
+                math.max(mediumCap, (longNow * neighbourShare).round()),
+              ),
+            ),
+          );
+        }
       }
     }
 
@@ -696,7 +909,194 @@ class WeekComposer {
       pick,
     );
     out = _lowFrequency(out, minutes, intense, monday, first);
+    // The second session stays only where the main day is still easy:
+    // the later passes can turn a day into rest or a short break session.
+    return [
+      for (final s in out)
+        if (seconds[s.day] case final second?)
+          s.kind == SlotKind.easy && s.minutes > 0
+              ? s.copyWith(
+                  secondMinutes: second.minutes,
+                  secondSport: second.sport,
+                )
+              : s.copyWith(secondNote: _secondNote(s))
+        else if ((week
+                    .where((w) => w.day == s.day)
+                    .firstOrNull
+                    ?.secondMinutes ??
+                0) >=
+            minSecondMinutes)
+          s.copyWith(secondNote: _secondNote(s, taper: p.taper))
+        else
+          s,
+    ];
+  }
+
+  /// Why a second time window stays empty, in one sentence.
+  static String _secondNote(DaySlot s, {bool taper = false}) => taper
+      ? 'Keine Zweiteinheit im Taper: Der Umfang sinkt, damit du frisch an '
+            'den Start gehst.'
+      : s.kind.isHard
+      ? 'Keine Zweiteinheit am Schlüsseltag: Die Intervalle brauchen frische '
+            'Beine, die Erholung danach zählt mit.'
+      : s.kind == SlotKind.long
+      ? 'Keine Zweiteinheit am Tag der langen Einheit: Sie ist der Reiz des '
+            'Tages.'
+      : s.minutes == 0
+      ? 'Ruhetag: Anpassung entsteht in der Erholung, auch ohne Zweiteinheit.'
+      : s.locked
+      ? 'Der Tag steht schon fest.'
+      : 'Das Wochenbudget ist mit den Haupteinheiten erreicht.';
+
+  /// XC-DOPPEL-1 · Doppeltage. An lockeren Tagen mit einem zweiten
+  /// Zeitfenster plant der Coach eine lockere Zweiteinheit (Zone 1, höchstens
+  /// [maxSecondMinutes] min). Sie gehört zum Wochenbudget: zuerst nimmt sie
+  /// Minuten, die die lockeren Tage nicht tragen; reicht das nicht, wird die
+  /// Haupteinheit desselben Tages kürzer (bis zu ihrer Mindestdauer) – der
+  /// Umfang des Tages wird geteilt, nicht verdoppelt. Nicht an harten Tagen,
+  /// nicht am Tag der langen Einheit und nicht im Taper. Sportart: einmal pro
+  /// Woche Ercolina, wenn vorhanden, sonst Laufen (innerhalb der Laufgrenze),
+  /// Rad, Ercolina, Rollski.
+  Map<CalendarDay, ({int minutes, SlotSport sport})> _seconds(
+    List<ComposerDay> week,
+    Map<CalendarDay, DaySlot> slots,
+    WeekPrescription p,
+    int left,
+    int? runLeft,
+    void Function(int left, int? runLeft) done,
+  ) {
+    final out = <CalendarDay, ({int minutes, SlotSport sport})>{};
+    if (p.taper) return out;
+    var ercolina = slots.values.any((s) => s.sport == SlotSport.ercolina);
+    for (final d in [...week]..sort((a, b) => a.day.compareTo(b.day))) {
+      if (d.secondMinutes < minSecondMinutes || d.locked != null) continue;
+      final s = slots[d.day];
+      if (s == null || s.kind != SlotKind.easy || s.minutes == 0) continue;
+      final want = math.min(d.secondMinutes, maxSecondMinutes);
+      final sports = d.sports;
+      SlotSport? sport;
+      if (!ercolina &&
+          sports.contains(SlotSport.ercolina) &&
+          want <= ercolinaMaxMinutes) {
+        sport = SlotSport.ercolina;
+      } else if (s.sport != SlotSport.running &&
+          sports.contains(SlotSport.running) &&
+          (runLeft == null || want <= runLeft)) {
+        sport = SlotSport.running;
+      } else if (sports.contains(SlotSport.cycling)) {
+        sport = SlotSport.cycling;
+      } else if (sports.contains(SlotSport.ercolina) &&
+          want <= ercolinaMaxMinutes) {
+        sport = SlotSport.ercolina;
+      } else if (sports.contains(SlotSport.rollerSki)) {
+        sport = SlotSport.rollerSki;
+      } else if (sports.contains(SlotSport.running) &&
+          (runLeft == null || want + s.minutes <= runLeft)) {
+        sport = SlotSport.running;
+      }
+      if (sport == null) continue;
+      // Budget: open minutes first, then the main session of the day.
+      var main = s.minutes;
+      if (left < want) {
+        final floor = _floor(d, minEasyMinutes);
+        final cut = ((want - left) / 15).ceil() * 15;
+        if (main - cut < floor) continue;
+        main -= cut;
+        left = left + cut - want;
+      } else {
+        left -= want;
+      }
+      if (sport == SlotSport.running && runLeft != null) runLeft -= want;
+      if (sport == SlotSport.ercolina) ercolina = true;
+      slots[d.day] = s.copyWith(minutes: main);
+      out[d.day] = (minutes: want, sport: sport);
+    }
+    done(left, runLeft);
     return out;
+  }
+
+  /// XC-ERCOLINA-1 · Eine Doppelstockeinheit pro Woche auf der Ercolina,
+  /// wenn das Gerät an einem lockeren Tag verfügbar ist und keine
+  /// Zweiteinheit sie schon trägt. Die Oberkörper-Ausdauer bestimmt die
+  /// Doppelstockleistung und damit das Renntempo im Flachen (Holmberg et
+  /// al. 2005, Med Sci Sports Exerc 37(5); Østerås et al. 2016, J Strength
+  /// Cond Res 30(9)); gezieltes
+  /// Oberkörpertraining verbessert sie (Nilsson et al. 2004,
+  /// Eur J Appl Physiol 92). Einmal pro Woche ist Trainingspraxis.
+  /// Gewählt wird der kürzeste lockere Tag mit Ercolina; seine Dauer folgt
+  /// der Ercolina-Dosis ([ercolinaMaxMinutes]), die übrigen Minuten gehen an
+  /// die anderen lockeren Tage. Gibt die Woche das nicht her (mehr als
+  /// 30 min fielen weg), bleibt sie wie sie ist.
+  int _ercolinaWeek(
+    List<ComposerDay> week,
+    Map<CalendarDay, DaySlot> slots,
+    Map<CalendarDay, ({int minutes, SlotSport sport})> seconds,
+    int left,
+    int minEasy, {
+    bool taper = false,
+  }) {
+    bool has(SlotSport? s) => s == SlotSport.ercolina;
+    if (taper) return left;
+    if (slots.values.any((s) => has(s.sport)) ||
+        seconds.values.any((s) => has(s.sport))) {
+      return left;
+    }
+    ComposerDay? dayOf(CalendarDay d) =>
+        week.where((w) => w.day == d).firstOrNull;
+    final easy = [
+      for (final s in slots.values)
+        if (s.kind == SlotKind.easy &&
+            !s.locked &&
+            s.minutes > 0 &&
+            (dayOf(s.day)?.sports.contains(SlotSport.ercolina) ?? false))
+          s,
+    ];
+    final trainingDays = slots.values.where((s) => s.minutes > 0).length;
+    if (easy.isEmpty || trainingDays < 4) return left;
+    final cap = math.min(75, ercolinaMaxMinutes);
+    if (cap < minErcolinaMinutes) return left;
+    easy.sort((a, b) {
+      final byMinutes = a.minutes.compareTo(b.minutes);
+      return byMinutes != 0 ? byMinutes : a.day.compareTo(b.day);
+    });
+    // A dose below a full easy session: Ercolina as a short second session
+    // of the shortest easy day, whose main session gets shorter by as much
+    // – the day's volume stays, the upper body gets its stimulus.
+    if (cap < minEasy) {
+      for (final s in easy) {
+        if (seconds.containsKey(s.day)) continue;
+        final d = dayOf(s.day)!;
+        final m = (cap / 15).ceil() * 15;
+        final main = s.minutes - m;
+        if (main < _floor(d, minEasy)) continue;
+        slots[s.day] = s.copyWith(minutes: main);
+        seconds[s.day] = (minutes: cap, sport: SlotSport.ercolina);
+        return left + m - cap;
+      }
+      return left;
+    }
+    final pick = easy.first;
+    final m = math.min(pick.minutes, cap);
+    final rest = pick.minutes - m;
+    // The minutes Ercolina does not carry go back to the week; the other
+    // easy days need room for them.
+    var room = 0;
+    for (final s in slots.values) {
+      if (s.kind != SlotKind.easy || s.locked || s.minutes == 0) continue;
+      if (s.day == pick.day) continue;
+      room += (dayOf(s.day)?.availableMinutes ?? 0) - s.minutes;
+    }
+    if (rest - room > 30 && !fillWeek) return left;
+    slots[pick.day] = DaySlot(
+      day: pick.day,
+      kind: SlotKind.easy,
+      minutes: m,
+      sport: SlotSport.ercolina,
+      reason:
+          'Doppelstock auf der Ercolina: Die Ausdauer des Oberkörpers trägt '
+          'das Renntempo im Flachen. Einmal pro Woche (Trainingspraxis).',
+    );
+    return left + rest;
   }
 
   /// Die [count] Trainingstage aus [easy], die die Ruhetage der Woche am
@@ -708,6 +1108,7 @@ class WeekComposer {
     CalendarDay monday,
     bool Function(CalendarDay) restOutside,
     DaySlot? Function(CalendarDay) next,
+    bool Function(CalendarDay) longOn,
   ) {
     final sorted = [...easy]..sort((a, b) => a.day.compareTo(b.day));
     List<ComposerDay> best = const [];
@@ -740,6 +1141,10 @@ class WeekComposer {
           if (n != null && (n.kind.isHard || n.kind == SlotKind.long)) {
             score += 4;
           }
+          // XC-WOCHE-11: at high volume the rest day follows the long
+          // session (Trainingspraxis; the longest load gets the longest
+          // recovery).
+          if (longOn(d.day.addDays(-1))) score += 6;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -964,6 +1369,7 @@ class WeekComposer {
     CalendarDay? longDay,
     bool Function(CalendarDay) isIntense, {
     bool lowVolume = false,
+    bool Function(CalendarDay)? longOn,
   }) {
     if (count <= 0 || candidates.isEmpty) return const [];
     double dayScore(ComposerDay d) {
@@ -976,8 +1382,14 @@ class WeekComposer {
         final gap = d.day.daysUntil(longDay);
         // Nach der langen Einheit sind die Speicher leer: kein harter Tag
         // direkt danach, wenn es anders geht; davor ist es vertretbar.
-        if (gap == 1) s -= 2;
+        // XC-WOCHE-11: the long session comes on fresh legs, not the day
+        // after the intervals – unless no other day fits.
+        if (gap == 1) s -= 6;
         if (gap == -1) s -= 8;
+      }
+      if ((longDay == null || d.day.daysUntil(longDay) != -1) &&
+          (longOn?.call(d.day.addDays(-1)) ?? false)) {
+        s -= 8;
       }
       return s;
     }
@@ -1028,9 +1440,11 @@ class WeekComposer {
     SlotKind kind,
     int budget, {
     bool taper = false,
+    bool noSnow = false,
   }) {
     if (taper) return _round15(math.min(d.availableMinutes, 60));
-    if (d.snow &&
+    if (!noSnow &&
+        d.snow &&
         d.availableMinutes >= snowMinimumMinutes &&
         budget >= snowMinimumMinutes - 15) {
       return snowMinimumMinutes;
@@ -1101,30 +1515,38 @@ class WeekComposer {
     int budget,
     int minEasy, {
     bool snowBump = true,
+    int? cap,
   }) {
     final out = <CalendarDay, int>{};
     if (days.isEmpty || budget <= 0) return out;
+    // XC-WOCHE-11: equal shares, not shares by available time. Before, a
+    // day with 300 min got three times the share of a day with 90 min, and
+    // the weekend carried two thirds of the week (Jan, 29.11.2026). Each
+    // day takes at most its time and the medium-session cap [cap]. Without
+    // a cap (taper) shares still follow the available time: short sessions
+    // where time is short keep the taper volume down.
+    int room(ComposerDay d) =>
+        cap == null ? d.availableMinutes : math.min(d.availableMinutes, cap);
     var open = [...days];
     var left = budget.toDouble();
     final fixed = <CalendarDay, double>{};
-    // Wasserfüllung: Tage, die ihre Zeit erreichen, sind voll; der Rest
-    // teilt nach Zeit.
     for (var guard = 0; guard < 10 && open.isNotEmpty; guard++) {
       final total = open.fold(0, (a, d) => a + d.availableMinutes);
-      final capped = <ComposerDay>[];
-      for (final d in open) {
-        final share = left * d.availableMinutes / total;
-        if (share >= d.availableMinutes) capped.add(d);
-      }
+      double shareOf(ComposerDay d) =>
+          cap == null ? left * d.availableMinutes / total : left / open.length;
+      final capped = [
+        for (final d in open)
+          if (shareOf(d) >= room(d)) d,
+      ];
       if (capped.isEmpty) {
         for (final d in open) {
-          fixed[d.day] = left * d.availableMinutes / total;
+          fixed[d.day] = shareOf(d);
         }
         break;
       }
       for (final d in capped) {
-        fixed[d.day] = d.availableMinutes.toDouble();
-        left -= d.availableMinutes;
+        fixed[d.day] = room(d).toDouble();
+        left -= room(d);
         open.remove(d);
       }
     }
@@ -1140,7 +1562,11 @@ class WeekComposer {
         m = math.max(m, snowMinimumMinutes.toDouble());
       }
       out[d.day] = math.min(
-        math.min(_round15(m.round()), d.availableMinutes),
+        math.min(
+          // Taper: never above the share – rounding up added volume.
+          snowBump ? _round15(m.round()) : math.max(m ~/ 15 * 15, floorOf(d)),
+          math.max(room(d), floorOf(d)),
+        ),
         snowBump
             ? d.availableMinutes
             : math.max(taperEasyMaxMinutes, floorOf(d)),
@@ -1155,8 +1581,10 @@ class WeekComposer {
       for (final d in order) {
         if (excess <= 15) break;
         final m = out[d.day]!;
-        final snowDay = snowBump && d.snow && m >= snowMinimumMinutes;
-        final floor = math.max(floorOf(d), snowDay ? snowMinimumMinutes : 0);
+        // A snow day that only the snow bump made 90 min long is cut too:
+        // it becomes a shorter session on another sport (XC-WOCHE-12,
+        // never above the weekly volume).
+        final floor = floorOf(d);
         final cut = math.min(excess, m - floor) ~/ 15 * 15;
         if (cut > 0) {
           out[d.day] = m - cut;

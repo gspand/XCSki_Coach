@@ -11,6 +11,7 @@ import 'dart:convert';
 
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/day_description.dart';
+import 'package:xc_coach/app/coach_plan_service.dart' show blueprintById;
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -28,6 +29,80 @@ enum PlanDayKind {
 
   const PlanDayKind(this.label);
   final String label;
+}
+
+/// XC-DOPPEL-1 · The easy second session of a double day.
+class PlanSecond {
+  const PlanSecond({
+    required this.title,
+    required this.minutes,
+    required this.time,
+    this.fasted = false,
+    this.modality,
+    this.description,
+  });
+
+  final String title;
+  final int minutes;
+
+  /// «Früh», «Mittag», «Abend».
+  final String time;
+  final bool fasted;
+  final String? modality;
+  final WorkoutDescription? description;
+
+  static PlanSecond? of(SecondSession? s) {
+    final p = s?.prescription;
+    if (s == null || p == null) return null;
+    final base = describePrescription(
+      p,
+      blueprint: blueprintById(p.blueprintId),
+    );
+    return PlanSecond(
+      title: p.title.replaceFirst(RegExp(r' \(\d+ ?min\)$'), ''),
+      minutes: s.minutes,
+      time: s.time.label,
+      fasted: s.fasted,
+      modality: p.modality.label,
+      description: s.fasted
+          ? WorkoutDescription(
+              goal: base.goal,
+              warmup: base.warmup,
+              main: base.main,
+              intensity: base.intensity,
+              pauses: base.pauses,
+              cooldown: base.cooldown,
+              place: '${base.place} ${SecondSession.fastedGuidance}',
+              test: base.test,
+              isTest: base.isTest,
+            )
+          : base,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'minutes': minutes,
+    'time': time,
+    'fasted': fasted,
+    'modality': modality,
+    'description': description?.toJson(),
+  };
+
+  static PlanSecond? decode(String? json) {
+    if (json == null) return null;
+    final j = jsonDecode(json) as Map<String, dynamic>;
+    return PlanSecond(
+      title: j['title'] as String,
+      minutes: j['minutes'] as int,
+      time: j['time'] as String,
+      fasted: j['fasted'] == true,
+      modality: j['modality'] as String?,
+      description: WorkoutDescription.fromJson(
+        j['description'] as Map<String, dynamic>?,
+      ),
+    );
+  }
 }
 
 /// Intensity label of a day version written after the training was done.
@@ -52,7 +127,14 @@ class PlanDay {
     this.targets,
     this.description,
     this.unit,
+    this.second,
   });
+
+  /// XC-DOPPEL-1: the easy second session; [minutes] includes it.
+  final PlanSecond? second;
+
+  /// Minutes of the main session alone.
+  int get mainMinutes => minutes - (second?.minutes ?? 0);
 
   /// Platz der Einheit (locker, lang, Schwelle …) für Farbe und Etikett.
   final UnitKind? unit;
@@ -80,8 +162,18 @@ class PlanDay {
   bool get isUnplanned => kind == PlanDayKind.unplanned;
 
   /// Content that matters to the athlete; a change creates a revision.
-  String get _content =>
-      [kind.name, title, minutes, intensity, modality, fixed].join('|');
+  String get _content => [
+    kind.name,
+    title,
+    minutes,
+    intensity,
+    modality,
+    fixed,
+    second?.title,
+    second?.minutes,
+    second?.time,
+    second?.fasted,
+  ].join('|');
 
   static PlanDay fromCoachDay(
     CoachDay d,
@@ -144,6 +236,7 @@ class PlanDay {
         PlanDayKind.unplanned => null,
         _ => unitKindOf(d),
       },
+      second: kind == PlanDayKind.training ? PlanSecond.of(d.second) : null,
     );
   }
 }
@@ -193,6 +286,9 @@ class CoachPlan {
     }
     if (!columns.contains('unit_kind')) {
       store.db.raw.execute('ALTER TABLE $_table ADD COLUMN unit_kind TEXT');
+    }
+    if (!columns.contains('second_json')) {
+      store.db.raw.execute('ALTER TABLE $_table ADD COLUMN second_json TEXT');
     }
     _ready = true;
   }
@@ -288,12 +384,13 @@ class CoachPlan {
           // Same session; personal targets and the explanation follow the
           // newest data without counting as a change of the plan.
           store.db.raw.execute(
-            'UPDATE $_table SET targets_json = ?, reason = ?, description_json = ?, unit_kind = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
+            'UPDATE $_table SET targets_json = ?, reason = ?, description_json = ?, unit_kind = ?, second_json = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
             [
               next.targets?.encode(),
               next.reason,
               _encode(next.description),
               next.unit?.name,
+              _encodeSecond(next.second),
               athlete,
               d.day.key,
               old.revision,
@@ -310,8 +407,8 @@ class CoachPlan {
           '''INSERT INTO $_table (athlete_id, day, revision, kind, title, minutes,
                intensity, modality, purpose, reason, phase, fixed, intense,
                computed_for, change_note, created_at_utc_us, targets_json,
-               description_json, unit_kind)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+               description_json, unit_kind, second_json)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
           [
             athlete,
             d.day.key,
@@ -332,6 +429,7 @@ class CoachPlan {
             next.targets?.encode(),
             _encode(next.description),
             next.unit?.name,
+            _encodeSecond(next.second),
           ],
         );
       }
@@ -381,7 +479,11 @@ class CoachPlan {
       _ => null,
     },
     unit: UnitKind.tryParse(r['unit_kind'] as String?),
+    second: PlanSecond.decode(r['second_json'] as String?),
   );
+
+  static String? _encodeSecond(PlanSecond? s) =>
+      s == null ? null : jsonEncode(s.toJson());
 
   static String? _encode(WorkoutDescription? d) =>
       d == null ? null : jsonEncode(d.toJson());

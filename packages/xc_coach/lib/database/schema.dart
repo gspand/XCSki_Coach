@@ -14,7 +14,7 @@ library;
 /// state of an existing database file. Migrations are additive with one
 /// documented exception, `_v9RemoveDemonstrationWorkspace`, which removes the
 /// generated demonstration tenant and says at length why.
-const int giuliaSchemaVersion = 35;
+const int giuliaSchemaVersion = 36;
 
 /// Ordered migrations. Index `n` upgrades a database from version `n` to `n+1`.
 const List<String> giuliaMigrations = <String>[
@@ -53,6 +53,7 @@ const List<String> giuliaMigrations = <String>[
   _v33RaceForecastSnapshots,
   _v34AthleteProfile,
   _v35TechniqueAndModelHistory,
+  _v36SecondSessions,
 ];
 
 /// Source records are independent of bilateral clock pairing and display rows.
@@ -2280,4 +2281,15 @@ CREATE TABLE xc_scout_revision (
   document TEXT NOT NULL,
   PRIMARY KEY (athlete_id, sample_id, revision)
 );
+''';
+
+/// XC-DOPPEL-1: a second, shorter time window per weekday (a fasted
+/// morning run, 30 minutes at lunch) for an easy second session.
+const String _v36SecondSessions = '''
+ALTER TABLE training_availability
+  ADD COLUMN second_minutes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE training_availability
+  ADD COLUMN second_time TEXT NOT NULL DEFAULT 'midday';
+ALTER TABLE training_availability
+  ADD COLUMN second_fasted INTEGER NOT NULL DEFAULT 0;
 ''';

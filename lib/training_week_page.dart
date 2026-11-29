@@ -147,6 +147,38 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
       title: 'Trainingswoche',
       children: [
         _Summary(thisWeek: thisWeek, nextWeek: nextWeek, own: own),
+        // XC-WOCHE-12: does the own availability shape the week badly, the
+        // page says which days and what helps.
+        if (s.today
+                .planQuality(id)
+                .map((w) => w.quality.lever)
+                .nonNulls
+                .firstOrNull
+            case final lever?) ...[
+          const SizedBox(height: Gap.m),
+          XcSection(
+            title: 'So formt deine Zeit die Woche',
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(Gap.m),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: c.accent),
+                    const SizedBox(width: Gap.s),
+                    Expanded(
+                      child: Text(
+                        lever,
+                        key: const ValueKey('week-shape-lever'),
+                        style: XcType.small(c).copyWith(color: c.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: Gap.l),
         XcSection(
           title: 'Wochenumfang',
@@ -179,10 +211,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
                   selected: {own != null},
                   onSelectionChanged: (v) => _setOwn(
                     v.first
-                        ? _step(
-                            soll?.minutes ?? thisWeek.prescribedMinutes,
-                            0,
-                          )
+                        ? _step(soll?.minutes ?? thisWeek.prescribedMinutes, 0)
                         : null,
                   ),
                 ),
@@ -400,7 +429,9 @@ class _Summary extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(child: figure('Diese Woche im Plan', thisWeek, big: true)),
+              Expanded(
+                child: figure('Diese Woche im Plan', thisWeek, big: true),
+              ),
               figure('Nächste Woche', nextWeek),
             ],
           ),
@@ -536,8 +567,10 @@ String _sports(Set<TrainingModality> m) {
     TrainingModality.bikeIndoor => 'Rad drinnen',
     TrainingModality.bikeOutdoor => 'Rad draußen',
   };
-  return [for (final t in TrainingModality.values) if (m.contains(t)) short(t)]
-      .join(' · ');
+  return [
+    for (final t in TrainingModality.values)
+      if (m.contains(t)) short(t),
+  ].join(' · ');
 }
 
 /// Bearbeitet einen Wochentag (Ruhetag, Zeit, Sportarten, langer Tag);
@@ -582,7 +615,13 @@ class AvailabilityDayRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    rest ? 'Ruhetag' : 'bis ${day.minutes} min',
+                    rest
+                        ? 'Ruhetag'
+                        : day.hasSecond
+                        ? 'bis ${day.minutes} min + ${day.secondMinutes} min '
+                              '${day.secondTime.label.toLowerCase()}'
+                              '${day.secondFasted ? ', nüchtern' : ''}'
+                        : 'bis ${day.minutes} min',
                     style: XcType.body(c).copyWith(
                       fontWeight: FontWeight.w600,
                       color: rest ? c.muted : c.ink,
@@ -617,6 +656,9 @@ class _DaySheetState extends State<_DaySheet> {
   late int minutes = widget.day.minutes <= 0 ? 60 : widget.day.minutes;
   late Set<TrainingModality> sports = {...widget.day.modalities};
   late bool long = widget.day.longDay;
+  late int second = widget.day.secondMinutes;
+  late SessionTime secondTime = widget.day.secondTime;
+  late bool fasted = widget.day.secondFasted;
 
   @override
   Widget build(BuildContext context) {
@@ -628,10 +670,7 @@ class _DaySheetState extends State<_DaySheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              weekdayNames[widget.day.weekday - 1],
-              style: XcType.title(c),
-            ),
+            Text(weekdayNames[widget.day.weekday - 1], style: XcType.title(c)),
             const SizedBox(height: Gap.s),
             XcSwitchRow(
               key: const ValueKey('day-rest'),
@@ -651,7 +690,9 @@ class _DaySheetState extends State<_DaySheet> {
                   for (final m in choices)
                     ChoiceChip(
                       key: ValueKey('day-minutes-$m'),
-                      label: Text(m < 120 || m % 60 != 0 ? '$m min' : '${m ~/ 60} h'),
+                      label: Text(
+                        m < 120 || m % 60 != 0 ? '$m min' : '${m ~/ 60} h',
+                      ),
                       selected: minutes == m,
                       onSelected: (_) => setState(() => minutes = m),
                     ),
@@ -668,9 +709,8 @@ class _DaySheetState extends State<_DaySheet> {
                     FilterChip(
                       label: Text(t.label),
                       selected: sports.contains(t),
-                      onSelected: (on) => setState(
-                        () => on ? sports.add(t) : sports.remove(t),
-                      ),
+                      onSelected: (on) =>
+                          setState(() => on ? sports.add(t) : sports.remove(t)),
                     ),
                 ],
               ),
@@ -691,6 +731,59 @@ class _DaySheetState extends State<_DaySheet> {
                 value: long,
                 onChanged: (v) => setState(() => long = v),
               ),
+              const SizedBox(height: Gap.l),
+              Text('ZWEITE EINHEIT', style: XcType.label(c)),
+              const SizedBox(height: Gap.xs),
+              Text(
+                'Zusätzlich zur Haupteinheit, zum Beispiel ein Nüchternlauf '
+                'in der Früh oder 30 min in der Mittagspause. Der Coach plant '
+                'sie immer locker und rechnet sie in Wochenumfang und '
+                'Erholung ein.',
+                style: XcType.small(c),
+              ),
+              const SizedBox(height: Gap.s),
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.s,
+                children: [
+                  for (final m in const [0, 20, 30, 45, 60])
+                    ChoiceChip(
+                      key: ValueKey('day-second-$m'),
+                      label: Text(m == 0 ? 'Keine' : '$m min'),
+                      selected: second == m,
+                      onSelected: (_) => setState(() => second = m),
+                    ),
+                ],
+              ),
+              if (second > 0) ...[
+                const SizedBox(height: Gap.s),
+                Wrap(
+                  spacing: Gap.s,
+                  runSpacing: Gap.s,
+                  children: [
+                    for (final t in SessionTime.values)
+                      ChoiceChip(
+                        key: ValueKey('day-second-time-${t.name}'),
+                        label: Text(t.label),
+                        selected: secondTime == t,
+                        onSelected: (_) => setState(() {
+                          secondTime = t;
+                          if (t != SessionTime.morning) fasted = false;
+                        }),
+                      ),
+                  ],
+                ),
+                if (secondTime == SessionTime.morning)
+                  XcSwitchRow(
+                    key: const ValueKey('day-second-fasted'),
+                    title: 'Nüchtern',
+                    subtitle:
+                        'Vor dem Frühstück, nur locker. Vor einem harten Tag '
+                        'plant der Coach sie mit Frühstück.',
+                    value: fasted,
+                    onChanged: (v) => setState(() => fasted = v),
+                  ),
+              ],
             ],
             const SizedBox(height: Gap.l),
             FilledButton(
@@ -705,10 +798,16 @@ class _DaySheetState extends State<_DaySheet> {
                         modalities: rest ? const {} : sports,
                         restDay: rest,
                         longDay: !rest && long,
+                        secondMinutes: rest ? 0 : second,
+                        secondTime: secondTime,
+                        secondFasted:
+                            secondTime == SessionTime.morning && fasted,
                       ),
                     ),
               child: Text(
-                !rest && sports.isEmpty ? 'Mindestens eine Sportart' : 'Übernehmen',
+                !rest && sports.isEmpty
+                    ? 'Mindestens eine Sportart'
+                    : 'Übernehmen',
               ),
             ),
           ],

@@ -432,6 +432,16 @@ class DayAvailability {
   final bool longDay;
 }
 
+/// Tageszeit einer zweiten Einheit (XC-DOPPEL-1).
+enum SessionTime {
+  morning('Früh'),
+  midday('Mittag'),
+  evening('Abend');
+
+  const SessionTime(this.label);
+  final String label;
+}
+
 /// Ein Wochentag der Verfügbarkeit, 1 = Montag bis 7 = Sonntag.
 class WeekdayAvailability {
   const WeekdayAvailability({
@@ -440,6 +450,9 @@ class WeekdayAvailability {
     required this.modalities,
     this.restDay = false,
     this.longDay = false,
+    this.secondMinutes = 0,
+    this.secondTime = SessionTime.midday,
+    this.secondFasted = false,
   });
 
   final int weekday;
@@ -449,6 +462,38 @@ class WeekdayAvailability {
   /// Kein Training möglich.
   final bool restDay;
   final bool longDay;
+
+  /// XC-DOPPEL-1: Zeit für eine zweite, lockere Einheit an diesem Tag
+  /// (0: keine), etwa ein Nüchternlauf in der Früh oder 30 min mittags.
+  final int secondMinutes;
+  final SessionTime secondTime;
+
+  /// Die zweite Einheit in der Früh vor dem Frühstück.
+  final bool secondFasted;
+
+  bool get hasSecond => !restDay && secondMinutes >= minSecondMinutes;
+
+  /// Kürzer lohnt sich eine eigene Einheit nicht (Trainingspraxis).
+  static const minSecondMinutes = 20;
+
+  WeekdayAvailability copyWith({
+    int? minutes,
+    Set<TrainingModality>? modalities,
+    bool? restDay,
+    bool? longDay,
+    int? secondMinutes,
+    SessionTime? secondTime,
+    bool? secondFasted,
+  }) => WeekdayAvailability(
+    weekday: weekday,
+    minutes: minutes ?? this.minutes,
+    modalities: modalities ?? this.modalities,
+    restDay: restDay ?? this.restDay,
+    longDay: longDay ?? this.longDay,
+    secondMinutes: secondMinutes ?? this.secondMinutes,
+    secondTime: secondTime ?? this.secondTime,
+    secondFasted: secondFasted ?? this.secondFasted,
+  );
 }
 
 class WeeklyAvailability {

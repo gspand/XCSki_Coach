@@ -103,11 +103,36 @@ Für jede Kalenderwoche (Montag bis Sonntag) erhält der Planer die **Wochenvorg
 2. **Lange Einheit** auf dem Tag mit der meisten Zeit, Schnee zuerst, dann Rollski.
 3. **Harte Einheiten** auf die Tage, die den größten Abstand zueinander und zum letzten echten harten Tag haben (mindestens zwei lockere Tage dazwischen, XC-WOCHE-1; Walther et al. 2025), mit mindestens 60 min Zeit, bevorzugt skispezifisch. Nicht am Tag vor der langen Einheit, wenn es eine Alternative gibt.
 4. **Kraft** an lockeren Tagen (nie an harten Tagen oder neben einem Wettkampf, möglichst nicht vor einem harten oder langen Tag), mit drei Tagen Abstand; sie zählt als Stabi-Einheit der Woche. Weltklasse-Langläufer legen Kraft und hochintensive Ausdauer selten auf denselben Tag; Kraft macht rund 6 % der Jahreszeit aus (Walther et al. 2026, C-XC14).
-5. **Lockere Tage** teilen sich den Rest nach verfügbarer Zeit. Keine lockere Einheit unter 45 min (Ausnahme: Regeneration 30 min). Reicht der Rest nicht für alle Tage, fällt der Tag mit der wenigsten Zeit weg – aber nie so, dass zwei freie Tage aufeinander folgen, solange die Verfügbarkeit es zulässt.
+5. **Lockere Tage** teilen sich den Rest zu gleichen Teilen, nicht nach verfügbarer Zeit (XC-WOCHE-11): Häufigkeit vor Dauer. Eine lockere Einheit trägt höchstens die mittlere Einheit einer Sechs-Tage-Woche (90–135 min). Erst was so nicht unterkommt, verlängert einzelne Tage: zuerst lockere Tage abseits der langen Einheit (unter 2:30 h), dann harte Tage (bis 120 min mit längerem lockerem Teil), dann die lange Einheit (höchstens ein Drittel der Woche und 30 min über der längsten der letzten acht Wochen), zuletzt die Nachbarn der langen Einheit (höchstens 60 % davon). Was danach noch übrig ist, bleibt draußen, statt einen zweiten sehr langen Tag zu bauen, und die Seite Trainingswoche sagt es (XC-WOCHE-12). Keine lockere Einheit unter 45 min (Ausnahme: Regeneration 30 min). Reicht der Rest nicht für alle Tage, fällt der Tag mit der wenigsten Zeit weg – aber nie so, dass zwei freie Tage aufeinander folgen, solange die Verfügbarkeit es zulässt.
+5a. **Doppeltage** (XC-DOPPEL-1): Ein zweites Zeitfenster je Wochentag (20–60 min, Früh, Mittag oder Abend, früh auf Wunsch nüchtern) wird an lockeren Tagen eine lockere Zweiteinheit. Sie gehört zum Wochenumfang: Sie nimmt zuerst Minuten, die die lockeren Tage nicht tragen, sonst wird die Haupteinheit desselben Tages kürzer – der Tag wird geteilt, nicht verdoppelt. Nie an harten Tagen, am Tag der langen Einheit oder im Taper. Sind die Erholungswerte des Morgens belastet, entfällt sie.
+5b. **Ercolina** (XC-ERCOLINA-1): Ist die Ercolina an einem lockeren Tag verfügbar, gibt es pro Woche eine Doppelstockeinheit darauf, bevorzugt als Zweiteinheit. Ihre Dauer folgt der eigenen Ercolina-Dosis; ist die kürzer als eine lockere Einheit, wird sie eine kurze Zweiteinheit des kürzesten lockeren Tages.
 6. **Ruhetag:** mindestens einer pro Woche, höchstens sechs Trainingstage in Folge über die Wochengrenze hinweg.
 7. **Sportart** je Platz in der Reihenfolge der Spezifität: Schnee > Rollski > Ercolina (Doppelstock) > Laufen/Skigang > Rad. Harte Reize zuerst spezifisch; Laufen steigt höchstens wie ein Laufprogramm (XC-UMFANG-LAUF); Rad lang nur, wenn kein Ski möglich ist.
 
 Jeder Tag kennt danach seinen **Platz**: Ruhe, locker, lang, Schwelle, VO₂max, Renntempo, Technik, plus optional Kraft. Die Tagesengine wählt die konkrete Einheit aus dem Katalog für genau diesen Platz, in der Dauer des Platzes, im Rahmen der eigenen Dosis.
+
+### 3.5.1 Bauregeln eines Langlauf-Mikrozyklus (maschinell geprüft)
+
+Der Planer baut die Woche, `WeekQuality` (XC-WOCHE-12) prüft sie unabhängig davon. Ausgangspunkt ist die publizierte Praxis der Weltklasse: 10–14 Einheiten pro Woche, rund 90 % der Zeit locker, zwei bis drei intensive Einheiten, eine lange Einheit, der übrige Umfang in mittellangen Einheiten (Sandbakk & Holmberg 2017; Tønnessen et al. 2014; Solli et al. 2017; Seiler 2010).
+
+| Regel | Inhalt | Herkunft |
+|---|---|---|
+| Eine lange Einheit | Höchstens eine Einheit über 2:30 h pro Woche | Sandbakk & Holmberg 2017; Solli et al. 2017 |
+| Keine zwei sehr langen Tage am Stück | Zwei Einheiten über 2:30 h an aufeinanderfolgenden Tagen sind ein Verstoß | Trainingspraxis |
+| Anteil der langen Einheit | Höchstens ein Drittel der Woche (mindestens 90 min) | Trainingspraxis; in der Weltklasse 15–25 % (Solli et al. 2017) |
+| Häufigkeit vor Dauer | Lockere Tage zu gleichen Teilen, mittellange Einheiten bis 135 min, erst dann länger | Sandbakk & Holmberg 2017; Grenze Trainingspraxis |
+| Ruhetage nicht am Stück | Zwei Ruhetage hintereinander nur, wenn die Verfügbarkeit es erzwingt oder das Budget erreicht ist | XC-WOCHE-10, Trainingspraxis |
+| Mindestens ein Ruhetag | In jeder vollen Woche | XC-WOCHE-1 |
+| Harte Tage mit Abstand | Nie zwei intensive Tage hintereinander; im Plan mindestens zwei lockere Tage dazwischen | Seiler 2010; Walther et al. 2025 |
+| Polarisiert | Höchstens drei intensive Einheiten pro Woche | Seiler 2010; Tønnessen et al. 2014 |
+| Lang auf frischen Beinen | Die lange Einheit nicht am Tag nach einem harten Tag; der Ruhetag folgt bei hohem Umfang der langen Einheit | Trainingspraxis |
+| Zweiteinheiten | Nur locker, nur an lockeren Tagen, höchstens 60 min | XC-DOPPEL-1 |
+| Budget | Nie mehr als der Wochenumfang (ausgenommen kurze Einheiten, die einen dritten Ruhetag brechen) | XC-WOCHE-5 |
+| Eigener Umfang | Passt er nicht in die Woche, ohne eine Regel zu brechen, sagt die App, wie viel passt und was hilft | XC-UMFANG-4 |
+
+Jeder Verstoß kostet Punkte einer **Qualitätszahl** (0–100). Ein Verstoß, den die eingetragene Verfügbarkeit erzwingt, zählt halb und ist kein Planerfehler; die Seite Trainingswoche nennt ihn mit den Hebeln (mehr Zeit an den kurzen Tagen, ein zweites Zeitfenster). Ein Raster aus 2352 Wochen (3–20 h, sieben Verfügbarkeitsmuster von gleichmäßig bis drei Tage, Aufbau, Entlastung und Taper, mit und ohne Schnee, Coach und eigener Umfang, mit und ohne Doppeltage) prüft jede erzeugte Woche; vorher fand es auf dem alten Planer 200 Verstöße in 1176 Wochen (zwei sehr lange Tage am Stück 84, mehrere lange Einheiten 76, Ruhetage am Stück 16, über dem Budget 16, lang nach hart 8), Qualität im Mittel 96,4. Jetzt: 0 Planerfehler, Qualität 99,7.
+
+**Beispiel Jan, 29.11.2026:** 12 h eingestellt, Mo/Di 60, Mi 45, Do Ruhetag, Fr 120, Sa/So 240 min. Vorher Sa und So je 4 h – die Woche war in zwei Tagen. Jetzt: lange Einheit So 4 h, Sa harter Tag 2 h, Fr 2 h locker, Do Ruhetag; 645 von 720 min passen ohne zwei sehr lange Tage am Stück, und die App sagt das. Mit einem zweiten Zeitfenster von 45 min Mo–Fr passen alle 12 h, der Samstag wird kürzer.
 
 ### 3.6 Tagesform – nur heute
 
@@ -241,6 +266,14 @@ In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:
 5. **Replay** mit Jans und Karinas echten Daten, Bericht in `docs/VALIDIERUNG.md`.
 
 ## Literatur
+
+- Aird TP, Davies RW, Carson BP (2018). Effects of fasted vs fed-state exercise on performance and post-exercise metabolism: a systematic review and meta-analysis. Scand J Med Sci Sports 28(5), 1476–1493. doi:10.1111/sms.13054
+- Holmberg H-C, Lindinger S, Stöggl T, Eitzlmair E, Müller E (2005). Biomechanical analysis of double poling in elite cross-country skiers. Med Sci Sports Exerc 37(5), 807–818.
+- Nilsson JE, Holmberg H-C, Tveit P, Hallén J (2004). Effects of 20-s and 180-s double poling interval training in cross-country skiers. Eur J Appl Physiol 92, 121–127.
+- Østerås S, Welde B, Danielsen J, van den Tillaar R, Ettema G, Sandbakk Ø (2016). Contribution of upper-body strength, body composition and maximal oxygen uptake to predict double poling power and overall performance in female cross-country skiers. J Strength Cond Res 30(9), 2557–2564.
+- Sandbakk Ø, Holmberg H-C (2017). Physiological capacity and training routines of elite cross-country skiers: approaching the upper limits of human endurance. Int J Sports Physiol Perform 12(8), 1003–1011. doi:10.1123/ijspp.2016-0749
+- Solli GS, Tønnessen E, Sandbakk Ø (2017). The training characteristics of the world's most successful female cross-country skier. Front Physiol 8, 1069. doi:10.3389/fphys.2017.01069
+- Tønnessen E, Sylta Ø, Haugen TA, Hem E, Svendsen IS, Seiler S (2014). The road to gold: training and peaking characteristics in the year prior to a gold medal endurance performance. PLoS One 9(7), e101796. doi:10.1371/journal.pone.0101796
 
 - Bosquet L, Montpetit J, Arvisais D, Mujika I (2007). Effects of tapering on performance: a meta-analysis. Med Sci Sports Exerc 39:1358–1365. doi:10.1249/mss.0b013e31806010e0
 - Casado A, González-Mohíno F, González-Ravé JM, Foster C (2022). Training periodization, methods, intensity distribution, and volume in highly trained and elite distance runners: a systematic review. Int J Sports Physiol Perform 17:820–833. doi:10.1123/ijspp.2021-0435
