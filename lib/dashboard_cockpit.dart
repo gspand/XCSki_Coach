@@ -871,7 +871,7 @@ class _RecoveryTrends extends StatelessWidget {
             ),
           if (days < 7)
             Text(
-              'Garmin liefert die Vergangenheit nicht über die laufende Verbindung. Historie über „Mit Garmin anmelden“ laden.',
+              'Die bisherigen Garmin-Trainings werden nach dem Verbinden im Hintergrund geladen.',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11.5, color: _warn),

@@ -6,6 +6,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/garmin_login.dart';
 import 'package:xc_ski_coach/garmin_personal.dart';
 
 void main() {
@@ -40,29 +41,21 @@ void main() {
       MockClient((r) async {
         final p = r.url.path;
         paths.add(p);
-        expect(r.url.host, 'personal.connectapi.garmin.com');
-        if (r.method == 'POST') {
-          expect(r.headers['Authorization'], 'ApiKey test');
-          expect(r.headers['Accept'], '*/*');
-          return http.Response('eyJ.test.sig\n', 200);
-        }
+        expect(r.url.host, 'connectapi.garmin.com');
+        expect(r.method, 'GET');
         expect(r.headers['Authorization'], 'Bearer eyJ.test.sig');
         dynamic body;
-        if (p.endsWith('/settings')) {
+        if (p == '/userprofile-service/socialProfile') {
           body = {'displayName': 'Testkonto'};
-        } else if (p.endsWith('/v2/dailysummaries')) {
+        } else if (p == '/usersummary-service/usersummary/daily/Testkonto') {
           body = {
-            'data': [
-              {
-                'calendarDate': date.key,
-                'userProfilePk': 41,
-                'bodyBattery': {'latestValue': 82},
-              },
-            ],
+            'calendarDate': r.url.queryParameters['calendarDate'],
+            'userProfileId': 41,
+            'bodyBatteryMostRecentValue': 82,
           };
         } else if (p.endsWith('/activities')) {
           body = [activity];
-        } else if (p.endsWith('/dailySleep')) {
+        } else if (p == '/wellness-service/wellness/dailySleepData/Testkonto') {
           body = {
             'dailySleepDTO': {
               'calendarDate': date.key,
@@ -83,14 +76,19 @@ void main() {
         }
         return http.Response(jsonEncode(body), 200);
       }),
+    )..session = GarminSession(
+      accessToken: 'eyJ.test.sig',
+      refreshToken: 'r',
+      clientId: 'GARMIN_CONNECT_MOBILE_ANDROID_DI',
+      expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
     );
   }
 
   test(
-    'raw token, confirmed account, units, UTC, repeated import, opt-in and local removal',
+    'signed-in account, units, UTC, repeated import, opt-in and local removal',
     () async {
       final g = connection(karina);
-      expect((await g.identify('test', date)).account, '41');
+      expect((await g.identifySession(date)).account, '41');
       await expectLater(
         g.sync(start: date, end: date, extended: false),
         throwsA(isA<GarminFailure>()),
@@ -101,7 +99,7 @@ void main() {
       expect(paths.where((p) => p.contains('menstrualcycle')), isEmpty);
       expect(g.archive.dates(), [date.key]);
       expect(
-        g.archive.read(date.key, 'dailyV2')['bodyBattery']['latestValue'],
+        g.archive.read(date.key, 'summary')['bodyBatteryMostRecentValue'],
         82,
       );
       final a = store.storage.loadNormalizedSessions(karina).single;
@@ -135,10 +133,10 @@ void main() {
     'same Garmin account cannot be assigned to two athletes; wrong owner rolls back',
     () async {
       final g = connection(karina);
-      await g.identify('test', date);
+      await g.identifySession(date);
       g.bind();
       final other = connection(jan);
-      await other.identify('test', date);
+      await other.identifySession(date);
       expect(other.bind, throwsStateError);
       activity['ownerId'] = 42;
       await expectLater(
@@ -153,7 +151,7 @@ void main() {
     'partial failure is retryable; permission errors do not suppress other sources',
     () async {
       final g = connection(karina);
-      await g.identify('test', date);
+      await g.identifySession(date);
       g.bind();
       g.archive.setCycle(true);
       failHrv = true;
@@ -180,7 +178,7 @@ void main() {
   );
   test('a resumed long pull skips loaded and already checked days', () async {
     final g = connection(karina);
-    await g.identify('test', date);
+    await g.identifySession(date);
     g.bind();
     await g.sync(start: date, end: date, extended: false);
     final before = paths.length;
