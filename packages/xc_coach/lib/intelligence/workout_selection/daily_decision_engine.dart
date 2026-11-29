@@ -158,6 +158,9 @@ class DailyDecisionEngine {
     String? longBlockReason,
     Set<String> repeatBlockedKinds = const {},
     String? repeatBlockReason,
+    Set<WorkoutFamilyType>? slotFamilies,
+    bool slotWantsHard = false,
+    String? slotReason,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -786,7 +789,7 @@ class DailyDecisionEngine {
     };
     // Ein ausdrücklich geplanter Plantag ist eine bewusste Vorgabe.
     for (final candidate in candidates.where(
-      (c) => !c.isRejected && plannedWorkout == null,
+      (c) => !c.isRejected && plannedWorkout == null && !slotWantsHard,
     )) {
       final p = candidate.prescription;
       // Dieselbe Definition von «intensiv» wie die Wochenplanung (CoachDay).
@@ -805,6 +808,41 @@ class DailyDecisionEngine {
               'Kein belegter Bedarf für ${p.primaryNeedAddressed.label}; '
               'ein harter Reiz braucht eine Begründung aus Ziel und Daten.',
         );
+      }
+    }
+
+    // XC-PLAN-2: Der Wochenplan gibt den Platz des Tages vor (locker, lang,
+    // Schwelle, VO₂max). Die Engine wählt die Einheit innerhalb dieses
+    // Platzes. Passt keine machbare Einheit (Dosis, Zeit, Sportart), bleibt
+    // die freie Wahl – das steht in der Spur.
+    if (slotFamilies != null) {
+      final open = candidates.where((c) => !c.isRejected).toList();
+      bool hard(WorkoutCandidate c) => c.prescription.intendedStimuli.any(
+        (s) =>
+            s == StimulusType.vo2max ||
+            s == StimulusType.threshold ||
+            s == StimulusType.raceSpecific ||
+            s == StimulusType.doublePolingPower,
+      );
+      final fitting = [
+        for (final c in open)
+          if (slotFamilies.contains(c.prescription.family) &&
+              hard(c) == slotWantsHard)
+            c,
+      ];
+      if (fitting.isNotEmpty) {
+        for (final c in open) {
+          if (!fitting.contains(c)) {
+            c.reject(
+              stage: RejectionStage.lowerNeedPriority,
+              reason: slotReason ?? 'Passt nicht zum Platz im Wochenplan.',
+            );
+          }
+        }
+        if (slotReason != null) backwardTrace['Wochenplan'] = slotReason;
+      } else {
+        backwardTrace['Wochenplan'] =
+            'Keine machbare Einheit für den geplanten Platz; freie Wahl.';
       }
     }
 

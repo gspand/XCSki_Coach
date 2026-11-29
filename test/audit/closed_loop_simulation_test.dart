@@ -34,9 +34,9 @@ void main() {
     for (final w in r.weeks) {
       expect(w.where((d) => d.intense).length, lessThanOrEqualTo(2));
     }
-    // XC-WOCHE-9: with five training days or fewer in seven, one hard day
-    // (about 20 % hard sessions, Seiler 2010).
-    expect(r.lowFrequencyViolations, isEmpty);
+    // XC-WOCHE-9: with four training days or fewer, or under 240 min in a
+    // calendar week, one hard day (about 20 % hard sessions, Seiler 2010).
+    expect(r.lowFrequencyViolations, isEmpty, reason: r.report('freq'));
     // XC-WOCHE-10: the limits never force three rest days in a row (fixed
     // rest days of the availability included, taper excluded).
     expect(r.longestRestRun, lessThanOrEqualTo(2), reason: r.report('rest'));
