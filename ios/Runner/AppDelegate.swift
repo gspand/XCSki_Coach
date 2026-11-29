@@ -6,6 +6,7 @@ import WatchConnectivity
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, WCSessionDelegate {
   private let pendingKey = "xc.watch.outgoing.v2"
   private var channel: FlutterMethodChannel?
+  private var awake: FlutterMethodChannel?
 
   override func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     if WCSession.isSupported() {
@@ -17,6 +18,16 @@ import WatchConnectivity
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Keeps the screen on while long imports run (lib/keep_awake.dart).
+    awake = FlutterMethodChannel(name: "at.skybase.xcski/awake", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    awake?.setMethodCallHandler { call, reply in
+      guard call.method == "set", let on = call.arguments as? Bool else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      UIApplication.shared.isIdleTimerDisabled = on
+      reply(nil)
+    }
     channel = FlutterMethodChannel(name: "at.skybase.xcski/watch", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel?.setMethodCallHandler { [weak self] call, reply in
       guard let self, call.method == "update", var value = call.arguments as? [String: Any],

@@ -214,6 +214,15 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Semantics(liveRegion: true, child: Text(shown)),
               ),
+            if (running)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Der Bildschirm bleibt an, bis alles geladen ist. Bitte die App '
+                  'geöffnet lassen; danach sperrt sich das iPhone wieder normal.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             if (missing) ...[
               const SizedBox(height: 12),
               const Text(

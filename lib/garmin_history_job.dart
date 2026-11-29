@@ -8,6 +8,7 @@ import 'coach_store.dart';
 import 'garmin_login.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
+import 'keep_awake.dart';
 
 /// Loads the complete Garmin history of one profile in the background.
 ///
@@ -75,9 +76,15 @@ class GarminHistoryJob {
     if (session != null) await run(session);
   }
 
+  /// Keeps the screen on until the run ends, also on failure or stop: a
+  /// locked iPhone suspends the app and the history would stall.
   Future<void> run(GarminSession session, {bool extended = false}) async {
     if (running.value) return;
     running.value = true;
+    await KeepAwake.during(() => _run(session, extended: extended));
+  }
+
+  Future<void> _run(GarminSession session, {required bool extended}) async {
     _stop = false;
     final client = http.Client();
     final g = GarminPersonal(archive, client)
