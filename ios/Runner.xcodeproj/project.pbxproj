@@ -20,6 +20,7 @@
 		F16F402C7F8A500B4F3820C0 /* CoachWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = E4D6B3B673D80216F7249357 /* CoachWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FEF08F30090AAD9539975AA6 /* CoachWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F885CEF192F1A9477A82C83 /* CoachWatch.swift */; };
 		3E5A22B9467FDD0900000011 /* WatchDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E5A22B9467FDD0900000012 /* WatchDelivery.swift */; };
+		5A1C0A7E2D3B4C5D6E7F8002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A1C0A7E2D3B4C5D6E7F8001 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +86,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E280D9A7BB92F99E50F0B671 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		E4D6B3B673D80216F7249357 /* CoachWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoachWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1C0A7E2D3B4C5D6E7F8001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -186,6 +188,7 @@
 			children = (
 				6F885CEF192F1A9477A82C83 /* CoachWatch.swift */,
 				3E5A22B9467FDD0900000012 /* WatchDelivery.swift */,
+				5A1C0A7E2D3B4C5D6E7F8001 /* Assets.xcassets */,
 			);
 			name = CoachWatch;
 			path = CoachWatch;
@@ -308,6 +311,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A1C0A7E2D3B4C5D6E7F8002 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

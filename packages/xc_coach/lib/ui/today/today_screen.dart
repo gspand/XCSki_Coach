@@ -54,7 +54,7 @@ class TodayScreen extends StatefulWidget {
     this.onInputsChanged,
     this.femaleRepository,
     this.plannedWorkout,
-    this.athleteName = 'Jan',
+    this.athleteName = 'Athlet',
     this.athleteId = 'default',
     this.availableAthletes = const [],
     this.onSelectAthlete,

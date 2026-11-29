@@ -47,6 +47,43 @@ enum StimulusOrigin {
 }
 
 /// Ein einzelner nachgewiesener oder geplanter Trainingsreiz einer Einheit.
+/// Woraus die Intensität eines Reizes abgeleitet wurde.
+enum StimulusEvidenceSource {
+  /// Intensität aus Herzfrequenz (Zonenzeit oder mittlere HF).
+  heartRate('hr', 'Herzfrequenz', sensorIntensity: true),
+
+  /// Intensität aus Leistung relativ zur individuellen Schwelle.
+  power('power', 'Leistung', sensorIntensity: true),
+
+  /// Leistungsdaten zeigen eine Intervallstruktur; die Intensität selbst
+  /// stammt nicht aus der Leistung.
+  powerIntervals('power_intervals', 'Intervallstruktur aus Leistungsdaten'),
+
+  /// RPE oder Titel der Einheit (z. B. «Intervall»).
+  selfReport('self_report', 'Selbstauskunft (RPE/Titel)'),
+
+  /// Vorgabe einer geplanten Einheit.
+  plan('plan', 'Trainingsplan');
+
+  const StimulusEvidenceSource(
+    this.key,
+    this.label, {
+    this.sensorIntensity = false,
+  });
+  final String key;
+  final String label;
+
+  /// true, wenn die Intensität durch einen Sensor gemessen wurde.
+  final bool sensorIntensity;
+
+  static StimulusEvidenceSource? byKey(String key) {
+    for (final s in values) {
+      if (s.key == key) return s;
+    }
+    return null;
+  }
+}
+
 class TrainingStimulus {
   const TrainingStimulus({
     required this.type,
@@ -58,7 +95,15 @@ class TrainingStimulus {
     this.origin = StimulusOrigin.observed,
     this.plannedType,
     this.complianceRate,
+    this.sources = const {},
   });
+
+  /// Herkunft der Intensitätsaussage. Leer bei Reizen ohne
+  /// Intensitätsbezug (z. B. Dauer).
+  final Set<StimulusEvidenceSource> sources;
+
+  /// Intensität durch Herzfrequenz oder Leistung gemessen.
+  bool get sensorMeasured => sources.any((s) => s.sensorIntensity);
 
   final StimulusType type;
   final XcModality modality;
@@ -97,6 +142,7 @@ class TrainingStimulus {
     'origin': origin.key,
     if (plannedType != null) 'plannedType': plannedType!.key,
     if (complianceRate != null) 'complianceRate': complianceRate,
+    if (sources.isNotEmpty) 'sources': [for (final s in sources) s.key],
   };
 
   factory TrainingStimulus.fromJson(Map<String, dynamic> json) =>
@@ -127,6 +173,10 @@ class TrainingStimulus {
               )
             : null,
         complianceRate: (json['complianceRate'] as num?)?.toDouble(),
+        sources: {
+          for (final k in (json['sources'] as List? ?? const []))
+            ?StimulusEvidenceSource.byKey(k.toString()),
+        },
       );
 }
 

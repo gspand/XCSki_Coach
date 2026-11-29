@@ -16,6 +16,7 @@ import 'package:xc_coach/intelligence/workout_selection/availability_context.dar
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_family.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/data_coverage_state.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/goal_context.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
@@ -357,10 +358,11 @@ void main() {
   group('Die Regel selbst', () {
     test('Fortschritt ist eine Stufe des Katalogs, kein Faktor', () {
       // Die Stufen stehen in der Bibliothek, nicht in einer Formel. Skating
-      // bietet 45, 50, 60, 65, 75, 80, 120, 150 und 180 Minuten.
-      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 50);
+      // auf Schnee bietet 90, 95, 100, 120, 150 und 180 Minuten (XC-SKI-90).
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 90);
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 90), 95);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 80),
+        ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 100),
         120,
       );
       // Die Ercolina-Stufen kommen jetzt aus der Geraetebibliothek: nach 45
@@ -387,12 +389,17 @@ void main() {
       // Das Modell erfindet dafuer keine Dauer. Festgehalten, damit die
       // Luecke sichtbar bleibt und nicht als Dosisentscheidung missverstanden
       // wird.
+      // Seit 28.11.2026 gibt es Lauf-Schwelle (50 min) und VO2max-
+      // Bergintervalle (45/55 min); die Grundlage bleibt bei einer Stufe.
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.running, 45), 50);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.running, 45),
+        ModalityDoseModel.nextVariantAbove(XcModality.running, 55),
         isNull,
       );
+      // Rad hat seit dem 26.11.2026 lange Stufen (CONTENT_GAP_CYCLING).
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.cycling, 60), 90);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.cycling, 60),
+        ModalityDoseModel.nextVariantAbove(XcModality.cycling, 150),
         isNull,
       );
 
@@ -409,7 +416,7 @@ void main() {
       );
       final workout = decide(state, 240).prescribedWorkout!;
       if (workout.modality == XcModality.running) {
-        expect(workout.totalDurationMinutes, 45);
+        expect(workout.totalDurationMinutes, lessThanOrEqualTo(55));
       }
     });
 
@@ -433,8 +440,59 @@ void main() {
       }
     });
 
+    test('XC-SKI-90: auf Schnee dauert jede Einheit mindestens 90 min', () {
+      for (final family in WorkoutFamily.standardFamilies) {
+        if (!ModalityDoseModel.isSnow(family.modality)) continue;
+        for (final v in family.allowedVariants) {
+          expect(
+            v.totalDurationMinutes,
+            greaterThanOrEqualTo(ModalityDoseModel.snowMinimumMinutes),
+            reason: '${family.id}_${v.id}',
+          );
+        }
+      }
+      // Rollski und Ercolina bleiben davon unberührt.
+      expect(
+        ModalityDoseModel.nextVariantAbove(XcModality.ercolinaDoublePoling, 0),
+        lessThan(90),
+      );
+      final dose = doseOf(stateWith(const []), XcModality.skiClassic);
+      expect(dose.ceilingMinutes, 90);
+    });
+
     test('die Regel ist versioniert', () {
       expect(modalityDoseModelVersion, 'giulia-modality-dose-v1');
+    });
+  });
+
+  group('Wiedereinstieg nach der Saisonpause', () {
+    // Letzter Winter: 6 Skating-Einheiten bis 3 h, vor 200–230 Tagen;
+    // seither keine Skieinheit.
+    List<NormalizedSession> lastWinter() => [
+      for (final (i, m) in [180, 170, 150, 120, 120, 90].indexed)
+        for (final s in sessionsOf(XcModality.skiSkating, [m]))
+          s.copyWith(
+            id: 'winter_$i',
+            sourceId: 'winter_$i',
+            startedAtUtcUs: _asOf
+                .subtract(Duration(days: 200 + i * 5))
+                .microsecondsSinceEpoch,
+          ),
+    ];
+
+    test('der letzte Winter trägt die Dosis, mit drei Vierteln', () {
+      final dose = doseOf(stateWith(lastWinter()), XcModality.skiSkating);
+      // Zweitlängste 170 min, drei Viertel 128 → Stufe 120.
+      expect(dose.ceilingMinutes, 120);
+      expect(dose.reason, contains('Wiedereinstieg'));
+    });
+
+    test('ohne Vorgeschichte bleibt die Einstiegsdosis', () {
+      final dose = doseOf(stateWith(const []), XcModality.skiSkating);
+      expect(
+        dose.ceilingMinutes,
+        ModalityDoseModel.entryMinutesFor(XcModality.skiSkating),
+      );
     });
   });
 }

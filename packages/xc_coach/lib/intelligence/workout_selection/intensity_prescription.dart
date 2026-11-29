@@ -484,6 +484,23 @@ class IntensityResolver {
           rationale: reason,
           isDiagnosticGrounded: false,
         );
+      // Ercolina EB units run 3-min blocks at about 108 % FTP: strength
+      // endurance at threshold, not base work.
+      case StimulusType.doublePolingPower:
+        return IntensityPrescription(
+          modality: modality,
+          targetType: IntensityTargetType.rpe,
+          zoneLabel: 'Z3 Kraftausdauer EB (RPE)',
+          workoutIntent: 'Doppelstock-Kraftausdauer an der Schwelle',
+          talkTestBreathingCues: 'Kurze Sätze möglich',
+          rpeTarget: 'RPE 6.5–7.5 (kontrolliert hart)',
+          terrainGuidance:
+              'Stationär am Zuggerät; Zugrhythmus über alle Blöcke gleich halten',
+          minRpe: 6.5,
+          maxRpe: 7.5,
+          rationale: reason,
+          isDiagnosticGrounded: false,
+        );
       default:
         return IntensityPrescription(
           modality: modality,

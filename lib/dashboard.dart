@@ -2,26 +2,31 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
-import 'package:xc_coach/intelligence/planning/planning_models.dart';
-import 'package:xc_coach/ui/today/today_view_model.dart';
 
+import 'coach_plan.dart';
 import 'coach_store.dart';
-import 'workout_header.dart';
+import 'dashboard_cockpit.dart';
+import 'dashboard_insights.dart';
 import 'dashboard_history.dart';
 import 'health_trend.dart';
+import 'recovery_analysis.dart';
+import 'load_analysis.dart';
+import 'heart_rate_estimate.dart';
 import 'garmin_connect_screen.dart';
 import 'garmin_personal.dart';
 import 'garmin_training_status.dart';
 
-const _ink = Color(0xff172d29),
-    _muted = Color(0xff526760),
-    _lime = Color(0xffd8f170),
-    _border = Color(0xffd7dfd9),
-    _green = Color(0xff15745e),
-    _paper = Color(0xfff3f5f0);
+Color get _ink => activePalette.ink;
+Color get _muted => activePalette.muted;
+Color get _border => activePalette.line;
+Color get _green => activePalette.accent;
+Color get _paper => activePalette.page;
 const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const _months = [
   'Januar',
@@ -46,25 +51,44 @@ String _duration(int seconds) {
 
 TextStyle _type(
   double size, {
-  Color color = _ink,
+  Color? color,
   FontWeight weight = FontWeight.w600,
   double spacing = 0,
 }) => TextStyle(
   fontSize: size,
   fontWeight: weight,
-  color: color,
+  color: color ?? _ink,
   letterSpacing: spacing,
   height: 1.17,
 );
-Widget _label(String text, {Color color = _muted}) => Text(
+Widget _label(String text, {Color? color}) => Text(
   text,
-  style: _type(11, color: color, weight: FontWeight.w700, spacing: 1.2),
+  style: _type(
+    11,
+    color: color ?? _muted,
+    weight: FontWeight.w700,
+    spacing: 1.2,
+  ),
 );
-BoxDecoration _surface({Color color = Colors.white}) => BoxDecoration(
-  color: color,
-  borderRadius: BorderRadius.circular(18),
-  border: Border.all(color: _border),
-);
+BoxDecoration _surface({Color? color}) =>
+    xcSurface(activePalette, color: color);
+
+/// Keeps a saved card order and places cards added in a later version right
+/// after their predecessor in the default order.
+List<String> mergeDashboardOrder(List<String> saved, List<String> defaults) {
+  final result = [
+    for (final key in saved)
+      if (defaults.contains(key)) key,
+  ].toSet().toList();
+  for (final (i, key) in defaults.indexed) {
+    if (result.contains(key)) continue;
+    final before = defaults
+        .take(i)
+        .lastWhere(result.contains, orElse: () => '');
+    result.insert(before.isEmpty ? 0 : result.indexOf(before) + 1, key);
+  }
+  return result;
+}
 
 class SkiDashboard extends StatefulWidget {
   const SkiDashboard({
@@ -79,12 +103,16 @@ class SkiDashboard extends StatefulWidget {
     required this.onGoals,
     required this.onSchedule,
     required this.onChanged,
+    this.onState,
+    this.onAnalysis,
+    this.onDiagnostics,
   });
   final CoachStore store;
   final String athlete, name;
   final CalendarDay day;
   final CanonicalToday today;
   final VoidCallback onWorkout, onPlan, onGoals, onChanged;
+  final VoidCallback? onState, onAnalysis, onDiagnostics;
   final ValueChanged<CalendarDay> onSchedule;
   @override
   State<SkiDashboard> createState() => _SkiDashboardState();
@@ -94,17 +122,26 @@ class _SkiDashboardState extends State<SkiDashboard> {
   late CalendarDay selected = widget.day;
   int weekOffset = 0;
   GarminArchive get archive => GarminArchive(widget.store, widget.athlete);
+  static const wide = {'training', 'recovery', 'garmin'};
   static const panels = {
     'training': 'Trainingswoche und Umfang',
+    'outlook': 'Nächste Einheiten',
+    'checkin': 'Befinden und Check-in',
+    'load': 'Belastung und Form',
+    'intensity': 'Intensität und Trainingsreize',
     'recovery': 'Erholung',
+    'sports': 'Sportarten und Techniken',
+    'ercolina': 'Ercolina und Doppelstock',
+    'diagnostics': 'Leistungsdiagnostik und Körperwerte',
+    'months': 'Monatsverlauf',
+    'records': 'Bestleistungen',
+    'coverage': 'Datenstand',
     'garmin': 'Letzte Garmin-Einheit',
   };
-  late List<String> layout = [
-    ...(archive.setting('dashboardOrder') ?? '')
-        .split(',')
-        .where(panels.containsKey),
-    ...panels.keys,
-  ].toSet().toList();
+  late List<String> layout = mergeDashboardOrder(
+    (archive.setting('dashboardOrder') ?? '').split(','),
+    panels.keys.toList(),
+  );
   late Set<String> hidden = (archive.setting('dashboardHidden') ?? '')
       .split(',')
       .where(panels.containsKey)
@@ -118,46 +155,48 @@ class _SkiDashboardState extends State<SkiDashboard> {
           title: const Text('Übersicht anpassen'),
           content: SizedBox(
             width: 390,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < order.length; i++)
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: !off.contains(order[i]),
-                        onChanged: (v) => refresh(() {
-                          if (v == true) {
-                            off.remove(order[i]);
-                          } else {
-                            off.add(order[i]);
-                          }
-                        }),
-                      ),
-                      Expanded(child: Text(panels[order[i]]!)),
-                      IconButton(
-                        tooltip: 'Nach oben',
-                        onPressed: i == 0
-                            ? null
-                            : () => refresh(() {
-                                final item = order.removeAt(i);
-                                order.insert(i - 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_up),
-                      ),
-                      IconButton(
-                        tooltip: 'Nach unten',
-                        onPressed: i == order.length - 1
-                            ? null
-                            : () => refresh(() {
-                                final item = order.removeAt(i);
-                                order.insert(i + 1, item);
-                              }),
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                    ],
-                  ),
-              ],
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < order.length; i++)
+                    Row(
+                      children: [
+                        Checkbox(
+                          value: !off.contains(order[i]),
+                          onChanged: (v) => refresh(() {
+                            if (v == true) {
+                              off.remove(order[i]);
+                            } else {
+                              off.add(order[i]);
+                            }
+                          }),
+                        ),
+                        Expanded(child: Text(panels[order[i]]!)),
+                        IconButton(
+                          tooltip: 'Nach oben',
+                          onPressed: i == 0
+                              ? null
+                              : () => refresh(() {
+                                  final item = order.removeAt(i);
+                                  order.insert(i - 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                        IconButton(
+                          tooltip: 'Nach unten',
+                          onPressed: i == order.length - 1
+                              ? null
+                              : () => refresh(() {
+                                  final item = order.removeAt(i);
+                                  order.insert(i + 1, item);
+                                }),
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -182,6 +221,34 @@ class _SkiDashboardState extends State<SkiDashboard> {
       layout = order;
       hidden = off;
     });
+  }
+
+  Future<void> load() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LoadAnalysisScreen(
+          store: widget.store,
+          athlete: widget.athlete,
+          name: widget.name,
+          day: widget.day,
+          today: widget.today,
+        ),
+      ),
+    );
+  }
+
+  Future<void> recovery() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RecoveryAnalysisScreen(
+          store: widget.store,
+          athlete: widget.athlete,
+          name: widget.name,
+          day: widget.day,
+          onConnect: connect,
+        ),
+      ),
+    );
   }
 
   Future<void> connect() async {
@@ -221,18 +288,6 @@ class _SkiDashboardState extends State<SkiDashboard> {
         .workouts
         .where((w) => w.status != PlannedWorkoutStatus.skipped)
         .toList();
-    final goal = TrainingGoal.primary(
-      widget.store.goals
-          .goalsOf(widget.athlete)
-          .where((g) => g.day == null || !g.day!.isBefore(now)),
-      now,
-    );
-    final vm = TodayViewModel.fromDecision(
-      decision: widget.today.decision,
-      state: widget.today.state,
-      availability: widget.today.availability,
-      athleteName: widget.name,
-    );
     final actual = [
       for (int i = 0; i < 7; i++)
         sessions
@@ -241,12 +296,21 @@ class _SkiDashboardState extends State<SkiDashboard> {
             )
             .fold(0, (sum, s) => sum + s.movingTimeSeconds),
     ];
+    final coachWeek = widget.store.today
+        .week(widget.athlete, days: CoachPlan.horizon)
+        .take(7)
+        .toList();
+    final planWeek = widget.store.plan.days(widget.athlete).take(7).toList();
+    CoachDay? coachOn(CalendarDay day) =>
+        coachWeek.where((d) => d.day == day && d.fixed == null).firstOrNull;
     final plan = [
       for (int i = 0; i < 7; i++)
         workouts
-            .where((w) => w.day == first.addDays(i))
-            .fold(0, (sum, w) => sum + w.durationSeconds),
+                .where((w) => w.day == first.addDays(i))
+                .fold(0, (sum, w) => sum + w.durationSeconds) +
+            (coachOn(first.addDays(i))?.minutes ?? 0) * 60,
     ];
+    final coachSelected = coachOn(selected);
     final dayWorkouts = workouts.where((w) => w.day == selected);
     final daySessions = sessions.where(
       (s) => CalendarDay.ofUtcUs(s.startedAtUtcUs) == selected,
@@ -295,7 +359,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                 'Absolviert · ${_duration(actual.reduce((a, b) => a + b))}',
               ),
               _legend(
-                const Color(0xffb0c1b7),
+                activePalette.planned,
                 'Geplant · ${_duration(plan.reduce((a, b) => a + b))}',
               ),
             ],
@@ -321,7 +385,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           decoration: BoxDecoration(
                             color: selected == first.addDays(i)
-                                ? const Color(0xffeaf0e7)
+                                ? activePalette.surfaceMuted
                                 : null,
                             borderRadius: BorderRadius.circular(9),
                           ),
@@ -335,11 +399,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                                   children: [
                                     _bar(actual[i], yMax, _green),
                                     const SizedBox(width: 3),
-                                    _bar(
-                                      plan[i],
-                                      yMax,
-                                      const Color(0xffb0c1b7),
-                                    ),
+                                    _bar(plan[i], yMax, activePalette.planned),
                                   ],
                                 ),
                               ),
@@ -376,11 +436,15 @@ class _SkiDashboardState extends State<SkiDashboard> {
                 .toUpperCase(),
           ),
           const SizedBox(height: 6),
-          if (dayWorkouts.isEmpty && daySessions.isEmpty)
+          if (coachSelected != null)
             Text(
-              selected == now
-                  ? 'Kein fester Planeintrag. Heute empfiehlt dein Coach: ${vm.heroTitle}.'
-                  : 'Keine Einheit eingetragen.',
+              'Coach-Plan: ${coachSelected.title}'
+              '${coachSelected.minutes > 0 ? ' · ${_duration(coachSelected.minutes * 60)}' : ''}'
+              ' · ${coachSelected.phase.label}',
+            )
+          else if (dayWorkouts.isEmpty && daySessions.isEmpty)
+            Text(
+              'Keine Einheit eingetragen.',
               style: _type(14, color: _muted, weight: FontWeight.w400),
             ),
           for (final w in dayWorkouts)
@@ -408,82 +472,64 @@ class _SkiDashboardState extends State<SkiDashboard> {
         ],
       ),
     );
-    final goalDay = goal?.day;
-    final goalCard = DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xff123b3c),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: CustomPaint(
-          painter: const _Contour(),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 218),
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.flag_outlined, color: _lime),
-                    const SizedBox(width: 9),
-                    Expanded(child: _label('SAISONZIEL', color: _lime)),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (goalDay != null) ...[
-                  Text(
-                    '${now.daysUntil(goalDay)}',
-                    style: _type(
-                      48,
-                      color: Colors.white,
-                      weight: FontWeight.w700,
-                      spacing: -2.5,
-                    ),
-                  ),
-                  Text(
-                    now.daysUntil(goalDay) == 1
-                        ? 'Tag bis zum Ziel'
-                        : 'Tage bis zum Ziel',
-                    style: _type(13, color: const Color(0xffc2d5ce)),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Text(
-                  goal?.name ?? 'Dein nächstes Ziel',
-                  style: _type(23, color: Colors.white, spacing: -.5),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  goal == null
-                      ? 'Distanz, Technik und Wettkampftag festlegen.'
-                      : [
-                          if (goalDay != null) _date(goalDay),
-                          goal.modality.label,
-                          if (goal.distanceKm != null)
-                            '${goal.distanceKm!.toStringAsFixed(goal.distanceKm! % 1 == 0 ? 0 : 1)} km',
-                          'Priorität ${goal.priority.name.toUpperCase()}',
-                        ].join(' · '),
-                  style: _type(
-                    14,
-                    color: const Color(0xffc2d5ce),
-                    weight: FontWeight.w400,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: widget.onGoals,
-                  style: TextButton.styleFrom(foregroundColor: _lime),
-                  icon: const Icon(Icons.arrow_outward, size: 15),
-                  label: Text(goal == null ? 'Ziel anlegen' : 'Wettkampfziele'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final recoveryTile = RecoveryTile(
+      recovery: widget.today.objectiveRecovery,
+      archive: archive,
+      day: now,
+      onConnect: connect,
+      onOpen: recovery,
+    );
+    final lastGarmin = [
+      ...widget.store.db.raw
+          .select(
+            "SELECT MAX(started_at_utc_us) AS at FROM xc_normalized_session WHERE athlete_id=? AND source='garmin'",
+            [widget.athlete],
+          )
+          .map((r) => r['at'] as int?)
+          .nonNulls
+          .map((us) => DateTime.fromMicrosecondsSinceEpoch(us)),
+      ...archive.dates().take(1).map(DateTime.parse),
+    ].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final insights = DashboardInsights(
+      state: widget.today.state,
+      today: now,
+      checkIn: widget.store.storage.latestCheckIn(widget.athlete),
+      week: coachWeek,
+      testCount:
+          widget.store.db.raw.select(
+                'SELECT COUNT(*) AS n FROM xc_performance_test WHERE athlete_id=?',
+                [widget.athlete],
+              ).single['n']
+              as int,
+      lastGarminPush: lastGarmin,
+      estimated: {
+        if (isEstimated(
+          widget.store,
+          widget.athlete,
+          AthleteAttribute.maxHeartRateBpm,
+        ))
+          'max',
+        if (isEstimated(
+          widget.store,
+          widget.athlete,
+          AthleteAttribute.restingHeartRateBpm,
+        ))
+          'rest',
+      },
+      garminBody: [
+        for (final (label, measure) in [
+          ('Ruhepuls', HealthMeasure.pulse),
+          ('Gewicht', HealthMeasure.weight),
+          ('VO₂max-Schätzung', HealthMeasure.vo2),
+        ])
+          if (_latest(measure, now) case final reading?) (label, reading),
+      ],
+      onState: widget.onState,
+      onAnalysis: widget.onAnalysis,
+      onDiagnostics: widget.onDiagnostics,
+      onPlan: widget.onPlan,
+      onCheckIn: widget.onWorkout,
+      onConnect: connect,
     );
     return ColoredBox(
       color: _paper,
@@ -496,7 +542,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
               Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1300),
+                  constraints: const BoxConstraints(maxWidth: 1800),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -509,7 +555,7 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Trainingsübersicht',
+                              'Analyse',
                               style: _type(
                                 box.maxWidth < 540 ? 32 : 40,
                                 spacing: -1.7,
@@ -525,51 +571,57 @@ class _SkiDashboardState extends State<SkiDashboard> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      if (box.maxWidth >= 780)
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                flex: 7,
-                                child: WorkoutHeader(
-                                  workout: vm,
-                                  planNote: widget.today.dayNote,
-                                  label: 'Training ansehen',
-                                  onPressed: widget.onWorkout,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(flex: 4, child: goalCard),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        WorkoutHeader(
-                          workout: vm,
-                          planNote: widget.today.dayNote,
-                          label: 'Training ansehen',
-                          onPressed: widget.onWorkout,
-                        ),
-                        const SizedBox(height: 12),
-                        goalCard,
-                      ],
-                      const SizedBox(height: 16),
-                      for (final panel in layout.where(
-                        (name) => !hidden.contains(name),
+                      DashboardCockpit(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        today: widget.today,
+                        week: planWeek,
+                        day: now,
+                        lastNight: recoveryTile,
+                        onPlan: widget.onPlan,
+                        onState: widget.onState,
+                        onAnalysis: widget.onAnalysis,
+                        onConnect: connect,
+                        onRecovery: recovery,
+                        onLoad: load,
+                      ),
+                      const SizedBox(height: 26),
+                      _label('DETAILS'),
+                      const SizedBox(height: 10),
+                      for (final group in _groups(
+                        layout.where((name) => !hidden.contains(name)),
                       )) ...[
-                        switch (panel) {
-                          'training' =>
-                            box.maxWidth >= 820
-                                ? Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(flex: 6, child: weekly),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        flex: 5,
-                                        child: TrainingHistory(
+                        if (group.length == 1 && wide.contains(group.single))
+                          switch (group.single) {
+                            'training' =>
+                              box.maxWidth >= 820
+                                  ? Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(flex: 6, child: weekly),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          flex: 5,
+                                          child: TrainingHistory(
+                                            store: widget.store,
+                                            athlete: widget.athlete,
+                                            week: first,
+                                            onWeek: (w) => setState(() {
+                                              weekOffset =
+                                                  now.weekStart.daysUntil(w) ~/
+                                                  7;
+                                              selected = w;
+                                            }),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      children: [
+                                        weekly,
+                                        const SizedBox(height: 12),
+                                        TrainingHistory(
                                           store: widget.store,
                                           athlete: widget.athlete,
                                           week: first,
@@ -579,36 +631,28 @@ class _SkiDashboardState extends State<SkiDashboard> {
                                             selected = w;
                                           }),
                                         ),
-                                      ),
-                                    ],
-                                  )
-                                : Column(
-                                    children: [
-                                      weekly,
-                                      const SizedBox(height: 12),
-                                      TrainingHistory(
-                                        store: widget.store,
-                                        athlete: widget.athlete,
-                                        week: first,
-                                        onWeek: (w) => setState(() {
-                                          weekOffset =
-                                              now.weekStart.daysUntil(w) ~/ 7;
-                                          selected = w;
-                                        }),
-                                      ),
-                                    ],
-                                  ),
-                          'recovery' => _Recovery(
-                            archive: archive,
-                            today: now,
-                            onConnect: connect,
+                                      ],
+                                    ),
+                            'recovery' => _Recovery(
+                              archive: archive,
+                              today: now,
+                              onConnect: connect,
+                            ),
+                            _ => GarminTrainingStatus(
+                              archive: archive,
+                              state: widget.today.state,
+                              onConnect: connect,
+                            ),
+                          }
+                        else
+                          _columns(
+                            [for (final p in group) insights.build(p)],
+                            box.maxWidth >= 1100
+                                ? 3
+                                : box.maxWidth >= 720
+                                ? 2
+                                : 1,
                           ),
-                          _ => GarminTrainingStatus(
-                            archive: archive,
-                            state: widget.today.state,
-                            onConnect: connect,
-                          ),
-                        },
                         const SizedBox(height: 16),
                       ],
                     ],
@@ -619,6 +663,76 @@ class _SkiDashboardState extends State<SkiDashboard> {
           );
         },
       ),
+    );
+  }
+
+  ({String value, DateTime day})? _latest(HealthMeasure m, CalendarDay end) {
+    final values = m.series(archive, end, days: 90);
+    for (var i = values.length - 1; i >= 0; i--) {
+      final v = values[i];
+      if (v == null) continue;
+      final d = end.addDays(i - values.length + 1);
+      return (value: m.show(v), day: DateTime(d.year, d.month, d.day));
+    }
+    return null;
+  }
+
+  /// Wide panels stand alone; consecutive cards share one masonry block.
+  static List<List<String>> _groups(Iterable<String> visible) {
+    final groups = <List<String>>[];
+    for (final panel in visible) {
+      if (wide.contains(panel) ||
+          groups.isEmpty ||
+          wide.contains(groups.last.first)) {
+        groups.add([panel]);
+      } else {
+        groups.last.add(panel);
+      }
+    }
+    return groups;
+  }
+
+  Widget _columns(List<Widget> cards, int count) {
+    if (count == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, card) in cards.indexed) ...[
+            if (i > 0) const SizedBox(height: 12),
+            card,
+          ],
+        ],
+      );
+    }
+    final columns = List.generate(count, (_) => <Widget>[]);
+    final heights = List.filled(count, 0.0);
+    for (final card in cards) {
+      var shortest = 0;
+      for (var c = 1; c < count; c++) {
+        if (heights[c] < heights[shortest] - 1) shortest = c;
+      }
+      columns[shortest].add(card);
+      heights[shortest] +=
+          (card is InsightCard ? card.estimatedHeight : 300) + 14;
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var c = 0; c < count; c++) ...[
+          if (c > 0) const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, card) in columns[c].indexed) ...[
+                  if (i > 0) const SizedBox(height: 14),
+                  card,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -662,6 +776,14 @@ class _Recovery extends StatefulWidget {
 
 class _RecoveryState extends State<_Recovery> {
   String? selected;
+  int range = 7;
+  static const ranges = {
+    7: '7 T',
+    30: '30 T',
+    90: '90 T',
+    365: '1 J',
+    0: 'Alles',
+  };
   @override
   Widget build(BuildContext context) {
     final a = widget.archive, dates = a.dates();
@@ -669,9 +791,55 @@ class _RecoveryState extends State<_Recovery> {
         ? selected!
         : dates.firstOrNull ?? widget.today.key;
     final end = CalendarDay.parse(day);
-    final metrics = HealthMeasure.values.where(
-      (m) => m != HealthMeasure.cycle || a.cycleEnabled,
-    );
+    final days = range > 0
+        ? range
+        : dates.isEmpty
+        ? 7
+        : math.max(7, CalendarDay.parse(dates.last).daysUntil(end) + 1);
+    final metrics = HealthMeasure.values
+        .where((m) => m != HealthMeasure.cycle || a.cycleEnabled)
+        .map((m) => (m, m.series(a, end, days: days)))
+        .toList();
+    Widget tiles(HealthGroup group, String title) {
+      final shown = metrics.where((e) => e.$1.group == group).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(title),
+          const SizedBox(height: 9),
+          LayoutBuilder(
+            builder: (ctx, box) {
+              final cols = box.maxWidth >= 1100
+                  ? 7
+                  : box.maxWidth >= 820
+                  ? 5
+                  : box.maxWidth >= 600
+                  ? 4
+                  : box.maxWidth >= 420
+                  ? 3
+                  : 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (m, values) in shown)
+                    SizedBox(
+                      width: (box.maxWidth - 8 * (cols - 1)) / cols,
+                      child: HealthTrendTile(
+                        metric: m,
+                        values: values,
+                        end: end,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      );
+    }
+
+    final period = range == 0 ? 'GESAMTER ZEITRAUM' : 'LETZTE ${ranges[range]}';
     return Container(
       decoration: _surface(),
       padding: const EdgeInsets.all(20),
@@ -706,44 +874,52 @@ class _RecoveryState extends State<_Recovery> {
                     onChanged: (d) => setState(() => selected = d),
                   ),
                 ),
+              if (dates.isNotEmpty)
+                SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  segments: [
+                    for (final e in ranges.entries)
+                      ButtonSegment(value: e.key, label: Text(e.value)),
+                  ],
+                  selected: {range},
+                  onSelectionChanged: (s) => setState(() => range = s.single),
+                ),
             ],
           ),
           const SizedBox(height: 8),
           if (dates.isEmpty)
             Text(
-              'Nach dem ersten Gesundheitsabruf siehst du hier Schlaf, HRV und weitere Messwerte im Wochenverlauf.',
+              'Nach dem ersten Gesundheitsabruf siehst du hier Schlaf, HRV und weitere Messwerte im Verlauf.',
               style: _type(14, color: _muted, weight: FontWeight.w400),
+            )
+          else
+            Text(
+              'Gesundheitsdaten an ${dates.length} ${dates.length == 1 ? 'Tag' : 'Tagen'} '
+              'zwischen ${_date(CalendarDay.parse(dates.last))} ${dates.last.substring(0, 4)} '
+              'und ${_date(CalendarDay.parse(dates.first))} ${dates.first.substring(0, 4)}.',
+              style: _type(13, color: _muted, weight: FontWeight.w400),
+            ),
+          if (dates.isNotEmpty && dates.length < 60)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Ältere Garmin-Gesundheitsdaten fehlen noch. Garmin gibt die Historie über die laufende Verbindung nicht frei. '
+                'Unter Garmin-Verbindung → Optionaler Direktabruf lässt sie sich ab einem frei gewählten Datum laden.',
+                style: _type(
+                  13,
+                  color: activePalette.warn,
+                  weight: FontWeight.w400,
+                ),
+              ),
             ),
           const SizedBox(height: 14),
           if (dates.isNotEmpty) ...[
-            _label('VERLAUF · LETZTE 7 TAGE'),
-            const SizedBox(height: 9),
-            LayoutBuilder(
-              builder: (ctx, box) {
-                final cols = box.maxWidth >= 990
-                    ? metrics.length
-                    : box.maxWidth >= 670
-                    ? 4
-                    : box.maxWidth >= 440
-                    ? 3
-                    : 2;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final m in metrics)
-                      SizedBox(
-                        width: (box.maxWidth - 8 * (cols - 1)) / cols,
-                        child: HealthTrendTile(
-                          metric: m,
-                          values: m.series(a, end),
-                          end: end,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+            tiles(HealthGroup.recovery, 'ERHOLUNG UND SCHLAF · $period'),
+            const SizedBox(height: 16),
+            tiles(HealthGroup.activity, 'AKTIVITÄT UND FITNESS · $period'),
           ],
           const SizedBox(height: 12),
           Wrap(
@@ -898,37 +1074,4 @@ class _RecordFieldsState extends State<_RecordFields> {
       ],
     );
   }
-}
-
-class _Contour extends CustomPainter {
-  const _Contour();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..color = const Color(0x294f948b);
-    canvas.save();
-    canvas.translate(size.width * 1.04, size.height * .55);
-    canvas.rotate(-.5);
-    for (var i = 0; i < 12; i++) {
-      final r = 22.0 + 14 * i;
-      final path = Path();
-      for (var step = 0; step <= 90; step++) {
-        final t = step * math.pi / 45;
-        final shape = 1 + .09 * math.sin(3 * t + .3) + .06 * math.cos(5 * t);
-        final x = r * shape * math.cos(t), y = r * .78 * shape * math.sin(t);
-        if (step == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(path..close(), pen);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Contour oldDelegate) => false;
 }

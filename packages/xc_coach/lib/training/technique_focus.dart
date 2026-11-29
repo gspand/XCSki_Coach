@@ -87,6 +87,12 @@ class TechniqueSession {
   static const warmupMinutes = 15;
   static const cooldownMinutes = 10;
 
+  /// Jede Einheit auf Schnee dauert mindestens 90 min, weil die Anfahrt zur
+  /// Loipe sich sonst nicht lohnt (XC-SKI-90, docs/COACH_RULES.md). Nach den
+  /// Übungen folgt deshalb ein ruhiger Block, in dem die Übungen ins normale
+  /// Laufen übertragen werden.
+  static const totalMinutes = 90;
+
   final String id;
   final TechniqueStyle style;
   final String name;
@@ -100,11 +106,17 @@ class TechniqueSession {
   final bool earlySeason;
 
   int get drillMinutes => drills.fold(0, (sum, d) => sum + d.minutes);
-  int get minutes => warmupMinutes + drillMinutes + cooldownMinutes;
+  int get minutes => totalMinutes;
+
+  /// Ruhiges Laufen nach den Übungen, in dem sie ins Gleiten übertragen
+  /// werden.
+  int get transferMinutes =>
+      totalMinutes - warmupMinutes - drillMinutes - cooldownMinutes;
 
   String get structureDescription =>
       '$warmupMinutes min locker einlaufen, '
       '${drills.map((d) => '${d.minutes} min ${d.name}').join(', ')}, '
+      '$transferMinutes min ruhig laufen und die Übungen übertragen, '
       '$cooldownMinutes min auslaufen. Alles ruhig (Z1–Z2).';
 
   /// Die ausführbare Einheit: jede Übung ein Technikschritt mit Hinweis.
@@ -126,6 +138,12 @@ class TechniqueSession {
           seconds: drill.minutes * 60,
           note: '${drill.name}: ${drill.cue}',
         ),
+      BlueprintStep(
+        kind: WorkoutStepKind.work,
+        intensity: Intensity.base,
+        seconds: transferMinutes * 60,
+        note: 'Ruhig laufen und die Übungen ins normale Gleiten übertragen.',
+      ),
       const BlueprintStep(
         kind: WorkoutStepKind.cooldown,
         intensity: Intensity.recovery,

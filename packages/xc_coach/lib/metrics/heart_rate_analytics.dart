@@ -9,6 +9,7 @@ library;
 import 'dart:math' as math;
 
 import '../core/models.dart';
+import '../domain/normalized_session_stream_analysis.dart';
 
 class HeartRateZoneDuration {
   const HeartRateZoneDuration({
@@ -163,16 +164,7 @@ HeartRateAnalysis? analyzeHeartRate(
     measuredUs += coveredUs;
     weightedBpmUs += current.bpm * coveredUs;
     if (maximum != null) {
-      final ratio = current.bpm / maximum;
-      final zone = ratio < .60
-          ? 0
-          : ratio < .70
-          ? 1
-          : ratio < .80
-          ? 2
-          : ratio < .90
-          ? 3
-          : 4;
+      final zone = heartRateZoneOf(current.bpm, maximum);
       zoneUs[zone] += coveredUs;
     }
   }

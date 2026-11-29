@@ -344,5 +344,13 @@ abstract interface class AthleteStateDataSource {
   AthleteState? getAthleteState(String athleteId, {required int nowUtcUs});
 }
 
+/// Kanonischer Modellstand des Athleten (Zustand, Limiter, Prognosestatus,
+/// Entscheidung), wie ihn `AthleteModelService` gespeichert hat. Dieselben
+/// Werte sehen HEUTE, PLAN, Dashboard und das Sprachmodell.
+/// [AthleteState] bleibt eine beschreibende Trainingsfenster-Statistik.
+abstract interface class AthleteModelDataSource {
+  Map<String, Object?>? getAthleteModel(String athleteId);
+}
+
 Map<String, Object?> _map(Object? value) =>
     Map<String, Object?>.from(value! as Map);

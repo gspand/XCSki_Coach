@@ -4,7 +4,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/training_need/training_need_engine.dart';
 import 'package:xc_coach/intelligence/training_need/training_need_result.dart';
 import 'package:xc_coach/intelligence/workout_selection/availability_context.dart';
-import 'package:xc_coach/intelligence/workout_selection/golden_coach_scenarios.dart';
+import '../support/golden_coach_scenarios.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/goal_context.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
@@ -231,6 +231,8 @@ void main() {
       final moreInfoButton = find.text('Mehr erfahren & Evidenz');
       expect(moreInfoButton, findsOneWidget);
 
+      await tester.ensureVisible(moreInfoButton);
+      await tester.pumpAndSettle();
       await tester.tap(moreInfoButton);
       await tester.pumpAndSettle();
 

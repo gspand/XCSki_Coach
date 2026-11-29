@@ -8,7 +8,7 @@ import 'package:xc_coach/intelligence/workout_selection/availability_context.dar
 import 'package:xc_coach/intelligence/workout_selection/coach_validation_mode.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
-import 'package:xc_coach/intelligence/workout_selection/golden_coach_scenarios.dart';
+import '../support/golden_coach_scenarios.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 
 void main() {

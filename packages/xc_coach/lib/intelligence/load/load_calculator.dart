@@ -231,6 +231,7 @@ class LoadCalculator {
               technique: session.technique,
               evidence:
                   'Hohe mechanische Doppelstock-Leistung (${effectiveWatt.toStringAsFixed(0)} W = ${(relPower * 100).toStringAsFixed(0)}% der individuellen DP-Schwelle von ${thresholdWatt.toStringAsFixed(0)} W)',
+              sources: const {StimulusEvidenceSource.power},
               confidence: 0.95,
               primaryEnergySystem: 'upper_body_neuromuscular',
               origin: plannedStimulusType == StimulusType.doublePolingPower
@@ -252,6 +253,10 @@ class LoadCalculator {
             technique: session.technique,
             evidence:
                 'Geplante Doppelstock-Power Einheit absolviert (${effectiveWatt.toStringAsFixed(0)} W; individuelle Schwelle nicht hinterlegt)',
+            sources: const {
+              StimulusEvidenceSource.plan,
+              StimulusEvidenceSource.powerIntervals,
+            },
             confidence: 0.80,
             primaryEnergySystem: 'upper_body_neuromuscular',
             origin: StimulusOrigin.verified,
@@ -306,7 +311,21 @@ class LoadCalculator {
               ? 'Akkumulierte Verweildauer in VO2max-Zone Z5 (${(z5Seconds / 60).toStringAsFixed(1)} min > 90% HRmax)'
               : (isPlannedVo2Hit
                     ? 'Geplante VO2max-Intervalleinheit nach Workout Prescription absolviert'
-                    : 'Sehr hohe subjektive und mechanische Intervall-Auslastung (RPE $rpe)'),
+                    : (intervalWatt != null
+                          ? 'Sehr hohe subjektive Auslastung (RPE $rpe) mit Intervallstruktur in den Leistungsdaten; Intensität nicht sensorgemessen'
+                          : 'Sehr hohe subjektive Auslastung (RPE $rpe) bei als Intervall bezeichneter Einheit; nicht sensorgemessen')),
+          sources: hasZ5Accumulation
+              ? const {StimulusEvidenceSource.heartRate}
+              : isPlannedVo2Hit
+              ? {
+                  StimulusEvidenceSource.plan,
+                  if (rpe != null) StimulusEvidenceSource.selfReport,
+                }
+              : {
+                  StimulusEvidenceSource.selfReport,
+                  if (intervalWatt != null)
+                    StimulusEvidenceSource.powerIntervals,
+                },
           confidence: hasZ5Accumulation ? 0.95 : 0.85,
           primaryEnergySystem: 'aerobic_vo2max',
           origin: isPlannedVo2Hit
@@ -327,6 +346,7 @@ class LoadCalculator {
           technique: session.technique,
           evidence:
               'Hohe mittlere HF (Ø ${hrMean.toStringAsFixed(0)} bpm / ${(hrMean / physiology.maxHeartRateBpm * 100).toStringAsFixed(0)}% HRmax) ohne Z5-Intervallnachweis indiziert Schwellen-/Tempobelastung',
+          sources: const {StimulusEvidenceSource.heartRate},
           confidence: 0.85,
           primaryEnergySystem: 'aerobic_glycolytic_threshold',
           origin: plannedStimulusType == StimulusType.threshold

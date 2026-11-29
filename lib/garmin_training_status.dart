@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state.dart';
 import 'garmin_personal.dart';
 
@@ -12,15 +14,34 @@ Map? activityHistoryStatus(GarminArchive archive) {
       .firstOrNull;
 }
 
+/// State of the full history loaded through the Garmin sign-in, if used.
+String? loginHistoryState(GarminArchive archive) {
+  if (archive.setting('historyComplete') == '1') {
+    return 'Gesamte Garmin-Historie seit 2019 über die Garmin-Anmeldung geladen.';
+  }
+  if ((archive.setting('loginName') ?? '').isNotEmpty) {
+    final s = archive.setting('historyStatus') ?? '';
+    return 'Garmin-Historie seit 2019 über die Garmin-Anmeldung: '
+        '${s.isEmpty ? 'wird geladen.' : s}';
+  }
+  return null;
+}
+
 String historyLabel(GarminArchive archive) {
+  if (loginHistoryState(archive) case final s?) return s;
   final feed = activityHistoryStatus(archive);
   if ((archive.setting('historyError') ?? '').isNotEmpty)
     return archive.setting('historyError')!;
   if (feed == null) return 'Historienstatus noch offen';
   if (feed['reason'] == 'endpoint_disabled')
     return 'Historischer Aktivitätsabruf bei Garmin deaktiviert';
-  if (feed['code'] == 412 || feed['state'] == 'denied')
-    return 'Garmin hat den historischen Aktivitätsabruf abgelehnt (HTTP ${feed['code']}).';
+  if (feed['code'] == 412 || feed['state'] == 'denied') {
+    return 'Daten vor der Verbindung gibt Garmin nicht heraus: Dafür braucht '
+        'die App Garmins kostenpflichtigen Enterprise-Zugang '
+        '(Berechtigung HISTORICAL_DATA_EXPORT); die XC-Verbindung läuft als '
+        'Starter. Neue Daten kommen normal. Ältere Daten: unter Garmin '
+        '„Mit Garmin anmelden“ oder den Garmin-Datenexport (ZIP) importieren.';
+  }
   if (feed['state'] == 'unavailable')
     return 'Garmin liefert für diesen Zeitraum keine Zusage (HTTP ${feed['code']}).';
   if (feed['state'] == 'waiting')
@@ -64,7 +85,7 @@ class GarminTrainingStatus extends StatelessWidget {
         : DateTime.fromMicrosecondsSinceEpoch(last['started_at_utc_us'] as int);
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xffe6efea),
+        color: activePalette.surfaceMuted,
         borderRadius: BorderRadius.circular(18),
       ),
       padding: const EdgeInsets.all(18),
@@ -73,7 +94,7 @@ class GarminTrainingStatus extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.watch_outlined, color: Color(0xff17634f)),
+              Icon(Icons.watch_outlined, color: activePalette.accent),
               const SizedBox(width: 10),
               const Expanded(
                 child: Text(

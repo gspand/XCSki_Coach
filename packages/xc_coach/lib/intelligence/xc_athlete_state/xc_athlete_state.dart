@@ -9,6 +9,7 @@
 library;
 
 import '../../domain/xc_modality.dart';
+import '../technique/technique_model.dart';
 import 'aerobic_threshold_hit_states.dart';
 import 'data_coverage_state.dart';
 import 'diagnostics_state.dart';
@@ -39,6 +40,7 @@ class XCAthleteState {
     this.performanceTrends = const PerformanceTrendState(),
     this.dataCoverage = const DataCoverageState(),
     this.eliteAnalysis = const EliteAnalysisState(),
+    this.technique = const TechniqueProfile(),
     this.goal,
   });
 
@@ -85,6 +87,10 @@ class XCAthleteState {
   /// Enthält nur beobachtete Fakten und explizite Evidenzlücken.
   final EliteAnalysisState eliteAnalysis;
 
+  /// Technikprofil (Selbst-, Trainer-, Video- und Messbewertungen).
+  /// Leer bedeutet: unbekannt, nicht durchschnittlich.
+  final TechniqueProfile technique;
+
   /// Aktuelles Hauptziel des Athleten.
   final GoalContext? goal;
 
@@ -104,6 +110,7 @@ class XCAthleteState {
     PerformanceTrendState? performanceTrends,
     DataCoverageState? dataCoverage,
     EliteAnalysisState? eliteAnalysis,
+    TechniqueProfile? technique,
     GoalContext? goal,
   }) {
     return XCAthleteState(
@@ -122,6 +129,7 @@ class XCAthleteState {
       performanceTrends: performanceTrends ?? this.performanceTrends,
       dataCoverage: dataCoverage ?? this.dataCoverage,
       eliteAnalysis: eliteAnalysis ?? this.eliteAnalysis,
+      technique: technique ?? this.technique,
       goal: goal ?? this.goal,
     );
   }
@@ -406,6 +414,7 @@ class XCAthleteState {
     'performanceTrends': performanceTrends.toJson(),
     'dataCoverage': dataCoverage.toJson(),
     'eliteAnalysis': eliteAnalysis.toJson(),
+    'technique': technique.toJson(),
     if (goal != null) 'goal': goal!.toJson(),
   };
 

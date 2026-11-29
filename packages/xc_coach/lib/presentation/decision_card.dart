@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 
 import '../domain/training_plan.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
+import '../intelligence/workout_selection/workout_prescription.dart';
 
 enum QualitativeIntensityLevel {
   easy('Locker · kontrolliert'),
@@ -16,6 +17,31 @@ enum QualitativeIntensityLevel {
   const QualitativeIntensityLevel(this.label);
   final String label;
 }
+
+/// Verständliche Intensität einer Einheit. Dieselbe Stufe gilt in
+/// Heute-Ansicht, Wochenvorschau, Plan und Kalender.
+QualitativeIntensityLevel workoutIntensityLevel(
+  WorkoutPrescription? workout, {
+  bool recovery = false,
+}) {
+  if (recovery) return QualitativeIntensityLevel.recovery;
+  final desc = workout?.workIntensity.zoneLabel.toLowerCase() ?? '';
+  if (desc.contains('vo2') || desc.contains('hit') || desc.contains('power')) {
+    return QualitativeIntensityLevel.veryHard;
+  }
+  if (desc.contains('schwelle') || RegExp(r'\beb\b').hasMatch(desc)) {
+    return QualitativeIntensityLevel.controlledHard;
+  }
+  if (desc.contains('kraft') || desc.contains('zügig')) {
+    return QualitativeIntensityLevel.moderate;
+  }
+  return QualitativeIntensityLevel.easy;
+}
+
+String workoutIntensityLabel(
+  WorkoutPrescription? workout, {
+  bool recovery = false,
+}) => workoutIntensityLevel(workout, recovery: recovery).label;
 
 /// All clients publish the same projection of a decision.
 extension DecisionCard on DailyCoachingDecision {
@@ -69,18 +95,10 @@ extension DecisionCard on DailyCoachingDecision {
           ? 'Keine Trainingsbelastung vorgesehen.'
           : 'Keine feste Einheit vorgegeben.');
 
-  QualitativeIntensityLevel get displayIntensity {
-    if (actionType == CoachingActionType.restDay ||
-        actionType == CoachingActionType.activeRecovery) {
-      return QualitativeIntensityLevel.recovery;
-    }
-    final zone = prescribedWorkout?.workIntensity.zoneLabel.toLowerCase() ?? '';
-    if (zone.contains('vo2') || zone.contains('hit') || zone.contains('power'))
-      return QualitativeIntensityLevel.veryHard;
-    if (zone.contains('schwelle') || zone.contains('eb'))
-      return QualitativeIntensityLevel.controlledHard;
-    if (zone.contains('kraft') || zone.contains('zügig'))
-      return QualitativeIntensityLevel.moderate;
-    return QualitativeIntensityLevel.easy;
-  }
+  QualitativeIntensityLevel get displayIntensity => workoutIntensityLevel(
+    prescribedWorkout,
+    recovery:
+        actionType == CoachingActionType.restDay ||
+        actionType == CoachingActionType.activeRecovery,
+  );
 }

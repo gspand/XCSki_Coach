@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/coach_plan_service.dart';
+import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_family.dart';
 import 'package:xc_coach/training/technique_focus.dart';
 import 'package:xc_coach/ui/technique/technique_session_screen.dart';
 import 'package:xc_coach/workout_engine/workout_engine.dart';
+import 'package:xc_coach/workout_engine/workout_library.dart';
 
 Set<String> registeredClaimIds() {
   final file = File('../../docs/evidence/claims.json');
@@ -31,13 +33,19 @@ void main() {
       },
     );
 
-    test('Dauer passt in die Technikfamilien (35–60 min)', () {
+    test('auf Schnee mindestens 90 min (XC-SKI-90), Rest ruhig übertragen', () {
       for (final session in techniqueCatalogue) {
-        expect(session.minutes, inInclusiveRange(35, 60), reason: session.id);
+        expect(
+          session.minutes,
+          ModalityDoseModel.snowMinimumMinutes,
+          reason: session.id,
+        );
+        expect(session.transferMinutes, greaterThanOrEqualTo(20));
         expect(
           session.minutes,
           TechniqueSession.warmupMinutes +
               session.drillMinutes +
+              session.transferMinutes +
               TechniqueSession.cooldownMinutes,
         );
       }
@@ -78,14 +86,18 @@ void main() {
   });
 
   group('Ausführbare Einheit', () {
-    test('Einlaufen, je Übung ein Technikschritt mit Hinweis, Auslaufen', () {
+    test('Einlaufen, je Übung ein Technikschritt, Übertragen, Auslaufen', () {
       for (final session in techniqueCatalogue) {
         final blueprint = session.blueprint;
         expect(blueprint.id, session.id);
         final steps = blueprint.steps;
         expect(steps.first.kind, WorkoutStepKind.warmup);
         expect(steps.last.kind, WorkoutStepKind.cooldown);
-        final drills = steps.sublist(1, steps.length - 1);
+        final transfer = steps[steps.length - 2];
+        expect(transfer.kind, WorkoutStepKind.work);
+        expect(transfer.intensity, Intensity.base);
+        expect(transfer.seconds, session.transferMinutes * 60);
+        final drills = steps.sublist(1, steps.length - 2);
         expect(drills, hasLength(session.drills.length));
         for (var i = 0; i < drills.length; i++) {
           expect(drills[i].kind, WorkoutStepKind.technique);

@@ -14,6 +14,8 @@ library;
 import '../../domain/xc_modality.dart';
 import '../load/load_models.dart';
 import '../load/stimulus_models.dart';
+import '../technique/technique_model.dart';
+import '../xc_athlete_state/athlete_capacity_state.dart';
 import '../xc_athlete_state/xc_athlete_state.dart';
 import 'assessment_need.dart';
 import 'goal_demand_model.dart';
@@ -131,12 +133,35 @@ class TrainingNeedEngine {
       );
     }
 
+    // Sensorlücke: Belastung überwiegend geschätzt statt gemessen.
+    final load = state.trainingLoad;
+    final missing = load.hrMissingDaysByModality28d.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    if (load.measuredCoverageRatio28d < 0.5 && missing.isNotEmpty) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_hr_coverage',
+          type: AssessmentNeedType.dataCoverageAssessment,
+          priority: NeedPriority.moderate,
+          reasons: [
+            'Nur ${(load.measuredCoverageRatio28d * 100).round()} % der letzten '
+                '28 Tage haben eine gemessene Belastung (Herzfrequenz).',
+            'Ohne HF: ${[for (final e in missing) '${e.key} an ${e.value} Tagen'].join(', ')}.',
+            'Empfohlen: HF-Gurt bei ${missing.first.key} koppeln, damit Last und '
+                'Intensität gemessen statt geschätzt werden.',
+          ],
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
     // -------------------------------------------------------------------------
     // 3. INFORMATION NEEDS (DIAGNOSTIK & ASSESSMENT)
     // -------------------------------------------------------------------------
     // A. Skating-Schwellendiagnostik
     final targetModality = goal?.modality ?? XcModality.skiSkating;
-    if (targetModality == XcModality.skiSkating) {
+    // Ohne Ziel wird keine Skating-Diagnostik angenommen.
+    if (goal?.modality == XcModality.skiSkating) {
       if (!state.diagnostics.hasCurrentSkatingDiagnostics) {
         final hasCycling = state.diagnostics.cycling != null;
         final hasRunning = state.diagnostics.running != null;
@@ -163,8 +188,71 @@ class TrainingNeedEngine {
       }
     }
 
-    // B. Ercolina DP Schwellen-/Kalibrierungs-Assessment
-    if (!state.diagnostics.hasCurrentErcolinaDiagnostics) {
+    if (targetModality == XcModality.skiClassic &&
+        state.diagnostics.classic == null) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_classic_lt2',
+          type: AssessmentNeedType.generalAerobicAssessment,
+          priority: NeedPriority.high,
+          reasons: const [
+            'Klassisch-Schwellenwerte sind unbekannt.',
+            'Tests anderer Sportarten werden nicht als Klassisch-Schwelle übernommen.',
+          ],
+          targetModality: XcModality.skiClassic,
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
+    // A2. Allgemeine aerobe Referenz: ohne jede Diagnostik und ohne
+    // individuelle HFmax gibt es keine persönliche Intensitätssteuerung.
+    if (state.diagnostics.references.isEmpty &&
+        state.eliteAnalysis.physiology.maxHeartRateBpm == null) {
+      informationNeeds.add(
+        AssessmentNeed(
+          id: 'info_aerobic_reference',
+          type: AssessmentNeedType.generalAerobicAssessment,
+          priority: NeedPriority.high,
+          reasons: const [
+            'Weder Leistungsdiagnostik noch individuelle maximale Herzfrequenz vorhanden.',
+            'Intensitäten bleiben bis dahin auf RPE und Sprechtest gestützt.',
+            'Empfohlen: Stufentest mit Laktat oder ein standardisierter Feldtest in der Hauptsportart.',
+          ],
+          targetModality: targetModality,
+          confidence: NeedConfidence.high,
+        ),
+      );
+    }
+
+    // A3. Technik: unbewertete, für das Ziel relevante Fertigkeiten sind ein
+    // Informationsbedarf und kein behaupteter Technikmangel.
+    final techniqueDiscipline = goal == null
+        ? null
+        : AthleteCapacityState.disciplineOf(goal.modality);
+    if (techniqueDiscipline != null) {
+      final unknown = state.technique.unknownRelevant(techniqueDiscipline);
+      final relevant = state.technique.relevantStates(techniqueDiscipline);
+      if (unknown.length == relevant.length) {
+        informationNeeds.add(
+          AssessmentNeed(
+            id: 'info_technique',
+            type: AssessmentNeedType.techniqueAssessment,
+            priority: NeedPriority.moderate,
+            reasons: const [
+              'Für die Zieldisziplin liegt keine Technikbewertung vor.',
+              'Empfohlen: Selbsteinschätzung, ergänzt durch Trainer- oder Videobewertung.',
+            ],
+            targetModality: targetModality,
+            confidence: NeedConfidence.high,
+          ),
+        );
+      }
+    }
+
+    // B. Ercolina DP Schwellen-/Kalibrierungs-Assessment (nur wer Ercolina nutzt)
+    if (state.doublePoling.lastSessionAt != null &&
+        !state.diagnostics.hasCurrentErcolinaDiagnostics) {
       if (state.doublePoling.calibrationConfidence == null || state.doublePoling.calibrationConfidence! < 0.85) {
         final reasons = [
           'Ercolina-Doppelstock-Referenz ist nicht kalibriert oder diagnostisch ungesichert.',
@@ -263,11 +351,14 @@ class TrainingNeedEngine {
       recoveryReasons.add('$hardStimuliCount72h hochintensive Reize (VO2/Schwelle) in den letzten 72 Stunden');
     }
 
-    // Deskriptives EWMA-Signal (nur stützendes Signal, kein alleiniges Gate!)
+    // Deskriptives EWMA-Signal als Verhältnis (nur stützend, kein alleiniges Gate).
+    // Absolute Salden sind ohne Normierung nicht vergleichbar, daher Verhältnis
+    // und Mindestabdeckung.
     final bState = state.trainingLoad.latestBanisterState;
-    if (bState != null && bState.loadBalance < -15.0) {
+    final acwr = AthleteCapacityState.from(state)['acuteChronicRatio'];
+    if (bState != null && acwr != null && acwr.isKnown && acwr.value! > 1.5) {
       recoveryScore += 1;
-      recoveryReasons.add('Akute Belastung übersteigt chronische Belastung deutlich (LoadBalance ${bState.loadBalance.toStringAsFixed(1)})');
+      recoveryReasons.add('Akut/chronisch-Verhältnis ${acwr.value!.toStringAsFixed(2)} (Heuristik: über 1,5 erhöht)');
     }
 
     if (recoveryScore >= 3) {
@@ -522,6 +613,111 @@ class TrainingNeedEngine {
             ),
           );
         }
+      }
+
+      // 5.6b Technik: nur aus vorhandenen Bewertungen, Priorität nach Evidenz.
+      if (techniqueDiscipline != null) {
+        final weak = state.technique.weaknessesFor(techniqueDiscipline);
+        if (weak.isNotEmpty) {
+          final strongest = weak
+              .map((w) => w.state.evidence.index)
+              .reduce((a, b) => a > b ? a : b);
+          final reasons = <String>[
+            for (final w in weak.take(3))
+              '${w.state.skill.label}: ${w.state.rating}/5 '
+                  '(${w.state.source!.label}${w.state.ageDays == null ? '' : ', vor ${w.state.ageDays} Tagen'})',
+            if (strongest <= TechniqueEvidence.weak.index)
+              'Nur Selbsteinschätzung: Trainer- oder Videobewertung würde die Aussage absichern.',
+          ];
+          developmentNeeds.add(
+            TrainingNeed(
+              id: 'need_technique',
+              type: TrainingNeedType.technique,
+              category: NeedCategory.development,
+              priority: strongest >= TechniqueEvidence.moderate.index
+                  ? NeedPriority.high
+                  : NeedPriority.moderate,
+              reasons: reasons,
+              confidence: strongest >= TechniqueEvidence.strong.index
+                  ? NeedConfidence.high
+                  : (strongest >= TechniqueEvidence.moderate.index
+                        ? NeedConfidence.moderate
+                        : NeedConfidence.low),
+              targetModality: targetModality,
+              sourceEvidenceIds: [
+                for (final w in weak) 'technique.${w.state.skill.key}',
+              ],
+            ),
+          );
+          traceMap['technique'] =
+              'Need: Technik -> ${reasons.first} -> Evidenz: Technikprofil';
+        }
+      }
+
+      // 5.7 Polarisierter Rhythmus: ein harter Reiz alle 6 Tage (XC-NEED-HIT).
+      // Ohne Skating-Laktattest gab es bisher keinen Schwellen- oder VO2max-
+      // Bedarf – die Wochen bestanden dann nur aus lockeren Einheiten. Die
+      // Wochenregeln (höchstens zwei harte Tage, zwei lockere dazwischen)
+      // begrenzen weiterhin, wie oft der Reiz tatsächlich kommt.
+      DateTime? lastHard;
+      for (final e in [recentHit, recentThresh]) {
+        final at = e?.lastObservedAt;
+        if (at != null && (lastHard == null || at.isAfter(lastHard))) {
+          lastHard = at;
+        }
+      }
+      final hardBlocked = safetyConstraints.any(
+        (c) =>
+            c.affectedTrainingTypes.contains(TrainingNeedType.vo2max) ||
+            c.affectedTrainingTypes.contains(TrainingNeedType.threshold),
+      );
+      final alreadyHard = developmentNeeds.any(
+        (n) =>
+            n.type == TrainingNeedType.threshold ||
+            n.type == TrainingNeedType.vo2max,
+      );
+      if (!hardBlocked &&
+          !alreadyHard &&
+          recoveryScore < 3 &&
+          daysUntilGoal > 7 &&
+          // Unknown history is no reason for a hard session.
+          (lastHard == null
+              ? !isCoverageSparse
+              : asOf.difference(lastHard).inDays >= 6)) {
+        final threshold =
+            recentHit?.lastObservedAt != null &&
+            (recentThresh?.lastObservedAt == null ||
+                recentHit!.lastObservedAt!.isAfter(
+                  recentThresh!.lastObservedAt!,
+                ));
+        final days = lastHard == null
+            ? null
+            : asOf.difference(lastHard).inDays;
+        developmentNeeds.add(
+          TrainingNeed(
+            id: 'need_hard_stimulus',
+            type: threshold
+                ? TrainingNeedType.threshold
+                : TrainingNeedType.vo2max,
+            category: NeedCategory.development,
+            priority: NeedPriority.moderate,
+            reasons: [
+              days == null
+                  ? 'Kein harter Reiz (VO2max oder Schwelle) in der beobachteten Zeit.'
+                  : 'Letzter harter Reiz (VO2max oder Schwelle) vor $days Tagen.',
+              'Polarisiertes Training: etwa ein bis zwei harte Einheiten pro Woche, der Rest locker.',
+              if (threshold)
+                'Zuletzt VO2max – diesmal Schwelle.'
+              else
+                'Aerobe Kapazität (VO2max) ist der stärkste Hebel für die Zielzeit.',
+            ],
+            confidence: defaultConfidence,
+            targetModality: targetModality,
+            sourceEvidenceIds: const ['stimulus_history'],
+          ),
+        );
+        traceMap['hard_stimulus'] =
+            'Need: ${threshold ? "Threshold" : "VO2max"} (MODERATE) -> Gründe: letzter harter Reiz ${days ?? "unbekannt"} Tage -> Quelle: StimulusHistory';
       }
     }
 

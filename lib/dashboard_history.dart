@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
@@ -82,11 +84,7 @@ class _TrainingHistoryState extends State<TrainingHistory> {
     final total = values.reduce((a, b) => a + b);
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xffeff4ef),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xffd4dfd5)),
-      ),
+      decoration: xcSurface(activePalette),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -118,16 +116,16 @@ class _TrainingHistoryState extends State<TrainingHistory> {
           const SizedBox(height: 12),
           Text(
             measured.contains(true) ? '${fmt(total)} $unit' : '—',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 35,
               fontWeight: FontWeight.w700,
               letterSpacing: -1.5,
               height: 1.08,
-              color: Color(0xff123b3c),
+              color: activePalette.ink,
             ),
           ),
           Text(
-            '${weeks.fold(0, (int sum, week) => sum + week.length)} Einheiten in acht Wochen',
+            '${weeks.fold(0, (int sum, week) => sum + week.length)} Aufzeichnungen in acht Wochen',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -162,10 +160,12 @@ class _TrainingHistoryState extends State<TrainingHistory> {
                                         : 2,
                                     decoration: BoxDecoration(
                                       color: !measured[i]
-                                          ? const Color(0xffa7b9af)
+                                          ? activePalette.planned
                                           : i == selected
-                                          ? const Color(0xff155d53)
-                                          : const Color(0xff73a492),
+                                          ? activePalette.accent
+                                          : activePalette.accent.withValues(
+                                              alpha: .55,
+                                            ),
                                       borderRadius: const BorderRadius.vertical(
                                         top: Radius.circular(4),
                                       ),
@@ -202,8 +202,8 @@ class _TrainingHistoryState extends State<TrainingHistory> {
           ),
           Text(
             sessions.isEmpty
-                ? 'Keine Einheit erfasst.'
-                : '${sessions.length} ${sessions.length == 1 ? 'Einheit' : 'Einheiten'} · ${measured[selected] ? '${fmt(values[selected])} $unit' : 'Distanz fehlt'}',
+                ? 'Keine Aufzeichnung erfasst.'
+                : '${sessions.length} ${sessions.length == 1 ? 'Aufzeichnung' : 'Aufzeichnungen'} · ${measured[selected] ? '${fmt(values[selected])} $unit' : 'Distanz fehlt'}',
             style: const TextStyle(fontSize: 13),
           ),
           if (selected != 7)
@@ -232,7 +232,7 @@ class _Grid extends CustomPainter {
   const _Grid();
   @override
   void paint(Canvas c, Size s) {
-    final p = Paint()..color = const Color(0xffd1ddd5);
+    final p = Paint()..color = activePalette.line;
     for (final f in [0.05, .5, 1.0]) {
       c.drawLine(Offset(0, s.height * f), Offset(s.width, s.height * f), p);
     }
