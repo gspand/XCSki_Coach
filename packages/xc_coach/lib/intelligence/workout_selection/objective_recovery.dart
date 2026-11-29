@@ -7,6 +7,21 @@
 /// ergänzende Signale. Ein einzelnes leicht auffälliges Signal ändert die
 /// Entscheidung nicht; erst mehrere oder ein deutliches Signal tun das.
 /// Fehlt die Basis (weniger als sieben Messtage), wird nichts abgeleitet.
+///
+/// Dazu der Sieben-Tage-Trend (Audit 29.11.2026): Einzelne Nächte schwanken
+/// stark (Tag-zu-Tag-CV der HRV rund 7–10 %), eine aufsummierte Ermüdung
+/// zeigt sich zuerst im gleitenden Sieben-Tage-Mittel von ln HRV (Plews et
+/// al. 2012, doi:10.1007/s00421-012-2354-4; Plews et al. 2013,
+/// doi:10.1007/s40279-013-0071-8). HRV-gesteuerte Studien trainieren locker,
+/// sobald dieses Mittel unter die kleinste relevante Änderung (Basis −
+/// 0,5 SD) fällt (Vesterinen et al. 2016, doi:10.1249/MSS.0000000000000910;
+/// Javaloyes et al. 2019, doi:10.1123/ijspp.2018-0122). Basis sind die
+/// acht Wochen vor dem Sieben-Tage-Fenster, damit ein anhaltender Abfall die
+/// Basis nicht nach drei Wochen zur neuen Normalität macht (die Simulation
+/// zeigte sonst nach 20 Tagen mit −20 % HRV wieder einen Stufentest); mindestens 4 von 7 Nächten (Plews et al. 2014,
+/// doi:10.1123/ijspp.2013-0455: ab 3 Messungen pro Woche valide).
+/// Einzelnacht und Trend sind ein Signal (beide HRV): Liegen beide unter der
+/// Basis, zählt das wie ein deutliches Signal.
 library;
 
 import 'dart:math' as math;
@@ -21,9 +36,13 @@ class ObjectiveRecoverySignal {
     required this.value,
     required this.baseline,
     required this.level,
+    this.isHrv = false,
   });
 
   final String label;
+
+  /// Nightly HRV and its seven-day trend are one physiological signal.
+  final bool isHrv;
   final String value;
   final String baseline;
   final RecoverySignalLevel level;
@@ -38,6 +57,15 @@ class ObjectiveRecoveryContext {
   });
 
   static const minimumBaselineDays = 7;
+
+  /// Seven-day trend: window, nights needed in it, baseline nights needed.
+  static const trendDays = 7;
+  static const trendMinimumNights = 4;
+  static const trendBaselineDays = 56;
+  static const trendMinimumBaseline = 14;
+
+  /// Smallest worthwhile change as a share of the baseline SD.
+  static const swcFactor = 0.5;
 
   final List<ObjectiveRecoverySignal> signals;
   final String source;
@@ -62,6 +90,7 @@ class ObjectiveRecoveryContext {
       signals.add(
         ObjectiveRecoverySignal(
           label: 'HRV nachts',
+          isHrv: true,
           value: '${hrv.today.round()} ms',
           baseline: '${math.exp(mean).round()} ms',
           level: z < -2
@@ -72,6 +101,8 @@ class ObjectiveRecoveryContext {
         ),
       );
     }
+    final trend = _trend(hrvMs);
+    if (trend != null) signals.add(trend);
     final pulse = _split(restingHeartRate);
     if (pulse != null) {
       final sorted = [...pulse.baseline]..sort();
@@ -119,8 +150,22 @@ class ObjectiveRecoveryContext {
     return ObjectiveRecoveryContext(signals: signals);
   }
 
+  /// Levels with nightly HRV and its trend merged into one HRV signal:
+  /// the worse of the two, one step worse when both are below the baseline.
+  List<RecoverySignalLevel> get _levels {
+    final hrv = [for (final s in signals) if (s.isHrv) s.level];
+    final other = [for (final s in signals) if (!s.isHrv) s.level];
+    if (hrv.isEmpty) return other;
+    final flagged = hrv.where((l) => l != RecoverySignalLevel.normal).length;
+    final worst = hrv.reduce((a, b) => a.index >= b.index ? a : b);
+    return [
+      ...other,
+      flagged >= 2 ? RecoverySignalLevel.veryLow : worst,
+    ];
+  }
+
   int _count(RecoverySignalLevel level) =>
-      signals.where((s) => s.level == level).length;
+      _levels.where((l) => l == level).length;
 
   ObjectiveRecoveryStatus get status {
     if (signals.isEmpty) return ObjectiveRecoveryStatus.unknown;
@@ -141,6 +186,45 @@ class ObjectiveRecoveryContext {
   String get explanation => signals.isEmpty
       ? 'Keine $source-Erholungswerte der letzten Nacht.'
       : '$source letzte Nacht: ${signals.map((s) => s.summary).join(', ')}.';
+
+  /// Seven-day rolling mean of ln HRV against the 28 days before it.
+  static ObjectiveRecoverySignal? _trend(List<double?> series) {
+    if (series.length < trendDays + trendMinimumBaseline) return null;
+    final window = series.sublist(series.length - trendDays);
+    final nights = [
+      for (final v in window)
+        if (v != null && v > 0) math.log(v),
+    ];
+    if (nights.length < trendMinimumNights) return null;
+    final before = series.sublist(0, series.length - trendDays);
+    final base = [
+      for (final v in before.length > trendBaselineDays
+          ? before.sublist(before.length - trendBaselineDays)
+          : before)
+        if (v != null && v > 0) math.log(v),
+    ];
+    if (base.length < trendMinimumBaseline) return null;
+    final mean = base.reduce((a, b) => a + b) / base.length;
+    final sd = math.sqrt(
+      base.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
+          (base.length - 1),
+    );
+    final rolling = nights.reduce((a, b) => a + b) / nights.length;
+    final level = sd <= 0
+        ? RecoverySignalLevel.normal
+        : rolling < mean - 2 * swcFactor * sd
+        ? RecoverySignalLevel.veryLow
+        : rolling < mean - swcFactor * sd
+        ? RecoverySignalLevel.low
+        : RecoverySignalLevel.normal;
+    return ObjectiveRecoverySignal(
+      label: 'HRV 7-Tage-Schnitt',
+      isHrv: true,
+      value: '${math.exp(rolling).round()} ms',
+      baseline: '${math.exp(mean).round()} ms',
+      level: level,
+    );
+  }
 
   static ({double today, List<double> baseline})? _split(List<double?> series) {
     if (series.isEmpty) return null;

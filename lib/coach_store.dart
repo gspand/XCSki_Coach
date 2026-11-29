@@ -277,7 +277,7 @@ class CoachStore {
     recoveryOf: (athlete, day) {
       final garmin = GarminArchive(this, athlete);
       return ObjectiveRecoveryContext.fromSeries(
-        hrvMs: HealthMeasure.hrv.series(garmin, day, days: 29),
+        hrvMs: HealthMeasure.hrv.series(garmin, day, days: 63),
         restingHeartRate: HealthMeasure.pulse.series(garmin, day, days: 29),
         sleepSeconds: HealthMeasure.sleep.series(garmin, day, days: 29),
       );

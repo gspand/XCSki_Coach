@@ -56,6 +56,77 @@ void main() {
       expect(c.status, ObjectiveRecoveryStatus.strained);
     });
 
+    // 28 baseline nights 60 ± 6 ms, then seven nights slowly below it:
+    // no single night is flagged, the seven-day mean is (Plews 2012).
+    List<double?> declining(List<double?> lastSeven) => [
+      ..._baseline(60, spread: 6, days: 28),
+      ...lastSeven,
+    ];
+
+    test('a seven-day HRV decline is seen although no night is flagged', () {
+      final c = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: declining([57, 56, 56, 55, 55, 55, 56]),
+        restingHeartRate: [..._baseline(45, spread: 1), 46],
+        sleepSeconds: [..._baseline(27000, spread: 900), 27000],
+      );
+      final trend = c.signals.firstWhere(
+        (s) => s.label == 'HRV 7-Tage-Schnitt',
+      );
+      expect(trend.level, RecoverySignalLevel.low);
+      expect(
+        c.signals.firstWhere((s) => s.label == 'HRV nachts').level,
+        RecoverySignalLevel.normal,
+      );
+      // One mildly low signal alone changes nothing.
+      expect(c.status, ObjectiveRecoveryStatus.normal);
+    });
+
+    test('the HRV trend with a raised resting pulse is strained', () {
+      final c = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: declining([57, 56, 56, 55, 55, 55, 56]),
+        restingHeartRate: [..._baseline(45, spread: 1), 50],
+        sleepSeconds: [..._baseline(27000, spread: 900), 27000],
+      );
+      expect(c.status, ObjectiveRecoveryStatus.strained);
+    });
+
+    test('a low night inside a falling trend is strained', () {
+      final c = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: declining([57, 56, 56, 55, 55, 55, 52]),
+        restingHeartRate: [..._baseline(45, spread: 1), 46],
+        sleepSeconds: [..._baseline(27000, spread: 900), 27000],
+      );
+      expect(
+        c.signals.firstWhere((s) => s.label == 'HRV nachts').level,
+        RecoverySignalLevel.low,
+      );
+      expect(c.status, ObjectiveRecoveryStatus.strained);
+    });
+
+    test('one very low night does not count twice through the trend', () {
+      final c = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: declining([60, 61, 59, 60, 60, 60, 40]),
+        restingHeartRate: [..._baseline(45, spread: 1), 46],
+        sleepSeconds: [..._baseline(27000, spread: 900), 27000],
+      );
+      expect(c.status, ObjectiveRecoveryStatus.strained);
+    });
+
+    test('the trend needs four of seven nights and 14 baseline nights', () {
+      final sparse = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: declining([null, null, null, null, 55, 55, 56]),
+        restingHeartRate: const [],
+        sleepSeconds: const [],
+      );
+      expect(sparse.signals.map((s) => s.label), ['HRV nachts']);
+      final short = ObjectiveRecoveryContext.fromSeries(
+        hrvMs: [..._baseline(60, spread: 6, days: 10), 55, 55, 55, 55, 55, 55, 55],
+        restingHeartRate: const [],
+        sleepSeconds: const [],
+      );
+      expect(short.signals.map((s) => s.label), ['HRV nachts']);
+    });
+
     test('without seven baseline nights nothing is derived', () {
       final c = ObjectiveRecoveryContext.fromSeries(
         hrvMs: [null, null, 61, 59, 40],

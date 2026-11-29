@@ -209,7 +209,7 @@ void main() {
       // CONTENT_GAP_CYCLING am 26.11.2026 geschlossen: Ohne Schnee und
       // Skiroller braucht ein Langlaufziel lange Einheiten auf dem Rad.
       // 55 = VO2max-Intervalle (seit 28.11.2026).
-      expect(variantsOf(XcModality.cycling).toSet(), {55, 60, 90, 120, 150});
+      expect(variantsOf(XcModality.cycling).toSet(), {45, 55, 60, 90, 120, 150});
     });
 
     test('10. Rollski hat keine Familie — CONTENT_GAP_ROLLERSKI', () {

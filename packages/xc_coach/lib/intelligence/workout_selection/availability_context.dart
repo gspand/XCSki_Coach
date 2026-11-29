@@ -115,6 +115,7 @@ class DayAvailability {
     bool? hasRunningShoes,
     XcModality? preferredModality,
     int? targetMinutes,
+    Map<XcModality, int>? minuteCaps,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -128,7 +129,7 @@ class DayAvailability {
       hasBike: hasBike ?? this.hasBike,
       hasRunningShoes: hasRunningShoes ?? this.hasRunningShoes,
       preferredModality: preferredModality ?? this.preferredModality,
-      minuteCaps: minuteCaps,
+      minuteCaps: minuteCaps ?? this.minuteCaps,
       targetMinutes: targetMinutes ?? this.targetMinutes,
     );
   }
