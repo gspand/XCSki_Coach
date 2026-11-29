@@ -66,19 +66,16 @@ Map<RecoveryKind, List<int>> byKind(List<RecoverySuggestion> suggestions) => {
 
 void main() {
   group('Katalog', () {
-    test(
-      'Stabi statisch, dynamisch und Trainerprogramm, eine Mobilisation',
-      () {
-        expect(recoverySessionsOf(RecoveryKind.stability).map((s) => s.id), [
-          'recovery-stability-static',
-          'recovery-stability-dynamic',
-          'recovery-stability-coach',
-        ]);
-        expect(recoverySessionsOf(RecoveryKind.mobility).map((s) => s.id), [
-          'recovery-mobility',
-        ]);
-      },
-    );
+    test('Stabi statisch, dynamisch und Ganzkörper, eine Mobilisation', () {
+      expect(recoverySessionsOf(RecoveryKind.stability).map((s) => s.id), [
+        'recovery-stability-static',
+        'recovery-stability-dynamic',
+        'recovery-stability-full',
+      ]);
+      expect(recoverySessionsOf(RecoveryKind.mobility).map((s) => s.id), [
+        'recovery-mobility',
+      ]);
+    });
 
     test('Stabi entspricht der Dosis der Langlaufstudie (etwa 15 min)', () {
       for (final s in recoverySessionsOf(RecoveryKind.stability)) {
@@ -224,7 +221,7 @@ void main() {
       expect(sessions, {
         'recovery-stability-static',
         'recovery-stability-dynamic',
-        'recovery-stability-coach',
+        'recovery-stability-full',
       });
     });
 

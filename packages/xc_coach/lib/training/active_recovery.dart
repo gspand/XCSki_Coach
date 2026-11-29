@@ -498,14 +498,13 @@ const _backExtension = RecoveryExercise(
   restSeconds: 20,
 );
 
-// --- Stabi nach Trainerprogramm ----------------------------------------------
+// --- Stabi Ganzkörper ------------------------------------------------------
 //
-// Übernommen aus dem Stabilisationsprogramm, das Jan von seinem früheren
-// Trainer bekommen hat (eine Serie ≈ 15 min). Anleitungen sinngemäss, Dosis
-// am unteren Ende der Vorgabe (30–40 s, 10–15 Wdh.).
+// Elf Übungen am Boden, eine Serie etwa 15 min. Dosis am unteren Ende
+// von 30–40 s bzw. 10–15 Wdh.
 
-const _coachCrunch = RecoveryExercise(
-  id: 'coach-crunch',
+const _gkCrunch = RecoveryExercise(
+  id: 'stab-gk-crunch',
   name: 'Bauch gerade: Aufrollen',
   focus: 'Gerade Bauchmuskeln',
   instructions:
@@ -515,8 +514,8 @@ const _coachCrunch = RecoveryExercise(
   holdSeconds: 30,
 );
 
-const _coachOblique = RecoveryExercise(
-  id: 'coach-oblique',
+const _gkOblique = RecoveryExercise(
+  id: 'stab-gk-oblique',
   name: 'Bauch schräg: seitlich aufrollen',
   focus: 'Schräge Bauchmuskeln',
   instructions:
@@ -527,8 +526,8 @@ const _coachOblique = RecoveryExercise(
   perSide: true,
 );
 
-const _coachReverseCrunch = RecoveryExercise(
-  id: 'coach-reverse-crunch',
+const _gkReverseCrunch = RecoveryExercise(
+  id: 'stab-gk-reverse-crunch',
   name: 'Bauch tief: Beine zur Decke schieben',
   focus: 'Tiefe Bauchmuskeln',
   instructions:
@@ -539,8 +538,8 @@ const _coachReverseCrunch = RecoveryExercise(
   holdSeconds: 30,
 );
 
-const _coachSidePlankDip = RecoveryExercise(
-  id: 'coach-side-plank-dip',
+const _gkSidePlankDip = RecoveryExercise(
+  id: 'stab-gk-side-plank-dip',
   name: 'Rumpfheben seitlich',
   focus: 'Seitliche Rumpfmuskeln',
   instructions:
@@ -550,8 +549,8 @@ const _coachSidePlankDip = RecoveryExercise(
   perSide: true,
 );
 
-const _coachBridge = RecoveryExercise(
-  id: 'coach-bridge',
+const _gkBridge = RecoveryExercise(
+  id: 'stab-gk-bridge',
   name: 'Beckenheben in der Schulterbrücke',
   focus: 'Gesäss, Hüftstrecker',
   instructions:
@@ -562,8 +561,8 @@ const _coachBridge = RecoveryExercise(
   perSide: true,
 );
 
-const _coachBackRaise = RecoveryExercise(
-  id: 'coach-back-raise',
+const _gkBackRaise = RecoveryExercise(
+  id: 'stab-gk-back-raise',
   name: 'Rückenheben',
   focus: 'Rückenstrecker, oberer Rücken, Schulterblätter',
   instructions:
@@ -574,8 +573,8 @@ const _coachBackRaise = RecoveryExercise(
   secondsPerRep: 7,
 );
 
-const _coachBackRotation = RecoveryExercise(
-  id: 'coach-back-rotation',
+const _gkBackRotation = RecoveryExercise(
+  id: 'stab-gk-back-rotation',
   name: 'Rückenheben mit Rotation',
   focus: 'Unterer Rücken, Rotatoren der Wirbelsäule',
   instructions:
@@ -585,8 +584,8 @@ const _coachBackRotation = RecoveryExercise(
   holdSeconds: 40,
 );
 
-const _coachSwimmer = RecoveryExercise(
-  id: 'coach-swimmer',
+const _gkSwimmer = RecoveryExercise(
+  id: 'stab-gk-swimmer',
   name: 'Schwimmer',
   focus: 'Unterer Rücken, gesamte Rumpfstrecker',
   instructions:
@@ -596,8 +595,8 @@ const _coachSwimmer = RecoveryExercise(
   holdSeconds: 30,
 );
 
-const _coachDiagonal = RecoveryExercise(
-  id: 'coach-diagonal',
+const _gkDiagonal = RecoveryExercise(
+  id: 'stab-gk-diagonal',
   name: 'Diagonale Koordination im Vierfüsslerstand',
   focus: 'Rumpfstrecker, Koordination',
   instructions:
@@ -609,8 +608,8 @@ const _coachDiagonal = RecoveryExercise(
   secondsPerRep: 2,
 );
 
-const _coachReverseTable = RecoveryExercise(
-  id: 'coach-reverse-table',
+const _gkReverseTable = RecoveryExercise(
+  id: 'stab-gk-reverse-table',
   name: 'Vierfüssler rücklings',
   focus: 'Beckenstabilisation, Gesäss',
   instructions:
@@ -620,8 +619,8 @@ const _coachReverseTable = RecoveryExercise(
   holdSeconds: 60,
 );
 
-const _coachPlank = RecoveryExercise(
-  id: 'coach-plank',
+const _gkPlank = RecoveryExercise(
+  id: 'stab-gk-plank',
   name: 'Ganzkörperstabilisation',
   focus: 'Gesamte Rumpfmuskulatur',
   instructions:
@@ -700,12 +699,11 @@ const List<RecoverySession> activeRecoveryCatalogue = [
     ],
   ),
   RecoverySession(
-    id: 'recovery-stability-coach',
+    id: 'recovery-stability-full',
     kind: RecoveryKind.stability,
-    name: 'Stabi Trainerprogramm',
+    name: 'Stabi Ganzkörper',
     purpose:
-        'Stabilisationsprogramm aus der Trainerpraxis (Jans früherer '
-        'Trainer): Bauch, '
+        'Ganzkörperprogramm am Boden: Bauch, '
         'seitlicher Rumpf, unterer Rücken und Becken in elf Übungen.',
     guidance:
         'Eine Serie, etwa 15 Minuten, nicht am Tag einer intensiven Einheit. '
@@ -721,17 +719,17 @@ const List<RecoverySession> activeRecoveryCatalogue = [
       'C-XC14',
     ],
     exercises: [
-      _coachCrunch,
-      _coachOblique,
-      _coachReverseCrunch,
-      _coachSidePlankDip,
-      _coachBridge,
-      _coachBackRaise,
-      _coachBackRotation,
-      _coachSwimmer,
-      _coachDiagonal,
-      _coachReverseTable,
-      _coachPlank,
+      _gkCrunch,
+      _gkOblique,
+      _gkReverseCrunch,
+      _gkSidePlankDip,
+      _gkBridge,
+      _gkBackRaise,
+      _gkBackRotation,
+      _gkSwimmer,
+      _gkDiagonal,
+      _gkReverseTable,
+      _gkPlank,
     ],
   ),
   RecoverySession(
