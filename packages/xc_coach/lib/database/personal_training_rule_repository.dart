@@ -29,7 +29,9 @@ class PersonalTrainingRuleRepository {
 
   void save(String athleteId, PersonalRuleSet rules, {required int nowUtcUs}) {
     final key = personalRulesStateKey(athleteId);
-    if (rules.rules.isEmpty && rules.volume.isDefault) {
+    if (rules.rules.isEmpty &&
+        rules.volume.isDefault &&
+        rules.recovery.isDefault) {
       database.raw.execute('DELETE FROM app_state WHERE key = ?', [key]);
       return;
     }

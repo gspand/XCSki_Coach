@@ -145,4 +145,48 @@ void main() {
     expect(rule.weekdays, {1, 2, 3, 4, 5});
     expect(find.text('Kein Skilanglauf draußen am Mo–Fr'), findsOneWidget);
   });
+
+  testWidgets('Stabi und Mobilisation pro Woche, dauerhaft und nächste Woche', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = GiuliaDatabase.inMemory();
+    addTearDown(db.dispose);
+    final repo = PersonalTrainingRuleRepository(db);
+    const today = CalendarDay(2026, 11, 29);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalRulesScreen(
+          athleteId: 'jan',
+          repository: repo,
+          today: today,
+        ),
+      ),
+    );
+    expect(find.text('3×'), findsOneWidget);
+    expect(find.text('2×'), findsOneWidget);
+
+    // Dauerhaft: 1× Stabi, 2× Mobilisation.
+    await tester.tap(find.byKey(const ValueKey('recovery-stability-minus')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('recovery-stability-minus')));
+    await tester.pump();
+    var f = repo.rulesOf('jan').recovery;
+    expect((f.stability, f.mobility), (1, 2));
+
+    // Nur nächste Woche: 0× Stabi.
+    await tester.tap(find.byKey(const ValueKey('recovery-next-week')));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('recovery-week-stability-minus')),
+    );
+    await tester.pump();
+    f = repo.rulesOf('jan').recovery;
+    final next = today.weekStart.addDays(7);
+    expect(f.forWeek(next), (stability: 0, mobility: 2));
+    expect(f.forWeek(next.addDays(7)), (stability: 1, mobility: 2));
+    expect(f.forWeek(today), (stability: 1, mobility: 2));
+  });
 }

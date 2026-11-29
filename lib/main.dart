@@ -691,6 +691,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       availability: s.goals.availabilityOf(id),
       goals: s.goals.goalsOf(id),
       todayDecision: today.decision,
+      frequency: s.today.personalRulesOf(id).recovery,
       loads: {
         for (final p in s.plan.days(id))
           if (!p.isUnplanned)
@@ -1063,7 +1064,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           child: Text('Coach-Modell & Einrichtung'),
         ),
         PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
-        PopupMenuItem(value: 'rules', child: Text('Trainingsregeln & Umfang')),
+        PopupMenuItem(
+          value: 'rules',
+          child: Text('Trainingsregeln, Umfang & Stabi'),
+        ),
         PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
         PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
         PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),

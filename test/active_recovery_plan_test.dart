@@ -5,6 +5,7 @@ import 'package:xc_coach/app/coach_plan_service.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/training/active_recovery.dart';
 import 'package:xc_coach/training/active_recovery_planner.dart';
 import 'package:xc_coach/workout_engine/workout_library.dart';
@@ -157,6 +158,60 @@ void main() {
         expect(s.session.exercises, isNotEmpty);
       }
     }
+  });
+
+  test('persönliche Häufigkeit: 1× Stabi und 2× Mobilisation', () {
+    final today = CalendarDay(2026, 11, 30);
+    for (final (stability, mobility) in [(1, 2), (0, 4), (4, 0)]) {
+      final suggestions = horizonRecoverySuggestions(
+        today: today,
+        workouts: const [],
+        days: 7,
+        frequency: RecoveryFrequency(
+          stabilityPerWeek: stability,
+          mobilityPerWeek: mobility,
+        ),
+      );
+      expect(
+        suggestions.where((s) => s.kind == RecoveryKind.stability),
+        hasLength(stability),
+      );
+      expect(
+        suggestions.where((s) => s.kind == RecoveryKind.mobility),
+        hasLength(mobility),
+      );
+    }
+    // Nur nächste Woche anders, danach wieder dauerhaft.
+    final f = RecoveryFrequency(
+      stabilityPerWeek: 1,
+      mobilityPerWeek: 2,
+      weekOverride: RecoveryWeekOverride(
+        weekStart: today.addDays(7),
+        stability: 3,
+        mobility: 0,
+      ),
+    );
+    final two = horizonRecoverySuggestions(
+      today: today,
+      workouts: const [],
+      frequency: f,
+    );
+    int count(int week, RecoveryKind kind) => two
+        .where(
+          (s) =>
+              s.kind == kind &&
+              !s.day.isBefore(today.addDays(7 * week)) &&
+              s.day.isBefore(today.addDays(7 * week + 7)),
+        )
+        .length;
+    expect(count(0, RecoveryKind.stability), 1);
+    expect(count(0, RecoveryKind.mobility), 2);
+    expect(count(1, RecoveryKind.stability), 3);
+    expect(count(1, RecoveryKind.mobility), 0);
+    final decoded = PersonalRuleSet.decode(
+      PersonalRuleSet.empty.withRecovery(f).encode(),
+    ).recovery;
+    expect(decoded.toJson(), f.toJson());
   });
 
   testWidgets('Plan-Tab zeigt Stabi und Mobilisation als eigene Einheiten', (

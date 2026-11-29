@@ -32,8 +32,10 @@ import 'dart:convert';
 import '../../domain/training_plan.dart';
 import '../../domain/xc_modality.dart';
 import '../workout_selection/workout_prescription.dart';
+import 'recovery_frequency.dart';
 import 'weekly_volume_plan.dart';
 
+export 'recovery_frequency.dart';
 export 'weekly_volume_plan.dart' show VolumeSettings;
 
 /// Für welche Sportart eine Regel gilt.
@@ -377,6 +379,7 @@ class PersonalRuleSet {
   const PersonalRuleSet([
     this.rules = const [],
     this.volume = VolumeSettings.defaults,
+    this.recovery = RecoveryFrequency.defaults,
   ]);
 
   static const empty = PersonalRuleSet();
@@ -387,8 +390,14 @@ class PersonalRuleSet {
   /// Einstieg, Entlastungswochen und Tapering des Wochenbudgets.
   final VolumeSettings volume;
 
+  /// Wie oft Stabi und Mobilisation pro Woche vorgeschlagen werden.
+  final RecoveryFrequency recovery;
+
   PersonalRuleSet withVolume(VolumeSettings volume) =>
-      PersonalRuleSet(rules, volume);
+      PersonalRuleSet(rules, volume, recovery);
+
+  PersonalRuleSet withRecovery(RecoveryFrequency recovery) =>
+      PersonalRuleSet(rules, volume, recovery);
 
   /// Ob keine Dauerregel aktiv ist. [volume] zählt hier nicht: Es wirkt auf
   /// das Wochenbudget, nicht auf die einzelne Einheit. Ausschlüsse auch
@@ -465,24 +474,33 @@ class PersonalRuleSet {
 
   PersonalRuleSet upsert(PersonalTrainingRule rule) {
     final index = rules.indexWhere((r) => r.id == rule.id);
-    return PersonalRuleSet([
-      if (index < 0) ...[
-        ...rules,
-        rule,
-      ] else
-        for (var i = 0; i < rules.length; i++) i == index ? rule : rules[i],
-    ], volume);
+    return PersonalRuleSet(
+      [
+        if (index < 0) ...[
+          ...rules,
+          rule,
+        ] else
+          for (var i = 0; i < rules.length; i++) i == index ? rule : rules[i],
+      ],
+      volume,
+      recovery,
+    );
   }
 
-  PersonalRuleSet remove(String id) => PersonalRuleSet([
-    for (final r in rules)
-      if (r.id != id) r,
-  ], volume);
+  PersonalRuleSet remove(String id) => PersonalRuleSet(
+    [
+      for (final r in rules)
+        if (r.id != id) r,
+    ],
+    volume,
+    recovery,
+  );
 
   String encode() => jsonEncode({
     'schemaVersion': schemaVersion,
     'rules': [for (final rule in rules) rule.toJson()],
     'volume': volume.toJson(),
+    'recovery': recovery.toJson(),
   });
 
   /// Liest gespeicherte Regeln. Beschädigte oder unbekannte Einträge werden
@@ -494,11 +512,15 @@ class PersonalRuleSet {
       if (json is! Map) return empty;
       final list = json['rules'];
       if (list is! List) return empty;
-      return PersonalRuleSet([
-        for (final item in list)
-          if (item is Map)
-            ?PersonalTrainingRule.tryFromJson(item.cast<String, Object?>()),
-      ], VolumeSettings.fromJson(json['volume']));
+      return PersonalRuleSet(
+        [
+          for (final item in list)
+            if (item is Map)
+              ?PersonalTrainingRule.tryFromJson(item.cast<String, Object?>()),
+        ],
+        VolumeSettings.fromJson(json['volume']),
+        RecoveryFrequency.fromJson(json['recovery']),
+      );
     } on FormatException {
       return empty;
     }

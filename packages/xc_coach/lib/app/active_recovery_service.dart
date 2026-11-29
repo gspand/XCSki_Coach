@@ -6,6 +6,7 @@
 library;
 
 import '../domain/training_plan.dart';
+import '../intelligence/personal_rules/recovery_frequency.dart';
 import '../intelligence/planning/planning_models.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../presentation/decision_card.dart';
@@ -77,9 +78,19 @@ List<RecoverySuggestion> horizonRecoverySuggestions({
   List<TrainingGoal> goals = const [],
   DailyCoachingDecision? todayDecision,
   Map<CalendarDay, RecoveryDayLoad> loads = const {},
+  RecoveryFrequency frequency = RecoveryFrequency.defaults,
   ActiveRecoveryPolicy policy = const ActiveRecoveryPolicy(),
 }) {
   final last = today.addDays(days - 1);
+  // Persönliche Häufigkeit je Woche; die Verteilung bleibt beim Planer.
+  ActiveRecoveryPolicy policyOf(CalendarDay weekStart) {
+    final f = frequency.forWeek(weekStart);
+    return policy.copyWith(
+      stabilityPerWeek: f.stability,
+      mobilityPerWeek: f.mobility,
+    );
+  }
+
   return [
     for (
       var start = today.weekStart;
@@ -96,7 +107,7 @@ List<RecoverySuggestion> horizonRecoverySuggestions({
         goals: goals,
         todayDecision: today.isBefore(start) ? null : todayDecision,
         loads: loads,
-        policy: policy,
+        policy: policyOf(start),
       ))
         if (!last.isBefore(s.day)) s,
   ];
