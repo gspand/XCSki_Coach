@@ -16,6 +16,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/platform_repository.dart';
@@ -52,6 +53,8 @@ class _Day {
   // and why fewer when fewer.
   int traceWanted = 0;
   String? traceReason;
+  String? entryReason;
+  bool oldEntry = false;
   bool get actualIntense => actualHardSeconds >= 600;
   bool get actualTrained => actualMinutes >= 20;
 }
@@ -187,6 +190,11 @@ List<_Day> _replay({
   s.setOwnWeeklyMinutes(athlete, 600);
 
   final byDay = <CalendarDay, _Day>{};
+  // Eligible minutes per day, for the entry criteria (XC-EINSTIEG-2).
+  final done = <CalendarDay, int>{};
+  for (final x in sessions) {
+    done[_day(x)] = (done[_day(x)] ?? 0) + x.movingTimeSeconds ~/ 60;
+  }
   var next = 0;
   final keyDays = dayKeys.keys.toList()..sort((a, b) => a.compareTo(b));
   var nextKey = 0;
@@ -238,6 +246,14 @@ List<_Day> _replay({
         ..traceReason = t.missing > 0 ? t.reason : null;
     }
     if (DateTime(d.year, d.month, d.day).weekday == 1) {
+      int trainedIn(int days) => [
+        for (var k = 1; k <= days; k++)
+          if ((done[d.addDays(-k)] ?? 0) >= 20) k,
+      ].length;
+      r
+        ..entryReason = CanonicalTodayService.entryReason(d, done)?.label
+        ..oldEntry =
+            trainedIn(14) > 0 && trainedIn(28) < 6 && trainedIn(91) < 12;
       final v = s.today.weekVolume(athlete, d, now: morning);
       r
         ..weekLabel = v.label
@@ -346,6 +362,23 @@ String _report(
       '2 ${share((h) => h == 2)}, 3+ ${share((h) => h >= 3)}',
     );
   }
+  // XC-EINSTIEG-2: which criterion makes the entry weeks, and how many
+  // the old rule (XC-EINSTIEG-1: under 6 training days in 28 and under 12
+  // in 91) would have added.
+  final entry = <String, int>{};
+  var oldRule = 0;
+  for (final w in weeks) {
+    if (w.first.weekLabel == 'Einstiegswoche') {
+      final k = w.first.entryReason ?? 'anderer Grund';
+      entry[k] = (entry[k] ?? 0) + 1;
+    }
+    if (w.first.oldEntry) oldRule++;
+  }
+  b.writeln(
+    '- Einstiegswochen nach Grund: '
+    '${entry.entries.map((e) => '${e.key} ${e.value}').join(', ')}; '
+    'die alte 28/91-Tage-Regel traf ohne Pause $oldRule Wochen',
+  );
   // Where the prescribed hard sessions of each week went: proposed, or
   // lost – by recovery values, by a changed prescription, or by the
   // composer's reason on the mornings that planned fewer. The sum adds up

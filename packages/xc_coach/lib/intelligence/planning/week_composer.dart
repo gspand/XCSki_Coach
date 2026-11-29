@@ -165,8 +165,13 @@ class WeekPrescription {
     this.longMinutes = 0,
     this.label = '',
     this.taper = false,
+    this.deload = false,
     this.limit = '',
   });
+
+  /// Entlastungswoche: der Umfang sinkt, die eine harte Einheit bleibt
+  /// (XC-HART-3).
+  final bool deload;
 
   /// Was den Umfang setzt, für Begründungen, z. B. «dein Wochenbudget» oder
   /// «die Steigerungsgrenze (1,3 × dein Schnitt)».
@@ -421,6 +426,7 @@ class WeekComposer {
           longMinutes: shown >= 6 ? p.longMinutes : 0,
           label: p.label,
           taper: p.taper,
+          deload: p.deload,
           limit: p.limit,
         );
       }
@@ -592,7 +598,21 @@ class WeekComposer {
     ComposerDay? longDay;
     var longMinutes = 0;
     if (p.longMinutes >= 90 && !lowVolume && !longDone && free.isNotEmpty) {
-      final candidates = free.where((d) => d.availableMinutes >= 90).toList();
+      // In der Entlastungswoche geht die eine harte Einheit vor: nimmt die
+      // lange Einheit den letzten Tag mit Zeit für sie, fällt die lange –
+      // nicht der Reiz (XC-HART-3).
+      final hardCapable = free
+          .where((d) => d.availableMinutes >= minHardMinutes)
+          .length;
+      final candidates = free
+          .where(
+            (d) =>
+                d.availableMinutes >= 90 &&
+                (!p.deload ||
+                    hardCapable - 1 >= hardWanted.length ||
+                    d.availableMinutes < minHardMinutes),
+          )
+          .toList();
       if (candidates.isNotEmpty) {
         double score(ComposerDay d) =>
             d.availableMinutes +
@@ -717,7 +737,11 @@ class WeekComposer {
     }
     for (final d in hardDays) {
       // Ist der Wochenumfang aufgebraucht, entfällt der zweite Reiz.
-      if (budget < minHardMinutes - 15) {
+      // In der Entlastungswoche bleibt die eine harte Einheit, auch wenn
+      // lockere Tage das Budget schon verbraucht haben: Intensität halten,
+      // Umfang senken (Hickson et al. 1985; Mujika & Padilla 2003). Die
+      // lockeren Tage danach geben die Minuten ab (XC-HART-3).
+      if (budget < minHardMinutes - 15 && !p.deload) {
         hardReason ??= 'Budget';
         break;
       }
