@@ -6,6 +6,7 @@
 /// rennähnlichen Einheiten, wie stark der Athlet auf Umfang reagiert.
 library;
 
+import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
@@ -42,6 +43,7 @@ GoalOutlookSource goalOutlookSource(
       ),
   ];
   final current = weeklyHoursBefore(today.addDays(1), sessions);
+  final rampOn = store.rules.rulesOf(athlete).volume.autoRampUp;
   // Die Schätzung je Distanz nur einmal: der Zieleditor fragt bei jeder
   // Eingabe neu.
   final cache = <double, (int, List<RaceResult>)?>{};
@@ -71,10 +73,22 @@ GoalOutlookSource goalOutlookSource(
     if (km == null || km <= 0) return null;
     final known = basis(km);
     if (known == null) return null;
-    return const GoalForecastModel().outlook(
+    // The forecast trains like the plan: the available time, at most the
+    // own weekly budget, and the plan's ramp – 1.3 × per week with the
+    // Steigerungsgrenze (XC-UMFANG-2), the full volume at once without it.
+    // Before, a fixed +10 %/week ignored both (Jan, 29.11.2026: 10 h from
+    // tomorrow, the forecast still assumed under 6 h on race day).
+    final available = availability.trainableMinutesPerWeek;
+    final budget = store.ownWeeklyBudget(athlete);
+    final planned = budget == null || budget > available ? available : budget;
+    return GoalForecastModel(
+      maxWeeklyRamp: rampOn
+          ? CanonicalTodayService.progressionFactor - 1
+          : double.infinity,
+    ).outlook(
       formSeconds: known.$1,
       goal: goal,
-      plannedWeeklyHours: availability.trainableMinutesPerWeek / 60,
+      plannedWeeklyHours: planned / 60,
       currentWeeklyHours: current,
       today: today,
       targetSeconds: targetSeconds,

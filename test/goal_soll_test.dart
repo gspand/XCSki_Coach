@@ -7,7 +7,10 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
+import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/goal_forecast.dart';
 
 const athlete = 'own-athlete';
 
@@ -146,5 +149,28 @@ void main() {
     final soll = s.goalWeeklyMinutes(athlete)!;
     expect(soll.currentHours, closeTo(4.2, .2));
     expect(soll.requiredHours, greaterThan(soll.currentHours));
+  });
+
+  test('the forecast trains like the plan: budget and Steigerungsgrenze', () {
+    // Jan, 29.11.2026: 10 h from tomorrow, but the forecast kept a fixed
+    // +10 %/week and the available time instead of the budget.
+    goal(8520);
+    GoalOutlook o() => goalOutlookSource(s, athlete)(
+      s.goals.goalsOf(athlete).single,
+      s.goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
+      8520,
+    )!;
+    final ramped = o();
+    expect(ramped.plannedWeeklyHours, lessThanOrEqualTo(10));
+    s.rules.save(
+      athlete,
+      s.rules
+          .rulesOf(athlete)
+          .withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: 2,
+    );
+    final full = o();
+    expect(full.effectiveWeeklyHours, greaterThan(ramped.effectiveWeeklyHours));
+    expect(full.raceDay.seconds, lessThan(ramped.raceDay.seconds));
   });
 }
