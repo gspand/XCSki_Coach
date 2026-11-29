@@ -137,6 +137,26 @@ class PastDay {
   final int runningMinutes;
 }
 
+/// XC-HART-2 · Wie viele harte Einheiten eine Woche vorsah, wie viele
+/// schon vorbei sind (gemacht oder vorgeschlagen), wie viele der Planer noch
+/// legt, und warum weniger, wenn weniger.
+class HardTrace {
+  const HardTrace({
+    required this.monday,
+    required this.wanted,
+    required this.done,
+    required this.placed,
+    this.reason,
+  });
+  final CalendarDay monday;
+  final int wanted, done, placed;
+
+  /// «Kleinumfang», «Abstand», «Zeit», «Häufigkeit», «Budget», «Serie».
+  final String? reason;
+
+  int get missing => math.max(0, wanted - done - placed);
+}
+
 /// Die Vorgabe einer Kalenderwoche aus dem Saisonmodell.
 class WeekPrescription {
   const WeekPrescription({
@@ -355,6 +375,7 @@ class WeekComposer {
     )
     prescriptionOf,
     List<PastDay> past = const [],
+    void Function(HardTrace trace)? onHard,
   }) {
     if (days.isEmpty) return const [];
     // Echte und geplante Tage auf einer Zeitachse: Abstände, Serien und
@@ -427,6 +448,7 @@ class WeekComposer {
         restBefore,
         runLeft,
         plannedHard,
+        onHard,
       );
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
@@ -454,7 +476,9 @@ class WeekComposer {
     bool Function(CalendarDay) restBefore,
     int? runLeft, [
     Set<CalendarDay> plannedHard = const {},
+    void Function(HardTrace trace)? onHard,
   ]) {
+    String? hardReason;
     final monday = week.first.day.weekStart;
     // Sportart je Platz; Laufen nur, solange die Laufgrenze reicht
     // (+15 min für die kürzeste Einheit).
@@ -629,6 +653,9 @@ class WeekComposer {
       return (minutes[d] ?? 0) >= 150;
     }
 
+    if (lowVolume && p.hard.length > 1 && hardDone < 1) {
+      hardReason = 'Kleinumfang';
+    }
     final chosenHard = _pickHard(
       hardCandidates,
       hardWanted.length,
@@ -644,7 +671,15 @@ class WeekComposer {
     // another sport: at 300 min a week, two snow hard days and a long one
     // left three training days and two pairs of rest days.
     final open = free.where((d) => !slots.containsKey(d.day)).length;
-    final already = slots.values.where((s) => s.minutes > 0).length;
+    // Training days of the week: the days already past count too. Before,
+    // a Thursday saw only Thursday to Sunday and dropped the second hard
+    // session of a week with six training days (XC-HART-2).
+    var pastTraining = 0;
+    for (var d = monday; d.isBefore(first); d = d.addDays(1)) {
+      if ((minutes[d] ?? 0) >= 20) pastTraining++;
+    }
+    final already =
+        pastTraining + slots.values.where((s) => s.minutes > 0).length;
     int daysWith(int hard, int perHard) =>
         already +
         hard +
@@ -662,14 +697,30 @@ class WeekComposer {
     // XC-WOCHE-9 decided up front: would the second hard session leave at
     // most [lowFrequencyDays] training days, there is one – and its minutes
     // become easy days instead of being demoted afterwards.
+    if (chosenHard.length < hardWanted.length) {
+      // Too few candidates: by the time available, or by the spacing to
+      // hard days (real, proposed or planned).
+      final timeOk = free
+          .where(
+            (d) =>
+                !slots.containsKey(d.day) &&
+                d.availableMinutes >= minHardMinutes,
+          )
+          .length;
+      hardReason ??= timeOk < hardWanted.length ? 'Zeit' : 'Abstand';
+    }
     var hardDays = chosenHard;
     if (n > 1 &&
         daysWith(n, tight ? 70 : snowMinimumMinutes) <= lowFrequencyDays) {
       hardDays = hardDays.take(1).toList();
+      hardReason ??= 'Häufigkeit';
     }
     for (final d in hardDays) {
       // Ist der Wochenumfang aufgebraucht, entfällt der zweite Reiz.
-      if (budget < minHardMinutes - 15) break;
+      if (budget < minHardMinutes - 15) {
+        hardReason ??= 'Budget';
+        break;
+      }
       final kind = hardKinds.removeAt(0);
       final m = _hardMinutes(
         d,
@@ -919,7 +970,16 @@ class WeekComposer {
 
     var out = [for (final d in week) slots[d.day]!];
     final placed = out.fold(0, (a, s) => a + s.minutes);
+    int hardIn(List<DaySlot> l) => l.where((s) => s.kind.isHard).length;
+    String? laterReason;
+    void after(String reason, List<DaySlot> before, List<DaySlot> now) {
+      if (hardIn(now) < hardIn(before)) laterReason ??= reason;
+    }
+
+    var prev = out;
     out = _breakStreaks(out, minutes, first);
+    after('Serie', prev, out);
+    prev = out;
     out = _breakRestRuns(
       out,
       week,
@@ -929,8 +989,26 @@ class WeekComposer {
       lowVolume ? 30 : minEasy,
       pick,
     );
+    after('Ruhetag gegen Ruhetage am Stück', prev, out);
+    prev = out;
     out = _lowFrequency(out, minutes, intense, monday, first);
+    after('Häufigkeit der Woche', prev, out);
     out = _regain(out, week, placed, longDay, p, mediumCap);
+    if (onHard != null) {
+      final wanted = p.hard.length;
+      final placed = out.where((s) => s.kind.isHard && !s.locked).length;
+      onHard(
+        HardTrace(
+          monday: monday,
+          wanted: wanted,
+          done: hardDone,
+          placed: placed,
+          reason: hardDone + placed >= wanted
+              ? null
+              : hardReason ?? laterReason ?? 'Abstand',
+        ),
+      );
+    }
     // The second session stays only where the main day is still easy:
     // the later passes can turn a day into rest or a short break session.
     return [
