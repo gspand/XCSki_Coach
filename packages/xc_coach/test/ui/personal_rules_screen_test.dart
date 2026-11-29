@@ -114,4 +114,35 @@ void main() {
     expect(repo.rulesOf('jan').volume.autoRampUp, isTrue);
     expect(repo.rulesOf('other').volume.deloadWeeks, isTrue);
   });
+
+  testWidgets('Mo–Fr kein Skilanglauf draußen anlegen', (tester) async {
+    final db = GiuliaDatabase.inMemory();
+    addTearDown(db.dispose);
+    final repo = PersonalTrainingRuleRepository(db);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalRulesScreen(
+          athleteId: 'jan',
+          repository: repo,
+          today: const CalendarDay(2026, 11, 30),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('add-personal-rule')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rule-kind-exclude')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rule-minutes')), findsNothing);
+    final workdays = find.byKey(const ValueKey('rule-weekdays-workdays'));
+    await tester.ensureVisible(workdays);
+    await tester.tap(workdays);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-personal-rule')));
+    await tester.pumpAndSettle();
+    final rule = repo.rulesOf('jan').rules.single;
+    expect(rule.kind, PersonalRuleKind.exclude);
+    expect(rule.sport, RuleSportScope.snowSkiing);
+    expect(rule.weekdays, {1, 2, 3, 4, 5});
+    expect(find.text('Kein Skilanglauf draußen am Mo–Fr'), findsOneWidget);
+  });
 }

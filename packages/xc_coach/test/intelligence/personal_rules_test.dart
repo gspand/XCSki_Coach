@@ -154,6 +154,68 @@ void main() {
     });
   });
 
+  group('Ausschluss je Wochentag', () {
+    const noSkiWorkdays = PersonalTrainingRule(
+      id: 'no-ski',
+      kind: PersonalRuleKind.exclude,
+      sport: RuleSportScope.snowSkiing,
+      weekdays: {1, 2, 3, 4, 5},
+    );
+
+    test('Mo–Fr kein Skilanglauf draußen', () {
+      expect(noSkiWorkdays.summary, 'Kein Skilanglauf draußen am Mo–Fr');
+      expect(noSkiWorkdays.validate(), isNull);
+      const rules = PersonalRuleSet([noSkiWorkdays]);
+      expect(rules.exclusionsOf(XcModality.skiSkating, monday), hasLength(1));
+      expect(
+        rules.exclusionsOf(XcModality.skiClassic, monday.addDays(4)),
+        hasLength(1),
+      );
+      expect(
+        rules.exclusionsOf(XcModality.skiSkating, monday.addDays(5)),
+        isEmpty,
+        reason: 'Samstag',
+      );
+      expect(rules.exclusionsOf(XcModality.running, monday), isEmpty);
+      expect(
+        rules.exclusionsOf(XcModality.ercolinaDoublePoling, monday),
+        isEmpty,
+        reason: 'Ercolina ist kein Skilanglauf draußen',
+      );
+    });
+
+    test('pausiert gilt nicht, und die Dauer bleibt unberührt', () {
+      final paused = PersonalRuleSet([noSkiWorkdays.copyWith(enabled: false)]);
+      expect(paused.exclusionsOf(XcModality.skiSkating, monday), isEmpty);
+      const rules = PersonalRuleSet([noSkiWorkdays]);
+      expect(rules.isEmpty, isTrue, reason: 'keine Dauerregel');
+      final skate = prescription('fam_skate_base', 90);
+      expect(rules.evaluate(skate, monday).applied, isEmpty);
+    });
+
+    test('ohne Sportart ungültig, Speichern und Laden', () {
+      expect(
+        noSkiWorkdays.copyWith(sport: RuleSportScope.all).validate(),
+        isNotNull,
+      );
+      final back = PersonalRuleSet.decode(
+        const PersonalRuleSet([noSkiWorkdays]).encode(),
+      ).rules.single;
+      expect(back.kind, PersonalRuleKind.exclude);
+      expect(back.weekdays, {1, 2, 3, 4, 5});
+      expect(back.minutes, isNull);
+    });
+
+    test('einzelne Tage werden aufgezählt', () {
+      expect(
+        noSkiWorkdays
+            .copyWith(sport: RuleSportScope.cycling, weekdays: {2, 4})
+            .summary,
+        'Kein Radfahren am Di, Do',
+      );
+    });
+  });
+
   group('Speicherformat', () {
     test('Regeln überstehen Speichern und Laden', () {
       const rules = PersonalRuleSet([

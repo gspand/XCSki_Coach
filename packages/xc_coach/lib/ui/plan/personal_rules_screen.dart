@@ -159,9 +159,9 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
         ),
         children: [
           Text(
-            'Standard ist, was der Plan vorsieht. Regeln passen nur die Dauer '
-            'an – Schutz bei Krankheit oder Schmerz und dein Zeitfenster '
-            'gehen immer vor.',
+            'Standard ist, was der Plan vorsieht. Regeln passen die Dauer an '
+            'oder schließen eine Sportart an bestimmten Tagen aus – Schutz '
+            'bei Krankheit oder Schmerz und dein Zeitfenster gehen immer vor.',
             style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
           ),
           const SizedBox(height: GiuliaTokens.spacingL),
@@ -174,9 +174,10 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(GiuliaTokens.spacingL),
                 child: Text(
-                  'Noch keine Regeln. Beispiel: «Skilanglauf draußen: '
-                  'mindestens 1,5 h» oder eine Einstiegsphase, die in den '
-                  'ersten zwei Wochen kürzer trainiert.',
+                  'Noch keine Regeln. Beispiele: «Kein Skilanglauf draußen '
+                  'am Mo–Fr», «Radfahren: höchstens 1,5 h» oder eine '
+                  'Einstiegsphase, die in den ersten zwei Wochen kürzer '
+                  'trainiert.',
                   style: text.bodyMedium,
                 ),
               ),
@@ -189,6 +190,7 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
                   PersonalRuleKind.minDuration => Icons.vertical_align_bottom,
                   PersonalRuleKind.maxDuration => Icons.vertical_align_top,
                   PersonalRuleKind.rampUp => Icons.trending_up,
+                  PersonalRuleKind.exclude => Icons.block,
                 }),
                 title: Text(rule.kind.label),
                 subtitle: Text(
@@ -277,12 +279,15 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
         'rule-${DateTime.now().toUtc().microsecondsSinceEpoch}',
     kind: _kind,
     sport: _sport,
-    intensity: _intensity,
     weekdays: _weekdays,
     enabled: widget.rule?.enabled ?? true,
-    minutes: _kind == PersonalRuleKind.rampUp
+    minutes:
+        _kind == PersonalRuleKind.rampUp || _kind == PersonalRuleKind.exclude
         ? null
         : int.tryParse(_minutes.text.trim()),
+    intensity: _kind == PersonalRuleKind.exclude
+        ? RuleIntensityScope.all
+        : _intensity,
     rampStart: _kind == PersonalRuleKind.rampUp ? _rampStart : null,
     rampWeeks: _rampWeeks,
     rampStartPercent: _rampPercent,
@@ -329,13 +334,21 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
       body: ListView(
         padding: const EdgeInsets.all(GiuliaTokens.spacingL),
         children: [
-          SegmentedButton<PersonalRuleKind>(
-            segments: [
+          Wrap(
+            spacing: GiuliaTokens.spacingXs,
+            runSpacing: GiuliaTokens.spacingXs,
+            children: [
               for (final kind in PersonalRuleKind.values)
-                ButtonSegment(value: kind, label: Text(kind.label)),
+                ChoiceChip(
+                  key: ValueKey('rule-kind-${kind.name}'),
+                  label: Text(kind.label),
+                  selected: _kind == kind,
+                  onSelected: (_) => setState(() {
+                    _kind = kind;
+                    _error = null;
+                  }),
+                ),
             ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
           ),
           gap,
           DropdownButtonFormField<RuleSportScope>(
@@ -349,17 +362,29 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
             onChanged: (v) => setState(() => _sport = v ?? _sport),
           ),
           gap,
-          DropdownButtonFormField<RuleIntensityScope>(
-            initialValue: _intensity,
-            decoration: const InputDecoration(labelText: 'Einheiten'),
-            items: [
-              for (final s in RuleIntensityScope.values)
-                DropdownMenuItem(value: s, child: Text(s.label)),
-            ],
-            onChanged: (v) => setState(() => _intensity = v ?? _intensity),
-          ),
-          gap,
-          if (_kind == PersonalRuleKind.rampUp) ...[
+          if (_kind != PersonalRuleKind.exclude) ...[
+            DropdownButtonFormField<RuleIntensityScope>(
+              initialValue: _intensity,
+              decoration: const InputDecoration(labelText: 'Einheiten'),
+              items: [
+                for (final s in RuleIntensityScope.values)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (v) => setState(() => _intensity = v ?? _intensity),
+            ),
+            gap,
+          ],
+          if (_kind == PersonalRuleKind.exclude)
+            Text(
+              'An diesen Tagen plant der Coach diese Sportart nicht und wählt '
+              'aus deinen übrigen Sportarten die Einheit, die heute am besten '
+              'passt. Eine Ausnahme für ein bestimmtes Datum (z. B. Skitag im '
+              'Urlaub) geht vor.',
+              style: text.bodySmall?.copyWith(
+                color: GiuliaTokens.textSecondary,
+              ),
+            )
+          else if (_kind == PersonalRuleKind.rampUp) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Beginn'),
@@ -416,6 +441,11 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
           Wrap(
             spacing: GiuliaTokens.spacingXs,
             children: [
+              ActionChip(
+                key: const ValueKey('rule-weekdays-workdays'),
+                label: const Text('Mo–Fr'),
+                onPressed: () => setState(() => _weekdays = {1, 2, 3, 4, 5}),
+              ),
               for (var d = 1; d <= 7; d++)
                 FilterChip(
                   label: Text(_weekdayLabels[d - 1]),
