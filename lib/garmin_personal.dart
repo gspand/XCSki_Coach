@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
+import 'package:xc_coach/external_data/garmin_fit/fit_streams.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
@@ -154,9 +157,10 @@ class GarminPersonal {
     await onSession?.call(session!);
   }
 
-  Future<dynamic> _request(
+  Future<http.Response> _get(
     String path, {
     Map<String, String>? query,
+    String accept = 'application/json',
     bool retried = false,
   }) async {
     if (session == null) {
@@ -170,17 +174,22 @@ class GarminPersonal {
           ..headers.addAll(
             GarminLogin.nativeHeaders({
               'Authorization': 'Bearer ${session!.accessToken}',
-              'Accept': 'application/json',
+              'Accept': accept,
             }),
           );
     final res = await client
         .send(req)
         .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 60));
     if (res.statusCode == 401 && !retried) {
       await _renew();
-      return _request(path, query: query, retried: true);
+      return _get(path, query: query, accept: accept, retried: true);
     }
+    return res;
+  }
+
+  Future<dynamic> _request(String path, {Map<String, String>? query}) async {
+    final res = await _get(path, query: query);
     // Garmin answers 400 for days or series an account never recorded.
     if (res.statusCode == 400) return null;
     switch (res.statusCode) {
@@ -190,6 +199,31 @@ class GarminPersonal {
         return jsonDecode(utf8.decode(res.bodyBytes).trim());
       case 204:
         return null;
+    }
+    _fail(res);
+  }
+
+  /// The original activity file (a ZIP with the FIT file) of [activityId];
+  /// null when Garmin has none (manual entries, deleted activities).
+  Future<Uint8List?> activityFile(String activityId) async {
+    final res = await _get(
+      '/download-service/files/activity/$activityId',
+      accept: '*/*',
+    );
+    switch (res.statusCode) {
+      case 200:
+        return res.bodyBytes.isEmpty ? null : res.bodyBytes;
+      case 204:
+      case 400:
+      case 404:
+      case 410:
+        return null;
+    }
+    _fail(res);
+  }
+
+  Never _fail(http.Response res) {
+    switch (res.statusCode) {
       case 401:
         throw const GarminFailure(
           'Die Garmin-Anmeldung ist abgelaufen. Bitte erneut mit Garmin verbinden.',
@@ -233,6 +267,66 @@ class GarminPersonal {
           res.statusCode,
         );
     }
+  }
+
+  /// XC-HF-3: the HR curve of activities that only have Garmin's summary
+  /// (the list sync stores mean and peak HR, no samples). The original FIT
+  /// file is fetched once per activity, newest first; its HR and power go
+  /// into `rawMetadata.streams` like Strava streams, so the analysis sees
+  /// time in zones. Activities without a file or without HR are marked
+  /// `fitChecked` and not fetched again. Returns the activities with a curve.
+  Future<int> loadCurves({
+    bool Function()? cancelled,
+    void Function(String)? progress,
+  }) async {
+    final db = archive.store.db.raw;
+    final ids = [
+      for (final r in db.select(
+        r"""SELECT id, source_id FROM normalized_session_record
+             WHERE athlete_id = ? AND source = 'garmin'
+               AND json_type(data_json, '$.rawMetadata.streams') IS NULL
+               AND json_type(data_json, '$.rawMetadata.fitChecked') IS NULL
+               AND COALESCE(json_array_length(data_json, '$.rawMetadata.garmin.samples'), 0) = 0
+               AND json_extract(data_json, '$.internalMetrics.averageHeartRateBpm') IS NOT NULL
+             ORDER BY started_at_utc_us DESC""",
+        [archive.athlete],
+      ))
+        (r['id'] as String, r['source_id'] as String),
+    ];
+    var loaded = 0;
+    for (final (i, (id, activity)) in ids.indexed) {
+      if (cancelled?.call() == true) break;
+      if (i % 10 == 0) {
+        progress?.call(
+          'Pulskurven werden nachgeladen: ${i + 1} von ${ids.length} …',
+        );
+      }
+      final bytes = await activityFile(activity);
+      final streams = bytes == null ? null : fitActivityStreams(bytes);
+      final row = db.select(
+        'SELECT data_json FROM normalized_session_record WHERE id = ?',
+        [id],
+      );
+      if (row.isEmpty) continue;
+      final data = jsonDecode(row.first['data_json'] as String) as GarminJson;
+      final raw = <String, dynamic>{
+        ...?(data['rawMetadata'] as Map?)?.cast<String, dynamic>(),
+      };
+      if (streams == null) {
+        raw['fitChecked'] = true;
+      } else {
+        raw['streams'] = streams;
+        loaded++;
+      }
+      data['rawMetadata'] = raw;
+      archive.store.storage.saveNormalizedSession(
+        NormalizedSession.fromJson(data),
+        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      );
+      if (i % 50 == 49) archive.store.today.invalidate(archive.athlete);
+    }
+    archive.store.today.invalidate(archive.athlete);
+    return loaded;
   }
 
   /// Identity of the signed-in account ([session] must be set).

@@ -665,7 +665,7 @@ void main() {
       // Aber Schwellenbelastung/Tempo
       expect(ledger.hasStimulus(StimulusType.threshold), isTrue);
       final stim = ledger.stimuliOfType(StimulusType.threshold).first;
-      expect(stim.evidence, contains('ohne Z5-Intervallnachweis'));
+      expect(stim.evidence, contains('Zone 4'));
     });
 
     test('5. 180 min Skating ist Exposure (longEndurance), keine automatische DurabilityObservation', () {
