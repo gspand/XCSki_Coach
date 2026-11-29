@@ -14,20 +14,23 @@ import 'plan_evidence.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 import 'workout_description_view.dart';
+import 'unit_kind.dart';
 import 'xc_design.dart';
 
 /// Theme-aware color of a plan day (light and dark).
-Color planTone(PlanDay d, XcColors c) => switch (d.kind) {
-  PlanDayKind.rest => c.planned,
-  PlanDayKind.unplanned => c.warn,
-  PlanDayKind.race => c.alert,
-  PlanDayKind.training =>
-    d.intense
-        ? c.alert
-        : d.minutes >= 90
-        ? c.power
-        : c.accent,
-};
+Color planTone(PlanDay d, XcColors c) => d.unit != null
+    ? unitColor(d.unit!, c)
+    : switch (d.kind) {
+        PlanDayKind.rest => c.planned,
+        PlanDayKind.unplanned => c.warn,
+        PlanDayKind.race => c.alert,
+        PlanDayKind.training =>
+          d.intense
+              ? c.alert
+              : d.minutes >= 90
+              ? c.power
+              : c.accent,
+      };
 
 class CoachPlanView extends StatelessWidget {
   const CoachPlanView({
@@ -314,9 +317,10 @@ class _WeekCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Gap.s),
-          // Mini timeline: one bar per day, height = planned minutes.
+          // Die Woche als Bild (Konzept 6.2): eine Säule je Tag, Höhe =
+          // Minuten, Farbe = Platz, darüber die Minuten.
           SizedBox(
-            height: 64,
+            height: 84,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -331,10 +335,22 @@ class _WeekCard extends StatelessWidget {
                         final tone = d == null ? c.line : planTone(d, c);
                         final h = d == null || d.isRest || longest == 0
                             ? 4.0
-                            : 8 + 30 * d.minutes / longest;
+                            : 8 + 34 * d.minutes / longest;
                         return Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
+                            if (d != null && !d.isRest && d.minutes > 0)
+                              XcFitText(
+                                '${d.minutes}',
+                                style: XcType.small(c).copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: d.day.isBefore(today)
+                                      ? c.muted
+                                      : c.ink,
+                                ),
+                              ),
+                            const SizedBox(height: 2),
                             Container(
                               height: h,
                               decoration: BoxDecoration(
@@ -367,6 +383,38 @@ class _WeekCard extends StatelessWidget {
               ],
             ),
           ),
+          if (<UnitKind>{
+                for (final d in days)
+                  if (d.unit case final u? when u != UnitKind.rest) u,
+              }
+              case final kinds when kinds.isNotEmpty) ...[
+            const SizedBox(height: Gap.xs),
+            Wrap(
+              spacing: Gap.s,
+              runSpacing: 2,
+              children: [
+                for (final k in UnitKind.values.where(kinds.contains))
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: unitColor(k, c),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        k.label,
+                        style: XcType.small(c).copyWith(fontSize: 11),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: Gap.s),
           for (final (i, d) in days.indexed) ...[
             if (i > 0) Divider(height: 1, color: c.line),
@@ -424,14 +472,14 @@ class _Chip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[
-          Icon(icon, size: 13, color: color),
+          Icon(icon, size: 13, color: readableOn(color, context)),
           const SizedBox(width: 4),
         ],
         Flexible(
           child: Text(
             text,
             style: TextStyle(
-              color: color,
+              color: readableOn(color, context),
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -550,6 +598,12 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                           spacing: 6,
                           runSpacing: 4,
                           children: [
+                            // Locker steht schon in der Intensität.
+                            if (d.unit case final u?
+                                when u != UnitKind.rest &&
+                                    u != UnitKind.easy &&
+                                    !d.isUnplanned)
+                              UnitChip(u),
                             if (!d.isRest && !d.isUnplanned)
                               _Chip(
                                 formatMinutes(d.minutes),

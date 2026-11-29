@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'session_profile.dart';
 import 'xc_design.dart';
 
 import 'training_targets.dart';
@@ -99,6 +100,8 @@ class TrainingTargetsView extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            SessionProfile(targets: t),
             const SizedBox(height: 6),
             if (narrow)
               for (final (label, p, main) in rows)

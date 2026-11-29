@@ -198,6 +198,8 @@ Ein Plan ist erst gut, wenn er im geschlossenen Kreis gut bleibt. Drei Ebenen:
 | Wochenrückblick-Karte | geplant/gemacht in Minuten und harten Einheiten, Intensitätsverteilung, Folge für die nächste Woche |
 | Weg zum Ziel | Wochenumfang Soll und Ist über die Saison mit Phasenbändern |
 
+Umgesetzt (Stand 29.11.2026): Platzfarben aus den Zonenfarben (`lib/unit_kind.dart`: locker Z2-Grün, lang Blau, Schwelle Z3-Bernstein, VO₂max Z5-Rot, Renntempo und Wettkampf Z4-Orange, Technik Türkis, Test Violett, Ruhe Grau); Schrift in Platzfarbe wird zur Tinte gemischt, bis sie 4,5 : 1 Kontrast hat. Das Wochenbild im Plan zeigt Minuten über jeder Säule und eine Legende der Plätze; jeder Tag trägt sein Platz-Etikett (`UnitChip`, außer locker). `SessionProfile` steht über den Vorgaben jeder Einheit (Breite = Dauer, Höhe und Farbe = Zone aus der Laktatvorgabe). Die Wochenrückblick-Karte steht in Ziel & Entwicklung. Heute bleibt unverändert.
+
 ## 7. Umsetzung
 
 In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:

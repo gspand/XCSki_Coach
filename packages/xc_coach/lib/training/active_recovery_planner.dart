@@ -228,12 +228,16 @@ class ActiveRecoveryPlanner {
       take(
         d,
         strength,
-        nextIsLoaded(d)
-            ? 'Lockerer Tag: Maximalkraft nicht am Tag einer intensiven '
-                  'Einheit. Morgen ist es fordernd, also sauber, aber ohne '
-                  'Zusatzsätze.'
-            : 'Lockerer Tag mit Abstand zur nächsten harten Einheit: Platz '
-                  'für schwere Kraft.',
+        [
+          d.load == RecoveryDayLoad.rest
+              ? 'Freier Tag'
+              : 'Lockerer Tag',
+          nextIsLoaded(d)
+              ? ': Kraft nie am Tag einer intensiven Einheit. Morgen ist es '
+                    'fordernd, also sauber, aber ohne Zusatzsätze.'
+              : ' mit Abstand zur nächsten harten Einheit: Platz für schwere '
+                    'Kraft.',
+        ].join(),
       );
     }
     // Die Kraft enthält einen Rumpfblock und zählt als Stabi-Einheit der
