@@ -10,6 +10,8 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/database/diagnostics_repository.dart';
+import 'package:xc_coach/domain/diagnostic_catalogue.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
@@ -52,6 +54,30 @@ class SettingsActions {
 
   /// iPhone: Tagesplan auf die Uhr (true) oder Freigabe beenden (false).
   final void Function(bool on)? watch;
+}
+
+/// «2 Stufentests · zuletzt Radfahren 08/2026» – damit die Diagnostik
+/// zeigt, was gespeichert ist, ohne sie zu öffnen.
+String diagnosticsSummary(CoachStore s, String athlete) {
+  final tests = DiagnosticsRepository(
+    s.db,
+    platform: s.platform,
+  ).testsOfAthlete(athlete);
+  if (tests.isEmpty) return 'Noch kein Laktattest · Schwellen und Pulsbereiche';
+  final last = tests.first;
+  final at = DateTime.fromMicrosecondsSinceEpoch(
+    last.startedAtUtcUs,
+    isUtc: true,
+  ).toLocal();
+  final sport =
+      DiagnosticSport.classify(
+        sport: last.sport,
+        protocol: last.protocol,
+        measurementSource: last.measurementSource,
+      )?.label ??
+      last.sport;
+  return '${tests.length} ${tests.length == 1 ? 'Stufentest' : 'Stufentests'}'
+      ' · zuletzt $sport ${at.month.toString().padLeft(2, '0')}/${at.year}';
 }
 
 class SettingsPage extends StatefulWidget {
@@ -150,6 +176,14 @@ class _SettingsPageState extends State<SettingsPage> {
               'begründet und lässt sich ändern.',
           children: [
             XcSettingTile(
+              key: const ValueKey('settings-diagnostics'),
+              icon: Icons.water_drop_outlined,
+              title: 'Leistungsdiagnostik',
+              value: diagnosticsSummary(s, id),
+              color: c.lactate,
+              onTap: () => open(act.diagnostics),
+            ),
+            XcSettingTile(
               key: const ValueKey('settings-goals'),
               icon: Icons.flag_outlined,
               title: 'Wettkampfziele',
@@ -194,14 +228,6 @@ class _SettingsPageState extends State<SettingsPage> {
         XcSection(
           title: 'Leistung & Daten',
           children: [
-            XcSettingTile(
-              key: const ValueKey('settings-diagnostics'),
-              icon: Icons.water_drop_outlined,
-              title: 'Leistungsdiagnostik',
-              value: 'Laktattests, Schwellen, Einzelproben',
-              color: c.lactate,
-              onTap: () => open(act.diagnostics),
-            ),
             XcSettingTile(
               key: const ValueKey('settings-garmin'),
               icon: Icons.watch_outlined,
