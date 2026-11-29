@@ -15,6 +15,7 @@ import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
 import 'targets_view.dart';
+import 'workout_description_view.dart';
 import 'workout_header.dart';
 
 const _ink = Color(0xff172d29),
@@ -183,6 +184,13 @@ class TodayHome extends StatelessWidget {
                         )
                       else
                         hero,
+                      if (plan.first.description case final w?) ...[
+                        const SizedBox(height: 14),
+                        WorkoutDescriptionView(
+                          key: const ValueKey('today-description'),
+                          description: w,
+                        ),
+                      ],
                       if (plan.first.targets case final t?) ...[
                         const SizedBox(height: 14),
                         TrainingTargetsView(

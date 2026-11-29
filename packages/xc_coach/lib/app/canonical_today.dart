@@ -1215,51 +1215,7 @@ class CanonicalTodayService {
             ModalityDoseModel.snowMinimumMinutes) {
       return null;
     }
-    final steps = IntensityPrescription(
-      modality: modality,
-      targetType: IntensityTargetType.rpe,
-      zoneLabel: 'Stufentest RPE 2 → 10',
-      rationale:
-          'Mindestens 6 Stufen à mindestens 120 s (LaLa-Protokollregel); '
-          'Auswertung mit individuellen Schwellen statt fixer 4 mmol/L '
-          '(Faude et al. 2009).',
-      rpeTarget: 'RPE 2 → 10 in 6 Stufen',
-    );
-    return WorkoutPrescription(
-      id: 'assessment-step-${modality.key}',
-      title: '${modality.label} Feldstufentest (6 × 4 min)',
-      modality: modality,
-      family: WorkoutFamilyType.assessmentWorkout,
-      // XC-SKI-90: the trip to the trail is worth 90 minutes; the rest is
-      // easy volume after the last step.
-      totalDurationMinutes: 90,
-      warmupMinutes: 15,
-      workMinutes: 30,
-      cooldownMinutes: 45,
-      structureDescription:
-          '15 min locker einlaufen. 6 Stufen × 4 min auf derselben flachen '
-          'bis leicht ansteigenden Runde, von sehr locker (RPE 2) '
-          'gleichmäßig steigend bis maximal (RPE 9–10). Nach jeder Stufe '
-          '30–60 s Pause: Laktat (Lactate Scout), HF der letzten 30 s und '
-          'Rundenzeit notieren. Danach 45 min ruhig in Zone 1/2 ausfahren. '
-          'Werte in LaLa als '
-          'Stufentest ${modality.label} eintragen.',
-      workIntensity: steps,
-      recoveryIntensity: IntensityPrescription(
-        modality: modality,
-        targetType: IntensityTargetType.rpe,
-        zoneLabel: 'Pause für die Laktatprobe',
-        rationale: 'Kurze Pause; Probe innerhalb von 60 s nach Stufenende.',
-        rpeTarget: 'Stehen oder langsam rollen',
-      ),
-      intendedStimuli: const [StimulusType.threshold],
-      primaryNeedAddressed: TrainingNeedType.threshold,
-      recoveryCost: RecoveryCost.high,
-      isAssessmentWorkout: true,
-      notes: const [
-        'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
-      ],
-    );
+    return fieldStepTest(modality);
   }
 
   /// XC-UMFANG-2 · Steigerungsgrenze: Ein Sieben-Tage-Fenster enthält
@@ -1709,4 +1665,68 @@ class CoachDay {
   }
 
   String get reason => note ?? decision?.coachingReason ?? '';
+}
+
+/// Feldstufentest in [modality]: 6 × 4 min steigend mit Laktat nach jeder
+/// Stufe. Protokoll nach der LaLa-Planungsregel (mindestens 6 Stufen à
+/// mindestens 120 s), individuelle Schwellen statt fixer 4 mmol/L (Faude et
+/// al. 2009, C-LA01).
+WorkoutPrescription fieldStepTest(XcModality modality) {
+  final steps = IntensityPrescription(
+    modality: modality,
+    targetType: IntensityTargetType.rpe,
+    zoneLabel: 'Von Stufe zu Stufe steigend',
+    rationale:
+        'Mindestens 6 Stufen à mindestens 120 s (LaLa-Protokollregel); '
+        'Auswertung mit individuellen Schwellen statt fixer 4 mmol/L '
+        '(Faude et al. 2009).',
+    rpeTarget:
+        'Stufe 1 RPE 2 (sehr locker) bis Stufe 6 RPE 9–10 (maximal); '
+        'jede Stufe in sich gleichmäßig',
+  );
+  return WorkoutPrescription(
+    testProtocol:
+        'Wie: auf einer flachen bis leicht ansteigenden Runde von 4 min, die '
+        'du jede Stufe gleich läufst. 6 Stufen × 4 min, jede Stufe etwas '
+        'schneller: Stufe 1 sehr locker (RPE 2), Stufe 6 maximal (RPE 9–10). '
+        'Nach jeder Stufe sofort stehen bleiben (30–60 s). '
+        'Gemessen: Laktat aus dem Ohrläppchen oder der Fingerbeere mit dem '
+        'Lactate Scout innerhalb von 60 s nach Stufenende, mittlere HF der '
+        'letzten 30 s, Rundenzeit und RPE. Danach die Werte in LaLa als '
+        'Stufentest ${modality.label} eintragen; daraus folgen deine '
+        'persönlichen Schwellen (LT1, LT2) und HF-Bereiche.',
+    id: 'assessment-step-${modality.key}',
+    title: '${modality.label} Feldstufentest (6 × 4 min)',
+    modality: modality,
+    family: WorkoutFamilyType.assessmentWorkout,
+    // XC-SKI-90: the trip to the trail is worth 90 minutes; the rest is
+    // easy volume after the last step.
+    totalDurationMinutes: 90,
+    warmupMinutes: 15,
+    workMinutes: 30,
+    cooldownMinutes: 45,
+    structureDescription:
+        '15 min locker einlaufen. 6 Stufen × 4 min auf derselben flachen '
+        'bis leicht ansteigenden Runde, von sehr locker (RPE 2) '
+        'gleichmäßig steigend bis maximal (RPE 9–10). Nach jeder Stufe '
+        '30–60 s Pause: Laktat (Lactate Scout), HF der letzten 30 s und '
+        'Rundenzeit notieren. Danach 45 min ruhig in Zone 1/2 ausfahren. '
+        'Werte in LaLa als '
+        'Stufentest ${modality.label} eintragen.',
+    workIntensity: steps,
+    recoveryIntensity: IntensityPrescription(
+      modality: modality,
+      targetType: IntensityTargetType.rpe,
+      zoneLabel: 'Pause für die Laktatprobe',
+      rationale: 'Kurze Pause; Probe innerhalb von 60 s nach Stufenende.',
+      rpeTarget: 'Stehen oder langsam rollen',
+    ),
+    intendedStimuli: const [StimulusType.threshold],
+    primaryNeedAddressed: TrainingNeedType.threshold,
+    recoveryCost: RecoveryCost.high,
+    isAssessmentWorkout: true,
+    notes: const [
+      'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
+    ],
+  );
 }

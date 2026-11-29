@@ -40,10 +40,12 @@ List<RecoverySuggestion> weekRecoverySuggestions({
   WeeklyAvailability? availability,
   List<TrainingGoal> goals = const [],
   DailyCoachingDecision? todayDecision,
+  Map<CalendarDay, RecoveryDayLoad> loads = const {},
   ActiveRecoveryPolicy policy = const ActiveRecoveryPolicy(),
 }) {
   final week = recoveryWeekFromPlan(
     weekStart: today.weekStart,
+    loads: loads,
     workouts: weekWorkouts,
     availability: availability,
     raceDays: {
@@ -60,3 +62,59 @@ List<RecoverySuggestion> weekRecoverySuggestions({
     policy: policy,
   ).suggest(week: week, today: today);
 }
+
+/// Vorschläge für jede Kalenderwoche, die [days] Tage ab [today] berühren.
+///
+/// Der Plan zeigt zwei Wochen. Nur die laufende Woche zu füllen liess am
+/// Sonntag einen einzigen Tag übrig, und neue Profile sahen ab Montag keine
+/// Stabi und Mobilisation. [loads] sind die Belastungen aus dem Coach-Plan;
+/// ohne sie gilt ein offener Tag als ruhig.
+List<RecoverySuggestion> horizonRecoverySuggestions({
+  required CalendarDay today,
+  required List<PlannedWorkout> workouts,
+  int days = 14,
+  WeeklyAvailability? availability,
+  List<TrainingGoal> goals = const [],
+  DailyCoachingDecision? todayDecision,
+  Map<CalendarDay, RecoveryDayLoad> loads = const {},
+  ActiveRecoveryPolicy policy = const ActiveRecoveryPolicy(),
+}) {
+  final last = today.addDays(days - 1);
+  return [
+    for (
+      var start = today.weekStart;
+      !last.isBefore(start);
+      start = start.addDays(7)
+    )
+      for (final s in weekRecoverySuggestions(
+        today: start.isBefore(today) ? today : start,
+        weekWorkouts: [
+          for (final w in workouts)
+            if (!w.day.isBefore(start) && w.day.isBefore(start.addDays(7))) w,
+        ],
+        availability: availability,
+        goals: goals,
+        todayDecision: today.isBefore(start) ? null : todayDecision,
+        loads: loads,
+        policy: policy,
+      ))
+        if (!last.isBefore(s.day)) s,
+  ];
+}
+
+/// Belastung eines Plantags aus Sicht der Regeneration.
+RecoveryDayLoad recoveryLoadOf({
+  required bool rest,
+  required bool race,
+  required bool intense,
+  required int minutes,
+  ActiveRecoveryPolicy policy = const ActiveRecoveryPolicy(),
+}) => race
+    ? RecoveryDayLoad.race
+    : rest
+    ? RecoveryDayLoad.rest
+    : intense
+    ? RecoveryDayLoad.hard
+    : minutes >= policy.longMinutes
+    ? RecoveryDayLoad.long
+    : RecoveryDayLoad.easy;

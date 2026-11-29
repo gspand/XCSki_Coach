@@ -23,6 +23,7 @@ import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
 import 'package:xc_coach/ui/plan/plan_screen.dart';
 import 'package:xc_coach/ui/plan/plan_view_model.dart';
 import 'package:xc_coach/ui/today/today_screen.dart';
+import 'coach_plan.dart';
 import 'evidence_screen.dart';
 import 'package:xc_coach/lala/application/lala_controller.dart';
 import 'package:xc_coach/database/diagnostics_repository.dart';
@@ -677,12 +678,29 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       organizationId: organization,
       userId: owner,
     );
-    final recoverySuggestions = weekRecoverySuggestions(
+    // Stabi and mobility for every day the plan tab shows, with the loads
+    // of the coach plan (not only self-entered workouts).
+    final horizonEnd = day.addDays(CoachPlan.horizon - 1);
+    final horizonWorkouts = s.plans
+        .planOf(id, from: day.weekStart, to: horizonEnd)
+        .workouts;
+    final recoverySuggestions = horizonRecoverySuggestions(
       today: day,
-      weekWorkouts: weekWorkouts,
+      workouts: horizonWorkouts,
+      days: CoachPlan.horizon,
       availability: s.goals.availabilityOf(id),
       goals: s.goals.goalsOf(id),
       todayDecision: today.decision,
+      loads: {
+        for (final p in s.plan.days(id))
+          if (!p.isUnplanned)
+            p.day: recoveryLoadOf(
+              rest: p.isRest,
+              race: p.kind == PlanDayKind.race,
+              intense: p.intense,
+              minutes: p.minutes,
+            ),
+      },
     );
     void planRecovery(CalendarDay planDay, RecoveryUnitView unit) {
       plans.planRecovery(
@@ -832,10 +850,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         name: a.name,
         day: day,
         recovery: {
-          for (var i = 0; i < 7; i++)
-            day.weekStart.addDays(i): recoveryUnitsOn(
-              day.weekStart.addDays(i),
-              weekWorkouts: weekWorkouts,
+          for (var d = day.weekStart; !horizonEnd.isBefore(d); d = d.addDays(1))
+            d: recoveryUnitsOn(
+              d,
+              weekWorkouts: horizonWorkouts,
               suggestions: recoverySuggestions,
             ),
         },

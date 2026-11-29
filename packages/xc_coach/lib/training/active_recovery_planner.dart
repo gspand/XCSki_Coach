@@ -316,6 +316,7 @@ List<RecoveryDayInput> recoveryWeekFromPlan({
   Set<CalendarDay> raceDays = const {},
   CalendarDay? today,
   RecoveryDayLoad? todayLoad,
+  Map<CalendarDay, RecoveryDayLoad> loads = const {},
   ActiveRecoveryPolicy policy = const ActiveRecoveryPolicy(),
 }) => [
   for (var i = 0; i < 7; i++)
@@ -329,7 +330,9 @@ List<RecoveryDayInput> recoveryWeekFromPlan({
       ],
       availability?.on(weekStart.addDays(i)).minutes,
       raceDays.contains(weekStart.addDays(i)),
-      today == weekStart.addDays(i) ? todayLoad : null,
+      today == weekStart.addDays(i) && todayLoad != null
+          ? todayLoad
+          : loads[weekStart.addDays(i)],
       policy,
     ),
 ];

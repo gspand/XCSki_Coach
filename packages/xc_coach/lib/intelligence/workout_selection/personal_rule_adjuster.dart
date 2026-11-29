@@ -222,6 +222,7 @@ class PersonalRuleAdjuster {
       progressionVariant: candidate.progressionVariant,
       regressionVariant: candidate.regressionVariant,
       isAssessmentWorkout: candidate.isAssessmentWorkout,
+      testProtocol: candidate.testProtocol,
       notes: candidate.notes,
     );
   }

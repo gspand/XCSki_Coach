@@ -7,8 +7,12 @@
 /// preview, the plan tab and the calendar all read this one plan.
 library;
 
+import 'dart:convert';
+
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/app/day_description.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
 
@@ -42,6 +46,7 @@ class PlanDay {
     this.changeNote,
     this.intense = false,
     this.targets,
+    this.description,
   });
 
   final CalendarDay day;
@@ -54,6 +59,11 @@ class PlanDay {
 
   /// Personal heart-rate, power and lactate targets per section.
   final TrainingTargets? targets;
+
+  /// The full procedure: goal, warm-up, main set, intensity, pauses,
+  /// cool-down, material and, for tests, how to test. Every training day
+  /// that the coach plans has one.
+  final WorkoutDescription? description;
 
   /// Day on which the coach calculated this version.
   final CalendarDay computedFor;
@@ -118,6 +128,9 @@ class PlanDay {
       targets: refs == null || kind != PlanDayKind.training || d.fixed != null
           ? null
           : targetsFor(p, refs),
+      description: kind == PlanDayKind.training || kind == PlanDayKind.race
+          ? describeCoachDay(d)
+          : null,
     );
   }
 }
@@ -159,6 +172,11 @@ class CoachPlan {
         .toSet();
     if (!columns.contains('targets_json')) {
       store.db.raw.execute('ALTER TABLE $_table ADD COLUMN targets_json TEXT');
+    }
+    if (!columns.contains('description_json')) {
+      store.db.raw.execute(
+        'ALTER TABLE $_table ADD COLUMN description_json TEXT',
+      );
     }
     _ready = true;
   }
@@ -251,10 +269,11 @@ class CoachPlan {
           // Same session; personal targets and the explanation follow the
           // newest data without counting as a change of the plan.
           store.db.raw.execute(
-            'UPDATE $_table SET targets_json = ?, reason = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
+            'UPDATE $_table SET targets_json = ?, reason = ?, description_json = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
             [
               next.targets?.encode(),
               next.reason,
+              _encode(next.description),
               athlete,
               d.day.key,
               old.revision,
@@ -270,8 +289,9 @@ class CoachPlan {
         store.db.raw.execute(
           '''INSERT INTO $_table (athlete_id, day, revision, kind, title, minutes,
                intensity, modality, purpose, reason, phase, fixed, intense,
-               computed_for, change_note, created_at_utc_us, targets_json)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+               computed_for, change_note, created_at_utc_us, targets_json,
+               description_json)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
           [
             athlete,
             d.day.key,
@@ -290,6 +310,7 @@ class CoachPlan {
             note,
             now,
             next.targets?.encode(),
+            _encode(next.description),
           ],
         );
       }
@@ -332,7 +353,16 @@ class CoachPlan {
     computedFor: CalendarDay.parse(r['computed_for'] as String),
     changeNote: r['change_note'] as String?,
     targets: TrainingTargets.decode(r['targets_json'] as String?),
+    description: switch (r['description_json']) {
+      final String j => WorkoutDescription.fromJson(
+        jsonDecode(j) as Map<String, dynamic>,
+      ),
+      _ => null,
+    },
   );
+
+  static String? _encode(WorkoutDescription? d) =>
+      d == null ? null : jsonEncode(d.toJson());
 
   static String _date(CalendarDay d) => '${d.day}.${d.month}.';
 }
