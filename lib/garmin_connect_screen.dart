@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:xc_coach/domain/training_plan.dart';
 import 'garmin_history_job.dart';
@@ -12,8 +11,8 @@ import 'giulia_garmin_panel.dart';
 import 'ski_technique.dart';
 
 /// One Garmin connection per profile: a single "Mit Garmin verbinden" gives
-/// Garmin's consent for new data and, in the same web view, the sign-in that
-/// loads all earlier days. Both stay stored; nothing else to set up.
+/// Garmin's consent for new data (system browser) and then opens the sign-in
+/// that loads all earlier days. Both stay stored; nothing else to set up.
 class GarminConnectScreen extends StatefulWidget {
   const GarminConnectScreen({
     super.key,
@@ -70,35 +69,27 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
     '${DateTime.now().toUtc().toIso8601String()} $code $type',
   );
 
-  /// Opens the one Garmin page for the connection (consent, then history).
-  Future<Uri> openGarmin(Uri authorization) async {
-    final result = await Navigator.of(context).push<GarminSignIn>(
-      MaterialPageRoute(
-        builder: (_) => GarminLoginPage(
-          authorizationUrl: authorization,
-          onResult: _diagnose,
-        ),
-      ),
-    );
-    final callback = result?.callback;
-    if (callback == null) {
-      throw PlatformException(code: 'CANCELED');
+  /// Step 2 of the connection, or on its own when the history is missing.
+  Future<void> signInHistory({bool afterConnect = false}) async {
+    final ticket = await Navigator.of(context)
+        .push<({String ticket, String service})>(
+          MaterialPageRoute(
+            builder: (_) => GarminLoginPage(
+              afterConnect: afterConnect,
+              onResult: _diagnose,
+            ),
+          ),
+        );
+    if (ticket == null || !mounted) {
+      if (mounted) {
+        setState(
+          () => status =
+              'Bisherige Trainings noch nicht geladen. Später hier „Bisherige Trainings laden“ tippen.',
+        );
+      }
+      return;
     }
-    final ticket = result!.ticket;
-    if (ticket != null) {
-      unawaited(adoptHistory((ticket: ticket, service: result.service)));
-    }
-    return callback;
-  }
-
-  /// Signs in only for the history, e.g. after Garmin ended that sign-in.
-  Future<void> signInHistory() async {
-    final result = await Navigator.of(context).push<GarminSignIn>(
-      MaterialPageRoute(builder: (_) => GarminLoginPage(onResult: _diagnose)),
-    );
-    final ticket = result?.ticket;
-    if (ticket == null || !mounted) return;
-    await adoptHistory((ticket: ticket, service: result!.service));
+    await adoptHistory(ticket);
   }
 
   /// Stores the sign-in, assigns the account to this profile and starts
@@ -201,48 +192,49 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
 
   /// Progress of the history, and a way back in when Garmin ended the
   /// sign-in (expired or refused).
-  Widget historySection(BuildContext context, bool connected) =>
-      ValueListenableBuilder(
-        valueListenable: job.running,
-        builder: (context, running, _) => ValueListenableBuilder(
-          valueListenable: job.status,
-          builder: (context, text, _) {
-            final shown = busy || text.isEmpty ? status : text;
-            final missing =
-                connected && !checking && session == null && !busy;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (busy || running) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
-                if (shown.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Semantics(liveRegion: true, child: Text(shown)),
-                  ),
-                if (missing) ...[
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Deine Trainings vor der Verbindung fehlen noch. Garmin gibt '
-                    'sie nur mit deiner Garmin-Anmeldung heraus.',
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.history),
-                      label: const Text('Bisherige Trainings laden'),
-                      onPressed: businessBusy ? null : signInHistory,
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-      );
+  Widget historySection(
+    BuildContext context,
+    bool connected,
+  ) => ValueListenableBuilder(
+    valueListenable: job.running,
+    builder: (context, running, _) => ValueListenableBuilder(
+      valueListenable: job.status,
+      builder: (context, text, _) {
+        final shown = busy || text.isEmpty ? status : text;
+        final missing = connected && !checking && session == null && !busy;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (busy || running) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+            if (shown.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(liveRegion: true, child: Text(shown)),
+              ),
+            if (missing) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Deine Trainings vor der Verbindung fehlen noch. Garmin gibt '
+                'sie nur mit deiner Garmin-Anmeldung heraus.',
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.history),
+                  label: const Text('Bisherige Trainings laden'),
+                  onPressed: businessBusy ? null : signInHistory,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    ),
+  );
 
   @override
   void dispose() {
@@ -274,7 +266,11 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   service: business,
                   name: widget.name,
                   onBusy: (v) => setState(() => businessBusy = v),
-                  openGarmin: openGarmin,
+                  onConnected: () {
+                    if (session == null) {
+                      unawaited(signInHistory(afterConnect: true));
+                    }
+                  },
                   onDisconnected: signOut,
                   footer: (connected) => historySection(context, connected),
                 ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'xc_design.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'garmin_training_status.dart';
@@ -13,7 +14,7 @@ class GiuliaGarminPanel extends StatefulWidget {
     required this.service,
     required this.name,
     required this.onBusy,
-    required this.openGarmin,
+    required this.onConnected,
     required this.onDisconnected,
     required this.footer,
   });
@@ -21,8 +22,8 @@ class GiuliaGarminPanel extends StatefulWidget {
   final String name;
   final ValueChanged<bool> onBusy;
 
-  /// Shows Garmin's page for [url] and returns Garmin's redirect.
-  final Future<Uri> Function(Uri url) openGarmin;
+  /// Step 2 of the connection: the history sign-in.
+  final VoidCallback onConnected;
   final Future<void> Function() onDisconnected;
 
   /// Status of the history below the connection, by connection state.
@@ -77,10 +78,24 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
   }
 
   Future<void> connect() async {
-    account = await widget.service.connect(widget.openGarmin);
+    // Garmin's consent runs in the system browser: proven, and Garmin's bot
+    // check trusts it. Saved before the history step, which may fail.
+    account = await widget.service.connect(
+      (url) async => Uri.parse(
+        await FlutterWebAuth2.authenticate(
+          url: url.toString(),
+          callbackUrlScheme: 'xcski',
+          options: const FlutterWebAuth2Options(
+            httpsHost: 'garmin',
+            httpsPath: '/callback',
+            preferEphemeral: true,
+          ),
+        ),
+      ),
+    );
+    message = 'Verbunden. Neue Trainings kommen ab jetzt automatisch.';
+    widget.onConnected();
     await widget.service.synchronize();
-    message =
-        'Verbunden. Neue Trainings kommen automatisch, die bisherigen werden im Hintergrund geladen.';
   }
 
   @override

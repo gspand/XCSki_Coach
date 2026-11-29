@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -82,7 +83,7 @@ abstract final class GarminLogin {
       });
       if (res.statusCode == 429) {
         throw const GarminFailure(
-          'Garmin bremst Anmeldungen gerade. Bitte in einigen Minuten erneut anmelden.',
+          'Garmin bremst Anmeldungen gerade. Die Verbindung für neue Daten steht; die bisherigen Trainings bitte in etwa einer Stunde laden.',
           429,
         );
       }
@@ -169,29 +170,17 @@ abstract final class GarminLogin {
     'MFA_REQUIRED' =>
       'Garmin hat dir einen Bestätigungscode geschickt (E-Mail oder App). Bitte hier eingeben.',
     'CAPTCHA_REQUIRED' =>
-      'Garmin verlangt eine Sicherheitsprüfung. Bitte die Prüfung auf der Seite lösen oder in einigen Minuten erneut versuchen.',
+      'Garmin verlangt eine Sicherheitsprüfung. Bitte „Ich bin kein Roboter“ auf der Seite bestätigen. Kommt sie immer wieder, etwa eine Stunde warten.',
     'ACCOUNT_LOCKED' || 'ACCOUNT_DISABLED' =>
       'Garmin hat das Konto vorübergehend gesperrt. Bitte in der Garmin-App oder auf garmin.com anmelden und die Sperre aufheben.',
     '429' =>
-      'Zu viele Anmeldeversuche. Garmin lässt in einigen Minuten wieder zu.',
+      'Zu viele Anmeldeversuche. Garmin lässt nach etwa einer Stunde wieder zu.',
     _ when status == 429 =>
-      'Zu viele Anmeldeversuche. Garmin lässt in einigen Minuten wieder zu.',
+      'Zu viele Anmeldeversuche. Garmin lässt nach etwa einer Stunde wieder zu.',
     _ when status >= 400 =>
       'Garmin hat die Anmeldung abgelehnt (HTTP $status${type.isEmpty ? '' : ', $type'}).',
     _ => null,
   };
-
-  /// The redirect that ends Garmin's consent page for the XC connection.
-  static Uri? connectCallback(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null ||
-        uri.scheme != 'xcski' ||
-        uri.host != 'garmin' ||
-        uri.path != '/callback') {
-      return null;
-    }
-    return uri;
-  }
 
   /// A redirect to the service URL with `?ticket=ST-…` also completes sign-in.
   static ({String ticket, String service})? ticketFromUrl(String url) {
@@ -282,28 +271,22 @@ class GarminSession {
   }
 }
 
-/// Result of the one Garmin connection: Garmin's consent for new data and
-/// the sign-in ticket for everything recorded before.
-///
-/// [ticket] is null when the user left step 2 early; the consent of step 1
-/// still connects, and the history can be signed in for later.
-typedef GarminSignIn = ({Uri? callback, String? ticket, String service});
+/// How long Garmin's page may stay without an answer before the app says
+/// so; Garmin's bot check or rate limit can leave it loading for minutes.
+const garminPageTimeout = Duration(seconds: 40);
 
-/// The single Garmin connection, both steps in one web view.
+/// Garmin's own sign-in, as in the Garmin Connect app, for the history.
 ///
-/// 1. With [authorizationUrl]: Garmin's consent page for the XC connection,
-///    which delivers new data as it is recorded. Ends at `xcski://garmin/callback`.
-/// 2. Garmin's own sign-in, as in the Garmin Connect app, which reads the
-///    history. Garmin keeps the sign-in of step 1 in the web view's cookies,
-///    so step 2 usually needs no second password.
-///
-/// Pops with a [GarminSignIn] once the ticket of step 2 arrives. Garmin gives
-/// out days before the connection only this way (partner API: HTTP 412
-/// without the paid Enterprise access, see docs/CONNECTORS.md).
+/// Step 2 of "Mit Garmin verbinden": the consent for new data (step 1) runs
+/// in the system browser and is already saved when this page opens, so
+/// leaving here never loses the connection. Pops with the ticket, or null.
+/// Garmin gives out days before the connection only this way (partner API:
+/// HTTP 412 without the paid Enterprise access, see docs/CONNECTORS.md).
 class GarminLoginPage extends StatefulWidget {
-  const GarminLoginPage({super.key, this.authorizationUrl, this.onResult});
+  const GarminLoginPage({super.key, this.onResult, this.afterConnect = false});
 
-  final Uri? authorizationUrl;
+  /// Opened right after the consent: the header says it is step 2.
+  final bool afterConnect;
 
   /// Garmin's answer to each sign-in attempt (HTTP status, result type),
   /// without any credentials; for the diagnosis in the app.
@@ -318,15 +301,15 @@ class GarminLoginPageState extends State<GarminLoginPage> {
   late final WebViewController web;
   bool loading = true, done = false;
   String? notice;
-  Uri? callback;
+  Timer? _slow;
 
-  /// Step 1 (consent) is done or was not needed.
-  bool get historyStep => widget.authorizationUrl == null || callback != null;
+  /// Only Garmin's sign-in page gets the bridge. Garmin's bot check
+  /// (Cloudflare) runs on its own page first and must stay untouched,
+  /// otherwise "Ich bin kein Roboter" never completes.
+  static const _guard =
+      "if (!window._cf_chl_opt && !document.querySelector('#challenge-form,"
+      " [name=cf-turnstile-response]'))";
 
-  // The page reports success to `window.GMNEventHandler.handleEvent(json)`,
-  // the hook Garmin's own app provides. Garmin's answers to the sign-in
-  // requests are passed on as well (status and result only), so the app can
-  // explain a refusal and take the ticket straight from a success.
   static const _bridge = r"""
 window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));}};
 (function(){
@@ -357,43 +340,15 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
 """;
 
   void _finish(({String ticket, String service})? t) {
-    if (t == null || done || !mounted || !historyStep) return;
+    if (t == null || done || !mounted) return;
     done = true;
-    Navigator.pop<GarminSignIn>(context, (
-      callback: callback,
-      ticket: t.ticket,
-      service: t.service,
-    ));
+    Navigator.pop(context, t);
   }
 
-  /// Leaving the page keeps a consent already given.
-  void _leave() {
+  void _close() {
     if (done || !mounted) return;
     done = true;
-    Navigator.pop<GarminSignIn>(
-      context,
-      callback == null
-          ? null
-          : (callback: callback, ticket: null, service: GarminLogin.serviceUrl),
-    );
-  }
-
-  /// Garmin answered the consent page: continue with the history sign-in.
-  @visibleForTesting
-  void consented(Uri result) {
-    if (callback != null || !mounted) return;
-    setState(() {
-      callback = result;
-      loading = true;
-      notice = null;
-    });
-    if (result.queryParameters['code'] == null) {
-      // Refused or cancelled at Garmin: nothing to continue with.
-      done = true;
-      Navigator.pop<GarminSignIn>(context, null);
-      return;
-    }
-    web.loadRequest(GarminLogin.signInUrl);
+    Navigator.pop(context);
   }
 
   void _message(String message) {
@@ -412,6 +367,27 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
     if (text != null && mounted) setState(() => notice = text);
   }
 
+  /// Garmin left the page loading: say what is going on instead of a spinner.
+  @visibleForTesting
+  void slow() {
+    if (!mounted || !loading || done) return;
+    setState(
+      () => notice =
+          'Garmin antwortet gerade nicht. Meist bremst Garmin nach mehreren '
+          'Anmeldungen kurz hintereinander. Tippe auf „Später“ – '
+          '${widget.afterConnect ? 'die Verbindung für neue Daten steht, ' : ''}'
+          'die bisherigen Trainings kannst du in etwa einer Stunde laden.',
+    );
+  }
+
+  void _started() {
+    _slow?.cancel();
+    _slow = Timer(garminPageTimeout, slow);
+    if (mounted) setState(() => loading = true);
+  }
+
+  void _inject() => web.runJavaScript('$_guard {$_bridge}').ignore();
+
   @override
   void initState() {
     super.initState();
@@ -424,20 +400,32 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (r) {
-            final consent = GarminLogin.connectCallback(r.url);
-            if (consent != null) {
-              consented(consent);
-              return NavigationDecision.prevent;
-            }
             final t = GarminLogin.ticketFromUrl(r.url);
             if (t == null) return NavigationDecision.navigate;
             _finish(t);
             return NavigationDecision.prevent;
           },
-          onPageStarted: (_) => web.runJavaScript(_bridge).ignore(),
+          onPageStarted: (_) => _started(),
           onPageFinished: (_) {
-            web.runJavaScript(_bridge).ignore();
-            if (mounted) setState(() => loading = false);
+            _slow?.cancel();
+            _inject();
+            if (mounted) {
+              setState(() {
+                loading = false;
+                // A page that finally answered replaces the waiting notice.
+                if (notice?.startsWith('Garmin antwortet') == true) {
+                  notice = null;
+                }
+              });
+            }
+          },
+          onWebResourceError: (e) {
+            if (e.isForMainFrame != false && mounted) {
+              setState(
+                () => notice =
+                    'Garmins Seite ist nicht erreichbar (${e.description}). Bitte später erneut versuchen.',
+              );
+            }
           },
         ),
       )
@@ -445,24 +433,27 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) '
         'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
       )
-      ..loadRequest(widget.authorizationUrl ?? GarminLogin.signInUrl);
+      ..loadRequest(GarminLogin.signInUrl);
+    _started();
+  }
+
+  @override
+  void dispose() {
+    _slow?.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return PopScope<GarminSignIn>(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _leave();
-      },
-      child: Scaffold(
+    return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.authorizationUrl == null
-              ? 'Mit Garmin verbinden'
-              : 'Mit Garmin verbinden · ${historyStep ? 2 : 1} von 2',
+          widget.afterConnect
+              ? 'Bisherige Trainings · 2 von 2'
+              : 'Bisherige Trainings',
         ),
+        actions: [TextButton(onPressed: _close, child: const Text('Später'))],
         bottom: loading
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(3),
@@ -477,12 +468,10 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
             color: scheme.surfaceContainerHighest,
             child: Text(
-              historyStep
-                  ? 'Jetzt noch deine bisherigen Trainings seit 2019: Falls Garmin '
-                        'erneut fragt, bitte noch einmal anmelden. Dein Passwort geht '
-                        'nur an Garmin; die App erhält einen Zugangstoken im Schlüsselbund.'
-                  : 'Bei Garmin anmelden und „Zustimmen“ tippen. Danach kommen neue '
-                        'Trainings, Schlaf und HRV automatisch. Dein Passwort geht nur an Garmin.',
+              '${widget.afterConnect ? 'Verbunden – neue Trainings kommen ab jetzt automatisch. ' : ''}'
+              'Für deine Trainings seit 2019 bitte hier noch einmal bei Garmin anmelden; '
+              'Garmin gibt frühere Daten nur so heraus. Fragt Garmin nach „Ich bin kein '
+              'Roboter“, einfach bestätigen. Dein Passwort geht nur an Garmin.',
             ),
           ),
           if (notice != null)
@@ -498,16 +487,8 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
                 ),
               ),
             ),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: WebViewWidget(controller: web),
-              ),
-            ),
-          ),
+          Expanded(child: WebViewWidget(controller: web)),
         ],
-      ),
       ),
     );
   }
