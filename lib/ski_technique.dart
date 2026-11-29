@@ -143,8 +143,10 @@ class SkiTechniqueBook {
                  json_extract(data_json, '$.rawMetadata.originalSportType') AS sport
             FROM normalized_session_record
            WHERE athlete_id = ? AND source IN ('garmin', 'manual')
-             AND (modality LIKE 'ski%' OR modality LIKE 'roller_ski%' OR modality = 'double_poling')''',
-      [athlete],
+             AND (modality LIKE 'ski%' OR modality LIKE 'roller_ski%' OR modality = 'double_poling'
+                  -- «Sonstiges» of old watches the athlete confirmed as ski.
+                  OR id IN (SELECT key FROM json_each(?)))''',
+      [athlete, jsonEncode(assigned)],
     );
     var changed = 0;
     store.db.raw.execute('BEGIN IMMEDIATE');
@@ -420,10 +422,10 @@ class TechniqueChooser extends StatelessWidget {
           padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
           textStyle: WidgetStatePropertyAll(
             TextStyle(
-            fontFamily: xcFont,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
+              fontFamily: xcFont,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         segments: [
