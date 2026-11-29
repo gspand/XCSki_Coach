@@ -65,16 +65,8 @@ void main() {
         contains('bräuchte es ab jetzt etwa'),
       );
 
-      // Weniger Stunden eintragen: die Prognose wird mit den neuen Stunden
-      // gefragt, die Zielzeit bleibt.
-      final monday = find.byKey(const Key('availability-1'));
-      await tester.tap(
-        find.descendant(of: monday, matching: find.byType(DropdownButton<int>)),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('30 min').last);
-      await tester.pumpAndSettle();
-      expect(asked.last, 4.5);
+      // The hours come from Einstellungen › Trainingswoche.
+      expect(asked.last, 5);
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('goal-time')))

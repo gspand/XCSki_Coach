@@ -214,11 +214,7 @@ CoachStore simStore({
     nowUtcUs: nowUs,
   );
   if (weeklyBudget != null) {
-    s.platform.setAppState(
-      key: 'xc.budget.$simAthlete.weeklyMinutes',
-      value: '$weeklyBudget',
-      nowUtcUs: nowUs,
-    );
+    s.setOwnWeeklyMinutes(simAthlete, weeklyBudget);
   }
   s.platform.recordAttribute(
     id: 'hfmax',

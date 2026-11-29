@@ -92,7 +92,7 @@ void main() {
       expect(s.platform.appState('xc.active'), 'karina-puercher');
       await tester.tap(find.text('Plan').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Profil und Daten'));
+      await tester.tap(find.byTooltip('Einstellungen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Wettkampfziele').last);
       await tester.pumpAndSettle();

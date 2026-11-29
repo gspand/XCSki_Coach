@@ -231,9 +231,7 @@ class PerformanceProfile {
     // Targets from the weekly budget (XC-UMFANG-1): 28 days = 4 weeks.
     // Polarised: about three quarters easy; in the ski season half of the
     // volume on snow or roller skis; a quarter in sessions of 90 min or more.
-    final budget = int.tryParse(
-      store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-    );
+    final budget = store.ownWeeklyMinutes(athlete);
     final volume = budget == null ? 16.0 : budget * 4 / 60;
     final baseTarget = (volume * .75).roundToDouble();
     final skiTarget = (volume * .5).roundToDouble();

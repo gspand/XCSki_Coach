@@ -18,7 +18,8 @@ class TrainingGoalResult {
   const TrainingGoalResult({required this.goal, required this.availability});
 
   final TrainingGoal goal;
-  final WeeklyAvailability availability;
+  /// Unverändert zurück; die Zeiten stehen in Einstellungen › Trainingswoche.
+  final WeeklyAvailability? availability;
 }
 
 class TrainingGoalScreen extends StatefulWidget {
@@ -43,17 +44,6 @@ class TrainingGoalScreen extends StatefulWidget {
   State<TrainingGoalScreen> createState() => _TrainingGoalScreenState();
 }
 
-const _weekdays = [
-  'Montag',
-  'Dienstag',
-  'Mittwoch',
-  'Donnerstag',
-  'Freitag',
-  'Samstag',
-  'Sonntag',
-];
-const _minuteChoices = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
-
 class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   late final TextEditingController _name = TextEditingController(
     text: widget.goal?.name ?? '',
@@ -73,10 +63,6 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   late TrainingModality _modality =
       widget.goal?.modality ?? TrainingModality.skiSkating;
   late CalendarDay? _day = widget.goal?.day;
-  late final List<WeekdayAvailability> _days = [
-    for (var weekday = 1; weekday <= 7; weekday++)
-      widget.availability?.weekday(weekday) ?? WeekdayAvailability(weekday:weekday,minutes:60,modalities:const {TrainingModality.skiClassic,TrainingModality.skiSkating}),
-  ];
   String? _error;
 
   @override
@@ -114,7 +100,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
           distanceKm: double.tryParse(_distance.text.replaceAll(',', '.')),
           targetSeconds: seconds,
         ),
-        availability: WeeklyAvailability(List.of(_days)),
+        availability: widget.availability,
       ),
     );
   }
@@ -128,7 +114,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     if (km == null || km <= 0) return null;
     return source(
       TrainingGoal(name: _name.text, day: day, modality: _modality, distanceKm: km),
-      WeeklyAvailability(List.of(_days)),
+      widget.availability ?? WeeklyAvailability.fallback,
       _parseClock(_time.text),
     );
   }
@@ -235,7 +221,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ziel & Trainingszeiten'),
+        title: Text(widget.goal == null ? 'Neues Ziel' : 'Ziel bearbeiten'),
         actions: [
           TextButton(
             key: const Key('goal-save'),
@@ -350,120 +336,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
               style: text.bodyMedium?.copyWith(color: GiuliaTokens.error),
             ),
           ],
-          const SizedBox(height: GiuliaTokens.spacingXl),
-          Text('Wann kannst du trainieren?', style: text.titleLarge),
-          const SizedBox(height: GiuliaTokens.spacingXs),
-          Text(
-            'Das sind Grenzen, keine Vorgaben: GIULIA wählt innerhalb dieser '
-            'Zeiten, was dir am meisten bringt – auch einen Ruhetag.',
-            style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
-          ),
-          const SizedBox(height: GiuliaTokens.spacingM),
-          for (final (index, day) in _days.indexed)
-            _WeekdayRow(
-              key: Key('availability-${day.weekday}'),
-              label: _weekdays[index],
-              value: day,
-              onChanged: (value) => setState(() => _days[index] = value),
-            ),
         ],
-      ),
-    );
-  }
-}
-
-class _WeekdayRow extends StatelessWidget {
-  const _WeekdayRow({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final WeekdayAvailability value;
-  final ValueChanged<WeekdayAvailability> onChanged;
-
-  WeekdayAvailability _copy({
-    int? minutes,
-    Set<TrainingModality>? modalities,
-    bool? restDay,
-    bool? longDay,
-  }) => WeekdayAvailability(
-    weekday: value.weekday,
-    minutes: minutes ?? value.minutes,
-    modalities: modalities ?? value.modalities,
-    restDay: restDay ?? value.restDay,
-    longDay: longDay ?? value.longDay,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final minutes = _minuteChoices.contains(value.minutes) ? value.minutes : 60;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: GiuliaTokens.spacingM),
-      child: GiuliaPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(label, style: text.titleMedium)),
-                Text('kein Training', style: text.bodySmall),
-                Switch(
-                  value: value.restDay,
-                  onChanged: (rest) => onChanged(_copy(restDay: rest)),
-                ),
-              ],
-            ),
-            if (!value.restDay) ...[
-              Row(
-                children: [
-                  Text('bis', style: text.bodyMedium),
-                  const SizedBox(width: GiuliaTokens.spacingS),
-                  DropdownButton<int>(
-                    value: minutes,
-                    items: [
-                      for (final choice in _minuteChoices)
-                        DropdownMenuItem(
-                          value: choice,
-                          child: Text('$choice min'),
-                        ),
-                    ],
-                    onChanged: (choice) =>
-                        onChanged(_copy(minutes: choice ?? minutes)),
-                  ),
-                  const Spacer(),
-                  Text('langer Tag', style: text.bodySmall),
-                  Checkbox(
-                    value: value.longDay,
-                    onChanged: (long) =>
-                        onChanged(_copy(longDay: long ?? false)),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: GiuliaTokens.spacingS,
-                runSpacing: GiuliaTokens.spacingXs,
-                children: [
-                  for (final modality in TrainingModality.values)
-                    FilterChip(
-                      label: Text(modality.label),
-                      selected: value.modalities.contains(modality),
-                      onSelected: (selected) => onChanged(
-                        _copy(
-                          modalities: selected
-                              ? {...value.modalities, modality}
-                              : ({...value.modalities}..remove(modality)),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

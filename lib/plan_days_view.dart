@@ -16,6 +16,7 @@ import 'today_home.dart';
 import 'workout_description_view.dart';
 import 'unit_kind.dart';
 import 'xc_design.dart';
+import 'training_week_page.dart' show limitSentence;
 
 /// Theme-aware color of a plan day (light and dark).
 Color planTone(PlanDay d, XcColors c) => d.unit != null
@@ -42,6 +43,7 @@ class CoachPlanView extends StatelessWidget {
     required this.onSchedule,
     required this.onCalendar,
     this.onWeekDetail,
+    this.onTrainingWeek,
     this.recovery = const {},
     this.onPlanRecovery,
     this.onCompleteRecovery,
@@ -53,6 +55,9 @@ class CoachPlanView extends StatelessWidget {
   final ValueChanged<CalendarDay> onSchedule;
   final VoidCallback onCalendar;
   final VoidCallback? onWeekDetail;
+
+  /// Einstellungen › Trainingswoche: Umfang, Zeiten, Steigerungsgrenze.
+  final VoidCallback? onTrainingWeek;
 
   /// Stabi und Mobilisation je Tag, geplant oder vorgeschlagen. Sie stehen
   /// als eigene Einheiten unter dem Training des Tages.
@@ -77,9 +82,7 @@ class CoachPlanView extends StatelessWidget {
     final open = plan.where((d) => d.isUnplanned).length;
     final minutes = plan.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
     final computed = plan.first.computedFor;
-    final budget = int.tryParse(
-      store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-    );
+    final budget = store.ownWeeklyMinutes(athlete);
     return ColoredBox(
       color: c.page,
       child: LayoutBuilder(
@@ -111,14 +114,21 @@ class CoachPlanView extends StatelessWidget {
                       Text(
                         [
                           '${formatMinutes(minutes)} in 14 Tagen',
-                          budget == null
-                              ? '${formatMinutes(minutes ~/ 2)} pro Woche'
-                              : '${formatMinutes(minutes ~/ 2)} pro Woche (Budget ${formatMinutes(budget)})',
                           '$intense intensiv',
                           '$rest Ruhetage',
                           if (open > 0) '$open offen',
                         ].join(' · '),
                         style: XcType.small(c),
+                      ),
+                      const SizedBox(height: Gap.s),
+                      // XC-UMFANG-4: why this week holds what it holds,
+                      // one tap from changing it.
+                      _VolumeLine(
+                        text: limitSentence(
+                          store.today.weekVolume(athlete, day.weekStart),
+                          budget,
+                        ),
+                        onTap: onTrainingWeek,
                       ),
                       Text(
                         'Berechnet am ${computed.day}.${computed.month}.; jede neue Einheit passt die kommenden Tage an.',
@@ -150,27 +160,15 @@ class CoachPlanView extends StatelessWidget {
                                   onPressed: onWeekDetail,
                                   child: const Text('Wochenauswertung'),
                                 ),
-                              const Divider(),
-                              CheckboxMenuButton(
-                                value: store.classicPreferred(athlete),
-                                onChanged: (v) {
-                                  store.setClassicPreferred(
-                                    athlete,
-                                    v ?? false,
-                                  );
-                                  refresh(() {});
-                                },
-                                child: const Text('Viel klassisch laufen'),
-                              ),
-                              if (store.cycleOn(athlete, day) != null ||
-                                  !store.cycleAdapt(athlete))
-                                CheckboxMenuButton(
-                                  value: store.cycleAdapt(athlete),
-                                  onChanged: (v) {
-                                    store.setCycleAdapt(athlete, v ?? false);
-                                    refresh(() {});
-                                  },
-                                  child: const Text('Zyklusangepasst planen'),
+                              if (onTrainingWeek != null)
+                                MenuItemButton(
+                                  leadingIcon: const Icon(
+                                    Icons.date_range_outlined,
+                                  ),
+                                  onPressed: onTrainingWeek,
+                                  child: const Text(
+                                    'Trainingswoche & Umfang',
+                                  ),
                                 ),
                             ],
                             builder: (context, menu, _) => OutlinedButton.icon(
@@ -234,6 +232,39 @@ class CoachPlanView extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _VolumeLine extends StatelessWidget {
+  const _VolumeLine({required this.text, this.onTap});
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return InkWell(
+      key: const ValueKey('plan-volume-line'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(Radii.chip),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.accent.withValues(alpha: c.isDark ? .14 : .07),
+          borderRadius: BorderRadius.circular(Radii.chip),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.date_range_outlined, size: 18, color: c.accent),
+            const SizedBox(width: Gap.s),
+            Expanded(
+              child: Text(text, style: XcType.small(c).copyWith(color: c.ink)),
+            ),
+            if (onTap != null) Icon(Icons.chevron_right, color: c.muted),
+          ],
+        ),
       ),
     );
   }

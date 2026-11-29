@@ -142,6 +142,33 @@ class CoachStore {
         (from.addDays(i), e),
   ];
 
+  /// The weekly volume the athlete set (Einstellungen › Trainingswoche),
+  /// null: not set. One place: the athlete profile.
+  int? ownWeeklyMinutes(String athlete) =>
+      switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
+        final h? when h > 0 => (h * 60).round(),
+        _ => null,
+      };
+
+  void setOwnWeeklyMinutes(String athlete, int? minutes) {
+    final repo = AthleteProfileRepository(db);
+    final p = repo.load(athlete);
+    repo.save(
+      AthleteProfile(
+        athleteId: athlete,
+        weeklyHoursMax: minutes == null || minutes <= 0 ? null : minutes / 60,
+        trainingYears: p.trainingYears,
+        sports: p.sports,
+        devices: p.devices,
+        limitations: p.limitations,
+        preferences: p.preferences,
+      ),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    _sollMemo.remove(athlete);
+    today.invalidate(athlete);
+  }
+
   /// Wish for a lot of classic skiing this season; replans the days ahead.
   bool classicPreferred(String athlete) =>
       platform.appState('xc.pref.$athlete.classic') == '1';
@@ -228,24 +255,16 @@ class CoachStore {
   late final model = AthleteModelService(database: db, today: today);
   late final onboarding = AthleteOnboarding(db);
 
-  /// Weekly volume for the planner: the own budget (or the profile's
-  /// maximum) as ceiling; with a target time the Soll from the goal
-  /// (XC-SOLL-1) when it is lower.
+  /// Weekly volume for the planner. XC-UMFANG-4: the athlete decides – a
+  /// volume set in Einstellungen › Trainingswoche is the volume, also above
+  /// the Soll of the target time (Jan, 29.11.2026: «das was du machst ist
+  /// eine Empfehlung, aber wenn ich das will, kann ich auch mehr»). Without
+  /// an own volume the Soll from the goal (XC-SOLL-1) applies.
   ({int? minutes, String? label}) weeklyVolume(String athlete) {
-    final own = ownWeeklyBudget(athlete);
+    final own = ownWeeklyMinutes(athlete);
+    if (own != null) return (minutes: own, label: null);
     final g = goalWeeklyMinutes(athlete);
-    if (g == null && _outOfReach[athlete] == true) {
-      // XC-SOLL-1: out of reach even with 20 h – every hour still lowers
-      // the forecast, so the own budget is the step, and the plan says why.
-      return (
-        minutes: own,
-        label:
-            'dein Wochenbudget, weil die Zielzeit derzeit außer Reichweite ist',
-      );
-    }
-    if (g == null || (own != null && own <= g.minutes)) {
-      return (minutes: own, label: null);
-    }
+    if (g == null) return (minutes: null, label: null);
     String h(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
     return (
       minutes: g.minutes,
@@ -254,16 +273,6 @@ class CoachStore {
           'Ist ${h(g.currentHours)} h)',
     );
   }
-
-  /// The own weekly budget in minutes, else the profile's maximum.
-  int? ownWeeklyBudget(String athlete) =>
-      int.tryParse(
-        platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-      ) ??
-      switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
-        final h? => (h * 60).round(),
-        null => null,
-      };
 
   final _sollMemo =
       <String, ({int minutes, double requiredHours, double currentHours})?>{};

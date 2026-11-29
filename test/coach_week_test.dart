@@ -195,11 +195,7 @@ void main() {
   test('the weekly budget caps every seven-day window of the plan', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
-    s.platform.setAppState(
-      key: 'xc.budget.$_jan.weeklyMinutes',
-      value: '150',
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
+    s.setOwnWeeklyMinutes(_jan, 150);
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 14);
     // XC-PLAN-2: the budget holds per calendar week (Monday to Sunday),
@@ -1114,11 +1110,7 @@ void main() {
       athleteId: _jan,
       nowUtcUs: now.microsecondsSinceEpoch,
     );
-    s.platform.setAppState(
-      key: 'xc.budget.$_jan.weeklyMinutes',
-      value: '600',
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
+    s.setOwnWeeklyMinutes(_jan, 600);
     // Vier Wochen täglich 25 min = 175 min/Woche, alle Tage bekannt.
     for (var d = 1; d <= 28; d++) {
       s.storage.saveNormalizedSession(
@@ -1184,11 +1176,7 @@ void main() {
         nowUtcUs: now.microsecondsSinceEpoch,
       );
     }
-    s.platform.setAppState(
-      key: 'xc.budget.$_jan.weeklyMinutes',
-      value: '200',
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
+    s.setOwnWeeklyMinutes(_jan, 200);
     // Drei Wochen über dem Budget lösen sonst die Entlastungswoche aus
     // (eigener Test unten); hier geht es nur um Budget gegen Grenze.
     s.rules.save(
@@ -1216,11 +1204,7 @@ void main() {
           nowUtcUs: now.microsecondsSinceEpoch,
         );
       }
-      s.platform.setAppState(
-        key: 'xc.budget.$_jan.weeklyMinutes',
-        value: '$budget',
-        nowUtcUs: now.microsecondsSinceEpoch,
-      );
+      s.setOwnWeeklyMinutes(_jan, budget);
       return s;
     }
 
@@ -1260,11 +1244,7 @@ void main() {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
     noRamp(s);
-    s.platform.setAppState(
-      key: 'xc.budget.$_jan.weeklyMinutes',
-      value: '300',
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
+    s.setOwnWeeklyMinutes(_jan, 300);
     final evening = DateTime(2026, 11, 26, 7, 30);
     s.today.invalidate(_jan);
     final planned = s.today.week(_jan, now: now, days: 7);

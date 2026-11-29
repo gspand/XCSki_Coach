@@ -231,9 +231,7 @@ class LoadAnalysis {
         _ => '',
       },
       method: series?.$1 ?? 'Last',
-      budgetMinutes: int.tryParse(
-        store.platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-      ),
+      budgetMinutes: store.ownWeeklyMinutes(athlete),
     );
   }
 }
