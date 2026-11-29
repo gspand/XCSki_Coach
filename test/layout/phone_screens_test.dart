@@ -66,6 +66,13 @@ void main() {
         log.where = '$label/Alternatives Training';
         await tapCentered(tester, find.text('Alternatives Training'));
         await scrollThrough(tester, log);
+        await tester.tap(find.byIcon(Icons.close).last);
+        await tester.pumpAndSettle();
+        await area('Heute');
+        log.where = '$label/Ziel & Entwicklung';
+        await tapCentered(tester, find.text('Ziel & Entwicklung'));
+        expect(find.byKey(const ValueKey('week-review')), findsOneWidget);
+        await scrollThrough(tester, log);
         log.close();
         await tester.pumpWidget(const SizedBox());
         expect(log.entries, isEmpty, reason: log.entries.join('\n'));
