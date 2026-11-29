@@ -232,14 +232,7 @@ class CoachStore {
   /// maximum) as ceiling; with a target time the Soll from the goal
   /// (XC-SOLL-1) when it is lower.
   ({int? minutes, String? label}) weeklyVolume(String athlete) {
-    final own =
-        int.tryParse(
-          platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-        ) ??
-        switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
-          final h? => (h * 60).round(),
-          null => null,
-        };
+    final own = ownWeeklyBudget(athlete);
     final g = goalWeeklyMinutes(athlete);
     if (g == null && _outOfReach[athlete] == true) {
       // XC-SOLL-1: out of reach even with 20 h – every hour still lowers
@@ -261,6 +254,16 @@ class CoachStore {
           'Ist ${h(g.currentHours)} h)',
     );
   }
+
+  /// The own weekly budget in minutes, else the profile's maximum.
+  int? ownWeeklyBudget(String athlete) =>
+      int.tryParse(
+        platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+      ) ??
+      switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
+        final h? => (h * 60).round(),
+        null => null,
+      };
 
   final _sollMemo =
       <String, ({int minutes, double requiredHours, double currentHours})?>{};
