@@ -295,14 +295,20 @@ class WeekQuality {
     }
 
     // 8. Lange Einheit auf frischen Beinen, nicht am Tag nach den
-    // Intervallen (Trainingspraxis).
+    // Intervallen (Trainingspraxis). Ein anderer Tag zählt nur, wenn er die
+    // Sportart der langen Einheit bietet: Schnee nur am Wochenende trägt
+    // die harte und die lange Einheit auf Schnee (XC-WOCHE-11 «Schnee vor
+    // anderer Sportart»).
     for (final s in planned) {
       if (s.kind != SlotKind.long) continue;
       if (!intenseOn(s.day.addDays(-1))) continue;
       final others = [
         for (final o in slots)
           if (o.kind == SlotKind.easy || o.kind == SlotKind.rest)
-            if (!intenseOn(o.day.addDays(-1)) && available(o.day) >= s.minutes)
+            if (!intenseOn(o.day.addDays(-1)) &&
+                available(o.day) >= s.minutes &&
+                (s.sport == null ||
+                    (dayOf(o.day)?.sports.contains(s.sport) ?? false)))
               o,
       ];
       out.add(

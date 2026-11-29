@@ -8,7 +8,6 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
-import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';

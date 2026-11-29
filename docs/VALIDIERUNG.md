@@ -36,6 +36,33 @@ Datengrundlage: 1498 coachfähige Einheiten (17.01.2019 bis 29.11.2026), 667 Nä
 
 **Tagesform [LIKELY].** Nach lockeren Tagen mit Morgenstatus «belastet» liegt die HRV am Folgemorgen im Schnitt bei z = −0,31 (n = 66), nach zwei Tagen bei −0,19. Bei Status «normal» liegt sie bei 0,01 (n = 477), nach zwei Tagen bei 0,00. Der Status trennt also echte Belastung von normalen Tagen, und die Regel «bei belastetem Morgen locker statt hart» (Plews et al. 2013; Javaloyes et al. 2019) ist durch Jans eigene Daten gestützt. Der Befund ist eine Korrelation, kein Wirkungsnachweis. Für Fenster A gibt es keine HRV-Nächte.
 
+## Harte Einheiten nach Wochentyp (Build 61)
+
+Stand 29.11.2026, main 22f1b50 (Build 61, PR #47). `real_replay_test` PASS in 2:12. Seit Build 58 zählt eine harte Einheit nur, wenn der Coach sie am Morgen wirklich vorgeschlagen hat (XC-HART-1). Seit Build 60 schlüsselt der Replay auf, wohin jede vorgesehene harte Einheit ging (XC-HART-2). Build 61 bringt die Einstiegswoche nach Pausenlänge (XC-EINSTIEG-2) und die erhaltene harte Einheit in Entlastungswochen (XC-HART-3).
+
+| | Fenster A (64 Wochen) | Fenster B (220 Wochen) |
+|---|---|---|
+| Harte Tage/Woche, echt / Coach | 0,48 / 1,19 | 0,22 / 0,79 |
+| Einstiegswochen (Vorgabe 0) | 3, davon 0 hart: 100 % | 57, davon 0 hart: 100 % |
+| Grund: Pause ≥ 14 Tage / wenig Training in 13 Wochen / Wiedereinstieg | 2 / 1 / 0 | 47 / 5 / 5 |
+| Alte 28/91-Regel hätte ohne Pause gegriffen | 1 Woche | 12 Wochen |
+| Aufbauwochen (Vorgabe Ø) | 57 (1,82) | 148 (1,68) |
+| Aufbau: 0 / 1 / 2 hart | 9 / 53 / 39 % | 9 / 75 / 16 % |
+| Aufbau: vorgesehen → vorgeschlagen | 104 → 74 | 248 → 159 |
+| Aufbau, locker wegen Häufigkeit der Woche | 11 | 51 |
+| Aufbau, locker wegen Erholungswerten | 4 | 19 |
+| Aufbau, sonst (Budget, Kleinumfang, Zeit, Abstand, Häufigkeit) | 15 | 19 |
+| Entlastungswochen (Vorgabe 1): 0 / 1 hart | 50 / 50 % (4 Wochen; Build 60: 75 / 25 %) | 0 / 100 % (15 Wochen; Build 60: 27 / 73 %) |
+| Harte Tage: beide / nur Coach / nur echt | 3 / 73 / 28 | 6 / 168 / 43 |
+
+**Einordnung [PROVEN für das Archiv].**
+- Die Summen gehen auf: Jede vorgesehene harte Einheit ist entweder vorgeschlagen oder einem Grund zugeordnet.
+- Die meisten Einstiegswochen gehen auf echte Pausen von mindestens 14 Tagen in Jans Archiv zurück. Das waren 47 von 57 Wochen in Fenster B. Nach einer Pause unter vier Wochen geht es sofort normal weiter, nach längeren kommen ein bis zwei lockere Wochen (Coyle et al. 1984; Mujika & Padilla 2000). Die alte 28/91-Tage-Regel hätte zusätzlich 12 Wochen ohne Pause zur Einstiegswoche gemacht.
+- Der größte Rest der Lücke in Aufbauwochen ist die Häufigkeitsregel: Bei höchstens vier Trainingstagen setzt der Coach eine harte Einheit, nicht zwei (Seiler 2010; XC-WOCHE-9). Das ist ein Effekt des Replays, kein Planerfehler. Jan trainierte in diesen Wochen selbst und nicht nach Plan. Ein nachgestellter Athlet, der dem Plan folgt, bekommt in jeder Aufbauwoche zwei (44 von 44, `test/audit/irregular_athlete_replay_test.dart`).
+- In Entlastungswochen bleibt die eine harte Einheit jetzt auch bei verbrauchtem Budget (Hickson et al. 1985; Mujika & Padilla 2003). In Fenster A fehlt sie noch zweimal aus Zeitgründen: An keinem freien Tag waren 60 min eingetragen.
+
+**Qualitätszahl.** Ab Build 62 druckt der Replay die Qualitätszahl jedes Wochenplans, so wie er am Montag stand (XC-WOCHE-12): Durchschnitt, Minimum, Planerfehler und Verstöße, die die Verfügbarkeit erzwingt. Die Closed-Loop-Simulation (`test/audit/closed_loop_simulation_test.dart`) prüft sie in zehn Szenarien. Jede Woche ist ohne Planerfehler, der Schnitt liegt bei mindestens 95, gemessen 98 bis 100.
+
 ## Ziel und Prognose
 
 Ziel: Steiralauf am 30.01.2027, 50 km, Zielzeit 2:15:00. HFmax 196 (geschätzt), Ruhe-HF 42. Stufentests gibt es für Rad (08/2026) und Lauf (02/2022), auf Ski noch keinen.
@@ -77,4 +104,9 @@ Der 14-Tage-Plan enthält am 04.12. einen Ski-Feldstufentest, weil es keinen Ski
 - Gabbett TJ (2016). The training–injury prevention paradox. Br J Sports Med 50:273–280.
 - Javaloyes A et al. (2019). Training prescription guided by heart-rate variability in cycling. Int J Sports Physiol Perform 14:23–32.
 - Plews DJ et al. (2013). Training adaptation and heart rate variability in elite endurance athletes. Sports Med 43:773–781.
+- Coyle EF et al. (1984). Time course of loss of adaptations after stopping prolonged intense endurance training. J Appl Physiol 57:1857–1864.
+- Hickson RC et al. (1985). Reduced training intensities and loss of aerobic power, endurance, and cardiac growth. J Appl Physiol 58:492–499.
+- Mujika I, Padilla S (2000). Detraining: loss of training-induced physiological and performance adaptations. Sports Med 30:79–87, 145–154.
+- Mujika I, Padilla S (2003). Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 35:1182–1187.
+- Seiler S (2010). What is best practice for training intensity and duration distribution in endurance athletes? Int J Sports Physiol Perform 5:276–291.
 - Tanaka H, Monahan KD, Seals DR (2001). Age-predicted maximal heart rate revisited. J Am Coll Cardiol 37:153–156.
