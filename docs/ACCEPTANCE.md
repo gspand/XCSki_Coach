@@ -12,6 +12,7 @@ Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem M
 
 - Urlaub & Ausnahmen (XC-TAG-1): Zeitraum mit eigener Zeit und Sportarten, z. B. Langlauf unter der Woche; im Alternativen Training „Heute auf die Loipe?“ mit Skating/Klassisch. Plantage zeigen die Ausnahme als Chip. Regression `test/day_exception_test.dart`.
 - Watt aus Laktat (XC-LAKTAT-2): Ercolina-Schwelle und Rad-Watt aus eigenen Proben mit Leistung.
+- Einzelprobe senkt LT1 (XC-LAKTAT-3): eine Probe über dem LT1-Laktat (Minute oder Uhrzeit, Puls/Watt aus der Aufzeichnung) senkt Puls und Watt der kommenden lockeren und Grundlageneinheiten für 28 Tage, mit Begründung.
 - Analyse › Laktat: Stufentests und „Laktat im Training“ je Sportart (Puls, Leistung) mit Kurve und LT1/LT2.
 - Letzte Einheiten (Analyse) öffnen die Einheit im Detail.
 
