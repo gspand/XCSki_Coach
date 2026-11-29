@@ -48,6 +48,10 @@ class _Day {
   int weekHard = 0;
   bool slotHard = false;
   String easyReason = '';
+  // XC-HART-2: this morning's plan for the week – hard sessions it wants,
+  // and why fewer when fewer.
+  int traceWanted = 0;
+  String? traceReason;
   bool get actualIntense => actualHardSeconds >= 600;
   bool get actualTrained => actualMinutes >= 20;
 }
@@ -227,6 +231,12 @@ List<_Day> _replay({
           ? c.reason.substring(0, 60)
           : c.reason;
     }
+    final t = s.today.hardTrace(athlete, now: morning);
+    if (t != null) {
+      r
+        ..traceWanted = t.wanted
+        ..traceReason = t.missing > 0 ? t.reason : null;
+    }
     if (DateTime(d.year, d.month, d.day).weekday == 1) {
       final v = s.today.weekVolume(athlete, d, now: morning);
       r
@@ -334,6 +344,57 @@ String _report(
       '${mean([for (final x in ws) x.$2]).toStringAsFixed(2)} hart): '
       'Coach 0 hart ${share((h) => h == 0)}, 1 ${share((h) => h == 1)}, '
       '2 ${share((h) => h == 2)}, 3+ ${share((h) => h >= 3)}',
+    );
+  }
+  // Where the prescribed hard sessions of each week went: proposed, or
+  // lost – by recovery values, by a changed prescription, or by the
+  // composer's reason on the mornings that planned fewer. The sum adds up
+  // to the prescription.
+  final loss = <String, Map<String, int>>{};
+  for (final w in weeks) {
+    final label = w.first.weekLabel;
+    if (label.isEmpty) continue;
+    final m = loss.putIfAbsent(label, () => {});
+    void add(String k, int n) {
+      if (n > 0) m[k] = (m[k] ?? 0) + n;
+    }
+
+    final p = w.first.weekHard;
+    final proposed = w.where((d) => d.coachIntense).length;
+    add('vorgesehen', p);
+    add('vorgeschlagen', math.min(p, proposed));
+    add('über der Vorgabe', proposed - p);
+    var left = p - proposed;
+    final recovery = w
+        .where((d) => d.slotHard && !d.coachIntense)
+        .where((d) => d.easyReason == 'Erholungswerte')
+        .length;
+    final byRecovery = math.max(0, math.min(left, recovery));
+    add('Erholungswerte', byRecovery);
+    left -= byRecovery;
+    if (left <= 0) continue;
+    final wantedLater = w.map((d) => d.traceWanted).reduce(math.min);
+    final changed = math.max(0, math.min(left, p - wantedLater));
+    add('Vorgabe in der Woche gesenkt', changed);
+    left -= changed;
+    if (left <= 0) continue;
+    final reasons = <String, int>{};
+    for (final d in w) {
+      if (d.traceReason case final x?) reasons[x] = (reasons[x] ?? 0) + 1;
+    }
+    final top = reasons.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    add(
+      top.isEmpty
+          ? 'Planer legte sie auf einen späteren Tag, der nicht kam'
+          : 'Planer: ${top.first.key}',
+      left,
+    );
+  }
+  for (final e in loss.entries) {
+    b.writeln(
+      '- Verbleib harter Einheiten, ${e.key}: '
+      '${e.value.entries.map((x) => '${x.key} ${x.value}').join(', ')}',
     );
   }
   final turned = <String, int>{};

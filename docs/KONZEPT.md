@@ -183,6 +183,29 @@ Lücken, die das Raster zwischen den Ebenen fand und die jetzt geschlossen sind:
 
 Der Coach rechnet jeden Morgen neu. Bis Build 57 verteilte er dabei die harten Einheiten der Woche jedes Mal ab heute: Eine ausgelassene Einheit kam am nächsten Morgen wieder. Im Echtdaten-Replay ergab das 3,1 vorgeschlagene harte Tage pro Woche für einen Athleten mit 0,2–0,5 echten. Nachgestellt mit einem Athleten, der nur locker trainiert: vor PR #43 4, mit #43 7, jetzt 2. Regel: Eine harte Einheit, die der Coach an einem vergangenen Tag tatsächlich vorgeschlagen hat (die gespeicherte Tagesentscheidung, also das, was der Athlet sah), ist verbraucht, ob gemacht oder nicht. Ein harter Platz, den der Tag locker machte (Erholungswerte, Zyklus, Abstand), war kein Vorschlag und bleibt offen. Build 58 zählte noch den harten Platz statt des Vorschlags und rechnete dafür die Pläne vergangener Morgen nach: Im Replay sank der Wert auf 1,05 bzw. 0,64 pro Woche, und die Laufzeit stieg auf das Dreifache. Beides ist behoben (Build 59). Untergrenze: Wer dem Plan folgt und gesund ist, bekommt in jeder Aufbauwoche ab 4 h die zwei harten Einheiten. Das Replay weist die Verteilung 0/1/2/3+ je Wochenart aus und zählt, warum harte Plätze locker wurden. Sie hält auch den Abstand zur nächsten. Verpasste Reize werden nicht nachgeschoben (Seiler 2010: harte Tage bleiben getrennt; Trainingspraxis). Geprüft wird das in `test/hard_days_replay_test.dart` (Tag für Tag, 8 Wochen, 3/10/15 h, Athlet folgt oder lässt alles Harte aus): höchstens die harten Einheiten der Woche, mindestens zwei lockere Tage dazwischen. Das Wochenraster prüft zusätzlich die Obergrenze je Umfangsklasse und Phase: 2 im Aufbau, 1 in Entlastung und Taper, 1 unter der Kleinumfangsgrenze.
 
+### 3.5.4 Wohin die harten Einheiten einer Woche gehen (XC-HART-2, XC-EINSTIEG-1)
+
+Der Planer gibt für jede Woche an, wie viele harte Einheiten die Vorgabe vorsieht, wie viele schon vorbei sind (gemacht oder vorgeschlagen) und wie viele er noch legt. Legt er weniger, nennt er den Grund:
+- **Kleinumfang:** unter 4 h pro Woche eine harte Einheit.
+- **Häufigkeit:** Hat die Woche höchstens vier Trainingstage, gibt es eine harte Einheit; die lockeren Tage tragen den Umfang (etwa 20 % harte Einheiten, Seiler 2010).
+- **Abstand** zu harten Tagen, **Zeit**, **Budget**, **Serie**.
+
+Das Echtdaten-Replay schlüsselt damit je Wochenart auf, was mit jeder vorgesehenen harten Einheit geschah: vorgeschlagen, durch Erholungswerte locker, Vorgabe in der Woche gesenkt, oder der Grund des Planers. Die Summe geht auf.
+
+Nachgestellt mit einem Athleten wie Jan über 26 Wochen (`test/audit/irregular_athlete_replay_test.dart`): Er trainiert an Wochentagen zu 35 %, am Wochenende zu 60 %, hat selten eigene harte Tage und ab und zu 4–9 Tage Pause.
+- Folgt er dem Plan, bekommt er 44 von 44 vorgesehenen harten Einheiten, jede Aufbauwoche zwei.
+- Trainiert er wie bisher selbst, sind es 27 von 45. Fast der ganze Rest geht auf die Häufigkeitsregel: Seine Wochen haben höchstens vier Trainingstage.
+
+Das ist kein Planerfehler, sondern die richtige Antwort auf seine Woche. Der Coach schlägt die zweite Einheit vor, sobald die Woche fünf Trainingstage hat.
+
+Ein Planerfehler wurde dabei gefunden und behoben: Die Häufigkeitsregel zählte mitten in der Woche nur die restlichen Tage. Ein Donnerstag sah dann vier Tage und strich die zweite harte Einheit, auch nach drei Trainingstagen von Montag bis Mittwoch.
+
+**Einstiegswoche (XC-EINSTIEG-1).** Bisher löste jede Phase mit weniger als sechs Trainingstagen in vier Wochen sie aus. Bei Jan mit sieben Jahren Historie, der oft nur ein- bis zweimal pro Woche trainiert, waren das 30 % der Wochen ohne einen harten Reiz. Gerade bei geringerer Häufigkeit erhält die Intensität die Leistung (Hickson et al. 1981, 1985; Mujika & Padilla 2000). In den ersten zwei bis drei Wochen ohne Training sinkt die VO₂max um etwa 4–7 % (Coyle et al. 1984). Jetzt gilt die Woche als Einstiegswoche nur in zwei Fällen:
+- ohne belegte Belastbarkeit, also unter sechs Trainingstagen in 28 Tagen und unter zwölf in 91 Tagen;
+- nach mindestens 14 Tagen ganz ohne Training.
+
+Das Kriterium liest die Tage vor dem Montag. Es bleibt deshalb die ganze Woche gleich, und eine Einstiegswoche bekommt nie einen harten Tag (vorher kippte sie mitten in der Woche in eine Aufbauwoche).
+
 ## 4. Einheitenkatalog
 
 Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intensität (Zone, bpm, W, mmol/L aus der eigenen Diagnostik), Pausen, Auslaufen, Hinweise zur Ausführung und zur Kontrolle, Quelle oder „Trainingspraxis“. Tests beschreiben genau, wie und was gemessen wird.
@@ -309,6 +332,10 @@ In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:
 - Losnegard T (2019). Energy system contribution during competitive cross-country skiing. Eur J Appl Physiol 119:1675–1690.
 - Maunder E, Seiler S, Mildenhall MJ, Kilding AE, Plews DJ (2021). The importance of 'durability' in the physiological profiling of endurance athletes. Sports Med 51:1619–1628.
 - Østerås H, Helgerud J, Hoff J (2002). Maximal strength-training effects on force-velocity and force-power relationships explain increases in aerobic performance in humans. Eur J Appl Physiol 88:255–263.
+- Coyle EF, Martin WH, Sinacore DR, Joyner MJ, Hagberg JM, Holloszy JO (1984). Time course of loss of adaptations after stopping prolonged intense endurance training. J Appl Physiol 57:1857–1864.
+- Hickson RC, Foster C, Pollock ML, Galassi TM, Rich S (1985). Reduced training intensities and loss of aerobic power, endurance, and cardiac growth. J Appl Physiol 58:492–499.
+- Hickson RC, Rosenkoetter MA (1981). Reduced training frequencies and maintenance of increased aerobic power. Med Sci Sports Exerc 13:13–16.
+- Mujika I, Padilla S (2000). Detraining: loss of training-induced physiological and performance adaptations. Sports Med 30:79–87, 145–154.
 - Issurin VB (2010). New horizons for the methodology and physiology of training periodization. Sports Med 40:189–206.
 - Mujika I, Padilla S (2003). Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 35:1182–1187.
 - Rønnestad BR, Mujika I (2014). Optimizing strength training for running and cycling endurance performance: a review. Scand J Med Sci Sports 24:603–612.

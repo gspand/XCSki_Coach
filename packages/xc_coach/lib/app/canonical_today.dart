@@ -322,6 +322,7 @@ class CanonicalTodayService {
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
 
@@ -862,6 +863,7 @@ class CanonicalTodayService {
             lockedSpecial: lockedSpecial,
             realKnownBefore: today,
           ),
+      onHard: (t) => _hardTraceMemo[key] ??= t,
     );
     _slotMemo[key] = slots;
     // XC-WOCHE-12: each calendar week checked against the construction
@@ -960,6 +962,17 @@ class CanonicalTodayService {
       );
     }
     return null;
+  }
+
+  final Map<String, HardTrace> _hardTraceMemo = {};
+
+  /// XC-HART-2 · Die harten Einheiten der laufenden Kalenderwoche aus Sicht
+  /// des heutigen Plans: vorgesehen, vorbei, noch gelegt, und warum weniger.
+  HardTrace? hardTrace(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    slotsOf(athleteId, moment, of(athleteId, now: moment).state);
+    return _hardTraceMemo['$athleteId|${today.key}|${generation(athleteId)}'];
   }
 
   final Map<String, SeasonArc> _arcMemo = {};
@@ -1297,7 +1310,7 @@ class CanonicalTodayService {
       hard = const [];
       label = 'Regenerationswoche';
       longShare = 0;
-    } else if (state.dataCoverage.observedTrainingDays28d < entryTrainingDays &&
+    } else if (_entryWeek(monday, minutesSoFar) &&
         !phases.contains(CoachPhase.race)) {
       // Ohne Trainingsdaten ist die Belastbarkeit unbekannt: erst
       // Grundlage, harte Reize, sobald eigene Einheiten sie belegen
@@ -1436,8 +1449,41 @@ class CanonicalTodayService {
   }
 
   /// Unter so vielen bekannten Trainingstagen in 28 Tagen keine harten
-  /// Reize im Wochenplan.
+  /// Reize im Wochenplan – sofern auch die 91 Tage davor keine Belastbarkeit
+  /// zeigen ([entryHistoryDays]).
   static const entryTrainingDays = 6;
+
+  /// So viele Trainingstage in 91 Tagen zeigen die Belastbarkeit.
+  static const entryHistoryDays = 12;
+
+  /// Nach so vielen Tagen ohne Training beginnt die Woche mit Grundlage.
+  static const entryBreakDays = 14;
+
+  /// XC-EINSTIEG-1 · Einstiegswoche (keine harten Reize), aus den Tagen vor
+  /// [monday] – stabil über die ganze Woche, auch für die Prognose:
+  /// - ohne belegte Belastbarkeit: unter [entryTrainingDays] Trainingstagen
+  ///   in 28 Tagen und unter [entryHistoryDays] in 91 Tagen;
+  /// - nach einer Pause von mindestens [entryBreakDays] Tagen ohne Training.
+  /// Vorher löste jede Phase mit weniger als sechs Trainingstagen in vier
+  /// Wochen aus, auch bei Jan mit sieben Jahren Historie, der oft nur ein-
+  /// bis zweimal pro Woche trainierte: 30 % seiner Wochen ohne einen harten
+  /// Reiz. Bei reduzierter Häufigkeit erhält gerade die Intensität die
+  /// Leistung (Hickson et al. 1985; Mujika & Padilla 2000); kurze Pausen
+  /// unter zwei Wochen kosten wenig VO₂max (Mujika & Padilla 2000,
+  /// Coyle et al. 1984).
+  static bool _entryWeek(CalendarDay monday, Map<CalendarDay, int> minutes) {
+    int trainedIn(int days) {
+      var n = 0;
+      for (var k = 1; k <= days; k++) {
+        if ((minutes[monday.addDays(-k)] ?? 0) >= 20) n++;
+      }
+      return n;
+    }
+
+    if (trainedIn(entryBreakDays) == 0) return true;
+    return trainedIn(28) < entryTrainingDays &&
+        trainedIn(91) < entryHistoryDays;
+  }
 
   /// Konzept 3.3 · Schwellenlücke: kein Schwellenreiz in den letzten 21
   /// Tagen oder weniger als zwei in 28 Tagen. Dann trägt die
