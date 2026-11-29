@@ -403,7 +403,9 @@ class CanonicalTodayService {
     final projected = <NormalizedSession>[];
     final result = <CoachDay>[];
     final recent = _recentTraining(athleteId, today);
-    final realBefore = _realMinutesBefore(athleteId, today);
+    // 13 weeks: the deload rule looks at the block, the four weeks before
+    // it and whether one of the three weeks before was a deload itself.
+    final realBefore = _realMinutesBefore(athleteId, today, days: 91);
     // Training already recorded today replaces today's plan in the outlook:
     // it is in the load history, and its real minutes count for the budget.
     final doneToday = _doneToday(athleteId, today, moment);
@@ -836,6 +838,20 @@ class CanonicalTodayService {
           // A share under one short session still trains when the week
           // has room for it; the rest of the week follows the same rule.
           deloadDay = math.max(share, math.min(left, deloadSessionMinutes));
+          // XC-SKI-90 in the deload too: a snow day keeps one ski session
+          // of 90 minutes when the week has room for it; the volume drops
+          // on the other days. Before, a 240-minute snow weekend became 35
+          // min Ercolina and 45 min bike (replay with real data,
+          // 29.11.2026). Specific work is kept in reduced-load phases
+          // (Mujika & Padilla 2003, taper; Bosquet et al. 2007).
+          if (availability.hasSnow &&
+              offeredMinutes >= ModalityDoseModel.snowMinimumMinutes &&
+              left >= ModalityDoseModel.snowMinimumMinutes) {
+            deloadDay = math.max(
+              deloadDay,
+              ModalityDoseModel.snowMinimumMinutes,
+            );
+          }
         }
       }
     }
@@ -1733,7 +1749,7 @@ class CanonicalTodayService {
   volumeStatus(String athleteId, {DateTime? now}) {
     final moment = now ?? DateTime.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
-    final real = _realMinutesBefore(athleteId, today);
+    final real = _realMinutesBefore(athleteId, today, days: 91);
     final chronic = _weeklyMean(
       real,
       const [],
@@ -1839,7 +1855,7 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final needs = needEngine.evaluate(state: state);
-    final realBefore = _realMinutesBefore(athleteId, day);
+    final realBefore = _realMinutesBefore(athleteId, day, days: 91);
     final recent = _recentTraining(athleteId, day);
     final raceDate = state.goal?.raceDate;
     final raceDay = raceDate == null

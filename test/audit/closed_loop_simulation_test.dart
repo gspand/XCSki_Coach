@@ -157,6 +157,42 @@ void main() {
     expect(weekly(r).first, lessThanOrEqualTo(.7 * 490));
   });
 
+  // Jan's real weeks (replay 29.11.2026): October almost off (100, 0, 8,
+  // 22 min), then 282, 241, 347, 229 min. Build 43 started the plan with a
+  // deload week of 3 × 30 min running and then a second one. A rise after
+  // a break is the return to the earlier level, not an overload (Issurin
+  // 2010; Mujika & Padilla 2000): the plan keeps building under the
+  // progression limit, no deload in the first three weeks.
+  test('return after a break: no deload week, keeps building', () {
+    final s = simStore(
+      start: start,
+      raceInDays: 16 * 7,
+      weeklyBudget: 600,
+      availability: simAvailability(weekday: 60, weekend: 240),
+    );
+    addTearDown(s.db.dispose);
+    List<int?> week(int minutes) => [
+      for (var d = 0; d < 7; d++) d < 4 ? (minutes / 4).round() : 0,
+    ];
+    seedHistory(s, start, [
+      ...week(100), ...week(0), ...week(8), ...week(22),
+      ...week(282), ...week(241), ...week(347), ...week(229),
+    ]);
+    final r = runClosedLoop(s, start, 6 * 7);
+    show(r, 'Return after a break');
+    commonRules(r);
+    final w = weekly(r);
+    // Mean of the four weeks before: 275 min. No week of the first three
+    // drops to a deload (65 % ≈ 180 min); the first week holds the level.
+    expect(w.first, greaterThanOrEqualTo(250), reason: '$w');
+    expect(w.sublist(0, 3).every((m) => m >= 230), isTrue, reason: '$w');
+    expect(
+      r.days.take(21).where((d) => d.reason.contains('Entlastungswoche')),
+      isEmpty,
+      reason: r.report('return'),
+    );
+  });
+
   test('4 h/week athlete with a 4 h budget: holds the budget, 3:1 rhythm', () {
     final s = simStore(
       start: start,
