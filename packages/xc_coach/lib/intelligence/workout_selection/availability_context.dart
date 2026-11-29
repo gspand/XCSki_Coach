@@ -49,9 +49,16 @@ class DayAvailability {
     this.preferredModality,
     this.minuteCaps = const {},
     this.targetMinutes,
+    this.doseFollowsTarget = false,
   });
 
   final DateTime date;
+
+  /// XC-UMFANG-4: the athlete set his own weekly volume and switched the
+  /// Steigerungsgrenze off – the
+  /// coach recommends, the athlete decides. Calm sessions may then reach
+  /// [targetMinutes] even above the dose the history shows.
+  final bool doseFollowsTarget;
 
   /// Zieldauer des Tages aus Wochenbudget und Verfügbarkeit. Ein Richtwert
   /// für ruhige Einheiten, keine Pflicht: Die Dosis begrenzt weiterhin.
@@ -116,6 +123,7 @@ class DayAvailability {
     XcModality? preferredModality,
     int? targetMinutes,
     Map<XcModality, int>? minuteCaps,
+    bool? doseFollowsTarget,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -131,6 +139,7 @@ class DayAvailability {
       preferredModality: preferredModality ?? this.preferredModality,
       minuteCaps: minuteCaps ?? this.minuteCaps,
       targetMinutes: targetMinutes ?? this.targetMinutes,
+      doseFollowsTarget: doseFollowsTarget ?? this.doseFollowsTarget,
     );
   }
 
