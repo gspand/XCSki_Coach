@@ -241,6 +241,15 @@ class CoachStore {
           null => null,
         };
     final g = goalWeeklyMinutes(athlete);
+    if (g == null && _outOfReach[athlete] == true) {
+      // XC-SOLL-1: out of reach even with 20 h – every hour still lowers
+      // the forecast, so the own budget is the step, and the plan says why.
+      return (
+        minutes: own,
+        label:
+            'dein Wochenbudget, weil die Zielzeit derzeit außer Reichweite ist',
+      );
+    }
     if (g == null || (own != null && own <= g.minutes)) {
       return (minutes: own, label: null);
     }
@@ -253,7 +262,12 @@ class CoachStore {
     );
   }
 
-  final _sollMemo = <String, ({int minutes, double requiredHours, double currentHours})?>{};
+  final _sollMemo =
+      <String, ({int minutes, double requiredHours, double currentHours})?>{};
+
+  /// Per athlete: the last [goalWeeklyMinutes] found the target time out of
+  /// reach even with 20 h.
+  final _outOfReach = <String, bool>{};
 
   /// XC-SOLL-1 · Soll aus dem Ziel: the weekly minutes with which the race
   /// forecast ([goalOutlookSource], Tanda 2011 volume–performance relation
@@ -272,16 +286,20 @@ class CoachStore {
     if (_sollMemo.containsKey(key)) return _sollMemo[key];
     _sollMemo.removeWhere((k, _) => k.startsWith('$athlete|'));
     final goal = TrainingGoal.primary(
-      goals.goalsOf(athlete).where((g) => g.day == null || !g.day!.isBefore(day)),
+      goals
+          .goalsOf(athlete)
+          .where((g) => g.day == null || !g.day!.isBefore(day)),
       day,
     );
     ({int minutes, double requiredHours, double currentHours})? result;
+    _outOfReach[athlete] = false;
     if (goal?.targetSeconds != null) {
       final o = goalOutlookSource(this, athlete, now: moment)(
         goal!,
         goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
         goal.targetSeconds,
       );
+      _outOfReach[athlete] = o?.targetOutOfReach ?? false;
       final required = o?.requiredWeeklyHours;
       if (o != null && required != null) {
         final current = o.currentWeeklyHours;
