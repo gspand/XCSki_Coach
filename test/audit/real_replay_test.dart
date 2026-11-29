@@ -18,6 +18,9 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/database/platform_repository.dart';
+import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
@@ -46,11 +49,12 @@ class _Day {
 void main() {
   final dbPath = Platform.environment['XC_REPLAY_DB'];
   final athlete = Platform.environment['XC_REPLAY_ATHLETE'] ?? _own;
-  final windows = (Platform.environment['XC_REPLAY_WINDOWS'] ??
-          '2021-01-04:2022-03-27,2022-09-05:2026-11-22')
-      .split(',')
-      .map((w) => w.split(':').map(_parse).toList())
-      .toList();
+  final windows =
+      (Platform.environment['XC_REPLAY_WINDOWS'] ??
+              '2021-01-04:2022-03-27,2022-09-05:2026-11-22')
+          .split(',')
+          .map((w) => w.split(':').map(_parse).toList())
+          .toList();
 
   test(
     'replay of the real archive',
@@ -89,6 +93,16 @@ void main() {
         }
       }
 
+      // Individual HFmax for zones from the HR histogram, like the coach.
+      final hrMax =
+          PlatformRepository(src)
+              .attributeAt(
+                athleteId: athlete,
+                attribute: AthleteAttribute.maxHeartRateBpm,
+                asOfUtcUs: DateTime.now().microsecondsSinceEpoch,
+              )
+              ?.round() ??
+          190;
       final out = StringBuffer('# Replay $athlete\n\n');
       out.writeln(
         'Sessions eligible for the coach: ${sessions.length} '
@@ -104,6 +118,7 @@ void main() {
           dayKeys: dayKeys,
           otherKeys: otherKeys,
           hrvOf: hrvOf,
+          hrMax: hrMax,
           from: from,
           to: to,
         );
@@ -126,11 +141,16 @@ List<_Day> _replay({
   required Map<CalendarDay, List<(String, String)>> dayKeys,
   required List<(String, String)> otherKeys,
   required Map<CalendarDay, double> hrvOf,
+  required int hrMax,
   required CalendarDay from,
   required CalendarDay to,
 }) {
   final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
-  final startUs = DateTime(from.year, from.month, from.day).microsecondsSinceEpoch;
+  final startUs = DateTime(
+    from.year,
+    from.month,
+    from.day,
+  ).microsecondsSinceEpoch;
   for (final (k, v) in otherKeys) {
     s.platform.setAppState(key: k, value: v, nowUtcUs: startUs);
   }
@@ -167,7 +187,8 @@ List<_Day> _replay({
   for (var d = from; !to.isBefore(d); d = d.addDays(1)) {
     final morning = DateTime(d.year, d.month, d.day, 7, 30);
     final dayStartUs = DateTime(d.year, d.month, d.day).microsecondsSinceEpoch;
-    while (next < sessions.length && sessions[next].startedAtUtcUs < dayStartUs) {
+    while (next < sessions.length &&
+        sessions[next].startedAtUtcUs < dayStartUs) {
       try {
         s.storage.saveNormalizedSession(
           sessions[next],
@@ -191,7 +212,8 @@ List<_Day> _replay({
       ..coachIntense = c.isIntense
       ..coachTitle = c.title
       ..coachRule = _rule(c.reason)
-      ..recovery = c.objectiveRecovery?.status ?? ObjectiveRecoveryStatus.unknown
+      ..recovery =
+          c.objectiveRecovery?.status ?? ObjectiveRecoveryStatus.unknown
       ..hrv = hrvOf[d];
     r.actualMinutes = 0;
   }
@@ -202,7 +224,16 @@ List<_Day> _replay({
     if (r == null) continue;
     r.actualMinutes += x.movingTimeSeconds ~/ 60;
     r.actualSports.add(x.modality.key);
-    final z = x.internalMetrics.timeInHrZonesSeconds;
+    // Provider zones, else from the HR histogram of the stream: most of
+    // the archive (Garmin history, Strava) has no provider zones, and
+    // counting only those found no real hard day in five years.
+    final provider = x.internalMetrics.timeInHrZonesSeconds;
+    final z = provider.isNotEmpty
+        ? provider
+        : heartRateZonesFromStreamFeatures(
+            x.rawMetadata[normalizedStreamFeaturesKey],
+            maxHeartRateBpm: hrMax,
+          );
     r.actualHardSeconds += (z['z4'] ?? 0) + (z['z5'] ?? 0);
     r.actualZ12 += (z['z1'] ?? 0) + (z['z2'] ?? 0);
     r.actualZ3 += z['z3'] ?? 0;
@@ -232,13 +263,18 @@ String _report(
   ];
   int sum(List<_Day> w, int Function(_Day) f) => w.fold(0, (a, d) => a + f(d));
 
-  b.writeln('| KW ab | echt min | echt hart | echt Tage | Coach min | Coach hart | Coach Tage | Rampe echt |');
+  b.writeln(
+    '| KW ab | echt min | echt hart | echt Tage | Coach min | Coach hart | Coach Tage | Rampe echt |',
+  );
   b.writeln('|---|---|---|---|---|---|---|---|');
   final actual = [for (final w in weeks) sum(w, (d) => d.actualMinutes)];
   final coach = [for (final w in weeks) sum(w, (d) => d.coachMinutes)];
   for (var i = 0; i < weeks.length; i++) {
     final w = weeks[i];
-    final prev = [for (var k = i - 4; k < i; k++) if (k >= 0) actual[k]];
+    final prev = [
+      for (var k = i - 4; k < i; k++)
+        if (k >= 0) actual[k],
+    ];
     final ramp = prev.length == 4 && prev.reduce((a, c) => a + c) > 0
         ? (actual[i] / (prev.reduce((a, c) => a + c) / 4)).toStringAsFixed(2)
         : '–';
@@ -265,7 +301,9 @@ String _report(
     '- Harte Tage/Woche echt Ø ${mean([for (final w in weeks) w.where((d) => d.actualIntense).length]).toStringAsFixed(2)}, '
     'Coach Ø ${mean([for (final w in weeks) w.where((d) => d.coachIntense).length]).toStringAsFixed(2)}',
   );
-  final z12 = sum(days, (d) => d.actualZ12), z3 = sum(days, (d) => d.actualZ3), z45 = sum(days, (d) => d.actualZ45);
+  final z12 = sum(days, (d) => d.actualZ12),
+      z3 = sum(days, (d) => d.actualZ3),
+      z45 = sum(days, (d) => d.actualZ45);
   final zt = z12 + z3 + z45;
   if (zt > 0) {
     b.writeln(
@@ -276,7 +314,8 @@ String _report(
   // Rule checks on what was actually done.
   var rampOver = 0, rampUnder = 0;
   for (var i = 4; i < n; i++) {
-    final c = (actual[i - 4] + actual[i - 3] + actual[i - 2] + actual[i - 1]) / 4;
+    final c =
+        (actual[i - 4] + actual[i - 3] + actual[i - 2] + actual[i - 1]) / 4;
     if (c > 0 && actual[i] > 1.3 * c + 15) rampOver++;
     if (c > 0 && actual[i] < 0.8 * c) rampUnder++;
   }
@@ -285,13 +324,20 @@ String _report(
     run = days[i].actualTrained ? run + 1 : 0;
     streakMax = math.max(streakMax, run);
     if (days[i].actualIntense) {
-      final w = [for (var k = math.max(0, i - 6); k < i; k++) if (days[k].actualIntense) k];
+      final w = [
+        for (var k = math.max(0, i - 6); k < i; k++)
+          if (days[k].actualIntense) k,
+      ];
       if (w.length >= 2) threeHard++;
       if (w.any((k) => i - k <= 2)) closeHard++;
     }
   }
-  b.writeln('- Echte Wochen über 1,3 × Vierwochenschnitt: $rampOver von ${n - 4}; Wochen unter 0,8 × (Entlastung oder Pause): $rampUnder');
-  b.writeln('- Echte längste Serie Trainingstage: $streakMax; harte Tage mit ≥ 2 weiteren in 7 Tagen: $threeHard; harte Tage mit < 2 lockeren Tagen Abstand: $closeHard');
+  b.writeln(
+    '- Echte Wochen über 1,3 × Vierwochenschnitt: $rampOver von ${n - 4}; Wochen unter 0,8 × (Entlastung oder Pause): $rampUnder',
+  );
+  b.writeln(
+    '- Echte längste Serie Trainingstage: $streakMax; harte Tage mit ≥ 2 weiteren in 7 Tagen: $threeHard; harte Tage mit < 2 lockeren Tagen Abstand: $closeHard',
+  );
 
   // Agreement day by day.
   var both = 0, coachOnly = 0, actualOnly = 0;
@@ -300,12 +346,17 @@ String _report(
     if (d.coachIntense && !d.actualIntense) coachOnly++;
     if (!d.coachIntense && d.actualIntense) actualOnly++;
   }
-  b.writeln('- Harte Tage: beide $both, nur Coach $coachOnly, nur echt $actualOnly');
+  b.writeln(
+    '- Harte Tage: beide $both, nur Coach $coachOnly, nur echt $actualOnly',
+  );
   final rules = <String, int>{};
   for (final d in days) {
-    if (d.coachRule.isNotEmpty) rules[d.coachRule] = (rules[d.coachRule] ?? 0) + 1;
+    if (d.coachRule.isNotEmpty)
+      rules[d.coachRule] = (rules[d.coachRule] ?? 0) + 1;
   }
-  b.writeln('- Regeln in den Coach-Begründungen: ${rules.entries.map((e) => '${e.key} ${e.value}').join(', ')}');
+  b.writeln(
+    '- Regeln in den Coach-Begründungen: ${rules.entries.map((e) => '${e.key} ${e.value}').join(', ')}',
+  );
 
   // XC-ERHOLUNG-2: does the coach's flag see something? Next-morning HRV
   // (ln, z against the 28 nights before) after hard days, split by the
@@ -314,7 +365,9 @@ String _report(
   for (final d in days) {
     status[d.recovery] = (status[d.recovery] ?? 0) + 1;
   }
-  b.writeln('- Erholungsstatus morgens: ${status.entries.map((e) => '${e.key.name} ${e.value}').join(', ')}');
+  b.writeln(
+    '- Erholungsstatus morgens: ${status.entries.map((e) => '${e.key.name} ${e.value}').join(', ')}',
+  );
   double? zOf(CalendarDay d) {
     final v = hrvOf[d];
     if (v == null) return null;
@@ -324,7 +377,10 @@ String _report(
     ];
     if (base.length < 14) return null;
     final m = base.reduce((a, c) => a + c) / base.length;
-    final sd = math.sqrt(base.map((x) => (x - m) * (x - m)).reduce((a, c) => a + c) / (base.length - 1));
+    final sd = math.sqrt(
+      base.map((x) => (x - m) * (x - m)).reduce((a, c) => a + c) /
+          (base.length - 1),
+    );
     return sd <= 0 ? null : (math.log(v) - m) / sd;
   }
 
@@ -335,10 +391,41 @@ String _report(
   }
 
   final hard = days.where((d) => d.actualIntense);
-  b.writeln(line('Echte harte Tage, Morgenstatus normal', hard.where((d) => d.recovery == ObjectiveRecoveryStatus.normal)));
-  b.writeln(line('Echte harte Tage, Morgenstatus belastet/deutlich', hard.where((d) => d.recovery == ObjectiveRecoveryStatus.strained || d.recovery == ObjectiveRecoveryStatus.severe)));
-  b.writeln(line('Echte lockere/freie Tage, Morgenstatus belastet/deutlich', days.where((d) => !d.actualIntense && (d.recovery == ObjectiveRecoveryStatus.strained || d.recovery == ObjectiveRecoveryStatus.severe))));
-  b.writeln(line('Echte lockere/freie Tage, Morgenstatus normal', days.where((d) => !d.actualIntense && d.recovery == ObjectiveRecoveryStatus.normal)));
+  b.writeln(
+    line(
+      'Echte harte Tage, Morgenstatus normal',
+      hard.where((d) => d.recovery == ObjectiveRecoveryStatus.normal),
+    ),
+  );
+  b.writeln(
+    line(
+      'Echte harte Tage, Morgenstatus belastet/deutlich',
+      hard.where(
+        (d) =>
+            d.recovery == ObjectiveRecoveryStatus.strained ||
+            d.recovery == ObjectiveRecoveryStatus.severe,
+      ),
+    ),
+  );
+  b.writeln(
+    line(
+      'Echte lockere/freie Tage, Morgenstatus belastet/deutlich',
+      days.where(
+        (d) =>
+            !d.actualIntense &&
+            (d.recovery == ObjectiveRecoveryStatus.strained ||
+                d.recovery == ObjectiveRecoveryStatus.severe),
+      ),
+    ),
+  );
+  b.writeln(
+    line(
+      'Echte lockere/freie Tage, Morgenstatus normal',
+      days.where(
+        (d) => !d.actualIntense && d.recovery == ObjectiveRecoveryStatus.normal,
+      ),
+    ),
+  );
   return b.toString();
 }
 

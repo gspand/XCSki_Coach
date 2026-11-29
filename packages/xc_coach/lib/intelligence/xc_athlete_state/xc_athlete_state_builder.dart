@@ -224,7 +224,8 @@ class XCAthleteStateBuilder {
   /// Physiologie für die Reizklassifikation, wie sie [buildState] verwendet;
   /// `individualMaxHr` gibt an, ob eine persönliche HFmax vorliegt (ohne sie
   /// werden HF-Reize nicht klassifiziert).
-  ({AthletePhysiology physiology, bool individualMaxHr}) classificationPhysiology({
+  ({AthletePhysiology physiology, bool individualMaxHr})
+  classificationPhysiology({
     required AthletePhysiologyState profile,
     required List<DiagnosticReference> diagnostics,
     required DateTime asOf,
@@ -1433,8 +1434,15 @@ class XCAthleteStateBuilder {
         key: 'highest_observed_heart_rate',
         label: 'Höchste aufgezeichnete Herzfrequenz',
         unit: 'bpm',
-        valueOf: (session) =>
-            session.internalMetrics.peakHeartRateBpm?.toDouble(),
+        // Above 220 bpm a recorded peak is a sensor artefact (chest-strap
+        // contact, optical cadence lock), not a heart rate: the real
+        // archive showed 254 bpm against a stored HFmax of 196.
+        valueOf: (session) {
+          final peak = session.internalMetrics.peakHeartRateBpm;
+          return peak == null || peak > plausiblePeakHeartRateBpm
+              ? null
+              : peak.toDouble();
+        },
         caveat:
             'Beobachteter Trainingswert; kein Ersatz für eine dokumentierte HFmax-Diagnostik.',
       ),

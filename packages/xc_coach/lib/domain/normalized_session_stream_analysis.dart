@@ -159,8 +159,13 @@ Map<String, dynamic> buildNormalizedStreamFeatures(
   return features;
 }
 
+/// Above this a recorded heart rate is a sensor artefact, not a heart rate
+/// (HFmax over 220 bpm is not described in adults; Tanaka et al. 2001).
+const plausiblePeakHeartRateBpm = 220;
+
 /// Reconstructs the exact zone totals for the athlete's current HRmax from
-/// the compact per-BPM histogram.
+/// the compact per-BPM histogram. Seconds above [plausiblePeakHeartRateBpm]
+/// are artefacts and count in no zone.
 Map<String, int> heartRateZonesFromStreamFeatures(
   dynamic rawFeatures, {
   required int? maxHeartRateBpm,
@@ -178,6 +183,7 @@ Map<String, int> heartRateZonesFromStreamFeatures(
     if (heartRate == null ||
         !heartRate.isFinite ||
         heartRate <= 0 ||
+        heartRate > plausiblePeakHeartRateBpm ||
         seconds == null ||
         seconds <= 0) {
       continue;

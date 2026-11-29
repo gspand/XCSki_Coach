@@ -167,7 +167,7 @@ Ein Plan ist erst gut, wenn er im geschlossenen Kreis gut bleibt. Drei Ebenen:
    - Schwellenlücke: in einem Schwellenblock mindestens 1 Schwelleneinheit pro Woche;
    - Kraft 2 × pro Woche in der Grundlagenphase;
    - Taper ≤ 60 % Umfang, Intensität bleibt; Regeneration nach dem Rennen ≤ 45 min.
-3. **Replay mit echten Daten** auf Jans Mac (`test/audit/real_replay_test.dart`, `real_week_diagnosis_test.dart`): Jans Archiv 2019–2026 und Karinas Daten, offen (was hätte der Coach an jedem Tag der Saison geplant?) und für die kommende Woche. Ergebnisse nur als Kennzahlen, Rohdaten bleiben auf dem Mac.
+3. **Replay mit echten Daten** (Ergebnis: `docs/VALIDIERUNG.md`) auf Jans Mac (`test/audit/real_replay_test.dart`, `real_week_diagnosis_test.dart`): Jans Archiv 2019–2026 und Karinas Daten, offen (was hätte der Coach an jedem Tag der Saison geplant?) und für die kommende Woche. Ergebnisse nur als Kennzahlen, Rohdaten bleiben auf dem Mac.
 
 ## 6. Erlebnis und Gestaltung
 
