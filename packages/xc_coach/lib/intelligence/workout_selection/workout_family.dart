@@ -1024,6 +1024,22 @@ class WorkoutFamily {
       affectedSystems: {TrainedSystem.lowerBody, TrainedSystem.systemic},
       description: 'Gelenkschonendes kardiovaskuläres Basistraining.',
       allowedVariants: [
+        // Audit 29.11.2026: a short easy ride for days the running limit
+        // (XC-UMFANG-LAUF) has used up and only 45–55 min are left.
+        WorkoutVariant(
+          id: '45m',
+          name: 'Rad Grundlagenausdauer (45 min)',
+          totalDurationMinutes: 45,
+          warmupMinutes: 10,
+          workMinutes: 30,
+          cooldownMinutes: 5,
+          structureDescription:
+              '10 min locker einrollen, 30 min gleichmäßig im Z2-Bereich bei '
+              '85–95 U/min (du kannst ganze Sätze sprechen), 5 min ganz '
+              'locker ausrollen.',
+          terrainGuidance:
+              'Flache Strecke oder Rolle; gleichmäßiger Krafteinsatz ohne lange Tretpausen.',
+        ),
         WorkoutVariant(
           id: '60m',
           name: 'Rad Grundlagenausdauer (60 min)',

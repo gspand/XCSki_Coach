@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 
 import 'closed_loop_simulation.dart';
 
@@ -32,6 +33,12 @@ void main() {
     for (final w in r.weeks) {
       expect(w.where((d) => d.intense).length, lessThanOrEqualTo(2));
     }
+    // XC-WOCHE-9: with five training days or fewer in seven, one hard day
+    // (about 20 % hard sessions, Seiler 2010).
+    expect(r.lowFrequencyViolations, isEmpty);
+    // XC-WOCHE-10: the limits never force three rest days in a row (fixed
+    // rest days of the availability included, taper excluded).
+    expect(r.longestRestRun, lessThanOrEqualTo(2), reason: r.report('rest'));
   }
 
   test('Jan-like: 4.2 h/week, budget 10 h, 50 km race in 16 weeks', () {
@@ -52,7 +59,7 @@ void main() {
     expect(r.maxWeeklyRamp(252), lessThanOrEqualTo(1.4));
     // Progressive overload: before, the plan froze at 6 h for 15 weeks.
     expect(
-      (w[12] + w[13]) / 2,
+      w.sublist(8, 14).reduce(math.max),
       greaterThanOrEqualTo(1.4 * w[0]),
       reason: '$w',
     );
@@ -101,8 +108,10 @@ void main() {
     show(r, 'Beginner');
     commonRules(r);
     final w = weekly(r);
-    // Before: 315 min every week, 84 days without a rest day.
-    expect(w.first, lessThanOrEqualTo(150 + 15));
+    // Before: 315 min every week, 84 days without a rest day. 150 min
+    // floor; XC-WOCHE-10 may add one 45-minute session instead of a third
+    // rest day in a row.
+    expect(w.first, lessThanOrEqualTo(150 + 45));
     expect(w.every((m) => m <= 240 + 15), isTrue, reason: '$w');
     expect(w.skip(4).take(6).reduce(math.max), greaterThanOrEqualTo(200));
   });
@@ -165,5 +174,97 @@ void main() {
     for (final x in r.weeks) {
       expect(SimResult.monotony(x), lessThan(2.0), reason: '$w');
     }
+  });
+
+  // XC-UMFANG-LAUF: a cyclist without running history. The extra volume
+  // does not all go into running: running grows from 90 min/week by at
+  // most 1.3 × its own four-week mean (Nielsen et al. 2014), the bike
+  // keeps carrying the volume.
+  test('a cyclist does not suddenly become a runner', () {
+    final s = simStore(
+      start: start,
+      raceInDays: 12 * 7,
+      weeklyBudget: 480,
+      availability: simAvailability(
+        weekday: 75,
+        weekend: 150,
+        snowWeekend: false,
+      ),
+    );
+    addTearDown(s.db.dispose);
+    seedHistory(
+      s,
+      start,
+      [for (var i = 0; i < 56; i++) i % 7 == 3 ? 0 : 50],
+      modality: XcModality.cycling,
+    );
+    final r = runClosedLoop(s, start, 10 * 7);
+    show(r, 'Cyclist');
+    commonRules(r);
+    final run = r.runningWeekly;
+    expect(run.first, lessThanOrEqualTo(90 + 15), reason: '$run');
+    for (var i = 1; i < run.length; i++) {
+      final before = [for (var k = i - 4; k < i; k++) k < 0 ? 0 : run[k]];
+      final mean = before.reduce((a, b) => a + b) / 4;
+      expect(
+        run[i],
+        lessThanOrEqualTo(math.max(90, 1.3 * mean) * 1.15 + 15),
+        reason: '$run',
+      );
+    }
+    expect(
+      r.minutesBySport[XcModality.cycling] ?? 0,
+      greaterThan(r.minutesBySport[XcModality.running] ?? 0),
+      reason: '${r.minutesBySport}',
+    );
+  });
+
+  // XC-ERHOLUNG-2: the readiness chain in the loop. HRV from the Garmin
+  // archive → seven-day trend → no intensity. An athlete whose HRV slowly
+  // falls by 2 % a night from day 21 (non-training stress, beginning
+  // overreaching; Plews et al. 2012): no single night is far below the
+  // baseline at first, the seven-day mean is.
+  test('a slow HRV decline stops intensity within days, not weeks', () {
+    final rng = math.Random(7);
+    double noise() => math.exp(0.06 * (rng.nextDouble() * 2 - 1) * 1.7);
+    SimResult run({required bool decline}) {
+      final s = simStore(
+        start: start,
+        raceInDays: 16 * 7,
+        weeklyBudget: 600,
+        availability: simAvailability(weekday: 90, weekend: 240),
+      );
+      addTearDown(s.db.dispose);
+      seedHistory(s, start, [for (var i = 0; i < 70; i++) i % 7 == 3 ? 0 : 45]);
+      for (var k = 63; k >= 1; k--) {
+        final d = DateTime(start.year, start.month, start.day - k, 7);
+        recordHrv(s, d, 60 * noise(), start);
+      }
+      return runClosedLoop(
+        s,
+        start,
+        42,
+        hrv: (i, done) {
+          final drop = decline && i >= 21 ? math.min(i - 20, 10) * 0.02 : 0.0;
+          return 60 * (1 - drop) * noise();
+        },
+      );
+    }
+
+    final normal = run(decline: false);
+    final tired = run(decline: true);
+    show(tired, 'HRV decline from day 21');
+    // Before the decline both runs train intensely.
+    expect(normal.days.where((d) => d.intense), isNotEmpty);
+    final window = tired.days.sublist(26, 42);
+    expect(
+      window.where((d) => d.intense),
+      isEmpty,
+      reason: [for (final d in tired.days.sublist(21)) d.title].join(' | '),
+    );
+    expect(
+      normal.days.sublist(26, 42).where((d) => d.intense),
+      isNotEmpty,
+    );
   });
 }

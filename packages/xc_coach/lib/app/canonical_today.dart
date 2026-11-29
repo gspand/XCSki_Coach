@@ -542,7 +542,11 @@ class CanonicalTodayService {
         continue;
       }
       final availability = limits.availability;
-      final progressionNote = limits.limitNote;
+      final progressionNote = limits.limitNote ??
+          (limits.info == null
+              ? null
+              : 'Wochenplanung: ${limits.info} Der Anteil dieses Tages ist zu '
+                    'kurz für eine sinnvolle Einheit.');
       // Diagnostik einplanen: Solange die Schwelle der Zieldisziplin
       // unbekannt ist, ein Feldstufentest am ersten geeigneten Schneetag.
       if (!assessmentPlanned) {
@@ -632,7 +636,16 @@ class CanonicalTodayService {
         );
         continue;
       }
-      result.add(CoachDay(day: day, phase: phase, decision: decision));
+      result.add(
+        CoachDay(
+          day: day,
+          phase: phase,
+          decision: decision,
+          note: limits.info == null || decision.prescribedWorkout == null
+              ? null
+              : '${decision.coachingReason} ${limits.info}',
+        ),
+      );
       if (decision.prescribedWorkout case final p?) {
         projected.add(_projectedSession(athleteId, day, p));
       }
@@ -656,7 +669,12 @@ class CanonicalTodayService {
   ///
   /// [planned]: die Tage des Plans vor [day] ab heute; [recent]: echte Tage
   /// vor heute, jüngster zuerst.
-  ({DayAvailability availability, String? restNote, String? limitNote})
+  ({
+    DayAvailability availability,
+    String? restNote,
+    String? limitNote,
+    String? info,
+  })
   _limitDay({
     required String athleteId,
     required CalendarDay day,
@@ -768,7 +786,7 @@ class CanonicalTodayService {
     // it up, and the deload began with four rest days (audit 29.11.2026).
     final deloadBinds =
         deload != null && !progressionBinds && budget == deloadBudget;
-    final left = budget == null
+    var left = budget == null
         ? null
         : budget -
               reserved -
@@ -787,6 +805,7 @@ class CanonicalTodayService {
     // A ski day of a holiday (XC-TAG-1) has its time kept free and is not
     // paced.
     int? paced;
+    int? deloadDay;
     if (budget != null && !_skiException(athleteId, day)) {
       final weekly = goalRepository.availabilityOf(athleteId);
       double weight(CalendarDay d) =>
@@ -800,6 +819,24 @@ class CanonicalTodayService {
         paced =
             (spreadFactor * budget * three / total).round() -
             spentSince(day.addDays(-2));
+      }
+      // The deload week is a calendar week: what is left of it is shared
+      // by the days up to Sunday. Before, its first days took the budget
+      // and the week ended with three or four rest days in a row (audit
+      // 29.11.2026). Frequency is kept and only the volume drops, as in
+      // the taper (Bosquet et al. 2007).
+      if (deloadBinds && left != null) {
+        final monday = DeloadWeek.mondayOf(day);
+        final ahead = [
+          for (var d = day; monday.daysUntil(d) < 7; d = d.addDays(1))
+            weight(d),
+        ].fold(0.0, (a, b) => a + b);
+        if (ahead > 0) {
+          final share = (left * weight(day) / ahead).round();
+          // A share under one short session still trains when the week
+          // has room for it; the rest of the week follows the same rule.
+          deloadDay = math.max(share, math.min(left, deloadSessionMinutes));
+        }
       }
     }
     // The taper week as a whole: since the taper began, at most its share
@@ -819,11 +856,43 @@ class CanonicalTodayService {
     if (paced != null && paced >= 20) {
       minutes = math.min(minutes, paced + tolerance);
     }
+    if (deloadDay != null && deloadDay >= 20) {
+      minutes = math.min(minutes, deloadDay);
+    }
     // Intensity stays in the taper (Bosquet et al. 2007): a hard session
     // keeps the time its structure needs; calm sessions follow the smaller
     // target of the day.
     if (taperLeft != null && taperLeft >= 20 && (left == null || left >= 20)) {
       minutes = math.max(minutes, math.min(offeredMinutes, taperHardMinutes));
+    }
+    // XC-WOCHE-10: no third rest day in a row forced only by the weekly
+    // limits. Rolling windows with uneven days (short weekdays, long
+    // weekend) otherwise ended in three or four rest days midweek (audit
+    // 29.11.2026). One short easy session keeps the frequency; it may
+    // exceed the limit by its 45 minutes (the shortest easy run or ride). Not in the taper or after the
+    // race, where the reduction is the point. Trainingspraxis: three days
+    // off cost little fitness (Mujika & Padilla 2000), but split the week.
+    int minutesOn(CalendarDay d) {
+      if (!d.isBefore(today)) {
+        return planned.where((p) => p.day == d).fold(0, (a, p) => a + counted(p));
+      }
+      final k = d.daysUntil(today) - 1;
+      return k < recent.length ? recent[k].minutes : (realBefore[d] ?? 0);
+    }
+
+    final limitedOnly =
+        phase != CoachPhase.taper &&
+        phase != CoachPhase.recovery &&
+        offeredMinutes >= restBreakMinutes &&
+        minutesOn(day.addDays(-1)) < 20 &&
+        minutesOn(day.addDays(-2)) < 20 &&
+        ((left != null && left < 20) ||
+            (paced != null && paced < 20) ||
+            minutes < 20);
+    if (limitedOnly) {
+      minutes = math.max(minutes, restBreakMinutes);
+      left = left == null ? null : math.max(left, restBreakMinutes);
+      paced = paced == null ? null : math.max(paced, restBreakMinutes);
     }
     if (minutes < offeredMinutes) {
       minutes = math.max(20, minutes);
@@ -841,10 +910,63 @@ class CanonicalTodayService {
         minuteCaps: availability.minuteCaps,
       );
     }
+    // XC-UMFANG-LAUF: running grows like a running programme, not with the
+    // total. Bone and tendon adapt slower than the heart; novice runners
+    // who raised their running by more than 30 % got injured more often
+    // (Nielsen et al. 2014, doi:10.2519/jospt.2014.5164). Without this the
+    // whole progression went into running and cycling was never chosen
+    // (audit 29.11.2026). The rest of the day stays for bike, Ercolina or
+    // ski. Only when the day offers another sport: for someone who only
+    // runs, running is the total and XC-UMFANG-2 already limits it.
+    final runningAlternative = availability.allowedModalities.any(
+      (m) => m != XcModality.running && m != XcModality.strength &&
+          m != XcModality.other && m != XcModality.unknown,
+    );
+    if (rules.volume.autoRampUp && runningAlternative) {
+      final running = _realMinutesBefore(
+        athleteId,
+        today,
+        only: const {XcModality.running},
+      );
+      int runOf(CoachDay d) =>
+          d.prescription?.modality == XcModality.running ? counted(d) : 0;
+      final runCap = math.max(
+        runningFloorMinutes,
+        (progressionFactor *
+                _weeklyMean(
+                  running,
+                  planned,
+                  runOf,
+                  today,
+                  day.addDays(-34),
+                  day.addDays(-6),
+                ))
+            .round(),
+      );
+      var runSpent = 0;
+      for (final d in planned) {
+        if (!d.day.isBefore(day.addDays(-6)) && d.day.isBefore(day)) {
+          runSpent += runOf(d);
+        }
+      }
+      for (final e in running.entries) {
+        if (!e.key.isBefore(day.addDays(-6)) && e.key.isBefore(today)) {
+          runSpent += e.value;
+        }
+      }
+      final runLeft = math.max(0, runCap - runSpent + 15);
+      final existing = availability.minuteCaps[XcModality.running];
+      if (existing == null || runLeft < existing) {
+        availability = availability.copyWith(
+          minuteCaps: {...availability.minuteCaps, XcModality.running: runLeft},
+        );
+      }
+    }
     final factorText = progressionFactor.toString().replaceAll('.', ',');
     if (left != null && left < 20) {
       return (
         availability: availability,
+        info: null,
         limitNote: null,
         restNote: progressionBinds
             ? 'Wochenplanung: Das Wochenbudget ist durch die Steigerungsgrenze '
@@ -860,6 +982,7 @@ class CanonicalTodayService {
     if (taperLeft != null && taperLeft < 20) {
       return (
         availability: availability,
+        info: null,
         limitNote: null,
         restNote:
             'Tapering: In den letzten $taperDays Tagen vor dem Wettkampf '
@@ -871,6 +994,7 @@ class CanonicalTodayService {
     if (paced != null && paced < 20) {
       return (
         availability: availability,
+        info: null,
         limitNote: null,
         restNote:
             'Wochenplanung: ${progressionBinds ? 'Die Steigerungsgrenze von $budget min (höchstens $factorText × dein Wochenschnitt der letzten vier Wochen)' : deloadBinds ? 'Die Entlastungswoche mit $budget min' : 'Das Wochenbudget von $budget min'} '
@@ -911,13 +1035,24 @@ class CanonicalTodayService {
     if (_trainingStreak(planned, recent) >= 6 && !tomorrowFree) {
       return (
         availability: availability,
+        info: null,
         limitNote: limitNote,
         restNote:
             'Wochenplanung: Nach sechs Trainingstagen am Stück folgt ein '
             'Ruhetag. Anpassung entsteht in der Erholung.',
       );
     }
-    return (availability: availability, limitNote: limitNote, restNote: null);
+    // A shortened deload day says why (Issurin 2010: the reduction is
+    // planned, not a missing session).
+    final info = deloadBinds && minutes < offeredMinutes
+        ? deload.reason
+        : null;
+    return (
+      availability: availability,
+      limitNote: limitNote,
+      restNote: null,
+      info: info,
+    );
   }
 
   /// Taper: die letzten [taperDays] Tage vor dem Wettkampf mit
@@ -934,6 +1069,12 @@ class CanonicalTodayService {
   /// Three days in a row take at most this multiple of their share of the
   /// weekly budget.
   static const spreadFactor = 1.5;
+
+  /// XC-WOCHE-10: the short easy session that breaks a third rest day.
+  static const restBreakMinutes = 45;
+
+  /// A deload day with too small a share still gets one short session.
+  static const deloadSessionMinutes = 30;
   static const taperFactor = 0.55;
 
   /// Wochenschnitt der Minuten in [from, to): echte vor heute, ab heute
@@ -1258,6 +1399,7 @@ class CanonicalTodayService {
           real: realIntense,
           response: response,
         ) ??
+        _lowFrequencyBlock(before, day, realIntense.keys, realMinutes) ??
         _learnedLongBlock(
           response,
           day,
@@ -1269,6 +1411,49 @@ class CanonicalTodayService {
           },
         );
   }
+
+  /// XC-WOCHE-9: With few training days the second hard session of the
+  /// week goes. Polarised programmes put about 20 % of the sessions (Seiler
+  /// & Kjerland 2006, doi:10.1111/j.1600-0838.2004.00418.x; Seiler 2010,
+  /// doi:10.1123/ijspp.5.3.276) – up to two of six in the best-performing
+  /// group of Stöggl & Sperlich 2014 (doi:10.3389/fphys.2014.00033). Two
+  /// of four or five sessions is 40–50 %: the easy base that carries the
+  /// volume shrinks to two or three sessions. At most [lowFrequencyDays]
+  /// training days in the window (the six days before and this one) keep
+  /// one hard session in seven days.
+  static String? _lowFrequencyBlock(
+    List<CoachDay> before,
+    CalendarDay day,
+    Iterable<CalendarDay> realIntense,
+    Map<CalendarDay, int> realMinutes,
+  ) {
+    bool inWindow(CalendarDay d) {
+      final gap = d.daysUntil(day);
+      return gap >= 1 && gap <= 6;
+    }
+
+    final trainingDays = <CalendarDay>{
+      for (final d in before)
+        if (inWindow(d.day) && d.minutes >= 20) d.day,
+      for (final e in realMinutes.entries)
+        if (inWindow(e.key) && e.value >= 20) e.key,
+    };
+    if (trainingDays.length + 1 > lowFrequencyDays) return null;
+    final hard = {
+      for (final d in before)
+        if (d.isIntense && inWindow(d.day)) d.day,
+      for (final d in realIntense)
+        if (inWindow(d)) d,
+    };
+    if (hard.isEmpty) return null;
+    return 'Wochenplanung: Bei ${trainingDays.length + 1} Trainingstagen in '
+        'sieben ist eine intensive Einheit genug – die lockeren Einheiten '
+        'tragen den Umfang (polarisiert etwa 20 % harte Einheiten, Seiler '
+        '2010).';
+  }
+
+  /// Up to this many training days in seven: one hard session.
+  static const lowFrequencyDays = 5;
 
   /// XC-REAKTION-1: Belasten lange Tage den Athleten nachweislich bis zum
   /// nächsten Morgen, folgt auf einen langen Tag kein intensiver Reiz.
@@ -1469,8 +1654,18 @@ class CanonicalTodayService {
   /// 2020 (https://doi.org/10.1123/ijspp.2019-0864) betonen, dass es keinen
   /// validierten universellen Grenzwert gibt. Untergrenze 150 min/Woche
   /// (WHO 2020, https://doi.org/10.1136/bjsports-2020-102955).
+  ///
+  /// Uncoupled (audit 29.11.2026): the four weeks *before* the seven-day
+  /// window, not the 28 days up to the day. Coupled, the window is part of
+  /// its own reference and a «1.3» allowed about 1.4 against the weeks
+  /// before (Lolli et al. 2019, doi:10.1136/bjsports-2017-098110; Windt &
+  /// Gabbett 2018, doi:10.1136/bjsports-2017-098925).
   static const progressionFactor = 1.3;
   static const progressionFloorMinutes = 150;
+
+  /// XC-UMFANG-LAUF: running in seven days at most 1.3 × its own four-week
+  /// mean, at least 90 min (three easy 30-minute runs).
+  static const runningFloorMinutes = 90;
 
   /// Die Grenze braucht eine belastbare Historie: mindestens 21 der letzten
   /// 28 Tage bekannt (Training, bestätigte oder laut Uhr trainingsfreie
@@ -1493,8 +1688,8 @@ class CanonicalTodayService {
               planned,
               counted,
               today,
-              day.addDays(-28),
-              day,
+              day.addDays(-34),
+              day.addDays(-6),
             ))
         .round(),
   );
@@ -1506,6 +1701,7 @@ class CanonicalTodayService {
     String athleteId,
     CalendarDay today, {
     int days = 56,
+    Set<XcModality>? only,
   }) {
     final from = today.addDays(-days);
     final sessions = trainingSessions(
@@ -1524,6 +1720,7 @@ class CanonicalTodayService {
     );
     final minutes = <CalendarDay, int>{};
     for (final s in sessions) {
+      if (only != null && !only.contains(s.modality)) continue;
       final d = CalendarDay.ofLocal(s.startedAtLocal);
       minutes[d] = (minutes[d] ?? 0) + s.movingTimeSeconds ~/ 60;
     }
@@ -1548,7 +1745,15 @@ class CanonicalTodayService {
     final known = _historyKnown(of(athleteId, now: moment).state);
     final volume = personalRulesOf(athleteId).volume;
     final cap = volume.autoRampUp
-        ? _progressionCap(real, const [], (d) => d.minutes, today, today)
+        // The window of the next seven days (today to today + 6); its
+        // reference are the four weeks before today.
+        ? _progressionCap(
+            real,
+            const [],
+            (d) => d.minutes,
+            today,
+            today.addDays(6),
+          )
         : null;
     final userBudget = weeklyBudgetOf?.call(athleteId);
     final deload = _deloadFor(athleteId, today, userBudget, real);

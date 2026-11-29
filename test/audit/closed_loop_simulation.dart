@@ -3,6 +3,7 @@
 // training log, and the next morning the coach decides again. This is the
 // loop the athlete actually lives in – the 7/14-day outlook is only a
 // forecast and is re-planned every day.
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:xc_coach/app/canonical_today.dart';
@@ -17,8 +18,17 @@ import 'package:xc_ski_coach/coach_store.dart';
 const simAthlete = 'own-athlete';
 
 class SimDay {
-  SimDay(this.day, this.minutes, this.intense, this.title, this.phase, this.reason);
+  SimDay(
+    this.day,
+    this.minutes,
+    this.intense,
+    this.title,
+    this.phase,
+    this.reason, [
+    this.modality,
+  ]);
   final CalendarDay day;
+  final XcModality? modality;
   final int minutes;
   final bool intense;
   final String title;
@@ -64,6 +74,52 @@ class SimResult {
     return gap;
   }
 
+  Map<XcModality, int> get minutesBySport {
+    final m = <XcModality, int>{};
+    for (final d in days) {
+      if (d.modality != null) m[d.modality!] = (m[d.modality!] ?? 0) + d.minutes;
+    }
+    return m;
+  }
+
+  /// Weekly running minutes.
+  List<int> get runningWeekly => [
+    for (final w in weeks)
+      w
+          .where((d) => d.modality == XcModality.running)
+          .fold(0, (a, d) => a + d.minutes),
+  ];
+
+  /// XC-WOCHE-9: intense days whose seven-day window (the six days before
+  /// and the day) has at most five training days but another intense day.
+  List<CalendarDay> get lowFrequencyViolations => [
+    // From day 7: before, the window reaches into the history.
+    for (var i = 6; i < days.length; i++)
+      if (days[i].intense &&
+          [
+                for (var k = math.max(0, i - 6); k <= i; k++)
+                  if (days[k].minutes >= 20) k,
+              ].length <=
+              5 &&
+          [
+            for (var k = math.max(0, i - 6); k < i; k++)
+              if (days[k].intense) k,
+          ].isNotEmpty)
+        days[i].day,
+  ];
+
+  /// Longest run of rest days outside taper and race recovery.
+  int get longestRestRun {
+    var best = 0, run = 0;
+    for (final d in days) {
+      final reduced =
+          d.phase == CoachPhase.taper || d.phase == CoachPhase.recovery;
+      run = d.minutes < 10 && !reduced ? run + 1 : 0;
+      best = math.max(best, run);
+    }
+    return best;
+  }
+
   int get longestStreak {
     var best = 0, run = 0;
     for (final d in days) {
@@ -99,14 +155,31 @@ class SimResult {
         'W${i.toString().padLeft(2)} ${w.first.day.key} '
         '${minutesOf(w).toString().padLeft(4)} min  hard $hard  '
         'monotony ${monotony(w).toStringAsFixed(2)}  '
-        '${w.map((d) => d.intense ? 'H${d.minutes}' : '${d.minutes}').join(' ')}'
+        '${w.map((d) => '${d.intense ? 'H' : ''}${d.minutes}${_letter(d.modality)}').join(' ')}'
         '  [${w.first.phase.name}]',
       );
     }
-    b.writeln('min hard gap: $minHardGap, longest streak: $longestStreak');
+    b.writeln(
+      'min hard gap: $minHardGap, longest streak: $longestStreak, '
+      'longest rest run: $longestRestRun, '
+      'low-frequency violations: ${lowFrequencyViolations.length}',
+    );
+    b.writeln(
+      'minutes by sport: ${{for (final e in minutesBySport.entries) e.key.name: e.value}}',
+    );
     return b.toString();
   }
 }
+
+String _letter(XcModality? m) => switch (m) {
+  null => '',
+  XcModality.running => 'L',
+  XcModality.cycling => 'R',
+  XcModality.ercolinaDoublePoling => 'E',
+  XcModality.skiSkating => 'S',
+  XcModality.skiClassic => 'K',
+  _ => '?',
+};
 
 /// A fresh store with goal, availability, HFmax and optional history.
 CoachStore simStore({
@@ -227,12 +300,33 @@ void seedHistory(
   }
 }
 
+/// The night's HRV (Garmin «lastNightAvg») of [day].
+void recordHrv(CoachStore s, DateTime day, double ms, DateTime now) {
+  final key =
+      '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+  s.platform.setAppState(
+    key: 'xc.personal.$simAthlete.day.$key.hrv',
+    value: jsonEncode({
+      'hrvSummary': {'lastNightAvg': ms},
+    }),
+    nowUtcUs: now.microsecondsSinceEpoch,
+  );
+}
+
 /// Runs the closed loop for [days] days: each morning at 07:30 the coach
 /// decides «Heute» (the first day of the stored plan), the athlete does it.
-SimResult runClosedLoop(CoachStore s, DateTime start, int days) {
+/// [hrv] gives the night's HRV before the decision of day i (null = none).
+SimResult runClosedLoop(
+  CoachStore s,
+  DateTime start,
+  int days, {
+  double? Function(int i, List<SimDay> done)? hrv,
+}) {
   final out = <SimDay>[];
   for (var i = 0; i < days; i++) {
     final morning = DateTime(start.year, start.month, start.day + i, 7, 30);
+    final night = hrv?.call(i, out);
+    if (night != null) recordHrv(s, morning, night, morning);
     s.today.invalidate(simAthlete);
     final d = s.today.week(simAthlete, now: morning, days: 1).first;
     final p = d.prescription;
@@ -251,7 +345,17 @@ SimResult runClosedLoop(CoachStore s, DateTime start, int days) {
       );
     }
     if (minutes == 0) markRestDay(s, morning, morning);
-    out.add(SimDay(d.day, minutes, intense, d.title, d.phase, d.reason));
+    out.add(
+      SimDay(
+        d.day,
+        minutes,
+        intense,
+        d.title,
+        d.phase,
+        d.reason,
+        minutes > 0 ? p?.modality : null,
+      ),
+    );
   }
   return SimResult(out);
 }

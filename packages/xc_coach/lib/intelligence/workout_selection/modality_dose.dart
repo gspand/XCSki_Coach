@@ -391,15 +391,26 @@ class ModalityDoseModel {
         exposure.medianMinutes90d,
         entry,
       ].reduce((a, b) => a > b ? a : b);
+      // From the repeated level one calm step up, at most to the single
+      // longest session. Without it the dose stayed at the repeated level
+      // for good: the single 90 min ride was never repeated, so it never
+      // became «repeated» (audit 29.11.2026, closed loop: a cyclist stuck
+      // at 60 min for ten weeks).
+      final step = nextVariantAbove(modality, fallback, calmOnly: true);
+      final ceiling = step != null && step <= demonstrated ? step : fallback;
       return PlausibleDose(
         modality: modality,
-        ceilingMinutes: fallback,
+        ceilingMinutes: ceiling,
         evidence: ExposureEvidence.established,
         confidence: NeedConfidence.moderate,
-        reason:
-            'Die längste ${modality.label}-Einheit ($demonstrated min) steht '
-            'allein; wiederholt wurden $fallback min. Ein einzelner '
-            'Ausreißer trägt keine Dosis — auch wenn er echt war.',
+        reason: ceiling > fallback
+            ? 'Die längste ${modality.label}-Einheit ($demonstrated min) steht '
+                  'allein; wiederholt wurden $fallback min. Nächste Stufe: '
+                  '$ceiling min – wiederholt sie die längste, gilt sie als '
+                  'belegt.'
+            : 'Die längste ${modality.label}-Einheit ($demonstrated min) steht '
+                  'allein; wiederholt wurden $fallback min. Ein einzelner '
+                  'Ausreißer trägt keine Dosis — auch wenn er echt war.',
         signals: signals,
       );
     }

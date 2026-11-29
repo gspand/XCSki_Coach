@@ -923,7 +923,10 @@ void main() {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
     snowWeekends(s);
-    for (var i = 2; i <= 26; i += 2) {
+    // Enough history that the weekly limits leave the 90 min of a snow day
+    // (the reference of XC-UMFANG-2 are the four weeks before the window).
+    for (var i = 2; i <= 34; i++) {
+      if (i % 7 == 3) continue;
       s.storage.saveNormalizedSession(
         real('base$i', DateTime(2026, 11, 26 - i, 7), 45, XcModality.running),
         nowUtcUs: now.microsecondsSinceEpoch,
@@ -935,7 +938,8 @@ void main() {
       for (var i = 0; i < week.length; i++)
         if (week[i].prescription?.isAssessmentWorkout ?? false) i,
     ];
-    expect(tests, hasLength(1), reason: 'höchstens ein Test in 14 Tagen');
+    expect(tests, hasLength(1),
+        reason: [for (final d in week) '${d.day.key} ${d.minutes} ${d.title} :: ${d.reason}'].join('\n'));
     final i = tests.single;
     expect(i, greaterThan(0), reason: 'nicht heute');
     expect(_weekday(week[i].day), greaterThanOrEqualTo(6), reason: 'Schneetag');
@@ -1144,6 +1148,7 @@ void main() {
       expect(
         week.any((d) => d.reason.contains('Entlastungswoche')),
         isTrue,
+        reason: [for (final d in week) '${d.day.key} ${d.minutes} ${d.reason}'].join('\n'),
       );
       setVolume(s, const VolumeSettings(deloadWeeks: false));
       expect(s.today.volumeStatus(_jan, now: now).capMinutes, 420);
