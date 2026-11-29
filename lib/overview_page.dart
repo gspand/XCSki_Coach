@@ -26,6 +26,8 @@ import 'garmin_personal.dart';
 import 'health_trend.dart';
 import 'overview_insights.dart';
 import 'performance_profile.dart';
+import 'plan_actual.dart';
+import 'today_done_card.dart';
 import 'plan_evidence.dart';
 import 'race_estimate.dart';
 import 'race_forecast_card.dart';
@@ -61,7 +63,11 @@ class OverviewPage extends StatefulWidget {
     required this.onGarmin,
     this.onRecovery,
     this.onLoad,
+    this.onOpenSession,
   });
+
+  /// Opens the full analysis of a recording (Heute after the training).
+  final ValueChanged<NormalizedSession>? onOpenSession;
 
   final CoachStore store;
   final String athlete, name;
@@ -117,6 +123,7 @@ class _OverviewPageState extends State<OverviewPage> {
             onGarmin: w.onGarmin,
             onRecovery: w.onRecovery,
             onLoad: w.onLoad,
+            onOpenSession: w.onOpenSession,
           ),
         ),
       ),
@@ -143,27 +150,47 @@ class _OverviewPageState extends State<OverviewPage> {
           final pad = w < 600 ? Gap.m : Gap.l;
           final inner = math.min(1200.0, w - 2 * pad);
           final cols = inner >= 1000 ? 4 : (inner >= 600 ? 2 : 1);
-          final today = _TodayCard(
-            day: plan.first,
-            store: widget.store,
-            athlete: widget.athlete,
-            today: widget.today,
-            open: targetsOpen,
-            onToggle: () => setState(() => targetsOpen = !targetsOpen),
-            onWorkout: widget.onWorkout,
-            onAlternative: () async {
-              if (await showAlternatives(
-                    context,
-                    store: widget.store,
-                    athlete: widget.athlete,
-                    day: plan.first,
-                  ) &&
-                  mounted) {
-                setState(() {});
-              }
-            },
-            width: inner,
-          );
+          DayPlanActual? actual;
+          try {
+            actual = planActual(
+              widget.store,
+              widget.athlete,
+              widget.day,
+              days: 1,
+            ).first;
+          } on Object {
+            actual = null;
+          }
+          final open = widget.onOpenSession;
+          final Widget today =
+              actual != null && actual.units.isNotEmpty && open != null
+              ? TodayDoneCard(
+                  store: widget.store,
+                  athlete: widget.athlete,
+                  actual: actual,
+                  onOpen: open,
+                )
+              : _TodayCard(
+                  day: plan.first,
+                  store: widget.store,
+                  athlete: widget.athlete,
+                  today: widget.today,
+                  open: targetsOpen,
+                  onToggle: () => setState(() => targetsOpen = !targetsOpen),
+                  onWorkout: widget.onWorkout,
+                  onAlternative: () async {
+                    if (await showAlternatives(
+                          context,
+                          store: widget.store,
+                          athlete: widget.athlete,
+                          day: plan.first,
+                        ) &&
+                        mounted) {
+                      setState(() {});
+                    }
+                  },
+                  width: inner,
+                );
           return ListView(
             padding: EdgeInsets.fromLTRB(pad, Gap.l, pad, Gap.xl),
             children: [

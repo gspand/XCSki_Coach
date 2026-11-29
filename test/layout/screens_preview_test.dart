@@ -20,6 +20,7 @@ import 'package:xc_ski_coach/garmin_personal.dart';
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/onboarding.dart';
 import 'package:xc_ski_coach/scout_screen.dart';
+import 'package:xc_ski_coach/session_analysis.dart';
 import 'package:xc_ski_coach/schedule.dart';
 import 'package:xc_ski_coach/rules_page.dart';
 import 'package:xc_ski_coach/settings_page.dart';
@@ -42,7 +43,10 @@ void main() {
     // XC_SCREENS_WIDTH=1280: Mac/tablet layout instead of the phone.
     final width =
         double.tryParse(Platform.environment['XC_SCREENS_WIDTH'] ?? '') ?? 390;
-    final size = Size(width, 2400);
+    final size = Size(
+      width,
+      double.tryParse(Platform.environment['XC_SCREENS_HEIGHT'] ?? '') ?? 2400,
+    );
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = size * 2;
     addTearDown(tester.view.reset);
@@ -94,6 +98,38 @@ void main() {
         await save(key);
       }
       await tester.pumpWidget(const SizedBox());
+    }
+    // A finished workout of today: the analysis with full data, with only
+    // a summary (old watch), and Heute in its done state.
+    final done = <String, Widget Function(CoachStore)>{
+      'auswertung': (d) => SessionAnalysisScreen(
+        store: d,
+        athlete: d.athletes.first.id,
+        session: seedTodayWorkout(d, d.athletes.first.id),
+      ),
+      'auswertung-karg': (d) => SessionAnalysisScreen(
+        store: d,
+        athlete: d.athletes.first.id,
+        session: seedTodayWorkout(
+          d,
+          d.athletes.first.id,
+          streams: false,
+          lactate: false,
+        ),
+      ),
+      'heute-erledigt': (d) {
+        seedTodayWorkout(d, d.athletes.first.id);
+        return CoachHome(store: d);
+      },
+    };
+    for (final MapEntry(:key, :value) in done.entries) {
+      if (!wanted(key)) continue;
+      final d = seededStore();
+      await tester.pumpWidget(app(value(d)));
+      await settle(tester);
+      await save(key);
+      await tester.pumpWidget(const SizedBox());
+      d.db.dispose();
     }
     final screens = <String, Widget Function()>{
       'einstellungen': () => SettingsPage(
@@ -172,4 +208,3 @@ void main() {
     }
   });
 }
-

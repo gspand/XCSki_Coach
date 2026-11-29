@@ -13,10 +13,13 @@ import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 
+import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'plan_actual.dart';
 import 'plan_evidence.dart';
 import 'scout_samples.dart';
+import 'session_review.dart';
+import 'session_review_view.dart';
 import 'ski_technique.dart';
 import 'today_home.dart' show formatMinutes, weekdayOf;
 import 'training_targets.dart';
@@ -80,7 +83,30 @@ class SessionDetail {
     required this.plan,
     this.device,
     this.lactateReaction,
+    this.thresholds,
+    this.week = const [],
+    this.next,
   });
+
+  /// LT1/LT2 of this sport as the plan uses them, or null.
+  final HeartThresholds? thresholds;
+
+  /// Plan against done for the calendar week of the session.
+  final List<DayPlanActual> week;
+
+  /// The next planned day after the session that still lies ahead.
+  final PlanDay? next;
+
+  /// The training unit of the day this recording belongs to.
+  TrainingUnit? get unit => plan?.units
+      .where((u) => u.records.any((r) => r.id == session.id))
+      .firstOrNull;
+
+  /// Heart-rate samples without sensor outliers (above 220 bpm or below 30).
+  List<SessionPoint> get heartPoints => [
+    for (final p in points)
+      if (p.hr case final h? when h > 30 && h <= 220) p,
+  ];
 
   /// What the coach does with the lactate samples of this sport
   /// (XC-LAKTAT-1/3), or null without a reaction.
@@ -262,17 +288,26 @@ class SessionDetail {
             : 'Passt zu deiner ersten Schwelle – keine Änderung der Bereiche.';
       }
     }
-    DayPlanActual? plan;
+    final day = CalendarDay.ofLocal(s.startedAtLocal);
+    var week = const <DayPlanActual>[];
     try {
-      plan = planActual(
-        store,
-        athlete,
-        CalendarDay.ofLocal(s.startedAtLocal),
-        days: 1,
-      ).first;
-    } catch (_) {
-      plan = null;
-    }
+      week = planActual(store, athlete, day.weekStart);
+    } catch (_) {}
+    final plan = week.where((w) => w.day == day).firstOrNull;
+    PlanDay? next;
+    try {
+      next = store.plan
+          .days(athlete)
+          .where(
+            (p) =>
+                day.daysUntil(p.day) > 0 &&
+                CalendarDay.ofLocal(DateTime.now()).daysUntil(p.day) >= 0 &&
+                !p.isUnplanned,
+          )
+          .firstOrNull;
+    } catch (_) {}
+    // Only while it is the next thing to do: a week-old session gets none.
+    if (next != null && day.daysUntil(next.day) > 3) next = null;
     return SessionDetail(
       session: s,
       points: points,
@@ -282,6 +317,9 @@ class SessionDetail {
       plan: plan,
       device: device,
       lactateReaction: reaction,
+      thresholds: heartThresholdsOf(refs, s.modality),
+      week: week,
+      next: next,
     );
   }
 
@@ -307,10 +345,7 @@ class SessionDetail {
     final z = List<double>.filled(5, 0);
     final mx = maxHr;
     if (mx == null) return z;
-    final hr = [
-      for (final p in points)
-        if (p.hr != null && p.hr! > 0) p,
-    ];
+    final hr = heartPoints;
     if (hr.length > 10) {
       for (var i = 0; i < hr.length - 1; i++) {
         final dt = math.min(10.0, (hr[i + 1].minute - hr[i].minute) * 60);
@@ -457,6 +492,13 @@ class SessionAnalysisView extends StatelessWidget {
     final d = detail;
     final s = d.session;
     final ski = isSnowSki(s.modality) || isRollerSki(s.modality);
+    final review = SessionReview.of(d);
+    final lactate = _LactateCard(
+      detail: d,
+      store: store,
+      athlete: athlete,
+      onChanged: onChanged,
+    );
     return LayoutBuilder(
       builder: (context, box) {
         final pad = box.maxWidth < 600 ? Gap.m : Gap.l;
@@ -489,6 +531,13 @@ class SessionAnalysisView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Hero(detail: d),
+                    const SizedBox(height: Gap.m),
+                    SessionVerdictCard(review: review),
+                    const SizedBox(height: Gap.m),
+                    pair(
+                      _PlanCard(detail: d),
+                      SessionWeekCard(detail: d, review: review),
+                    ),
                     if (ski) ...[
                       const SizedBox(height: Gap.m),
                       _TechniqueCard(
@@ -497,29 +546,22 @@ class SessionAnalysisView extends StatelessWidget {
                         onChanged: onChanged,
                       ),
                     ],
-                    const SizedBox(height: Gap.m),
-                    _TraceCard(detail: d),
+                    if (d.points.isNotEmpty) ...[
+                      const SizedBox(height: Gap.m),
+                      _TraceCard(detail: d),
+                    ],
                     const SizedBox(height: Gap.m),
                     pair(
-                      _ZoneCard(detail: d),
+                      SessionIntensityCard(detail: d, review: review),
                       d.hasTrack
                           ? _MapCard(detail: d)
                           : _FiguresCard(detail: d),
                     ),
-                    if (d.hasTrack) ...[
-                      const SizedBox(height: Gap.m),
-                      _FiguresCard(detail: d),
-                    ],
                     const SizedBox(height: Gap.m),
-                    pair(
-                      _LactateCard(
-                        detail: d,
-                        store: store,
-                        athlete: athlete,
-                        onChanged: onChanged,
-                      ),
-                      _PlanCard(detail: d),
-                    ),
+                    if (d.hasTrack)
+                      pair(_FiguresCard(detail: d), lactate)
+                    else
+                      lactate,
                     if (d.laps.length > 1) ...[
                       const SizedBox(height: Gap.m),
                       _LapCard(detail: d),
@@ -1162,110 +1204,6 @@ class _TracePainter extends CustomPainter {
       old.hover != hover || old.lanes != lanes || old.c != c;
 }
 
-class _ZoneCard extends StatelessWidget {
-  const _ZoneCard({required this.detail});
-  final SessionDetail detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = XcColors.of(context);
-    final z = detail.zoneSeconds();
-    final sum = z.fold(0.0, (a, b) => a + b);
-    final mx = detail.maxHr;
-    final bounds = [0, ...heartRateZoneUpperPercent];
-    const names = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'];
-    const meaning = [
-      'Regeneration · Grundlage',
-      'Grundlage',
-      'Schwelle',
-      'VO₂max',
-      'Spitze',
-    ];
-    final top = z.reduce(math.max);
-    return XcCard(
-      title: 'Zeit in Zonen',
-      icon: Icons.stacked_bar_chart,
-      figure: sum == 0 ? null : '${(100 * (z[0] + z[1]) / sum).round()} %',
-      figureUnit: sum == 0 ? null : 'locker (Z1–Z2)',
-      source: mx == null
-          ? 'Ohne HFmax keine Zonen.'
-          : 'Zonen nach Olympiatoppen in % deiner HFmax $mx bpm. '
-                'Zeit aus dem Sekundenpuls; ohne Verlauf aus dem Pulshistogramm '
-                'oder dem Ø-Puls.',
-      child: sum == 0
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.m),
-              child: Text('Kein Puls aufgezeichnet.', style: XcType.small(c)),
-            )
-          : Column(
-              children: [
-                for (var i = 4; i >= 0; i--)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 92,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                names[i],
-                                style: XcType.number(c, color: c.zones[i]),
-                              ),
-                              if (mx != null)
-                                Text(
-                                  i == 4
-                                      ? '≥ ${(mx * bounds[4] / 100).round()} bpm'
-                                      : '${(mx * bounds[i] / 100).round()}–${(mx * bounds[i + 1] / 100).round() - 1}',
-                                  style: XcType.small(c).copyWith(fontSize: 11),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Tooltip(
-                            message: meaning[i],
-                            child: Stack(
-                              children: [
-                                Container(
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: c.surfaceMuted,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
-                                FractionallySizedBox(
-                                  widthFactor: top == 0 ? 0 : z[i] / top,
-                                  child: Container(
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      color: c.zones[i],
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 118,
-                          child: Text(
-                            '${formatMinutes((z[i] / 60).round())} · ${(100 * z[i] / sum).round()} %',
-                            textAlign: TextAlign.right,
-                            style: XcType.small(c).copyWith(color: c.ink),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
-}
-
 class _MapCard extends StatelessWidget {
   const _MapCard({required this.detail});
   final SessionDetail detail;
@@ -1472,7 +1410,15 @@ class _FiguresCard extends StatelessWidget {
               children: [
                 for (final (label, value, unit, info) in tiles)
                   Container(
-                    width: 168,
+                    // Two per row on a phone, more side by side on wider screens.
+                    width: MediaQuery.sizeOf(context).width < 440
+                        ? (MediaQuery.sizeOf(context).width -
+                                      2 * Gap.m -
+                                      2 * (Gap.m + 4) -
+                                      Gap.s) /
+                                  2 -
+                              1
+                        : 168,
                     padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
                     decoration: BoxDecoration(
                       color: c.surfaceMuted,
@@ -1987,7 +1933,7 @@ class _PlanCard extends StatelessWidget {
                             if (v > 0)
                               Expanded(
                                 flex: math.max(1, v.round()),
-                                child: ColoredBox(color: color),
+                                child: Container(color: color),
                               ),
                         ],
                       ),

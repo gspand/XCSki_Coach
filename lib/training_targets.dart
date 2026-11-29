@@ -776,6 +776,58 @@ _Level _levelOf(WorkoutPrescription p) => switch (p.family) {
 String _d(num v) => v.toStringAsFixed(1).replaceFirst('.', ',');
 String _date(DateTime d) => '${d.day}.${d.month}.${d.year}';
 
+/// The athlete's heart rate at the first and second lactate threshold for
+/// one sport, exactly as the plan's targets use them: the sport's own step
+/// test, else thresholds from the lactate samples taken in training, with
+/// LT1 lowered by recent single samples (XC-LAKTAT-3). Null: no personal
+/// thresholds for this sport (the plan then uses % HFmax).
+class HeartThresholds {
+  const HeartThresholds({
+    required this.lt1,
+    required this.lt2,
+    required this.test,
+    this.lowered = false,
+  });
+  final int lt1, lt2;
+  final StepTestReference test;
+
+  /// LT1 lies below the test because of recent lactate samples.
+  final bool lowered;
+
+  /// Where the numbers come from, in one sentence.
+  String get origin => test.method == _trainingMethod
+      ? 'aus deinen Laktatproben im Training (zuletzt ${_date(test.date)})'
+      : 'aus deinem Stufentest vom ${_date(test.date)}'
+            '${lowered ? ', LT1 nach neuen Laktatproben gesenkt' : ''}';
+}
+
+HeartThresholds? heartThresholdsOf(IntensityReferences refs, XcModality m) {
+  final reference = refs.tests['cycling'] ?? refs.tests['running'];
+  final sport = lactateSportOf(m);
+  final test =
+      switch (m) {
+        XcModality.cycling => refs.tests['cycling'],
+        XcModality.running => refs.tests['running'],
+        _ => null,
+      } ??
+      _fromTraining(refs.lactate[sport], reference);
+  if (test == null) return null;
+  final check = refs.lactateChecks[sport];
+  final l2 = test.lt2Hr;
+  final checked = check == null || check.lt1Hr >= test.lt1Hr - 1
+      ? null
+      : math.min(
+          l2 - 6,
+          math.max(test.lt1Hr - LactateCheck.maxDropBpm, check.lt1Hr.round()),
+        );
+  return HeartThresholds(
+    lt1: checked ?? test.lt1Hr,
+    lt2: l2,
+    test: test,
+    lowered: checked != null,
+  );
+}
+
 /// Targets of one prescription for this athlete, or null without a workout.
 TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   // Ein Stufentest legt seine Bereiche selbst fest; vorgegebene Zielbänder
@@ -796,13 +848,8 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
 
   final reference = refs.tests['cycling'] ?? refs.tests['running'];
   final relation = refs.lactate[lactateSportOf(p.modality)];
-  final test =
-      switch (p.modality) {
-        XcModality.cycling => refs.tests['cycling'],
-        XcModality.running => refs.tests['running'],
-        _ => null,
-      } ??
-      _fromTraining(relation, reference);
+  final thresholds = heartThresholdsOf(refs, p.modality);
+  final test = thresholds?.test;
   final check = refs.lactateChecks[lactateSportOf(p.modality)];
   final easyLevel =
       level == _Level.easy || level == _Level.base || level == _Level.long;
@@ -810,13 +857,8 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     // Hofmann model: base below LTP1, development zone between LTP1 and LTP2.
     final l2 = test.lt2Hr;
     // XC-LAKTAT-3: recent samples above the LT1 lactate lower LT1.
-    final checked = check == null || check.lt1Hr >= test.lt1Hr - 1
-        ? null
-        : math.min(
-            l2 - 6,
-            math.max(test.lt1Hr - LactateCheck.maxDropBpm, check.lt1Hr.round()),
-          );
-    final l1 = checked ?? test.lt1Hr;
+    final checked = thresholds!.lowered ? thresholds.lt1 : null;
+    final l1 = thresholds.lt1;
     final bike = p.modality == XcModality.cycling
         ? _bikeFromLactate(refs, test) ??
               refs.bike ??
