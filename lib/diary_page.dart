@@ -7,6 +7,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'ski_candidates.dart';
 import 'ski_technique.dart';
 import 'week_plan_actual.dart';
 import 'xc_design.dart';
@@ -66,6 +67,10 @@ class DiaryPage extends StatelessWidget {
                       const SizedBox(height: Gap.m),
                       OpenTechniqueCard(
                         book: SkiTechniqueBook(store, athlete),
+                        onChanged: onChanged,
+                      ),
+                      SkiCandidateCard(
+                        candidates: SkiCandidates(store, athlete),
                         onChanged: onChanged,
                       ),
                       WeekPlanActual(
