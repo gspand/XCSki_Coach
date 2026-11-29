@@ -72,7 +72,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
     final text = Theme.of(context).textTheme;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),

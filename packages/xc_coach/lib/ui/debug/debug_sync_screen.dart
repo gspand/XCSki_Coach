@@ -208,7 +208,7 @@ class _DebugSyncScreenState extends State<DebugSyncScreen> {
               ),
             ],
           ),
-          const Divider(
+          Divider(
             height: GiuliaTokens.spacingL,
             color: GiuliaTokens.border,
           ),

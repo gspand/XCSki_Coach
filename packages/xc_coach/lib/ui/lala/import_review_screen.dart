@@ -346,7 +346,7 @@ class _ProtocolBlock extends StatelessWidget {
           if (selected == null) ...[
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.help_outline,
                   size: GiuliaTokens.iconM,
                   color: GiuliaTokens.warning,
@@ -365,7 +365,7 @@ class _ProtocolBlock extends StatelessWidget {
             const SizedBox(height: GiuliaTokens.spacingXs),
             Text(
               'Die Abstände der Messungen passen zu keinem hinterlegten '
-              'Protokoll. Welches gefahren wurde, weisst du — GIULIA rät es '
+              'Protokoll. Welches gefahren wurde, weißt du – der Coach rät es '
               'nicht.',
               style: text.bodySmall?.copyWith(
                 color: GiuliaTokens.textSecondary,
@@ -437,7 +437,7 @@ class _SampleSettings extends StatelessWidget {
   Widget build(BuildContext context) => GiuliaPanel(
     child: Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -903,7 +903,7 @@ class _StageFactsDialogState extends State<_StageFactsDialog> {
         ),
         if (_error != null) ...[
           const SizedBox(height: GiuliaTokens.spacingS),
-          Text(_error!, style: const TextStyle(color: GiuliaTokens.error)),
+          Text(_error!, style: TextStyle(color: GiuliaTokens.error)),
         ],
       ],
     ),
@@ -1031,7 +1031,7 @@ class _ImportProtocolDialogState extends State<_ImportProtocolDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: GiuliaTokens.spacingS),
-              Text(_error!, style: const TextStyle(color: GiuliaTokens.error)),
+              Text(_error!, style: TextStyle(color: GiuliaTokens.error)),
             ],
           ],
         ),

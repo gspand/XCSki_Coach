@@ -297,7 +297,7 @@ class LoadAndRecoverySection extends StatelessWidget {
     dynamic cov,
   ) {
     if (cov.unknownDays28d > 5 || trimpState == null) {
-      return const _QualitativeStatus(
+      return _QualitativeStatus(
         title: 'Datenlage unklar',
         description: 'Aufgrund fehlender Daten der letzten Tage ist die Belastungseinschätzung eingeschränkt.',
         tone: GiuliaTokens.surface3,
@@ -307,7 +307,7 @@ class LoadAndRecoverySection extends StatelessWidget {
     }
 
     if (subj.hasIllnessSymptoms || subj.hasPainSymptoms) {
-      return const _QualitativeStatus(
+      return _QualitativeStatus(
         title: 'Hohe Belastung / Erholung priorisieren',
         description: 'Körperliche Symptome oder Beschwerden erfordern heute gezielte Entlastung.',
         tone: GiuliaTokens.surface2,
@@ -320,7 +320,7 @@ class LoadAndRecoverySection extends StatelessWidget {
     final double? recovery = subj.perceivedRecovery;
 
     if (balance < -25.0 || (recovery != null && recovery <= 3.5)) {
-      return const _QualitativeStatus(
+      return _QualitativeStatus(
         title: 'Hohe Belastung / Erholung priorisieren',
         description: 'Die akute Trainingslast übersteigt das gewohnte Niveau deutlich oder die Erholung ist stark reduziert.',
         tone: GiuliaTokens.surface2,
@@ -330,7 +330,7 @@ class LoadAndRecoverySection extends StatelessWidget {
     }
 
     if (balance < -10.0 || (recovery != null && recovery <= 5.5)) {
-      return const _QualitativeStatus(
+      return _QualitativeStatus(
         title: 'Erhöhte Belastung',
         description: 'Du befindest dich in einem fordernden Belastungsblock. Reize gezielt dosieren.',
         tone: GiuliaTokens.surface2,
@@ -340,7 +340,7 @@ class LoadAndRecoverySection extends StatelessWidget {
     }
 
     if (balance >= 5.0 && (recovery == null || recovery >= 7.0)) {
-      return const _QualitativeStatus(
+      return _QualitativeStatus(
         title: 'Gut erholt',
         description: 'Ausreichende Anpassungsreserve und gute Frische für fordernde Trainingsreize vorhanden.',
         tone: GiuliaTokens.surface1,
@@ -349,7 +349,7 @@ class LoadAndRecoverySection extends StatelessWidget {
       );
     }
 
-    return const _QualitativeStatus(
+    return _QualitativeStatus(
       title: 'Normale Trainingsbelastung',
       description: 'Ausgewogenes Verhältnis von akuter Beanspruchung und chronischer Belastungsverträglichkeit.',
       tone: GiuliaTokens.surface1,

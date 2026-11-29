@@ -366,10 +366,11 @@ void _paintText(
   Offset offset, {
   required double maxWidth,
   TextAlign align = TextAlign.left,
-  Color color = GiuliaTokens.textPrimary,
+  Color? color,
   double fontSize = 10,
   FontWeight fontWeight = FontWeight.w400,
 }) {
+  color ??= GiuliaTokens.textPrimary;
   final painter = TextPainter(
     text: TextSpan(
       text: text,

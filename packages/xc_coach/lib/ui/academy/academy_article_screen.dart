@@ -64,7 +64,7 @@ class _AcademyArticleScreenState extends State<AcademyArticleScreen> {
                 tone: GiuliaTokens.surface2,
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_outline,
                       size: GiuliaTokens.iconM,
                       color: GiuliaTokens.accent,
@@ -121,7 +121,7 @@ class _AcademyArticleScreenState extends State<AcademyArticleScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.trending_up,
                               size: GiuliaTokens.iconS,
                               color: GiuliaTokens.success,
@@ -210,7 +210,7 @@ class _AcademyArticleScreenState extends State<AcademyArticleScreen> {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
+          Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
         ],
       ),
     );

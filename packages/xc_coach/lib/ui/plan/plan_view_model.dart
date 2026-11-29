@@ -58,7 +58,7 @@ class PlanGoalView {
     if (goal == null) {
       return const PlanGoalView(
         name: 'Kein Hauptziel festgelegt',
-        detail: 'Lege ein Saisonziel fest, damit GIULIA deine Wochen gezielt periodisiert.',
+        detail: 'Lege ein Saisonziel fest, damit der Coach deine Wochen gezielt periodisiert.',
         countdownText: 'Ziel definieren',
         targetPaceText: null,
         isConfigured: false,

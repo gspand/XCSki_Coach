@@ -57,7 +57,7 @@ class AcademyLink extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: GiuliaTokens.spacingXs),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.help_outline,
               size: GiuliaTokens.iconS,
               color: GiuliaTokens.accent,

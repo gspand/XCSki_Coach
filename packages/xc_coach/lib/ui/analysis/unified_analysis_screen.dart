@@ -249,7 +249,7 @@ class _UnifiedSessionRow extends StatelessWidget {
               tooltip: 'Raw Inspector',
               onPressed: onInspect,
             ),
-          const Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
+          Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
         ],
       ),
     );
@@ -387,7 +387,7 @@ class _SessionDetailScreen extends StatelessWidget {
                     value: model.reaction.hrZonesBreakdown.join(' · '),
                   ),
                 if (model.reaction.averageHeartRateBpm == null && model.reaction.rpeText == null)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
                       'Keine physiologischen Reaktionsdaten (HF/RPE) für diese Einheit übermittelt.',

@@ -317,17 +317,29 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
           Text('Priorität', style: text.labelLarge),
           const SizedBox(height: GiuliaTokens.spacingXs),
           SegmentedButton<GoalPriority>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(
-                value: GoalPriority.a,
-                label: Text('A · Hauptziel'),
-              ),
+              ButtonSegment(value: GoalPriority.a, label: Text('A')),
               ButtonSegment(value: GoalPriority.b, label: Text('B')),
               ButtonSegment(value: GoalPriority.c, label: Text('C')),
             ],
             selected: {_priority},
             onSelectionChanged: (value) =>
                 setState(() => _priority = value.first),
+          ),
+          const SizedBox(height: GiuliaTokens.spacingXs),
+          Text(
+            switch (_priority) {
+              GoalPriority.a =>
+                'Hauptziel: Aufbau, wettkampfspezifische Wochen und Taper '
+                    'laufen auf dieses Rennen zu. Bei mehreren A-Zielen zählt '
+                    'das nächste.',
+              GoalPriority.b || GoalPriority.c =>
+                'Zusätzliches Rennen: Der Plan richtet sich weiter nach dem '
+                    'Hauptziel. Plane am Renntag im Plan eine eigene Einheit '
+                    'ein, dann rechnet der Coach die Tage drumherum neu.',
+            },
+            style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
           ),
           if (_error != null) ...[
             const SizedBox(height: GiuliaTokens.spacingM),

@@ -39,7 +39,6 @@ void main() {
     expect(p.sports, isEmpty);
     expect(p.isComplete, isFalse);
     expect(p.missingFields, [
-      'weeklyHoursMax',
       'sports',
       'trainingYears',
       'devices',

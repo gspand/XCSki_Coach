@@ -665,7 +665,7 @@ class _RecoverySection extends StatelessWidget {
           const _HonestEmpty(
             text:
                 'Erholungsproben sind gespeichert, aber das Ende der letzten '
-                'Belastungsstufe hat keinen Zeitstempel. GIULIA erzeugt '
+                'Belastungsstufe hat keinen Zeitstempel. Der Coach erzeugt '
                 'deshalb keine erfundene Minutenachse.',
           )
         else if (points.isEmpty)
@@ -872,7 +872,7 @@ class _TechniqueSection extends StatelessWidget {
                     ],
                   ),
                 ],
-                horizontalReferences: const [
+                horizontalReferences: [
                   ChartReference(50, '50 %', GiuliaTokens.chartReference),
                 ],
               ),
@@ -988,7 +988,7 @@ class _UnavailableCard extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.lock_outline, color: GiuliaTokens.textMuted),
+        Icon(Icons.lock_outline, color: GiuliaTokens.textMuted),
         const SizedBox(width: GiuliaTokens.spacingM),
         Expanded(
           child: Column(
@@ -1011,7 +1011,7 @@ class _InterpretationBoundary extends StatelessWidget {
   const _InterpretationBoundary();
 
   @override
-  Widget build(BuildContext context) => const GiuliaPanel(
+  Widget build(BuildContext context) => GiuliaPanel(
     tone: GiuliaTokens.accentSoft,
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1040,7 +1040,7 @@ class _HonestEmpty extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.info_outline, color: GiuliaTokens.textMuted),
+        Icon(Icons.info_outline, color: GiuliaTokens.textMuted),
         const SizedBox(width: GiuliaTokens.spacingM),
         Expanded(child: Text(text)),
       ],
@@ -1375,8 +1375,9 @@ class _ScientificChartPainter extends CustomPainter {
     Offset offset, {
     double width = 60,
     TextAlign align = TextAlign.left,
-    Color colour = GiuliaTokens.textMuted,
+    Color? colour,
   }) {
+  colour ??= GiuliaTokens.textMuted;
     final painter = TextPainter(
       text: TextSpan(
         text: value,

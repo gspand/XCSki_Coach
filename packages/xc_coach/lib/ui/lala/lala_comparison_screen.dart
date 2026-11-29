@@ -46,7 +46,7 @@ class LalaComparisonScreen extends StatelessWidget {
                 Expanded(
                   child: _TestStamp(label: 'VORHER', test: earlier),
                 ),
-                const Icon(Icons.arrow_forward, color: GiuliaTokens.textMuted),
+                Icon(Icons.arrow_forward, color: GiuliaTokens.textMuted),
                 Expanded(
                   child: _TestStamp(label: 'NACHHER', test: later),
                 ),

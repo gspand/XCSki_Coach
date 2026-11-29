@@ -87,7 +87,7 @@ class _QuickCheckInSheetState extends State<QuickCheckInSheet> {
     final text = Theme.of(context).textTheme;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -209,7 +209,7 @@ class _QuickCheckInSheetState extends State<QuickCheckInSheet> {
                     fillColor: GiuliaTokens.surface0,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
-                      borderSide: const BorderSide(color: GiuliaTokens.border),
+                      borderSide: BorderSide(color: GiuliaTokens.border),
                     ),
                   ),
                   onChanged: (val) => _painLocation = val,

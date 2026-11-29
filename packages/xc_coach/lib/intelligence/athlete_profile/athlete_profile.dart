@@ -23,15 +23,24 @@ class AthleteProfile {
   final String? limitations;
   final String? preferences;
 
-  /// Angaben, die für eine individuelle Planung fehlen. Reihenfolge = Priorität.
+  /// Angaben, die für eine individuelle Planung fehlen. Reihenfolge =
+  /// Priorität. Der Wochenumfang fehlt nie: ohne eigenen Wert entscheidet
+  /// der Coach (XC-UMFANG-4).
   List<String> get missingFields => [
-    if (weeklyHoursMax == null) 'weeklyHoursMax',
     if (sports.isEmpty) 'sports',
     if (trainingYears == null) 'trainingYears',
     if (devices.isEmpty) 'devices',
   ];
 
   bool get isComplete => missingFields.isEmpty;
+
+  /// [missingFields] in Worten.
+  static String fieldLabel(String field) => switch (field) {
+    'sports' => 'Sportarten',
+    'trainingYears' => 'Trainingsjahre',
+    'devices' => 'Geräte',
+    _ => field,
+  };
 }
 
 /// Liest und schreibt das Profil je Athlet. Athleten ohne Eintrag erhalten

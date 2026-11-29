@@ -59,7 +59,7 @@ class GiuliaCoachCard extends StatelessWidget {
       tone: GiuliaTokens.surface2,
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.auto_awesome_outlined,
             color: GiuliaTokens.accent,
             size: GiuliaTokens.iconM,
@@ -80,7 +80,7 @@ class GiuliaCoachCard extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
+          Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
         ],
       ),
     );

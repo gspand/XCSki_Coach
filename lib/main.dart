@@ -91,7 +91,12 @@ void main() => runApp(
 /// The one theme of the app; previews use it too.
 ThemeData xcTheme({bool dark = false}) {
   final x = dark ? XcColors.dark : XcColors.light;
+  // Inputs, cards, dialogs and sheets of the base take the tokens of the
+  // mode; text sizes are the same in both.
+  final wasDark = GiuliaTokens.dark;
+  GiuliaTokens.dark = dark;
   final light = giuliaLightTheme(mode: ProductMode.coach);
+  GiuliaTokens.dark = wasDark;
   // Same base for both, so switching never blends incompatible text styles.
   final base = dark
       ? light.copyWith(

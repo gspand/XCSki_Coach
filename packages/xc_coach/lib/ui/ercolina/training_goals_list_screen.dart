@@ -141,7 +141,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                     Text('Deine Saisonziele', style: text.titleLarge),
                     const SizedBox(height: GiuliaTokens.spacingXs),
                     Text(
-                      'GIULIA periodisiert dein Training auf dein Hauptziel (A-Rennen) aus '
+                      'Der Coach periodisiert dein Training auf dein Hauptziel (A-Rennen) aus '
                       'und berücksichtigt Zwischenwettkämpfe (B & C).',
                       style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
@@ -312,7 +312,7 @@ class _GoalCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.sports_score, size: 16, color: GiuliaTokens.textSecondary),
+                        Icon(Icons.sports_score, size: 16, color: GiuliaTokens.textSecondary),
                         const SizedBox(width: 4),
                         Text(goal.modality.label, style: text.bodySmall),
                       ],
@@ -321,7 +321,7 @@ class _GoalCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.straighten, size: 16, color: GiuliaTokens.textSecondary),
+                          Icon(Icons.straighten, size: 16, color: GiuliaTokens.textSecondary),
                           const SizedBox(width: 4),
                           Text('${goal.distanceKm!.toStringAsFixed(0)} km', style: text.bodySmall),
                         ],
@@ -330,7 +330,7 @@ class _GoalCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.event, size: 16, color: GiuliaTokens.textSecondary),
+                          Icon(Icons.event, size: 16, color: GiuliaTokens.textSecondary),
                           const SizedBox(width: 4),
                           Text(
                             '${day.day}.${day.month}.${day.year}'

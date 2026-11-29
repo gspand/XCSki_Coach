@@ -200,10 +200,10 @@ class AthleteOnboarding {
         done: profile.isComplete,
         summary: profile.isComplete
             ? 'Vollständig'
-            : 'Offen: ${profile.missingFields.join(', ')}',
+            : 'Offen: ${profile.missingFields.map(AthleteProfile.fieldLabel).join(', ')}',
         nextAction: profile.isComplete
             ? null
-            : 'Wochenstunden, Sportarten, Erfahrung und Geräte eintragen',
+            : 'Sportarten, Erfahrung und Geräte eintragen',
       ),
       OnboardingStep(
         key: OnboardingStepKey.dataSources,

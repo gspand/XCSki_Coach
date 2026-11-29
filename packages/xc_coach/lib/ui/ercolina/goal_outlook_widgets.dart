@@ -54,7 +54,7 @@ class GoalOutlookCard extends StatelessWidget {
     final gap = o.gapSeconds;
     final hours = formatWeeklyHours(o.plannedWeeklyHours);
     final verdict = target == null
-        ? 'Trag eine Zielzeit ein, dann zeigt GIULIA die Lücke.'
+        ? 'Trag eine Zielzeit ein, dann zeigt der Coach die Lücke.'
         : o.targetOutOfReach
         ? 'Bis zum Renntag auch mit 20 h pro Woche nicht erreichbar.'
         : o.needsMoreHours

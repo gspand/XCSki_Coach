@@ -367,7 +367,7 @@ class _ErcolinaPowerTrendChart extends StatelessWidget {
     Duration(minutes: 5),
     Duration(minutes: 20),
   ];
-  static const _colours = <Color>[
+  static List<Color> get _colours => <Color>[
     GiuliaTokens.sideLeft,
     GiuliaTokens.warning,
     GiuliaTokens.accent,

@@ -149,7 +149,7 @@ class _ArticleCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: GiuliaTokens.spacingS),
-          const Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
+          Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
         ],
       ),
     );

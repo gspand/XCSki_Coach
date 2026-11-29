@@ -42,7 +42,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
     final vm = viewModel;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -181,7 +181,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.watch_outlined,
                       size: 20,
                       color: GiuliaTokens.accent,

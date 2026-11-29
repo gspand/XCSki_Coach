@@ -144,7 +144,7 @@ class _LactateImportSelectionScreenState
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.warning_amber_outlined,
                       color: GiuliaTokens.warning,
                       size: GiuliaTokens.iconS,

@@ -150,7 +150,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                   children: [
                   Row(
                     children: [
-                      const Icon(Icons.favorite_outline, color: GiuliaTokens.accent),
+                      Icon(Icons.favorite_outline, color: GiuliaTokens.accent),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -203,14 +203,14 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                     const SizedBox(height: 8),
                     if (evidence.insufficientHistory || evidence.patterns.isEmpty) ...[
                       Text(
-                        'Noch keine belastbaren Muster. GIULIA leitet persönliche Zusammenhänge erst nach mindestens 3 beobachteten Zyklen und wiederholten Einheiten ab.',
+                        'Noch keine belastbaren Muster. Der Coach leitet persönliche Zusammenhänge erst nach mindestens 3 beobachteten Zyklen und wiederholten Einheiten ab.',
                         style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                       ),
                     ] else ...[
                       for (final p in evidence.patterns) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.insights, color: GiuliaTokens.accent),
+                          leading: Icon(Icons.insights, color: GiuliaTokens.accent),
                           title: Text(p.outcome.label),
                           subtitle: Text(
                             '${p.contextDescription} · ${p.magnitudeDescriptor}\n'
@@ -237,7 +237,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.warning_amber_rounded, color: GiuliaTokens.warning),
+                          Icon(Icons.warning_amber_rounded, color: GiuliaTokens.warning),
                           const SizedBox(width: 8),
                           Text('Gesundheitssignale', style: text.titleMedium),
                         ],
@@ -261,8 +261,8 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
             // 6. Datenverwaltung / Privatsphäre
             OutlinedButton.icon(
               onPressed: () => _confirmDeleteData(context),
-              icon: const Icon(Icons.delete_outline, color: GiuliaTokens.error),
-              label: const Text('Alle Zyklusdaten unwiderruflich löschen', style: TextStyle(color: GiuliaTokens.error)),
+              icon: Icon(Icons.delete_outline, color: GiuliaTokens.error),
+              label: Text('Alle Zyklusdaten unwiderruflich löschen', style: TextStyle(color: GiuliaTokens.error)),
             ),
           ],
         ],
@@ -399,14 +399,14 @@ class _OptInCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.shield_outlined, color: GiuliaTokens.accent),
+                Icon(Icons.shield_outlined, color: GiuliaTokens.accent),
                 const SizedBox(width: 8),
                 Text('Zyklus-Tracking & Privatsphäre', style: text.titleMedium),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Freiwillig und evidenzbasiert. GIULIA nutzt keine pauschalen Phasenregeln, '
+              'Freiwillig und evidenzbasiert. Der Coach nutzt keine pauschalen Phasenregeln, '
               'sondern beobachtet vorsichtig, ob bei dir persönlich wiederkehrende Muster existieren.',
               style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
             ),
