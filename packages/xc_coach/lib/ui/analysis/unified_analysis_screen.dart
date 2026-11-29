@@ -45,6 +45,7 @@ class UnifiedAnalysisScreen extends StatelessWidget {
     this.recaps = const [],
     this.profiles = const [],
     this.onSelectProfile,
+    this.onOpenSession,
   });
 
   final String athleteId;
@@ -56,6 +57,9 @@ class UnifiedAnalysisScreen extends StatelessWidget {
   final List<SessionRecap> recaps;
   final List<({String id, String name})> profiles;
   final ValueChanged<String>? onSelectProfile;
+
+  /// Opens the app's own session analysis instead of the built-in detail.
+  final ValueChanged<NormalizedSession>? onOpenSession;
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +126,7 @@ class UnifiedAnalysisScreen extends StatelessWidget {
   }
 
   void _openSessionDetail(BuildContext context, NormalizedSession session) {
+    if (onOpenSession != null) return onOpenSession!(session);
     final model = SessionPresentationModel.fromDomain(session: session);
     Navigator.of(context).push(
       MaterialPageRoute<void>(

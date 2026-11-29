@@ -6,18 +6,18 @@
 /// - Dient als ständige Regressionsabsicherung vor Modellverschlechterungen.
 library;
 
-import '../../domain/normalized_session.dart';
-import '../../domain/xc_modality.dart';
-import '../training_need/need_types.dart';
-import '../training_need/training_need_engine.dart';
-import '../xc_athlete_state/goal_context.dart';
-import '../xc_athlete_state/subjective_readiness_state.dart';
-import '../xc_athlete_state/xc_athlete_state_builder.dart';
-import 'availability_context.dart';
-import 'coach_validation_mode.dart';
-import 'daily_decision_engine.dart';
-import 'user_override_context.dart';
-import 'workout_execution_evaluation.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/training_need/need_types.dart';
+import 'package:xc_coach/intelligence/training_need/training_need_engine.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/goal_context.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/xc_athlete_state_builder.dart';
+import 'package:xc_coach/intelligence/workout_selection/availability_context.dart';
+import 'package:xc_coach/intelligence/workout_selection/coach_validation_mode.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
+import 'package:xc_coach/intelligence/workout_selection/user_override_context.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_execution_evaluation.dart';
 
 class GoldenCoachRunner {
   const GoldenCoachRunner({

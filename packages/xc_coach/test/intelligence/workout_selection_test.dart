@@ -78,6 +78,8 @@ void main() {
       hasBike: true,
       hasRunningShoes: true,
     );
+    // Auf Schnee dauert jede Einheit mindestens 90 min (XC-SKI-90).
+    final snowDay = standardAvailability.copyWith(availableMinutes: 90);
 
     test(
       '1. Infektsymptome lösen sofort Ruhetag aus (Severe Safety Filter)',
@@ -172,7 +174,7 @@ void main() {
         final decision = decisionEngine.decide(
           state: state,
           needResult: needResult,
-          availability: standardAvailability,
+          availability: snowDay,
         );
 
         // Ercolina DP muss in den abgelehnten Alternativen mit Begründung auftauchen
@@ -597,7 +599,7 @@ void main() {
         final decision = decisionEngine.decide(
           state: state,
           needResult: needResult,
-          availability: standardAvailability,
+          availability: snowDay,
         );
 
         // Bei vorhandenem Schnee und Skating-Ziel muss Skilanglauf oder Ercolina vor Rad/Lauf gewählt werden
@@ -960,14 +962,14 @@ void main() {
         );
 
         final p = family.buildPrescription(
-          availableMinutes: 60,
+          availableMinutes: 90,
           diagnostics: const DiagnosticsState(),
         );
 
         expect(p.warmupMinutes, greaterThanOrEqualTo(10));
         expect(p.workMinutes, greaterThanOrEqualTo(20));
         expect(p.cooldownMinutes, greaterThanOrEqualTo(5));
-        expect(p.totalDurationMinutes, lessThanOrEqualTo(65));
+        expect(p.totalDurationMinutes, lessThanOrEqualTo(90));
       },
     );
 

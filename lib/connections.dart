@@ -4,6 +4,7 @@ import 'package:xc_coach/products/garmin_fit_import.dart';
 import 'coach_store.dart';
 import 'garmin_connect_screen.dart';
 import 'garmin_personal.dart';
+import 'heart_rate_estimate.dart';
 
 class Connections extends StatefulWidget {
   const Connections({super.key, required this.store, required this.athlete});
@@ -56,6 +57,34 @@ class _ConnectionsState extends State<Connections> {
                       ),
                     ),
                   ),
+          ),
+          const Divider(),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.history),
+            title: const Text(
+              'Eigene Trainingshistorie ab 2019 (Strava-Archiv)',
+            ),
+            subtitle: const Text(
+              'Aus: Trainingsbuch, Übersicht und Coach nutzen nur Garmin und '
+              'Ercolina. Ein: zusätzlich die gespeicherten Strava-Einheiten – nur für '
+              'Einheiten, die nie in Garmin Connect waren. Es wird nichts neu von '
+              'Strava abgerufen.',
+            ),
+            value: widget.store.stravaHistory(widget.athlete.id),
+            onChanged: busy
+                ? null
+                : (on) => setState(() {
+                    widget.store.setStravaHistory(widget.athlete.id, on);
+                    final e = applyHeartRateEstimate(
+                      widget.store,
+                      widget.athlete.id,
+                    );
+                    message = on && e.maxBpm != null
+                        ? 'Historie übernommen. HFmax ${e.maxBpm} bpm aus ${e.peaks} Einheiten geschätzt'
+                              '${e.restBpm == null ? '' : ', Ruhepuls ${e.restBpm} bpm aus ${e.nights} Nächten'}.'
+                        : '';
+                  }),
           ),
           const Divider(),
           Text('Garmin FIT', style: Theme.of(context).textTheme.titleLarge),

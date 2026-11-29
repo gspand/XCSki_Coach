@@ -66,10 +66,12 @@ class StravaActivity {
   }
 
   factory StravaActivity.fromJson(Map<String, dynamic> json) {
-    final rawDate = json['start_date'] ?? json['start_date_local'];
-    final parsedDate = rawDate is String ? DateTime.tryParse(rawDate) : null;
+    // start_date ist der UTC-Zeitpunkt. start_date_local ist Ortszeit mit "Z"-Suffix
+    // und darf nie als UTC gelesen werden.
+    final rawDate = json['start_date'];
+    final parsedDate = rawDate is String ? DateTime.tryParse(rawDate)?.toUtc() : null;
     if (parsedDate == null || (json['id'] ?? '').toString().isEmpty) {
-      throw const FormatException('Strava-Aktivität ohne gültigen Beginn oder Kennung.');
+      throw const FormatException('Strava-Aktivität ohne gültigen UTC-Beginn (start_date) oder Kennung.');
     }
 
     final movingTime = (json['moving_time'] as num?)?.toInt() ??
@@ -97,7 +99,7 @@ class StravaActivity {
     'id': id,
     'name': name,
     'sport_type': sportType,
-    'start_date_local': startDateLocal.toIso8601String(),
+    'start_date': startDateLocal.toUtc().toIso8601String(),
     'moving_time': movingTimeSeconds,
     'elapsed_time': elapsedTimeSeconds,
     'distance': distanceMetres,

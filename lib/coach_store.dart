@@ -1,7 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:xc_coach/app/athlete_model_service.dart';
+import 'package:xc_coach/app/athlete_onboarding.dart';
 import 'package:xc_coach/app/athlete_state_service.dart';
+import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/standalone_archive.dart';
 import 'package:xc_coach/database/platform_repository.dart';
@@ -9,20 +15,72 @@ import 'package:xc_coach/database/race_result_repository.dart';
 import 'package:xc_coach/database/training_goal_repository.dart';
 import 'package:xc_coach/database/training_plan_repository.dart';
 import 'package:xc_coach/domain/platform.dart';
-import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
+import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart';
+
+import 'coach_plan.dart';
+import 'garmin_personal.dart';
+import 'health_trend.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
+// Nur Bootstrap für das historische Archiv. Weitere Athleten werden über das
+// Flag `xc.profile.<id>.enabled` aktiviert und benötigen hier keinen Eintrag.
 const privateProfiles = {'own-athlete': 'Jan', 'karina-puercher': 'Karina'};
 
 class CoachStore {
-  CoachStore(this.db);
+  CoachStore(this.db) {
+    try {
+      loadHistoryRelease();
+    } catch (_) {
+      // A database without app_state yet simply has nothing released.
+    }
+  }
   final GiuliaDatabase db;
+
+  static String stravaHistoryKey(String athlete) =>
+      'xc.history.strava.$athlete';
+
+  bool stravaHistory(String athlete) =>
+      platform.appState(stravaHistoryKey(athlete)) == '1';
+
+  void loadHistoryRelease() {
+    PrivateHistoryRelease.strava
+      ..clear()
+      ..addAll(
+        db.raw
+            .select(
+              "SELECT key FROM app_state WHERE key LIKE 'xc.history.strava.%' AND value='1'",
+            )
+            .map(
+              (r) =>
+                  (r['key'] as String).substring('xc.history.strava.'.length),
+            ),
+      );
+  }
+
+  /// Releases (or withdraws) the athlete's own archived Strava history for
+  /// their private training book, dashboard and coach.
+  void setStravaHistory(String athlete, bool on) {
+    if (on) {
+      platform.setAppState(
+        key: stravaHistoryKey(athlete),
+        value: '1',
+        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      );
+    } else {
+      platform.clearAppState(stravaHistoryKey(athlete));
+    }
+    loadHistoryRelease();
+    today.invalidate(athlete);
+  }
+
   late final platform = PlatformRepository(db);
   late final storage = SqliteCoachStorageRepository(db);
   late final goals = SqliteTrainingGoalRepository(db);
@@ -33,11 +91,204 @@ class CoachStore {
     storage: storage,
     goalRepository: goals,
   );
+  late final plan = CoachPlan(this);
+
+  /// Plan [day] in [modality] only (an alternative to skiing); null restores
+  /// the coach's choice. The plan is recalculated.
+  void chooseModality(String athlete, CalendarDay day, XcModality? modality) {
+    platform.setAppState(
+      key: 'xc.choice.$athlete.${day.key}',
+      value: modality?.key ?? '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-TAG-1: time and sports of one date instead of the weekly
+  /// availability (holiday, ski trip during the week). Null: the week rule.
+  DayException? dayException(String athlete, CalendarDay day) =>
+      DayException.decode(platform.appState('xc.day.$athlete.${day.key}'));
+
+  /// Sets [exception] for every day from [from] to [to]; null removes it.
+  void setDayException(
+    String athlete,
+    CalendarDay from,
+    CalendarDay to,
+    DayException? exception,
+  ) {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    for (var d = from; !to.isBefore(d); d = d.addDays(1)) {
+      platform.setAppState(
+        key: 'xc.day.$athlete.${d.key}',
+        value: exception?.encode() ?? '',
+        nowUtcUs: now,
+      );
+      // An earlier single-sport choice would hide the new sports.
+      if (chosenModality(athlete, d) case final m?
+          when exception != null && !exception.modalities.contains(m)) {
+        chooseModality(athlete, d, null);
+      }
+    }
+    today.invalidate(athlete);
+  }
+
+  /// Upcoming days with an exception, from [from] on (at most 60 days).
+  List<(CalendarDay, DayException)> dayExceptions(
+    String athlete,
+    CalendarDay from,
+  ) => [
+    for (var i = 0; i < 60; i++)
+      if (dayException(athlete, from.addDays(i)) case final e?)
+        (from.addDays(i), e),
+  ];
+
+  /// Wish for a lot of classic skiing this season; replans the days ahead.
+  bool classicPreferred(String athlete) =>
+      platform.appState('xc.pref.$athlete.classic') == '1';
+
+  void setClassicPreferred(String athlete, bool value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.classic',
+      value: value ? '1' : '0',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  final _cycleCache = <String, (DateTime, CycleContext)>{};
+
+  /// Forget the cached cycle context after new cycle data.
+  void cycleChanged(String athlete) {
+    _cycleCache.remove(athlete);
+    today.invalidate(athlete);
+  }
+
+  /// Cycle-aware planning (XC-ZYKLUS-1); on by default, the athlete can
+  /// switch it off.
+  bool cycleAdapt(String athlete) =>
+      platform.appState('xc.pref.$athlete.cycleAdapt') != '0';
+
+  void setCycleAdapt(String athlete, bool value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.cycleAdapt',
+      value: value ? '1' : '0',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// Predicted cycle day and phase of [day] for a natural cycle with
+  /// tracking on; null otherwise. Projects the last period forward with the
+  /// typical cycle length.
+  ({int day, String phase, bool predicted})? cycleOn(
+    String athlete,
+    CalendarDay day,
+  ) {
+    final cached = _cycleCache[athlete];
+    final ctx =
+        cached != null &&
+            DateTime.now().difference(cached.$1) < const Duration(seconds: 30)
+        ? cached.$2
+        : (_cycleCache[athlete] = (
+            DateTime.now(),
+            state.buildFemaleAthleteContext(athleteId: athlete).cycleContext,
+          )).$2;
+    if (!ctx.isTrackingActive ||
+        ctx.hormonalStatus != HormonalStatus.naturalCycle) {
+      return null;
+    }
+    final start = ctx.lastBleedingStart;
+    if (start == null) return null;
+    final length = (ctx.averageCycleLengthDays ?? 28).round().clamp(21, 40);
+    final since = CalendarDay(
+      start.year,
+      start.month,
+      start.day,
+    ).daysUntil(day);
+    if (since < 0) return null;
+    final n = since % length + 1;
+    final phase = n <= 5
+        ? 'Menstruation'
+        : n <= length - 15
+        ? 'Follikelphase'
+        : n <= length - 12
+        ? 'um den Eisprung'
+        : n <= length - 4
+        ? 'Lutealphase'
+        : 'vor der Menstruation';
+    return (day: n, phase: phase, predicted: since >= length);
+  }
+
+  XcModality? chosenModality(String athlete, CalendarDay day) {
+    final key = platform.appState('xc.choice.$athlete.${day.key}');
+    return XcModality.values.where((m) => m.key == key).firstOrNull;
+  }
+
+  /// Ein Rechenweg je Athlet: Zustand, Limiter, Prognosestatus, Plan.
+  late final model = AthleteModelService(database: db, today: today);
+  late final onboarding = AthleteOnboarding(db);
+
   late final today = CanonicalTodayService(
     stateService: state,
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
+    // Eigenes Wochenbudget hat Vorrang; sonst die Obergrenze aus dem Profil.
+    weeklyBudgetOf: (athlete) =>
+        int.tryParse(
+          platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+        ) ??
+        switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
+          final h? => (h * 60).round(),
+          null => null,
+        },
+    dayOverrideOf: (athlete, day) {
+      final e = dayException(athlete, day);
+      return e == null ? null : (minutes: e.minutes, modalities: e.modalities);
+    },
+    modalityChoiceOf: (athlete, day) {
+      final key = platform.appState('xc.choice.$athlete.${day.key}');
+      return XcModality.values.where((m) => m.key == key).firstOrNull;
+    },
+    classicPreferredOf: classicPreferred,
+    cycleOf: (athlete, day) =>
+        cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
+    profileModalitiesOf: (athlete) => {
+      for (final sport in AthleteProfileRepository(db).load(athlete).sports)
+        ...switch (sport) {
+          'skiSkating' => {XcModality.skiSkating},
+          'skiClassic' => {XcModality.skiClassic},
+          'rollerSki' => {
+            XcModality.rollerSkiSkating,
+            XcModality.rollerSkiClassic,
+          },
+          'ercolina' => {XcModality.ercolinaDoublePoling},
+          'running' => {XcModality.running},
+          'cycling' => {XcModality.cycling},
+          _ => const <XcModality>{},
+        },
+    },
+    minuteCapsOf: (athlete) {
+      final bike = int.tryParse(
+        platform.appState('xc.limit.$athlete.cyclingMinutes') ?? '',
+      );
+      return {XcModality.cycling: ?bike};
+    },
+    recoveryOf: (athlete, day) {
+      final garmin = GarminArchive(this, athlete);
+      return ObjectiveRecoveryContext.fromSeries(
+        hrvMs: HealthMeasure.hrv.series(garmin, day, days: 29),
+        restingHeartRate: HealthMeasure.pulse.series(garmin, day, days: 29),
+        sleepSeconds: HealthMeasure.sleep.series(garmin, day, days: 29),
+      );
+    },
+    recoveryHistoryOf: (athlete, end, days) {
+      final garmin = GarminArchive(this, athlete);
+      return (
+        hrvMs: HealthMeasure.hrv.series(garmin, end, days: days),
+        restingHr: HealthMeasure.pulse.series(garmin, end, days: days),
+      );
+    },
   );
 
   List<AthleteSummary> get athletes => platform
@@ -212,7 +463,7 @@ void initializeArchive(
         } else {
           if (store.athletes.length != privateProfiles.length) {
             throw const FormatException(
-              'Im Archiv fehlen die privaten Profile von Jan oder Karina.',
+              'Im Archiv fehlen die historischen Profile des Archivs.',
             );
           }
           if (db.raw.select('PRAGMA quick_check').single.values.single !=
@@ -284,4 +535,39 @@ class OnboardingGoal {
   final CalendarDay? day;
   final double? distanceKm;
   final int? targetSeconds;
+}
+
+/// One date that differs from the weekly availability (XC-TAG-1).
+class DayException {
+  const DayException({
+    required this.minutes,
+    required this.modalities,
+    this.note = '',
+  });
+  final int minutes;
+  final Set<XcModality> modalities;
+  final String note;
+
+  bool get skiing => modalities.any(
+    (m) => m == XcModality.skiSkating || m == XcModality.skiClassic,
+  );
+
+  String encode() => jsonEncode({
+    'min': minutes,
+    'mod': [for (final m in modalities) m.key],
+    'note': note,
+  });
+
+  static DayException? decode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    return DayException(
+      minutes: j['min'] as int,
+      modalities: {
+        for (final k in (j['mod'] as List).cast<String>())
+          ...XcModality.values.where((m) => m.key == k),
+      },
+      note: j['note'] as String? ?? '',
+    );
+  }
 }

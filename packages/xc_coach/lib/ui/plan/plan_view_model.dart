@@ -191,6 +191,7 @@ class PlanViewModel {
     TrainingNeedResult? needs,
     List<String> recentAdaptationReasons = const [],
     List<String> missedWorkoutNotes = const [],
+    Map<CalendarDay, CoachPlanEntry> coachPlan = const {},
   }) {
     final goalView = PlanGoalView.fromGoal(primaryGoal, today);
 
@@ -308,6 +309,14 @@ class PlanViewModel {
           modality = _modalityLabel(workout.sport);
           isRest = false;
           intensity = workout.intensity;
+        } else if (coachPlan[day] case final coach?) {
+          status = DayPlanStatus.tentative;
+          title = coach.title;
+          duration = coach.minutes;
+          modality = coach.modality;
+          isRest = coach.rest;
+          intensity = coach.intensity;
+          adaptation = coach.note;
         } else {
           status = DayPlanStatus.tentative;
           title = 'Noch offen';
@@ -429,3 +438,14 @@ class PlanViewModel {
 extension on CalendarDay {
   int get weekday => DateTime.utc(year, month, day).weekday;
 }
+
+
+/// Ein Tag aus dem täglich neu gerechneten Wochenplan des Coaches.
+typedef CoachPlanEntry = ({
+  String title,
+  int minutes,
+  String modality,
+  String? intensity,
+  bool rest,
+  String? note,
+});

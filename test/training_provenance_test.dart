@@ -303,4 +303,63 @@ void main() {
       );
     },
   );
+
+  test('a released own Strava history is used only for that athlete', () {
+    final db = GiuliaDatabase.inMemory();
+    addTearDown(db.dispose);
+    final store = CoachStore(db)..createProfiles();
+    addTearDown(PrivateHistoryRelease.strava.clear);
+    final base = garminSession({
+      'providerActivityId': 'ride-2019',
+      'activityType': 'cycling',
+      'title': 'Lunch Ride',
+      'startedAt': DateTime.utc(2019, 1, 19, 11).toIso8601String(),
+      'elapsedTime': 3304,
+    }, athlete);
+    final ride = base.copyWith(
+      id: 'strava_4961108230',
+      source: NormalizedSessionSource.strava,
+      sourceId: '4961108230',
+      rawMetadata: {'sufferScore': 26},
+    );
+    for (final (owner, id) in [(athlete, ride.id), (other, 'strava_other')]) {
+      db.raw.execute(
+        '''INSERT INTO normalized_session_record
+        (id, athlete_id, source, source_id, started_at_utc_us, duration_seconds,
+         moving_time_seconds, modality, technique, provenance, is_indoor,
+         title, data_json, created_at_utc_us)
+        VALUES (?,?,'strava',?,?,3304,3304,?,?,?,0,?,?,?)''',
+        [
+          id,
+          owner,
+          id,
+          ride.startedAtUtcUs,
+          ride.modality.key,
+          ride.technique.key,
+          ride.classificationProvenance.key,
+          ride.title,
+          jsonEncode(ride.copyWith(id: id, athleteId: owner).toJson()),
+          now,
+        ],
+      );
+    }
+    List<String> book(String who) => trainingSessions(
+      store.storage.loadNormalizedSessions(who),
+    ).map((s) => s.id).toList();
+
+    expect(book(athlete), isEmpty);
+    expect(ride.eligibleForCoach, isFalse);
+
+    store.setStravaHistory(athlete, true);
+    expect(store.stravaHistory(athlete), isTrue);
+    expect(book(athlete), [ride.id]);
+    expect(book(other), isEmpty);
+    expect(CoachStore(db).stravaHistory(athlete), isTrue);
+    expect(PrivateHistoryRelease.strava, {athlete});
+    expect(store.today.week(athlete, now: DateTime(2019, 1, 21)), hasLength(7));
+
+    store.setStravaHistory(athlete, false);
+    expect(book(athlete), isEmpty);
+    expect(ride.eligibleForCoach, isFalse);
+  });
 }

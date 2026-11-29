@@ -28,9 +28,12 @@
 /// Dosislogik gehört in die Engine, nicht hierher.
 library;
 
+import 'dart:math' as math;
+
 import '../database/coach_storage_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
+import '../domain/normalized_session.dart';
 import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
@@ -41,8 +44,18 @@ import '../intelligence/planning/planning_models.dart' show TrainingModality;
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
 import '../intelligence/workout_selection/availability_context.dart';
+import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
+import '../intelligence/workout_selection/objective_recovery.dart';
+import '../intelligence/workout_selection/user_override_context.dart';
+import '../domain/training_sessions.dart';
+import '../intelligence/workout_selection/workout_prescription.dart';
+import '../intelligence/training_need/need_types.dart';
+import '../intelligence/workout_selection/intensity_prescription.dart';
+import '../intelligence/load/stimulus_models.dart';
+import '../intelligence/response/aerobic_adaptation.dart';
+import '../intelligence/response/training_response.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import 'athlete_state_service.dart';
 
@@ -59,9 +72,13 @@ class CanonicalToday {
     required this.decision,
     this.femaleContext,
     this.plannedWorkout,
+    this.objectiveRecovery,
   });
 
   final XCAthleteState state;
+
+  /// Garmin-Erholungswerte der letzten Nacht gegen die persönliche Basis.
+  final ObjectiveRecoveryContext? objectiveRecovery;
   final TrainingNeedResult needs;
   final DayAvailability availability;
 
@@ -82,7 +99,10 @@ class CanonicalToday {
   /// dieselbe Form, eine andere Dosis, und genau das ist die Entscheidung,
   /// die begruendet werden muss.
   String? get dayNote {
-    final notes = [if (planDivergence case final v?) v, if (availability.assumption case final v?) v];
+    final notes = [
+      if (planDivergence case final v?) v,
+      if (availability.assumption case final v?) v,
+    ];
     return notes.isEmpty ? null : notes.join(' ');
   }
 
@@ -141,7 +161,75 @@ class CanonicalTodayService {
     this.persistDecisions = true,
     this.engine = const DailyDecisionEngine(),
     this.needEngine = const TrainingNeedEngine(),
+    this.recoveryOf,
+    this.recoveryHistoryOf,
+    this.weeklyBudgetOf,
+    this.minuteCapsOf,
+    this.modalityChoiceOf,
+    this.classicPreferredOf,
+    this.cycleOf,
+    this.profileModalitiesOf,
+    this.dayOverrideOf,
   });
+
+  /// XC-TAG-1: time and sports of one date that differ from the weekly
+  /// availability (holiday, training camp, ski trip during the week).
+  final ({int minutes, Set<XcModality> modalities})? Function(
+    String athleteId,
+    CalendarDay day,
+  )?
+  dayOverrideOf;
+
+  /// Sportarten aus dem Athletenprofil. Gilt, solange keine
+  /// Wochenverfügbarkeit gepflegt ist – statt einer Loipen-Annahme.
+  final Set<XcModality> Function(String athleteId)? profileModalitiesOf;
+
+  /// Liefert die objektiven Erholungswerte eines Athleten für einen Tag.
+  final ObjectiveRecoveryContext? Function(String athleteId, CalendarDay day)?
+  recoveryOf;
+
+  /// Nächtliche HRV (ms) und Ruhepuls (bpm) der [days] Tage bis [end],
+  /// ältester zuerst, null = keine Messung. Grundlage von XC-REAKTION-1.
+  final ({List<double?> hrvMs, List<double?> restingHr}) Function(
+    String athleteId,
+    CalendarDay end,
+    int days,
+  )?
+  recoveryHistoryOf;
+
+  /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
+  /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
+  final int? Function(String athleteId)? weeklyBudgetOf;
+
+  /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
+  final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
+
+  /// The sport the athlete chose for a day (e.g. an alternative to skiing);
+  /// the coach then plans that day in this sport only.
+  final XcModality? Function(String athleteId, CalendarDay day)?
+  modalityChoiceOf;
+
+  /// XC-WOCHE-8: the athlete wants to ski much classic on snow days.
+  final bool Function(String athleteId)? classicPreferredOf;
+
+  /// Predicted cycle day of [day] for athletes with cycle-aware planning
+  /// (natural cycle, tracking on, adaptation not switched off); else null.
+  final int? Function(String athleteId, CalendarDay day)? cycleOf;
+
+  bool _skiException(String athleteId, CalendarDay day) =>
+      dayOverrideOf
+          ?.call(athleteId, day)
+          ?.modalities
+          .any(ModalityDoseModel.isSnow) ??
+      false;
+
+  /// XC-ZYKLUS-1: no hard session on the first two days of menstruation.
+  String? _cycleBlock(String athleteId, CalendarDay day) {
+    final n = cycleOf?.call(athleteId, day);
+    if (n == null || n > 2) return null;
+    return 'Zyklus: Tag $n der Menstruation – die harte Einheit kommt an einem anderen Tag. '
+        'Wenn du dich gut fühlst, kannst du sie trotzdem machen.';
+  }
 
   final AthleteStateService stateService;
   final SqliteTrainingGoalRepository goalRepository;
@@ -169,8 +257,1115 @@ class CanonicalTodayService {
     return built;
   }
 
-  void invalidate(String athleteId) =>
-      _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+  void invalidate(String athleteId) {
+    _responseMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _adaptationMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _generation[athleteId] = generation(athleteId) + 1;
+  }
+
+  final Map<String, int> _generation = {};
+
+  /// Zeitraum, aus dem die individuelle Reaktion gelernt wird.
+  static const responseLookbackDays = 1095;
+
+  final Map<String, TrainingResponseProfile> _responseMemo = {};
+  final Map<String, AdaptationProfile> _adaptationMemo = {};
+
+  /// XC-REAKTION-2: Fitnessmarker (Rad-Leistung beim Referenzpuls), sein
+  /// Trend und der Zusammenhang mit Umfang und Intensität des Blocks davor.
+  AdaptationProfile adaptationProfile(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}';
+    if (_adaptationMemo[key] case final cached?) return cached;
+    final from = today.addDays(1 - responseLookbackDays);
+    final end = DateTime(today.year, today.month, today.day).toUtc();
+    return _adaptationMemo[key] = AdaptationModel.analyse(
+      rides: [
+        for (final r in stateService.powerRides(athleteId, from: from, toUtc: end))
+          EfficiencyRide(day: r.day, watts: r.watts, heartRate: r.heartRate),
+      ],
+      training: stateService.trainingDays(athleteId, from: from, toUtc: end),
+      today: today,
+      from: from,
+    );
+  }
+
+  /// XC-REAKTION-1: die aus eigenen Nächten gelernte Reaktion auf ruhige,
+  /// lockere, lange und intensive Tage. Ohne Erholungsdaten leer.
+  TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}';
+    if (_responseMemo[key] case final cached?) return cached;
+    final history = recoveryHistoryOf?.call(
+      athleteId,
+      today,
+      responseLookbackDays,
+    );
+    if (history == null) return _responseMemo[key] = TrainingResponseProfile.empty;
+    final from = today.addDays(1 - responseLookbackDays);
+    final training = stateService.trainingDays(
+      athleteId,
+      from: from,
+      toUtc: DateTime(today.year, today.month, today.day).toUtc(),
+    );
+    final days = [
+      for (var i = 0; i < responseLookbackDays; i++)
+        () {
+          final day = from.addDays(i);
+          final t = training[day];
+          return ResponseDay(
+            day: day,
+            minutes: t?.minutes ?? 0,
+            intense: t?.intense ?? false,
+            known: t != null,
+            hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
+            restingHr: i < history.restingHr.length ? history.restingHr[i] : null,
+          );
+        }(),
+    ];
+    return _responseMemo[key] = TrainingResponseModel.analyse(days);
+  }
+
+  /// Zählt neue Daten seit dem Start; ein gespeicherter Plan wird neu
+  /// gerechnet, sobald sich der Wert ändert.
+  int generation(String athleteId) => _generation[athleteId] ?? 0;
+
+  final Map<String, List<CoachDay>> _weekMemo = {};
+
+  /// Der Plan der nächsten [days] Tage ab heute.
+  ///
+  /// Jeder Tag wird mit derselben Engine entschieden wie heute. Die zuvor
+  /// geplanten Tage gehen als erwartete Einheiten in den Zustand des
+  /// Folgetags ein. Selbst eingetragene Einheiten bleiben unverändert. Der
+  /// Plan entsteht bei jeder neuen Daten- oder Tageslage neu: Training,
+  /// Check-in und Erholungswerte von heute verändern die ganze Woche.
+  List<CoachDay> week(String athleteId, {DateTime? now, int days = 7}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|$days';
+    final cached = _weekMemo[key];
+    if (cached != null) return cached;
+    final first = of(athleteId, now: moment);
+    final raceDate = first.state.goal?.raceDate;
+    final raceDay = raceDate == null
+        ? null
+        : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+    final projected = <NormalizedSession>[];
+    final result = <CoachDay>[];
+    final recent = _recentTraining(athleteId, today);
+    final realBefore = _realMinutesBefore(athleteId, today);
+    final historyKnown = _historyKnown(first.state);
+    // Training already recorded today replaces today's plan in the outlook:
+    // it is in the load history, and its real minutes count for the budget.
+    final doneToday = _doneToday(athleteId, today, moment);
+    final realIntense = realIntenseDays(athleteId, first.state, today, moment);
+    final response = responseProfile(athleteId, now: moment);
+    var assessmentPlanned = false;
+    int counted(CoachDay d) =>
+        d.day == today && doneToday > 0 ? doneToday : d.minutes;
+    for (var i = 0; i < days; i++) {
+      final day = today.addDays(i);
+      final phase = CoachPhase.on(day, raceDay);
+      final goal = first.state.goal;
+      if (phase == CoachPhase.race) {
+        final seconds = goal?.targetDurationSeconds;
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Wettkampf: ${goal?.name ?? 'Saisonziel'}',
+            specialMinutes: seconds == null ? null : (seconds / 60).round(),
+            note: seconds == null
+                ? null
+                : 'Zielzeit ${_clock(seconds)}. Gleichmäßig anlaufen, erste 20 Minuten bewusst kontrolliert.',
+          ),
+        );
+        continue;
+      }
+      if (raceDay != null && day.daysUntil(raceDay) == 1) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Aktivierung vor dem Wettkampf',
+            specialMinutes: 25,
+            note:
+                '25 min locker mit 3 × 1 min im Wettkampftempo, dazwischen 2 min locker. Material und Wachs prüfen.',
+          ),
+        );
+        continue;
+      }
+      final fixed = planRepository
+          .planOf(athleteId, from: day, to: day)
+          .workouts
+          .where((w) => w.isOpen)
+          .firstOrNull;
+      if (i == 0 && doneToday >= trainedTodayMinutes) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            doneMinutes: doneToday,
+            doneIntense: realIntense.containsKey(day),
+            doneIntensitySources: realIntense[day] ?? const {},
+            objectiveRecovery: first.objectiveRecovery,
+            note:
+                'Heute bereits $doneToday min aufgezeichnet'
+                '${realIntense.containsKey(day) ? ', intensiv (${intensityBasis(realIntense[day]!)})' : ''}. '
+                'Die Planung ab morgen rechnet mit diesem Training.',
+          ),
+        );
+        continue;
+      }
+      if (i == 0) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            decision: first.decision,
+            fixed: fixed,
+            objectiveRecovery: first.objectiveRecovery,
+          ),
+        );
+        if (doneToday == 0) {
+          if (first.decision.prescribedWorkout case final p?) {
+            projected.add(_projectedSession(athleteId, day, p));
+          }
+        }
+        continue;
+      }
+      if (fixed != null && i > 0) {
+        result.add(CoachDay(day: day, phase: phase, fixed: fixed));
+        projected.add(_fixedSession(fixed));
+        continue;
+      }
+      // XC-WOCHE-7: a rest day of the weekly availability is planned as one.
+      final weekdayDef = goalRepository
+          .availabilityOf(athleteId)
+          ?.weekday(DateTime(day.year, day.month, day.day).weekday);
+      if ((weekdayDef?.restDay ?? false) &&
+          dayOverrideOf?.call(athleteId, day) == null) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note:
+                'Wochenplanung: In deiner Verfügbarkeit ist dieser Wochentag als Ruhetag festgelegt.',
+          ),
+        );
+        continue;
+      }
+      final dayStart = DateTime(day.year, day.month, day.day, 7);
+      final state = stateService.buildCurrentState(
+        athleteId: athleteId,
+        asOf: dayStart.toUtc(),
+        projected: projected,
+      );
+      final needs = needEngine.evaluate(state: state);
+      final userBudget = weeklyBudgetOf?.call(athleteId);
+      final progression = historyKnown
+          ? _progressionCap(realBefore, result, counted, today, day)
+          : null;
+      final progressionBinds =
+          progression != null &&
+          (userBudget == null || progression < userBudget);
+      final budget = progressionBinds ? progression : userBudget;
+      // Die Grenze verteilt sich wie das Budget anteilig auf die Tage
+      // (XC-UMFANG-1): lockere Einheiten werden kürzer, harte bleiben.
+      var availability = _availabilityOf(
+        athleteId,
+        day,
+        dayStart.toUtc(),
+        weeklyBudget: budget,
+      );
+      final offeredMinutes = availability.availableMinutes;
+      final cap = phase.minuteFactor;
+      // XC-TAG-1: a ski day of a holiday in the next six days shares the
+      // window with this day; its 90 minutes are kept free, so the earlier
+      // days do not use up the limit.
+      final reserved = budget == null || _skiException(athleteId, day)
+          ? 0
+          : [
+              for (var k = 1; k <= 6 && i + k < days; k++)
+                if (_skiException(athleteId, day.addDays(k)))
+                  ModalityDoseModel.snowMinimumMinutes,
+            ].fold(0, (a, b) => a + b);
+      final left = budget == null
+          ? null
+          : budget -
+          reserved -
+          result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
+          recent
+              .take(6 - result.length.clamp(0, 6))
+              .fold<int>(0, (a, d) => a + d.minutes);
+      if (cap < 1 || (left != null && left < availability.availableMinutes)) {
+        final minutes = math.max(
+          20,
+          math.min(
+            (availability.availableMinutes * cap).round(),
+            left ?? availability.availableMinutes,
+          ),
+        );
+        availability = DayAvailability(
+          date: availability.date,
+          availableMinutes: minutes,
+          targetMinutes: availability.targetMinutes == null
+              ? null
+              : math.min(availability.targetMinutes!, minutes),
+          assumption: availability.assumption,
+          allowedModalities: availability.allowedModalities,
+          environment: availability.environment,
+          hasSnow: availability.hasSnow,
+          hasErcolina: availability.hasErcolina,
+          minuteCaps: availability.minuteCaps,
+        );
+      }
+      if (left != null && left < 20) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note: progressionBinds
+                ? 'Wochenplanung: Das Wochenbudget ist durch die Steigerungsgrenze '
+                      'auf $budget min begrenzt und in den letzten sieben Tagen '
+                      'ausgeschöpft (höchstens ${progressionFactor.toString().replaceAll('.', ',')} × dein '
+                      'Wochenschnitt der letzten vier Wochen'
+                      '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
+                : 'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
+          ),
+        );
+        continue;
+      }
+      final progressionNote = left == null || left >= offeredMinutes
+          ? null
+          : progressionBinds
+          ? 'Wochenplanung: Die Steigerungsgrenze lässt in diesen sieben Tagen '
+                'nur noch $left min zu (höchstens '
+                '${progressionFactor.toString().replaceAll('.', ',')} × dein '
+                'Wochenschnitt der letzten vier Wochen = $budget min'
+                '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
+          : 'Wochenplanung: Das Wochenbudget von $budget min lässt in diesen '
+                'sieben Tagen nur noch $left min zu – zu wenig für eine '
+                'sinnvolle Einheit.';
+      // The streak rest moves onto a fixed rest day of the availability
+      // when that is tomorrow – two rest days in a row cost a training day.
+      final tomorrowRest =
+          goalRepository
+              .availabilityOf(athleteId)
+              ?.weekday(
+                DateTime(
+                  day.year,
+                  day.month,
+                  day.day,
+                ).add(const Duration(days: 1)).weekday,
+              )
+              .restDay ??
+          false;
+      final tomorrowFree =
+          tomorrowRest && dayOverrideOf?.call(athleteId, day.addDays(1)) == null;
+      if (_trainingStreak(result, recent) >= 6 && !tomorrowFree) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note:
+                'Wochenplanung: Nach sechs Trainingstagen am Stück folgt ein Ruhetag. Anpassung entsteht in der Erholung.',
+          ),
+        );
+        continue;
+      }
+      // Diagnostik einplanen: Solange die Schwelle der Zieldisziplin
+      // unbekannt ist, ein Feldstufentest am ersten geeigneten Schneetag.
+      if (!assessmentPlanned) {
+        final test = _assessmentFor(first, availability, phase);
+        if (test != null &&
+            modalityChoiceOf?.call(athleteId, day) == null &&
+            _spacingBlock(
+                  result,
+                  phase,
+                  day: day,
+                  realIntense: realIntense,
+                  response: response,
+                  realMinutes: realBefore,
+                ) ==
+                null) {
+          assessmentPlanned = true;
+          final decision = DailyCoachingDecision(
+            decisionDate: dayStart.toUtc(),
+            athleteId: athleteId,
+            actionType: CoachingActionType.diagnosticSession,
+            prescribedWorkout: test,
+            coachingReason:
+                'Diagnostik: Die Schwelle in ${test.modality.label} ist nicht '
+                'gemessen. Bis dahin beruhen Ski-Intensitäten auf der '
+                'HFmax-Schätzung und RPE, und die Rennprognose bleibt '
+                'eingeschränkt. Der Stufentest liefert persönliche HF-, '
+                'Laktat- und Tempobereiche.',
+            confidence: NeedConfidence.high,
+          );
+          result.add(CoachDay(day: day, phase: phase, decision: decision));
+          projected.add(_projectedSession(athleteId, day, test));
+          continue;
+        }
+      }
+      final specific =
+          modalityChoiceOf?.call(athleteId, day) ??
+          _specificModality(
+            state,
+            availability,
+            result,
+            recent,
+            phase: phase,
+            classic: classicPreferredOf?.call(athleteId) ?? false,
+          );
+      DailyCoachingDecision decide(DayAvailability a) => engine.decide(
+        state: state,
+        needResult: needs,
+        availability: a,
+        userOverride: specific == null
+            ? null
+            : UserOverrideContext(preferredModality: specific),
+        intensityBlockReason:
+            _spacingBlock(
+              result,
+              phase,
+              day: day,
+              realIntense: realIntense,
+              response: response,
+              realMinutes: realBefore,
+            ) ??
+            _cycleBlock(athleteId, day),
+        longBlockReason:
+            _longBlock(result, recent) ??
+            _snowLongAhead(athleteId, state, day, dayStart.toUtc()),
+        repeatBlockedKinds: _repeatBlocked(result),
+        repeatBlockReason:
+            'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
+      );
+      // XC-WOCHE-4/8: a snow day is skied in the chosen technique whenever
+      // that fits dose and recovery; otherwise the coach chooses freely.
+      DailyCoachingDecision? onSnow;
+      if (specific != null &&
+          specific.isSkiing &&
+          !specific.isErcolina &&
+          availability.hasSnow) {
+        final only = decide(
+          availability.copyWith(allowedModalities: {specific}),
+        );
+        if (only.prescribedWorkout != null) onSnow = only;
+      }
+      final decision = onSnow ?? decide(availability);
+      if (decision.prescribedWorkout == null && progressionNote != null) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: 'Ruhetag',
+            specialMinutes: 0,
+            note: progressionNote,
+          ),
+        );
+        continue;
+      }
+      result.add(CoachDay(day: day, phase: phase, decision: decision));
+      if (decision.prescribedWorkout case final p?) {
+        projected.add(_projectedSession(athleteId, day, p));
+      }
+    }
+    final week = List<CoachDay>.unmodifiable(result);
+    _weekMemo[key] = week;
+    return week;
+  }
+
+  /// Minuten echten Trainings heute bis [moment] (parallele Aufzeichnungen
+  /// einer Einheit einmal).
+  /// Ab dieser Trainingszeit gilt der heutige Tag als absolviert.
+  static const trainedTodayMinutes = 20;
+
+  /// Minuten bereits aufgezeichneten Trainings heute bis [now].
+  int doneMinutesToday(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    return _doneToday(athleteId, CalendarDay.ofLocal(moment.toLocal()), moment);
+  }
+
+  int _doneToday(String athleteId, CalendarDay today, DateTime moment) {
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          today.year,
+          today.month,
+          today.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs: moment.microsecondsSinceEpoch,
+        limit: null,
+      ),
+    );
+    return sessions.fold(0, (a, s) => a + s.movingTimeSeconds) ~/ 60;
+  }
+
+  /// Trainingstage der sechs Tage vor heute, jüngster zuerst.
+  List<({int minutes, bool specific, bool long})> _recentTraining(
+    String athleteId,
+    CalendarDay today,
+  ) {
+    final from = today.addDays(-6);
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs:
+            DateTime(
+              today.year,
+              today.month,
+              today.day,
+            ).microsecondsSinceEpoch -
+            1,
+        limit: null,
+      ),
+    );
+    return [
+      for (var i = 1; i <= 6; i++)
+        () {
+          final day = today.addDays(-i);
+          final onDay = sessions.where(
+            (s) => CalendarDay.ofUtcUs(s.startedAtUtcUs) == day,
+          );
+          final minutes =
+              onDay.fold(0, (a, s) => a + s.movingTimeSeconds) ~/ 60;
+          return (
+            minutes: minutes,
+            specific: onDay.any(
+              (s) => s.modality.isSkiing && s.movingTimeSeconds >= 600,
+            ),
+            long: onDay.any((s) => s.movingTimeSeconds >= 120 * 60),
+          );
+        }(),
+    ];
+  }
+
+  /// Tage mit Training in Folge bis gestern, aus Plan und echtem Training.
+  static int _trainingStreak(
+    List<CoachDay> planned,
+    List<({int minutes, bool specific, bool long})> recent,
+  ) {
+    var streak = 0;
+    for (final d in planned.reversed) {
+      if (d.minutes < 10) return streak;
+      streak++;
+    }
+    for (final d in recent) {
+      if (d.minutes < 10) return streak;
+      streak++;
+    }
+    return streak;
+  }
+
+  /// XC-WOCHE-3: Die lange Einheit gehört auf den nächsten Schneetag mit
+  /// genug Zeit, wenn er in den kommenden sechs Tagen liegt.
+  String? _snowLongAhead(
+    String athleteId,
+    XCAthleteState state,
+    CalendarDay day,
+    DateTime nowUtc,
+  ) {
+    final goal = state.goal?.modality;
+    if (goal == null || !goal.isSkiing) return null;
+    // Nur reservieren, wenn eine lange Einheit auf Schnee schon dosierbar
+    // ist. Sonst blockierte die Reservierung die lange Einheit an allen
+    // anderen Tagen, und am Schneetag begrenzte die Exposition sie wieder.
+    final skiCeiling = const ModalityDoseModel()
+        .doseFor(
+          modality: goal,
+          exposure: state.skiExposure.exposureOf(goal),
+          coverage: state.dataCoverage,
+        )
+        .ceilingMinutes;
+    if (skiCeiling < 90) return null;
+    bool snowDay(CalendarDay d) {
+      final a = _availabilityOf(athleteId, d, nowUtc);
+      return a.hasSnow &&
+          a.isModalityFeasible(goal) &&
+          a.availableMinutes >= 120;
+    }
+
+    if (snowDay(day)) return null;
+    for (var i = 1; i <= 6; i++) {
+      final d = day.addDays(i);
+      if (snowDay(d)) {
+        const names = [
+          'Montag',
+          'Dienstag',
+          'Mittwoch',
+          'Donnerstag',
+          'Freitag',
+          'Samstag',
+          'Sonntag',
+        ];
+        final name = names[DateTime(d.year, d.month, d.day).weekday - 1];
+        return 'Wochenplanung: Die lange Einheit kommt am $name auf Schnee – dort ist sie skispezifisch für das Ziel.';
+      }
+    }
+    return null;
+  }
+
+  /// Höchstens eine lange Einheit in sieben Tagen.
+  static String? _longBlock(
+    List<CoachDay> planned,
+    List<({int minutes, bool specific, bool long})> recent,
+  ) {
+    // Long = two hours or more; a 90-minute base session is not one. Up to
+    // two per seven days – the long ski weekend (XC-WOCHE-2).
+    final count =
+        planned.reversed.take(6).where((d) => d.minutes >= 120).length +
+        recent.take(6 - planned.length.clamp(0, 6)).where((d) => d.long).length;
+    return count >= 2
+        ? 'Wochenplanung: Höchstens zwei lange Einheiten in sieben Tagen.'
+        : null;
+  }
+
+  /// Two suggestions for [day] that are not skiing on snow or roller skis –
+  /// for when skiing is not possible. Each fits the current needs; the second
+  /// uses another sport than the first. [minutes] keeps them comparable to
+  /// the planned session.
+  List<DailyCoachingDecision> alternatives(
+    String athleteId,
+    CalendarDay day, {
+    int? minutes,
+    DateTime? now,
+    int count = 2,
+  }) {
+    final moment = now ?? DateTime.now();
+    final asOf = CalendarDay.ofLocal(moment) == day
+        ? moment.toUtc()
+        : DateTime(day.year, day.month, day.day, 7).toUtc();
+    final state = stateService.buildCurrentState(
+      athleteId: athleteId,
+      asOf: asOf,
+    );
+    final needs = needEngine.evaluate(state: state);
+    final base = _availabilityOf(athleteId, day, asOf, ignoreChoice: true);
+    final options = <XcModality>{
+      ...base.allowedModalities.where(
+        (m) => !(m.isSkiing && !m.isErcolina) && !m.isRollerSkiing,
+      ),
+    };
+    if (options.length < count) {
+      options.addAll(const {XcModality.cycling, XcModality.running});
+    }
+    final result = <DailyCoachingDecision>[];
+    while (result.length < count && options.isNotEmpty) {
+      final availability = DayAvailability(
+        date: asOf,
+        availableMinutes: minutes != null && minutes >= 30
+            ? math.min(minutes, base.availableMinutes)
+            : base.availableMinutes,
+        allowedModalities: {...options},
+        environment: TrainingEnvironment.outdoorTrailOrRoad,
+        hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
+        minuteCaps: base.minuteCaps,
+      );
+      final decision = engine.decide(
+        state: state,
+        needResult: needs,
+        availability: availability,
+        objectiveRecovery: recoveryOf?.call(athleteId, day),
+      );
+      final p = decision.prescribedWorkout;
+      if (p == null) break;
+      result.add(decision);
+      options.remove(p.modality);
+    }
+    return result;
+  }
+
+  /// Bei einem Langlaufziel spätestens jeden dritten Tag skispezifisch.
+  static XcModality? _specificModality(
+    XCAthleteState state,
+    DayAvailability availability,
+    List<CoachDay> planned,
+    List<({int minutes, bool specific, bool long})> recent, {
+    CoachPhase phase = CoachPhase.base,
+    bool classic = false,
+  }) {
+    final goal = state.goal?.modality;
+    if (goal == null || !goal.isSkiing) return null;
+    // XC-WOCHE-8: with a wish for classic, snow days alternate: in the base
+    // phase two of three classic, from the specific phase on every other –
+    // the race technique stays trained.
+    if (classic &&
+        availability.hasSnow &&
+        availability.isModalityFeasible(XcModality.skiClassic)) {
+      final snowDays = [
+        for (final d in planned.reversed)
+          if (d.prescription?.modality case final m?
+              when m == XcModality.skiClassic || m == XcModality.skiSkating)
+            m,
+      ];
+      final classicRun = snowDays
+          .takeWhile((m) => m == XcModality.skiClassic)
+          .length;
+      final limit = phase == CoachPhase.base || phase == CoachPhase.open
+          ? 2
+          : 1;
+      if (classicRun < limit) return XcModality.skiClassic;
+      if (availability.isModalityFeasible(goal)) return goal;
+    }
+    // XC-WOCHE-4: Schneetage sind selten; dort zählt die Zieltechnik.
+    if (availability.hasSnow && availability.isModalityFeasible(goal)) {
+      return goal;
+    }
+    final lastTwo = [
+      for (final d in planned.reversed.take(2))
+        d.prescription?.modality.isSkiing ?? false,
+      for (final d in recent.take(2 - planned.length.clamp(0, 2))) d.specific,
+    ];
+    if (lastTwo.any((v) => v)) return null;
+    if (availability.isModalityFeasible(goal)) return goal;
+    if (availability.isModalityFeasible(XcModality.ercolinaDoublePoling)) {
+      return XcModality.ercolinaDoublePoling;
+    }
+    return null;
+  }
+
+  /// XC-WOCHE-2: dieselbe Einheitsart (außer Grundlage, lang, Regeneration)
+  /// höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.
+  static Set<String> _repeatBlocked(List<CoachDay> before) {
+    String? kind(CoachDay d) => switch (d.prescription) {
+      final p? => DailyDecisionEngine.kindOf(p),
+      null => null,
+    };
+    final window = before.reversed.take(6).map(kind).nonNulls.toList();
+    return {
+      if (before.isNotEmpty) ?kind(before.last),
+      for (final k in window.toSet())
+        if (window.where((w) => w == k).length >= 2) k,
+    };
+  }
+
+  /// Polarisierte Woche: höchstens zwei intensive Tage in sieben, nie zwei
+  /// intensive Tage hintereinander, keine Intensität nach dem Wettkampf.
+  static String? _spacingBlock(
+    List<CoachDay> before,
+    CoachPhase phase, {
+    required CalendarDay day,
+    Map<CalendarDay, Set<StimulusEvidenceSource>> realIntense = const {},
+    TrainingResponseProfile response = TrainingResponseProfile.empty,
+    Map<CalendarDay, int> realMinutes = const {},
+  }) {
+    if (phase == CoachPhase.recovery) {
+      return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
+    }
+    return _intenseSpacing(
+          {
+            for (final d in before)
+              if (d.isIntense) d.day,
+            ...realIntense.keys,
+          },
+          day,
+          real: realIntense,
+          response: response,
+        ) ??
+        _learnedLongBlock(
+          response,
+          day,
+          {
+            for (final d in before)
+              if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
+            for (final e in realMinutes.entries)
+              if (e.value >= TrainingResponseModel.longMinutes) e.key,
+          },
+        );
+  }
+
+  /// XC-REAKTION-1: Belasten lange Tage den Athleten nachweislich bis zum
+  /// nächsten Morgen, folgt auf einen langen Tag kein intensiver Reiz.
+  static String? _learnedLongBlock(
+    TrainingResponseProfile response,
+    CalendarDay day,
+    Set<CalendarDay> longDays,
+  ) {
+    if (!response.longNeedsEasyNextDay) return null;
+    if (!longDays.contains(day.addDays(-1))) return null;
+    return 'Wochenplanung: ${response.longReason}';
+  }
+
+  /// Walther et al. 2025 (C-XC05): skiers kept on average 3.6 days
+  /// (preparation) and 3.0 days (competition period) between intense
+  /// sessions – at least two easy days in between, at most two intense
+  /// sessions in seven days. Counts planned and measured intense days.
+  static String? _intenseSpacing(
+    Set<CalendarDay> intense,
+    CalendarDay day, {
+    Map<CalendarDay, Set<StimulusEvidenceSource>> real = const {},
+    TrainingResponseProfile response = TrainingResponseProfile.empty,
+  }) {
+    bool within(CalendarDay d, int days) {
+      final gap = d.daysUntil(day);
+      return gap >= 1 && gap <= days;
+    }
+
+    // XC-REAKTION-1: Ist die eigene HRV zwei Tage nach intensiven Einheiten
+    // noch bedeutsam gesenkt, folgt ein dritter lockerer Tag.
+    if (response.intenseNeedsThirdEasyDay &&
+        !intense.any((d) => within(d, 2))) {
+      final third = intense.where((d) => d.daysUntil(day) == 3).firstOrNull;
+      if (third != null) {
+        return 'Wochenplanung: Am ${_dayLabel(third)} war ein intensiver Tag'
+            '${real.containsKey(third) ? ' (${intensityBasis(real[third]!)})' : ' (geplant)'}. '
+            '${response.intenseReason}';
+      }
+    }
+
+    // Jüngster Tag zuerst.
+    final near = intense.where((d) => within(d, 2)).toList()
+      ..sort((a, b) => a.daysUntil(b));
+    if (near.isNotEmpty) {
+      final actual = near.where(real.containsKey).toList();
+      if (actual.isEmpty) {
+        return 'Wochenplanung: Zwischen zwei intensiven Einheiten liegen mindestens zwei lockere Tage '
+            '(Langläufer im Mittel 3,6 Tage in der Vorbereitung, Walther et al. 2025).';
+      }
+      final d = actual.first;
+      return 'Wochenplanung: Am ${_dayLabel(d)} wurde tatsächlich intensiv trainiert '
+          '(${intensityBasis(real[d]!)}). Zwischen zwei intensiven Einheiten liegen '
+          'mindestens zwei lockere Tage (Walther et al. 2025).';
+    }
+    final week = intense.where((d) => within(d, 6)).toList();
+    if (week.length >= 2) {
+      final actual = week.where(real.containsKey).toList();
+      return 'Wochenplanung: Zwei intensive Einheiten in den letzten sieben Tagen sind erreicht'
+          '${actual.isEmpty ? '' : ' (inklusive tatsächlich absolvierter: ${[for (final d in actual) '${_dayLabel(d)} ${intensityBasis(real[d]!)}'].join('; ')})'}.';
+    }
+    return null;
+  }
+
+  static String _dayLabel(CalendarDay d) => '${d.day}.${d.month}.';
+
+  /// Benennt, woraus die Intensität eines echten Tages abgeleitet ist.
+  /// Sensorgemessen heißt nur: Herzfrequenz oder Leistung relativ zur
+  /// Schwelle. RPE, Titel, Plan oder bloße Intervallstruktur sind es nicht.
+  static String intensityBasis(Set<StimulusEvidenceSource> sources) {
+    final sensor = [
+      for (final s in sources)
+        if (s.sensorIntensity) s.label,
+    ];
+    final other = [
+      for (final s in sources)
+        if (!s.sensorIntensity) s.label,
+    ];
+    if (sensor.isNotEmpty) {
+      return 'sensorgemessen: ${sensor.join(', ')}'
+          '${other.isEmpty ? '' : '; zusätzlich ${other.join(', ')}'}';
+    }
+    if (other.isEmpty) return 'Herkunft unbekannt, nicht sensorgemessen';
+    return 'laut ${other.join(', ')}; nicht sensorgemessen, '
+        'die Abstandsregel gilt vorsorglich';
+  }
+
+  /// Tage der letzten sechs Tage und heute (bis [moment]), an denen eine
+  /// echte Einheit einen intensiven Reiz zeigte, mit der Herkunft der
+  /// Intensitätsaussage (Herzfrequenz, Leistung, Selbstauskunft, Plan).
+  /// Einheiten ohne jede Intensitätsevidenz werden nicht als intensiv
+  /// angenommen. Dubletten desselben Tages werden zusammengeführt.
+  Map<CalendarDay, Set<StimulusEvidenceSource>> realIntenseDays(
+    String athleteId,
+    XCAthleteState state,
+    CalendarDay today,
+    DateTime moment,
+  ) {
+    const intenseTypes = {
+      StimulusType.vo2max,
+      StimulusType.threshold,
+      StimulusType.speedNeuromuscular,
+      StimulusType.doublePolingPower,
+      StimulusType.raceSpecific,
+    };
+    final sourcesById = <String, Set<StimulusEvidenceSource>>{};
+    for (final type in intenseTypes) {
+      final entry = state.stimulusHistory.entries[type];
+      if (entry == null) continue;
+      for (final id in entry.recentSessionIds) {
+        sourcesById
+            .putIfAbsent(id, () => <StimulusEvidenceSource>{})
+            .addAll(entry.recentSessionSources[id] ?? const {});
+      }
+    }
+    if (sourcesById.isEmpty) return const {};
+    final from = today.addDays(-6);
+    final sessions = stateService.storage.loadNormalizedSessions(
+      athleteId,
+      fromUtcUs: DateTime(
+        from.year,
+        from.month,
+        from.day,
+      ).microsecondsSinceEpoch,
+      toUtcUs: moment.microsecondsSinceEpoch,
+      limit: null,
+    );
+    final days = <CalendarDay, Set<StimulusEvidenceSource>>{};
+    for (final s in sessions) {
+      final sources = sourcesById[s.id];
+      if (sources == null) continue;
+      days
+          .putIfAbsent(
+            CalendarDay.ofLocal(s.startedAtLocal),
+            () => <StimulusEvidenceSource>{},
+          )
+          .addAll(sources);
+    }
+    return days;
+  }
+
+  /// Feldstufentest in der Zieldisziplin, wenn deren Schwelle unbekannt
+  /// ist und der Tag Schnee, Zeit und Phase dafür bietet. Protokoll nach
+  /// der LaLa-Planungsregel (mindestens 6 Stufen à mindestens 120 s);
+  /// individuelle Schwellen, keine festen 4 mmol/L (Faude et al. 2009,
+  /// C-LA01).
+  static WorkoutPrescription? _assessmentFor(
+    CanonicalToday first,
+    DayAvailability availability,
+    CoachPhase phase,
+  ) {
+    if (phase != CoachPhase.base &&
+        phase != CoachPhase.specific &&
+        phase != CoachPhase.open) {
+      return null;
+    }
+    final ids = first.needs.informationNeeds.map((n) => n.id).toSet();
+    final modality = ids.contains('info_skating_lt2')
+        ? XcModality.skiSkating
+        : ids.contains('info_classic_lt2')
+        ? XcModality.skiClassic
+        : null;
+    if (modality == null) return null;
+    // Nur auf tatsächlich gepflegter Verfügbarkeit (kein angenommener
+    // Schneetag) und nur bei erfasstem Training: ein Maximaltest ohne
+    // bekannte Trainingsbasis wird nicht geplant.
+    if (availability.assumption != null ||
+        first.state.dataCoverage.observedTrainingDays28d == 0) {
+      return null;
+    }
+    if (!availability.hasSnow ||
+        !availability.isModalityFeasible(modality) ||
+        availability.availableMinutes <
+            ModalityDoseModel.snowMinimumMinutes) {
+      return null;
+    }
+    final steps = IntensityPrescription(
+      modality: modality,
+      targetType: IntensityTargetType.rpe,
+      zoneLabel: 'Stufentest RPE 2 → 10',
+      rationale:
+          'Mindestens 6 Stufen à mindestens 120 s (LaLa-Protokollregel); '
+          'Auswertung mit individuellen Schwellen statt fixer 4 mmol/L '
+          '(Faude et al. 2009).',
+      rpeTarget: 'RPE 2 → 10 in 6 Stufen',
+    );
+    return WorkoutPrescription(
+      id: 'assessment-step-${modality.key}',
+      title: '${modality.label} Feldstufentest (6 × 4 min)',
+      modality: modality,
+      family: WorkoutFamilyType.assessmentWorkout,
+      // XC-SKI-90: the trip to the trail is worth 90 minutes; the rest is
+      // easy volume after the last step.
+      totalDurationMinutes: 90,
+      warmupMinutes: 15,
+      workMinutes: 30,
+      cooldownMinutes: 45,
+      structureDescription:
+          '15 min locker einlaufen. 6 Stufen × 4 min auf derselben flachen '
+          'bis leicht ansteigenden Runde, von sehr locker (RPE 2) '
+          'gleichmäßig steigend bis maximal (RPE 9–10). Nach jeder Stufe '
+          '30–60 s Pause: Laktat (Lactate Scout), HF der letzten 30 s und '
+          'Rundenzeit notieren. Danach 45 min ruhig in Zone 1/2 ausfahren. '
+          'Werte in LaLa als '
+          'Stufentest ${modality.label} eintragen.',
+      workIntensity: steps,
+      recoveryIntensity: IntensityPrescription(
+        modality: modality,
+        targetType: IntensityTargetType.rpe,
+        zoneLabel: 'Pause für die Laktatprobe',
+        rationale: 'Kurze Pause; Probe innerhalb von 60 s nach Stufenende.',
+        rpeTarget: 'Stehen oder langsam rollen',
+      ),
+      intendedStimuli: const [StimulusType.threshold],
+      primaryNeedAddressed: TrainingNeedType.threshold,
+      recoveryCost: RecoveryCost.high,
+      isAssessmentWorkout: true,
+      notes: const [
+        'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
+      ],
+    );
+  }
+
+  /// XC-UMFANG-2 · Steigerungsgrenze: Ein Sieben-Tage-Fenster enthält
+  /// höchstens das 1,3-Fache des Wochenschnitts der 28 Tage davor (echte
+  /// Minuten, ab heute die geplanten). So wächst der Umfang von Woche zu
+  /// Woche, aber nicht sprunghaft. Vorsichtsheuristik: Gabbett 2016
+  /// (https://doi.org/10.1136/bjsports-2015-095788) beschreibt erhöhtes
+  /// Risiko oberhalb ~1,3–1,5; das Konsens-Statement M03 (Bourdon et al.
+  /// 2017, https://doi.org/10.1123/IJSPP.2017-0208) und Impellizzeri et al.
+  /// 2020 (https://doi.org/10.1123/ijspp.2019-0864) betonen, dass es keinen
+  /// validierten universellen Grenzwert gibt. Untergrenze 150 min/Woche
+  /// (WHO 2020, https://doi.org/10.1136/bjsports-2020-102955).
+  static const progressionFactor = 1.3;
+  static const progressionFloorMinutes = 150;
+
+  /// Die Grenze braucht eine belastbare Historie: mindestens 21 der letzten
+  /// 28 Tage bekannt (Training, bestätigte oder laut Uhr trainingsfreie
+  /// Tage). Unbekannt ist nicht null – ohne Historie gilt nur das Budget.
+  static bool _historyKnown(XCAthleteState state) =>
+      state.dataCoverage.observedTrainingDays28d > 0 &&
+      state.dataCoverage.unknownDays28d <= 7;
+
+  static int _progressionCap(
+    Map<CalendarDay, int> realBefore,
+    List<CoachDay> planned,
+    int Function(CoachDay) counted,
+    CalendarDay today,
+    CalendarDay day,
+  ) {
+    final from = day.addDays(-28);
+    var sum = 0;
+    for (final e in realBefore.entries) {
+      if (!e.key.isBefore(from) && e.key.isBefore(today)) sum += e.value;
+    }
+    for (final d in planned) {
+      if (!d.day.isBefore(from) && d.day.isBefore(day)) sum += counted(d);
+    }
+    return math.max(
+      progressionFloorMinutes,
+      (progressionFactor * sum / 4).round(),
+    );
+  }
+
+  /// Echte Trainingsminuten je Tag der 28 Tage vor [today] (parallele
+  /// Aufzeichnungen einmal).
+  Map<CalendarDay, int> _realMinutesBefore(String athleteId, CalendarDay today) {
+    final from = today.addDays(-28);
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs:
+            DateTime(today.year, today.month, today.day).microsecondsSinceEpoch -
+            1,
+        limit: null,
+      ),
+    );
+    final minutes = <CalendarDay, int>{};
+    for (final s in sessions) {
+      final d = CalendarDay.ofLocal(s.startedAtLocal);
+      minutes[d] = (minutes[d] ?? 0) + s.movingTimeSeconds ~/ 60;
+    }
+    return minutes;
+  }
+
+  /// Umfangsstand für die Anzeige: Wochenschnitt der letzten 28 Tage und die
+  /// daraus folgende Grenze für die nächsten sieben Tage.
+  ({int chronicWeeklyMinutes, int? capMinutes, int? budgetMinutes, bool historyKnown})
+  volumeStatus(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final real = _realMinutesBefore(athleteId, today);
+    final sum = real.values.fold(0, (a, b) => a + b);
+    final known = _historyKnown(of(athleteId, now: moment).state);
+    final cap = known
+        ? _progressionCap(real, const [], (d) => d.minutes, today, today)
+        : null;
+    final budget = weeklyBudgetOf?.call(athleteId);
+    return (
+      chronicWeeklyMinutes: (sum / 4).round(),
+      capMinutes: cap == null
+          ? budget
+          : (budget == null ? cap : math.min(cap, budget)),
+      budgetMinutes: budget,
+      historyKnown: known,
+    );
+  }
+
+  static NormalizedSession _projectedSession(
+    String athleteId,
+    CalendarDay day,
+    WorkoutPrescription p,
+  ) {
+    final seconds = p.totalDurationMinutes * 60;
+    final z5 = p.intendedStimuli.contains(StimulusType.vo2max)
+        ? math.min(seconds ~/ 4, 900)
+        : 0;
+    final z4 = p.intendedStimuli.contains(StimulusType.threshold)
+        ? seconds ~/ 3
+        : 0;
+    final start = DateTime(day.year, day.month, day.day, 10);
+    return NormalizedSession(
+      id: 'projected-${day.key}',
+      athleteId: athleteId,
+      source: NormalizedSessionSource.manual,
+      sourceId: 'projected-${day.key}',
+      startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+      durationSeconds: seconds,
+      movingTimeSeconds: seconds,
+      modality: p.modality,
+      isIndoor: p.modality.isErcolina,
+      title: p.title,
+      internalMetrics: SessionInternalMetrics(
+        timeInHrZonesSeconds: {
+          'z2': seconds - z4 - z5,
+          if (z4 > 0) 'z4': z4,
+          if (z5 > 0) 'z5': z5,
+        },
+      ),
+      rawMetadata: const {'projected': true},
+    );
+  }
+
+  static NormalizedSession _fixedSession(PlannedWorkout w) {
+    final start = DateTime(w.day.year, w.day.month, w.day.day, 10);
+    final modality = switch (w.sport.toLowerCase()) {
+      'ercolina' => XcModality.ercolinaDoublePoling,
+      'running' => XcModality.running,
+      'cycling' => XcModality.cycling,
+      _ => XcModality.skiNordicUnknown,
+    };
+    return NormalizedSession(
+      id: 'projected-${w.id}',
+      athleteId: w.athleteId,
+      source: NormalizedSessionSource.manual,
+      sourceId: 'projected-${w.id}',
+      startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+      durationSeconds: w.durationSeconds,
+      movingTimeSeconds: w.durationSeconds,
+      modality: modality,
+      isIndoor: modality.isErcolina,
+      title: w.goal,
+      internalMetrics: SessionInternalMetrics(
+        timeInHrZonesSeconds: {'z2': w.durationSeconds},
+      ),
+      rawMetadata: const {'projected': true},
+    );
+  }
+
+  static String _clock(int seconds) =>
+      '${seconds ~/ 3600}:${((seconds % 3600) ~/ 60).toString().padLeft(2, '0')} h';
 
   CanonicalToday _build(String athleteId, DateTime moment, CalendarDay day) {
     final nowUtc = moment.toUtc();
@@ -179,22 +1374,64 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final needs = needEngine.evaluate(state: state);
-    final availability = _availabilityOf(athleteId, day, nowUtc);
+    final userBudget = weeklyBudgetOf?.call(athleteId);
+    final progression = _historyKnown(state)
+        ? _progressionCap(
+            _realMinutesBefore(athleteId, day),
+            const [],
+            (d) => d.minutes,
+            day,
+            day,
+          )
+        : null;
+    final availability = _availabilityOf(
+      athleteId,
+      day,
+      nowUtc,
+      weeklyBudget: progression != null &&
+              (userBudget == null || progression < userBudget)
+          ? progression
+          : userBudget,
+    );
     final planned = planRepository
         .planOf(athleteId, from: day, to: day)
-        .workouts.where((w) => w.isOpen)
+        .workouts
+        .where((w) => w.isOpen)
         .firstOrNull;
     final femaleContext = stateService.buildFemaleAthleteContext(
       athleteId: athleteId,
       asOf: nowUtc,
     );
+    final recovery = recoveryOf?.call(athleteId, day);
+    // Echte intensive Tage vor heute, mit Herkunft der Intensitätsaussage.
+    final realIntense = {
+      for (final e in realIntenseDays(athleteId, state, day, moment).entries)
+        if (e.key != day) e.key: e.value,
+    };
+    final response = responseProfile(athleteId, now: moment);
     final decision = engine.decide(
       state: state,
       needResult: needs,
       availability: availability,
-      userOverride: storage?.latestUserOverride(athleteId, onDay:moment),
+      userOverride: storage?.latestUserOverride(athleteId, onDay: moment),
       femaleContext: femaleContext,
       plannedWorkout: planned,
+      objectiveRecovery: recovery,
+      longBlockReason: planned == null
+          ? _snowLongAhead(athleteId, state, day, nowUtc)
+          : null,
+      intensityBlockReason:
+          _intenseSpacing(
+            realIntense.keys.toSet(),
+            day,
+            real: realIntense,
+            response: response,
+          ) ??
+          _learnedLongBlock(response, day, {
+            for (final e in _realMinutesBefore(athleteId, day).entries)
+              if (e.value >= TrainingResponseModel.longMinutes) e.key,
+          }) ??
+          _cycleBlock(athleteId, day),
     );
     return CanonicalToday(
       state: state,
@@ -203,6 +1440,7 @@ class CanonicalTodayService {
       plannedWorkout: planned,
       femaleContext: femaleContext,
       decision: decision,
+      objectiveRecovery: recovery,
     );
   }
 
@@ -211,8 +1449,10 @@ class CanonicalTodayService {
   DayAvailability _availabilityOf(
     String athleteId,
     CalendarDay day,
-    DateTime nowUtc,
-  ) {
+    DateTime nowUtc, {
+    bool ignoreChoice = false,
+    int? weeklyBudget,
+  }) {
     final weekly = goalRepository.availabilityOf(athleteId);
     final dayDef = weekly?.on(day);
     final allowed = <XcModality>{
@@ -226,23 +1466,71 @@ class CanonicalTodayService {
           TrainingModality.bikeOutdoor => {XcModality.cycling},
         },
     };
+    final fromProfile = dayDef == null
+        ? (profileModalitiesOf?.call(athleteId) ?? const <XcModality>{})
+        : const <XcModality>{};
     if (allowed.isEmpty) {
-      allowed.addAll(const {
-        XcModality.skiSkating,
-        XcModality.skiClassic,
-      });
+      allowed.addAll(
+        fromProfile.isNotEmpty
+            ? fromProfile
+            : const {XcModality.skiSkating, XcModality.skiClassic},
+      );
+    }
+    final exception = dayOverrideOf?.call(athleteId, day);
+    if (exception != null && exception.modalities.isNotEmpty) {
+      allowed
+        ..clear()
+        ..addAll(exception.modalities);
+    }
+    if (!ignoreChoice) {
+      if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
+        allowed
+          ..clear()
+          ..add(choice);
+      }
     }
     final hasSnow =
         allowed.contains(XcModality.skiSkating) ||
         allowed.contains(XcModality.skiClassic);
     final hasErcolina = allowed.contains(XcModality.ercolinaDoublePoling);
+    // Budget share of the day: the weekly budget spread over the training
+    // days in proportion to their available time (XC-UMFANG-1).
+    final budget = weeklyBudget ?? weeklyBudgetOf?.call(athleteId);
+    int? target;
+    if (budget != null && weekly != null && dayDef != null) {
+      // Rest days of the availability count with 0 minutes.
+      final total = [
+        for (var i = 0; i < 7; i++) weekly.on(day.addDays(i)).minutes,
+      ].fold(0, (a, b) => a + b);
+      if (total > 0) {
+        // A budget close to the available time means: use the time. Long
+        // ski days are still limited by the dose, so short days fill up.
+        target = budget >= total * .75
+            ? dayDef.minutes
+            : math.min(
+                dayDef.minutes,
+                (budget * dayDef.minutes / total).round(),
+              );
+      }
+    }
+    // Without a definition: 60 minutes, on snow alone the 90 minutes a
+    // trip to the trail needs (XC-SKI-90).
+    final assumed = allowed.every(ModalityDoseModel.isSnow)
+        ? ModalityDoseModel.snowMinimumMinutes
+        : 60;
+    // An exception for this date: the athlete has exactly this time.
+    if (exception != null) target = exception.minutes;
     return DayAvailability(
       date: nowUtc,
-      availableMinutes: dayDef?.minutes ?? 60,
-      assumption: dayDef == null
-          ? 'Vorschlag für einen Tag mit Loipe und bis zu 60 Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+      targetMinutes: target,
+      availableMinutes: exception?.minutes ?? dayDef?.minutes ?? assumed,
+      assumption: dayDef == null && exception == null
+          ? (fromProfile.isNotEmpty
+                ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+                : 'Vorschlag für einen Tag mit Loipe und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.')
           : null,
       allowedModalities: allowed,
+      minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},
       environment: hasSnow
           ? TrainingEnvironment.outdoorSnow
           : (hasErcolina
@@ -262,4 +1550,106 @@ class CanonicalTodayService {
       decidedAtUtcUs: moment.toUtc().microsecondsSinceEpoch,
     );
   }
+}
+
+/// Trainingsphase eines Tages relativ zum Saisonziel. Taper nach der
+/// Metaanalyse von Bosquet et al. 2007: 8–14 Tage, Umfang um 41–60 %
+/// reduziert, Intensität und Häufigkeit beibehalten.
+enum CoachPhase {
+  open('Kein Wettkampfziel', 1),
+  base('Grundlage und Aufbau', 1),
+  specific('Wettkampfspezifische Phase', 1),
+  taper('Tapering', .55),
+  race('Wettkampf', 1),
+  recovery('Regeneration nach dem Wettkampf', .6);
+
+  const CoachPhase(this.label, this.minuteFactor);
+  final String label;
+  final double minuteFactor;
+
+  static CoachPhase on(CalendarDay day, CalendarDay? raceDay) {
+    if (raceDay == null) return open;
+    final until = day.daysUntil(raceDay);
+    if (until == 0) return race;
+    if (until < 0) return until >= -3 ? recovery : open;
+    if (until <= 10) return taper;
+    if (until <= 56) return specific;
+    return base;
+  }
+}
+
+/// Ein Tag im Wochenplan des Coaches.
+class CoachDay {
+  const CoachDay({
+    required this.day,
+    required this.phase,
+    this.decision,
+    this.fixed,
+    this.special,
+    this.specialMinutes,
+    this.note,
+    this.objectiveRecovery,
+    this.doneMinutes,
+    this.doneIntense = false,
+    this.doneIntensitySources = const {},
+  });
+
+  /// Heute absolviertes Training war intensiv (Herkunft in
+  /// [doneIntensitySources]; nicht zwingend sensorgemessen).
+  final bool doneIntense;
+  final Set<StimulusEvidenceSource> doneIntensitySources;
+
+  final CalendarDay day;
+  final CoachPhase phase;
+
+  /// Heute bereits aufgezeichnetes Training. Der Tag wird nicht neu
+  /// verplant; die Folgetage rechnen mit diesen echten Minuten.
+  final int? doneMinutes;
+  final DailyCoachingDecision? decision;
+
+  /// Eine selbst eingetragene Einheit. Sie gilt unverändert.
+  final PlannedWorkout? fixed;
+
+  /// Wettkampf oder Vorbelastung.
+  final String? special;
+  final int? specialMinutes;
+  final String? note;
+  final ObjectiveRecoveryContext? objectiveRecovery;
+
+  WorkoutPrescription? get prescription => decision?.prescribedWorkout;
+
+  String get title =>
+      (doneMinutes != null ? 'Heute trainiert' : null) ??
+      special ??
+      fixed?.goal ??
+      prescription?.title.replaceFirst(_durationSuffix, '') ??
+      (decision?.actionType == CoachingActionType.restDay
+          ? 'Ruhetag'
+          : 'Erholung');
+
+  /// «(45 min)» oder «(2.0 h)» am Titelende; die Dauer steht separat.
+  static final _durationSuffix = RegExp(r' \((\d+ ?min|\d+[.,]?\d* ?h)\)$');
+
+  int get minutes =>
+      doneMinutes ??
+      specialMinutes ??
+      (fixed == null
+          ? prescription?.totalDurationMinutes ?? 0
+          : (fixed!.durationSeconds / 60).round());
+
+  bool get isIntense {
+    // Die Intensität echten Trainings steht im Zustand (Reizhistorie).
+    if (doneMinutes != null) return doneIntense;
+    if (special != null && specialMinutes != null && specialMinutes! > 30) {
+      return true;
+    }
+    final stimuli = prescription?.intendedStimuli ?? const [];
+    return stimuli.contains(StimulusType.vo2max) ||
+        stimuli.contains(StimulusType.threshold) ||
+        stimuli.contains(StimulusType.speedNeuromuscular) ||
+        stimuli.contains(StimulusType.doublePolingPower) ||
+        stimuli.contains(StimulusType.raceSpecific);
+  }
+
+  String get reason => note ?? decision?.coachingReason ?? '';
 }

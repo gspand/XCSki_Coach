@@ -79,6 +79,7 @@ class ScoutSamples {
     String? correctionOf,
     int? expectedRevision,
     String correctionReason = '',
+    Map<String, Object?> context = const {},
   }) {
     _authorize();
     final result = parseScoutDisplay(raw);
@@ -128,6 +129,9 @@ class ScoutSamples {
         'notes': notes,
         'secondsAfterLoad': secondsAfterLoad,
         'correctionReason': correctionReason.trim(),
+        // Session link and the values at the moment of the sample
+        // (sessionId, modality, heartRate, powerW, speedKmh, minute).
+        ...context,
       };
       sql.execute(
         'INSERT INTO xc_scout_revision(athlete_id,sample_id,revision,recorded_at_utc_us,recorded_by,document) VALUES(?,?,?,?,?,?)',
@@ -155,3 +159,22 @@ class ScoutSamples {
     });
   }
 }
+
+/// Current revision of every lactate sample with its document.
+List<Map<String, dynamic>> currentScoutSamples(
+  CoachStore store,
+  String athleteId,
+) => [
+  for (final r in store.db.raw.select(
+    '''SELECT sample_id, document FROM xc_scout_revision r
+        WHERE athlete_id = ? AND revision = (
+          SELECT MAX(revision) FROM xc_scout_revision
+           WHERE athlete_id = r.athlete_id AND sample_id = r.sample_id)
+        ORDER BY recorded_at_utc_us''',
+    [athleteId],
+  ))
+    {
+      ...jsonDecode(r['document'] as String) as Map<String, dynamic>,
+      'sampleId': r['sample_id'],
+    },
+];
