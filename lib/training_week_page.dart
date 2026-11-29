@@ -154,29 +154,51 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
               ? 'Ohne eigenen Wert plant der Coach '
                     '${soll == null ? 'mit deiner Zeit laut Verfügbarkeit' : 'das Soll für deine Zielzeit (${hoursText(soll.minutes)})'}.'
               : 'Das ist dein Umfang. Der Coach legt nie mehr in die Woche; '
-                    'weniger nur, wenn eine Grenze unten greift.',
+                    'weniger nur, wenn eine Grenze greift. Mit «Coach bestimmt» '
+                    'plant er wieder selbst.',
           children: [
-            XcStepperRow(
-              valueKey: 'weekly-hours',
-              title: 'Stunden pro Woche',
-              subtitle: soll == null
-                  ? null
-                  : 'Empfehlung für deine Zielzeit: ${hoursText(soll.minutes)}',
-              value: own == null ? 'Coach' : hoursText(own),
-              onMinus: own == null
-                  ? null
-                  : () => _setOwn(own <= 60 ? null : _step(own, -30)),
-              onPlus: own != null && own >= 30 * 60
-                  ? null
-                  : () => _setOwn(
-                      own == null
-                          ? _step(
-                              soll?.minutes ?? thisWeek.prescribedMinutes,
-                              0,
-                            )
-                          : _step(own, 30),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.s),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  key: const ValueKey('volume-mode'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.auto_awesome_outlined, size: 17),
+                      label: Text('Coach bestimmt'),
                     ),
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.tune, size: 17),
+                      label: Text('Eigener Umfang'),
+                    ),
+                  ],
+                  selected: {own != null},
+                  onSelectionChanged: (v) => _setOwn(
+                    v.first
+                        ? _step(
+                            soll?.minutes ?? thisWeek.prescribedMinutes,
+                            0,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
             ),
+            if (own != null)
+              XcStepperRow(
+                valueKey: 'weekly-hours',
+                title: 'Stunden pro Woche',
+                subtitle: soll == null
+                    ? null
+                    : 'Empfehlung für deine Zielzeit: ${hoursText(soll.minutes)}',
+                value: hoursText(own),
+                onMinus: own <= 60 ? null : () => _setOwn(_step(own, -30)),
+                onPlus: own >= 30 * 60 ? null : () => _setOwn(_step(own, 30)),
+              ),
           ],
         ),
         XcSection(
