@@ -1,12 +1,12 @@
 // Diagnosis of the goal Soll (XC-SOLL-1) on a copy of a real coach database:
 // which link of the chain form → race day → required hours is missing.
 //
-//   XC_GOAL_DB=/path/to/copy/of/xc-coach.db \
+//   XC_GOAL_DB=/path/to/xc-coach.db \
 //   flutter test test/audit/real_goal_diagnosis_test.dart
 //
 // Optional: XC_GOAL_ATHLETE (default own-athlete), XC_GOAL_NOW (ISO time),
-// XC_GOAL_OUT (report file). Prints aggregates only, no raw samples. Works
-// on a copy: the coach persists its decisions.
+// XC_GOAL_OUT (report file). Prints aggregates only, no raw samples. Opens
+// the database read-only (no copy needed); everything here only reads.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +26,7 @@ void main() {
   test(
     'diagnose the goal Soll',
     () {
-      final s = CoachStore(GiuliaDatabase.open(path!));
+      final s = CoachStore(GiuliaDatabase.readOnly(path!));
       final now =
           DateTime.tryParse(Platform.environment['XC_GOAL_NOW'] ?? '') ??
           DateTime.now();
