@@ -132,6 +132,8 @@ Jeden Montag vergleicht die App die vergangene Woche:
 
 Der Rückblick steht in „Ziel & Entwicklung“ als eine Karte: geplant, gemacht, was das für die nächste Woche heißt.
 
+Umsetzung (XC-RUECKBLICK-1): „Geplant“ ist der Plan, den der Coach am Montagmorgen der Woche mit dem damaligen Datenstand gerechnet hat; er wird beim Nachrechnen nicht als Entscheidung gespeichert. „Gemacht“ ist die Bewegungszeit der Aufzeichnungen, „hart“ ein belegter intensiver Reiz. Die Karte zeigt Umfang, harte Einheiten, längste Einheit, Trainingstage und den skispezifischen Anteil und nennt, was der Planer daraus für diese Woche macht. Die Wirkungen der Tabelle oben sind bereits im Planer: Die Steigerungsgrenze rechnet vom echten Schnitt, verpasste Reize rücken nicht zusammen, die Schwellenlücke setzt 2 × Schwelle, HRV wirkt über XC-ERHOLUNG-2.
+
 ## 4. Einheitenkatalog
 
 Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intensität (Zone, bpm, W, mmol/L aus der eigenen Diagnostik), Pausen, Auslaufen, Hinweise zur Ausführung und zur Kontrolle, Quelle oder „Trainingspraxis“. Tests beschreiben genau, wie und was gemessen wird.

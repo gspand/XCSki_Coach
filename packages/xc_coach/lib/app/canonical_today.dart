@@ -63,6 +63,7 @@ import '../intelligence/response/training_response.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import '../training/active_recovery.dart';
 import 'athlete_state_service.dart';
+import 'week_review.dart';
 
 /// Die heutige Entscheidung samt der Eingaben, aus denen sie entstand.
 ///
@@ -1992,9 +1993,77 @@ class CanonicalTodayService {
     return caps;
   }
 
+  /// Konzept 3.7: die vergangene Kalenderwoche gegen den Plan, den der
+  /// Coach an ihrem Montagmorgen gerechnet hat, und die Vorgabe dieser
+  /// Woche. Der nachgerechnete Montagsplan wird nicht als Entscheidung
+  /// gespeichert.
+  WeekReview weekReview(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final thisMonday = today.weekStart;
+    final lastMonday = thisMonday.addDays(-7);
+    final List<CoachDay> planned;
+    _replaying = true;
+    try {
+      planned = week(
+        athleteId,
+        now: DateTime(lastMonday.year, lastMonday.month, lastMonday.day, 7),
+      );
+    } finally {
+      _replaying = false;
+    }
+    final done = _realMinutesBefore(athleteId, thisMonday, days: 7);
+    final ski = _realMinutesBefore(
+      athleteId,
+      thisMonday,
+      days: 7,
+      only: {
+        for (final m in XcModality.values)
+          if (m.isSkiing || m.isRollerSkiing || m.isErcolina) m,
+      },
+    );
+    final state = of(athleteId, now: moment).state;
+    final hardDays = realIntenseDays(
+      athleteId,
+      state,
+      lastMonday.addDays(6),
+      DateTime(thisMonday.year, thisMonday.month, thisMonday.day),
+    );
+    final raceDate = state.goal?.raceDate;
+    final thisWeek = weekPrescription(
+      athleteId,
+      monday: thisMonday,
+      minutesSoFar: _realMinutesBefore(athleteId, thisMonday, days: 91),
+      raceDay: raceDate == null
+          ? null
+          : CalendarDay(raceDate.year, raceDate.month, raceDate.day),
+      state: state,
+    );
+    int sum(Iterable<int> v) => v.fold(0, (a, b) => a + b);
+    int max(Iterable<int> v) => v.fold(0, math.max);
+    return WeekReview(
+      weekStart: lastMonday,
+      plannedMinutes: sum(planned.map((d) => d.minutes)),
+      doneMinutes: sum(done.values),
+      plannedHard: planned.where((d) => d.isIntense).length,
+      doneHard: hardDays.keys
+          .where((d) => !d.isBefore(lastMonday) && d.isBefore(thisMonday))
+          .length,
+      plannedLongMinutes: max(planned.map((d) => d.minutes)),
+      doneLongMinutes: max(done.values),
+      plannedTrainingDays: planned.where((d) => d.minutes > 0).length,
+      doneTrainingDays: done.values.where((m) => m > 0).length,
+      doneSkiSpecificMinutes: sum(ski.values),
+      thisWeek: thisWeek,
+    );
+  }
+
+  /// Während [weekReview] einen vergangenen Plan nachrechnet.
+  bool _replaying = false;
+
   void _persist(String athleteId, CanonicalToday today, DateTime moment) {
     final store = storage;
-    if (store == null || !persistDecisions) return;
+    if (store == null || !persistDecisions || _replaying) return;
     store.saveDailyDecision(
       athleteId: athleteId,
       decision: today.decision,

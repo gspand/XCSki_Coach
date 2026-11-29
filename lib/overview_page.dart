@@ -33,6 +33,7 @@ import 'steiralauf_results.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 import 'training_targets.dart';
+import 'week_review_card.dart';
 import 'xc_design.dart';
 import 'lactate_training.dart';
 import 'goal_forecast.dart';
@@ -587,6 +588,20 @@ class _DevelopmentPageState extends State<DevelopmentPage> {
                           today: cfg.today,
                           estimate: estimate,
                           columns: inner < 480 ? 2 : (inner < 1000 ? 3 : 6),
+                        ),
+                        const SizedBox(height: Gap.l),
+                        WeekReviewCard(
+                          review: cfg.store.today.weekReview(
+                            cfg.athlete,
+                            now: cfg.day == CalendarDay.ofLocal(DateTime.now())
+                                ? null
+                                : DateTime(
+                                    cfg.day.year,
+                                    cfg.day.month,
+                                    cfg.day.day,
+                                    12,
+                                  ),
+                          ),
                         ),
                         const SizedBox(height: Gap.l),
                         Text(
