@@ -64,6 +64,9 @@ import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
 import '../training/active_recovery.dart';
 import 'athlete_state_service.dart';
 import 'week_review.dart';
+import 'week_volume.dart';
+
+export 'week_volume.dart';
 
 /// Die heutige Entscheidung samt der Eingaben, aus denen sie entstand.
 ///
@@ -758,27 +761,12 @@ class CanonicalTodayService {
     Map<CalendarDay, int> lockedSpecial = const {},
     CalendarDay? realKnownBefore,
   }) {
-    final rules = personalRulesOf(athleteId);
-    final userBudget = weeklyBudgetOf?.call(athleteId);
-    double meanBefore(CalendarDay start) {
-      var sum = 0;
-      for (var k = 1; k <= 28; k++) {
-        sum += minutesSoFar[start.addDays(-k)] ?? 0;
-      }
-      return sum / 4;
-    }
-
-    final chronic = meanBefore(monday);
-    final cap = rules.volume.autoRampUp
-        ? math.max(progressionFloorMinutes, (progressionFactor * chronic).round())
-        : null;
-    final deload = rules.volume.deloadWeeks
-        ? DeloadWeek.of(
-            day: monday,
-            weeklyBudgetMinutes: userBudget,
-            minutesByDay: minutesSoFar,
-          )
-        : null;
+    final (:userBudget, :chronic, :cap, :deload) = _volumeLimits(
+      athleteId,
+      monday,
+      minutesSoFar,
+    );
+    double meanBefore(CalendarDay start) => _meanWeekBefore(start, minutesSoFar);
     final limits = [?userBudget, ?cap, ?deload?.minutes];
     // Without budget, Soll and progression limit (switched off) the own
     // availability is the frame.
@@ -880,6 +868,97 @@ class CanonicalTodayService {
       label: label,
       taper: label == 'Taper',
       limit: label == 'Taper' ? 'Taper, Umfang −45 %' : limit,
+    );
+  }
+
+  static double _meanWeekBefore(
+    CalendarDay start,
+    Map<CalendarDay, int> minutesSoFar,
+  ) {
+    var sum = 0;
+    for (var k = 1; k <= 28; k++) {
+      sum += minutesSoFar[start.addDays(-k)] ?? 0;
+    }
+    return sum / 4;
+  }
+
+  /// Die Grenzen des Wochenumfangs (Konzept 3.4): eigenes Budget bzw. Soll,
+  /// Steigerungsgrenze (XC-UMFANG-2) und Entlastungswoche (XC-UMFANG-3).
+  ({int? userBudget, double chronic, int? cap, DeloadWeek? deload})
+  _volumeLimits(
+    String athleteId,
+    CalendarDay monday,
+    Map<CalendarDay, int> minutesSoFar,
+  ) {
+    final rules = personalRulesOf(athleteId);
+    final userBudget = weeklyBudgetOf?.call(athleteId);
+    final chronic = _meanWeekBefore(monday, minutesSoFar);
+    final cap = rules.volume.autoRampUp
+        ? math.max(progressionFloorMinutes, (progressionFactor * chronic).round())
+        : null;
+    final deload = rules.volume.deloadWeeks
+        ? DeloadWeek.of(
+            day: monday,
+            weeklyBudgetMinutes: userBudget,
+            minutesByDay: minutesSoFar,
+          )
+        : null;
+    return (userBudget: userBudget, chronic: chronic, cap: cap, deload: deload);
+  }
+
+  /// XC-UMFANG-4 · Wie der Wochenumfang der Woche ab [monday] entsteht, mit
+  /// denselben Zahlen wie der Planer: eingestellter Umfang bzw. Soll,
+  /// Zeit laut Verfügbarkeit, Steigerungsgrenze, Entlastungswoche, Taper.
+  /// Für die Einstellungen, damit «10 h eingestellt, 7,8 h im Plan» eine
+  /// sichtbare Ursache hat.
+  WeekVolumeExplanation weekVolume(
+    String athleteId,
+    CalendarDay monday, {
+    DateTime? now,
+  }) {
+    final state = of(athleteId, now: now).state;
+    final real = _realMinutesBefore(athleteId, monday, days: 91);
+    final (:userBudget, :chronic, :cap, :deload) = _volumeLimits(
+      athleteId,
+      monday,
+      real,
+    );
+    final raceDate = state.goal?.raceDate;
+    final prescription = weekPrescription(
+      athleteId,
+      monday: monday,
+      minutesSoFar: real,
+      raceDay: raceDate == null
+          ? null
+          : CalendarDay(raceDate.year, raceDate.month, raceDate.day),
+      state: state,
+    );
+    final weekly = goalRepository.availabilityOf(athleteId);
+    int? available;
+    if (weekly != null) {
+      available = 0;
+      for (var k = 0; k < 7; k++) {
+        final d = monday.addDays(k);
+        available =
+            available! +
+            (dayOverrideOf?.call(athleteId, d)?.minutes ?? weekly.on(d).minutes);
+      }
+    }
+    final rules = personalRulesOf(athleteId);
+    return WeekVolumeExplanation(
+      monday: monday,
+      budgetMinutes: userBudget,
+      budgetLabel: weeklyBudgetLabelOf?.call(athleteId),
+      availableMinutes: available,
+      chronicMinutes: chronic.round(),
+      rampOn: rules.volume.autoRampUp,
+      rampCapMinutes: cap,
+      deloadOn: rules.volume.deloadWeeks,
+      deloadMinutes: deload?.minutes,
+      prescribedMinutes: prescription.minutes,
+      label: prescription.label,
+      limit: prescription.limit,
+      taper: prescription.taper,
     );
   }
 

@@ -4,7 +4,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/personal_training_rule_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
-import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
+import 'package:xc_ski_coach/rules_page.dart';
 
 void main() {
   testWidgets('Regel anlegen, bearbeiten, pausieren und löschen', (
@@ -112,14 +112,6 @@ void main() {
     expect(rule.rampStartPercent, 70);
     expect(find.textContaining('Heute: 70 %'), findsOneWidget);
 
-    // Entlastungswochen abschalten: nur für dieses Profil.
-    final deload = find.byKey(const ValueKey('volume-deload'));
-    await tester.ensureVisible(deload);
-    await tester.tap(deload);
-    await tester.pumpAndSettle();
-    expect(repo.rulesOf('jan').volume.deloadWeeks, isFalse);
-    expect(repo.rulesOf('jan').volume.autoRampUp, isTrue);
-    expect(repo.rulesOf('other').volume.deloadWeeks, isTrue);
   });
 
   testWidgets('Mo–Fr kein Skilanglauf draußen anlegen', (tester) async {
@@ -165,11 +157,7 @@ void main() {
     const today = CalendarDay(2026, 11, 29);
     await tester.pumpWidget(
       MaterialApp(
-        home: PersonalRulesScreen(
-          athleteId: 'jan',
-          repository: repo,
-          today: today,
-        ),
+        home: StrengthPage(athleteId: 'jan', repository: repo, today: today),
       ),
     );
     expect(find.text('3×'), findsOneWidget);

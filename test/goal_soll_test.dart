@@ -71,11 +71,7 @@ void main() {
       effectiveFromUtcUs: 0,
       recordedAtUtcUs: 1,
     );
-    s.platform.setAppState(
-      key: 'xc.budget.$athlete.weeklyMinutes',
-      value: '600',
-      nowUtcUs: 1,
-    );
+    s.setOwnWeeklyMinutes(athlete, 600);
     // 12 weeks at 4 h (four 60-minute runs a week) and one race-like ski
     // effort: 32.4 km in 1:37:17 at 88 % HFmax, three weeks ago.
     for (var d = 1; d <= 84; d++) {
@@ -101,7 +97,7 @@ void main() {
     expect(s.weeklyVolume(athlete).label, isNull);
   });
 
-  test('ambitious target: the volume the forecast needs, below the budget', () {
+  test('ambitious target: the volume the forecast needs, without own volume', () {
     // Today's form carried over to 50 km is about 2:40 h; 2:25 needs more
     // hours, but fewer than 10.
     goal(8700);
@@ -109,8 +105,11 @@ void main() {
     expect(soll.currentHours, closeTo(4.1, .2));
     expect(soll.requiredHours, greaterThan(soll.currentHours));
     expect(soll.minutes, (soll.requiredHours * 60).round());
+    // XC-UMFANG-4: a volume the athlete set wins, also above the Soll.
+    expect(budget(), 600);
+    expect(s.weeklyVolume(athlete).label, isNull);
+    s.setOwnWeeklyMinutes(athlete, null);
     expect(budget(), soll.minutes);
-    expect(budget(), lessThan(600));
     expect(s.weeklyVolume(athlete).label, contains('Soll für deine Zielzeit'));
   });
 
@@ -125,10 +124,6 @@ void main() {
     goal(3600);
     expect(s.goalWeeklyMinutes(athlete), isNull);
     expect(budget(), 600);
-    expect(
-      s.weeklyVolume(athlete).label,
-      contains('Zielzeit derzeit außer Reichweite'),
-    );
   });
 
   test('the Ist is moving time: a watch left running does not count', () {

@@ -78,8 +78,9 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
         athleteId: widget.athleteId,
         nowUtcUs: nowUs,
       );
+      if (res.availability case final availability?)
       widget.goalRepository.saveAvailability(
-        res.availability,
+        availability,
         organizationId: widget.organizationId,
         athleteId: widget.athleteId,
         nowUtcUs: nowUs,

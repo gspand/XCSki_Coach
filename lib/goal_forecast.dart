@@ -79,7 +79,7 @@ GoalOutlookSource goalOutlookSource(
     // Before, a fixed +10 %/week ignored both (Jan, 29.11.2026: 10 h from
     // tomorrow, the forecast still assumed under 6 h on race day).
     final available = availability.trainableMinutesPerWeek;
-    final budget = store.ownWeeklyBudget(athlete);
+    final budget = store.ownWeeklyMinutes(athlete);
     final planned = budget == null || budget > available ? available : budget;
     return GoalForecastModel(
       maxWeeklyRamp: rampOn

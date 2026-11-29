@@ -174,11 +174,7 @@ List<_Day> _replay({
     athleteId: athlete,
     nowUtcUs: startUs,
   );
-  s.platform.setAppState(
-    key: 'xc.budget.$athlete.weeklyMinutes',
-    value: '600',
-    nowUtcUs: startUs,
-  );
+  s.setOwnWeeklyMinutes(athlete, 600);
 
   final byDay = <CalendarDay, _Day>{};
   var next = 0;

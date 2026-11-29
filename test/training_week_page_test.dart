@@ -1,0 +1,79 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_ski_coach/main.dart';
+import 'package:xc_ski_coach/training_week_page.dart';
+
+import 'layout/phone_fit.dart';
+
+void main() {
+  testWidgets(
+    'Trainingswoche: own volume, the limit that applies, switch it off, edit a day',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final s = seededStore();
+      addTearDown(s.db.dispose);
+      final id = s.athletes.first.id;
+      final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: xcTheme(),
+          home: TrainingWeekPage(store: s, athlete: id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Coach'), findsOneWidget);
+
+      // Jan's case: 10 h set, the recent average is far below.
+      s.setOwnWeeklyMinutes(id, 600);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: xcTheme(),
+          home: TrainingWeekPage(key: UniqueKey(), store: s, athlete: id),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('10 h'), findsWidgets);
+      var w = s.today.weekVolume(id, monday);
+      expect(w.budgetMinutes, 600);
+      expect(w.binding, VolumeLimit.ramp);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('week-volume-reason')))
+            .data,
+        contains('Steigerungsgrenze'),
+      );
+
+      // The athlete decides: without the limit the 10 h are the week –
+      // as far as the available time reaches.
+      await tester.tap(find.byKey(const ValueKey('volume-ramp')));
+      await tester.pumpAndSettle();
+      w = s.today.weekVolume(id, monday);
+      expect(s.rules.rulesOf(id).volume.autoRampUp, isFalse);
+      expect(w.rampCapMinutes, isNull);
+      expect(w.prescribedMinutes, 600);
+      expect(w.plannedMinutes, w.availableMinutes ?? 600);
+
+      // Monday: 3 h instead of 1 h raises the available time.
+      final before = w.availableMinutes;
+      await tester.tap(find.byKey(const ValueKey('availability-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('day-minutes-180')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('day-save')));
+      await tester.pumpAndSettle();
+      final monday1 = s.goals.availabilityOf(id)!.weekday(1);
+      expect(monday1.minutes, 180);
+      w = s.today.weekVolume(id, monday);
+      expect(w.availableMinutes, greaterThan(before ?? 0));
+
+      // The stepper lowers the own volume in half hours.
+      await tester.tap(find.byKey(const ValueKey('weekly-hours-minus')));
+      await tester.pumpAndSettle();
+      expect(s.ownWeeklyMinutes(id), 570);
+    },
+  );
+}

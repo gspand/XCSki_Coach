@@ -136,11 +136,7 @@ void main() {
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.setDayException(_jan, tuesday, thursday, null);
-    s.platform.setAppState(
-      key: 'xc.budget.$_jan.weeklyMinutes',
-      value: '300',
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
+    s.setOwnWeeklyMinutes(_jan, 300);
     s.setDayException(
       _jan,
       thursday,

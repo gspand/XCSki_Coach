@@ -200,6 +200,30 @@ Ein Plan ist erst gut, wenn er im geschlossenen Kreis gut bleibt. Drei Ebenen:
 
 Umgesetzt (Stand 29.11.2026): Platzfarben aus den Zonenfarben (`lib/unit_kind.dart`: locker Z2-Grün, lang Blau, Schwelle Z3-Bernstein, VO₂max Z5-Rot, Renntempo und Wettkampf Z4-Orange, Technik Türkis, Test Violett, Ruhe Grau); Schrift in Platzfarbe wird zur Tinte gemischt, bis sie 4,5 : 1 Kontrast hat. Das Wochenbild im Plan zeigt Minuten über jeder Säule und eine Legende der Plätze; jeder Tag trägt sein Platz-Etikett (`UnitChip`, außer locker). `SessionProfile` steht über den Vorgaben jeder Einheit (Breite = Dauer, Höhe und Farbe = Zone aus der Laktatvorgabe). Die Wochenrückblick-Karte steht in Ziel & Entwicklung. Heute bleibt unverändert.
 
+### 6.4 Einstellungen und Seiten (Stand 29.11.2026, Abend)
+
+**Grundsatz:** Der Coach empfiehlt, der Athlet entscheidet (Jan: „das was du machst ist eine Empfehlung, aber wenn ich das will, kann ich auch mehr“). Jede Schutzregel erscheint deshalb mit Wirkung in Stunden, Quelle und Schalter, nie als stille Sperre. Und: Jede Einstellung steht an genau einer Stelle und sagt, was sie im Plan bewirkt.
+
+**Befund vorher:** vierzehn Einträge in einem ⋯-Menü; der Wochenumfang im Coach-Modell (Profil-Dialog mit „weeklyHoursMax“ als Text), die Zeiten je Wochentag im Ziel-Editor, Steigerungsgrenze und Entlastung unter „Trainingsregeln“, „Viel klassisch“ im Plan-Menü. Jan wusste nicht, warum bei 10 h eingestelltem Umfang 7,8 h im Plan standen.
+
+**Informationsarchitektur:** Vier Bereiche unten bzw. in der Seitenleiste (Heute, Plan, Tagebuch, Analyse) und eine Einstellungsseite hinter dem Zahnrad:
+
+| Gruppe | Zeile (zeigt ihren Stand) | Inhalt |
+|---|---|---|
+| Profil | Kopf mit Initialen, Profilwechsel, Bearbeiten | Name, Jahrgang |
+| Training | Wettkampfziele | A/B/C-Rennen, Zielzeit, Prognose |
+| | Trainingswoche | Wochenumfang, Zeit und Sportarten je Tag, Steigerungsgrenze, Entlastung, Vorlieben – mit Herleitung „So rechnet der Plan diese Woche“ |
+| | Kraft, Stabi & Mobilisation | Maximalkraft, Häufigkeiten, nur nächste Woche |
+| | Eigene Regeln | Mindest-/Höchstdauer, Ausschluss, Einstiegsphase |
+| | Zyklus & Befinden | nur wo zutreffend |
+| Leistung & Daten | Leistungsdiagnostik, Garmin, Datenquellen, Datenstatus | |
+| Wissen | Trainingswissen, Coach-Einblick | |
+| App | Darstellung (Hell, Dunkel, Gerät), Apple Watch | |
+
+**Bausteine** (`lib/settings_kit.dart`): `XcSettingsPage`, `XcSection` (Gruppe auf einer Fläche, Titel in Versalien, Erklärung darunter), `XcSettingTile` (Symbol, Titel, Stand), `XcSwitchRow` (mit Zeile „Wirkung“ in Akzentfarbe), `XcStepperRow`, `XcPill`, `XcNote`. Alle Einstellungsseiten nutzen nur diese Bausteine.
+
+**Trainingswoche:** oben dunkel „Diese Woche im Plan“ und „Nächste Woche“ mit einem Satz, welche Grenze greift; darunter Wochenumfang (Schritte zu 30 min, „Coach“ = kein eigener Wert, das Soll als Empfehlung), die Rechnung mit Pill „greift“, dann die sieben Tage (Tippen öffnet ein Blatt: Ruhetag, Zeit, Sportarten, langer Tag). Der Plan zeigt denselben Satz unter dem Titel und springt dorthin.
+
 ## 7. Umsetzung
 
 In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:
