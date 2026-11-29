@@ -12,7 +12,7 @@ Beim ersten Start ein vollständiges GIULIA-SQLite-Archiv auswählen oder mit zw
 
 Heute, Plan und die Coach-Antwort auf die heutige Einheit lesen dieselbe Tagesentscheidung. Training, Wettkampfziele, Verfügbarkeit, Diagnostik und Check-ins fließen in den Langlauf-Coach ein. Über das Profilmenü lassen sich Einheiten planen, Leistungsdiagnostik öffnen und FIT-Dateien importieren. Die Rohdatei bleibt beim FIT-Import erhalten.
 
-Unter **Profilmenü → Trainingsregeln & Umfang** legt jedes Profil eigene Regeln fest, etwa «Skilanglauf draußen: mindestens 2 h», eine Obergrenze je Sportart oder eine Einstiegsphase, die in den ersten Wochen kürzer trainiert. Ohne Regel gilt der Plan unverändert. Regeln ändern nur die Dauer der gewählten Einheit. Schutz bei Krankheit oder Schmerz, das verfügbare Zeitfenster, das Wochenbudget und die Dosis gehen immer vor.
+Unter **Profilmenü → Trainingsregeln & Umfang** legt jedes Profil eigene Regeln fest, etwa «Skilanglauf draußen: mindestens 2 h», eine Obergrenze je Sportart, «Kein Skilanglauf draußen am Mo–Fr» oder eine Einstiegsphase, die in den ersten Wochen kürzer trainiert. Ohne Regel gilt der Plan unverändert. Regeln ändern nur die Dauer der gewählten Einheit. Schutz bei Krankheit oder Schmerz, das verfügbare Zeitfenster, das Wochenbudget und die Dosis gehen immer vor.
 
 Auf derselben Seite stehen zwei Schalter für den Wochenumfang, beide standardmäßig an. Die **Steigerungsgrenze** erlaubt höchstens 1,3 × den Wochenschnitt der letzten vier Wochen. Die **Entlastungswoche** (XC-UMFANG-3) sieht nach drei Kalenderwochen mit jeweils mindestens 80 % des Wochenbudgets eine Woche mit 65 % vor. Ruhetage und Trainingszeiten je Wochentag stehen bei den Wettkampfzielen. Das Tapering vor dem Wettkampf ist immer aktiv.
 

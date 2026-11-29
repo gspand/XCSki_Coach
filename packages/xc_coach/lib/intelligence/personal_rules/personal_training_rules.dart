@@ -89,7 +89,12 @@ enum RuleIntensityScope {
 enum PersonalRuleKind {
   minDuration('Mindestdauer'),
   maxDuration('Höchstdauer'),
-  rampUp('Einstiegsphase');
+  rampUp('Einstiegsphase'),
+
+  /// Diese Sportart an den gewählten Tagen nicht planen, z. B. «Mo–Fr kein
+  /// Skilanglauf draußen». Der Coach wählt aus den übrigen Sportarten des
+  /// Tages die Einheit, die den heutigen Bedarf am besten trifft.
+  exclude('Ausschließen');
 
   const PersonalRuleKind(this.label);
   final String label;
@@ -153,7 +158,7 @@ class PersonalTrainingRule {
   /// Ob die Regel für diese Einheit an diesem Tag gilt — ohne Rücksicht auf
   /// die Einstiegsphase, deren Zeitraum [rampFactorOn] prüft.
   bool appliesTo(WorkoutPrescription prescription, CalendarDay day) {
-    if (!enabled) return false;
+    if (!enabled || kind == PersonalRuleKind.exclude) return false;
     if (!sport.matches(prescription.modality)) return false;
     if (!intensity.matches(prescription.family)) return false;
     if (weekdays.isNotEmpty &&
@@ -163,6 +168,17 @@ class PersonalTrainingRule {
     if (kind == PersonalRuleKind.rampUp) return rampFactorOn(day) < 1.0;
     return true;
   }
+
+  /// Ob diese Regel [modality] an [day] ausschließt.
+  bool excludes(XcModality modality, CalendarDay day) =>
+      enabled &&
+      kind == PersonalRuleKind.exclude &&
+      sport.matches(modality) &&
+      _onWeekday(day);
+
+  bool _onWeekday(CalendarDay day) =>
+      weekdays.isEmpty ||
+      weekdays.contains(DateTime(day.year, day.month, day.day).weekday);
 
   /// Faktor der Einstiegsphase an [day]; 1,0 außerhalb des Zeitraums.
   double rampFactorOn(CalendarDay day) {
@@ -192,7 +208,20 @@ class PersonalTrainingRule {
         '$scope: Einstieg über $rampWeeks '
             '${rampWeeks == 1 ? 'Woche' : 'Wochen'} ab '
             '${_formatDay(rampStart)}, beginnend mit $rampStartPercent %',
+      PersonalRuleKind.exclude =>
+        'Kein ${sport.label}'
+            '${weekdays.isEmpty ? '' : ' am ${_weekdayRange(weekdays)}'}',
     };
+  }
+
+  /// «Mo–Fr» für zusammenhängende Tage, sonst «Mo, Mi, Fr».
+  static String _weekdayRange(Set<int> days) {
+    final sorted = days.toList()..sort();
+    final contiguous =
+        sorted.length >= 3 && sorted.last - sorted.first == sorted.length - 1;
+    return contiguous
+        ? '${_weekdayShort[sorted.first - 1]}–${_weekdayShort[sorted.last - 1]}'
+        : sorted.map((d) => _weekdayShort[d - 1]).join(', ');
   }
 
   static String _formatDay(CalendarDay? day) => day == null
@@ -216,6 +245,11 @@ class PersonalTrainingRule {
         }
         if (rampStartPercent < 30 || rampStartPercent > 95) {
           return 'Der Einstieg beginnt mit 30 bis 95 % der normalen Dauer.';
+        }
+      case PersonalRuleKind.exclude:
+        if (sport == RuleSportScope.all) {
+          return 'Bitte eine Sportart wählen. Für ganze freie Tage gibt es '
+              'die Ruhetage in der Verfügbarkeit.';
         }
     }
     if (weekdays.any((d) => d < 1 || d > 7)) return 'Ungültiger Wochentag.';
@@ -357,8 +391,20 @@ class PersonalRuleSet {
       PersonalRuleSet(rules, volume);
 
   /// Ob keine Dauerregel aktiv ist. [volume] zählt hier nicht: Es wirkt auf
-  /// das Wochenbudget, nicht auf die einzelne Einheit.
-  bool get isEmpty => rules.every((rule) => !rule.enabled);
+  /// das Wochenbudget, nicht auf die einzelne Einheit. Ausschlüsse auch
+  /// nicht: Sie wirken auf die Sportarten des Tages, bevor entschieden wird.
+  bool get isEmpty => rules.every(
+    (rule) => !rule.enabled || rule.kind == PersonalRuleKind.exclude,
+  );
+
+  /// Die Regeln, die [modality] an [day] ausschließen.
+  List<PersonalTrainingRule> exclusionsOf(
+    XcModality modality,
+    CalendarDay day,
+  ) => [
+    for (final rule in rules)
+      if (rule.excludes(modality, day)) rule,
+  ];
 
   PersonalRuleEvaluation evaluate(
     WorkoutPrescription prescription,
@@ -390,6 +436,8 @@ class PersonalRuleSet {
         case PersonalRuleKind.rampUp:
           final f = rule.rampFactorOn(day);
           if (f < factor) factor = f;
+        case PersonalRuleKind.exclude:
+          break;
       }
     }
     String? conflict;
