@@ -249,6 +249,22 @@ class CanonicalTodayService {
   PersonalRuleSet personalRulesOf(String athleteId) =>
       ruleRepository?.rulesOf(athleteId) ?? PersonalRuleSet.empty;
 
+  /// Ob [day] laut Verfügbarkeit Rad draußen erlaubt.
+  bool _outdoorRide(String athleteId, CalendarDay day) =>
+      goalRepository
+          .availabilityOf(athleteId)
+          ?.on(day)
+          .modalities
+          .contains(TrainingModality.bikeOutdoor) ??
+      false;
+
+  /// Die Regeln für [day]: Regeln für die Rolle gelten nicht an Tagen mit
+  /// Rad draußen.
+  PersonalRuleSet _rulesOn(String athleteId, CalendarDay day) {
+    final rules = personalRulesOf(athleteId);
+    return _outdoorRide(athleteId, day) ? rules.withoutIndoorCycling() : rules;
+  }
+
   /// XC-UMFANG-3: Entlastungswoche für [day], wenn eingeschaltet und drei
   /// volle Wochen davor das eigene Budget zu mindestens 80 % erreicht haben.
   DeloadWeek? _deloadFor(
@@ -679,7 +695,7 @@ class CanonicalTodayService {
         state: state,
         needResult: needs,
         availability: a,
-        personalRules: rules,
+        personalRules: _rulesOn(athleteId, day),
         userOverride: specific == null
             ? null
             : UserOverrideContext(preferredModality: specific),
@@ -938,7 +954,7 @@ class CanonicalTodayService {
         needResult: needs,
         availability: availability,
         objectiveRecovery: recoveryOf?.call(athleteId, day),
-        personalRules: personalRulesOf(athleteId),
+        personalRules: _rulesOn(athleteId, day),
       );
       final p = decision.prescribedWorkout;
       if (p == null) break;
@@ -1435,7 +1451,7 @@ class CanonicalTodayService {
       femaleContext: femaleContext,
       plannedWorkout: planned,
       objectiveRecovery: recovery,
-      personalRules: rules,
+      personalRules: _rulesOn(athleteId, day),
       longBlockReason: planned == null
           ? _snowLongAhead(athleteId, state, day, nowUtc)
           : null,
@@ -1585,7 +1601,7 @@ class CanonicalTodayService {
       availableMinutes: exception?.minutes ?? dayDef?.minutes ?? assumed,
       assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
-      minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},
+      minuteCaps: _minuteCaps(athleteId, dayDef?.modalities),
       environment: hasSnow
           ? TrainingEnvironment.outdoorSnow
           : (hasErcolina
@@ -1594,6 +1610,43 @@ class CanonicalTodayService {
       hasSnow: hasSnow,
       hasErcolina: hasErcolina,
     );
+  }
+
+  /// XC-LIMIT-1: indoor cycling (trainer) at most 90 min by default. The
+  /// limit used to exist only as a stored value per device and was lost with
+  /// a fresh install. It does not apply to a day that allows riding outside.
+  static const indoorCyclingMinutes = 90;
+
+  /// Personal limits per modality. A stored limit wins. Otherwise the
+  /// indoor cycling default applies; a personal maximum for cycling replaces
+  /// it, a personal minimum above it raises it.
+  Map<XcModality, int> _minuteCaps(
+    String athleteId,
+    Set<TrainingModality>? dayModalities,
+  ) {
+    final caps = {...?minuteCapsOf?.call(athleteId)};
+    if (caps.containsKey(XcModality.cycling) ||
+        (dayModalities?.contains(TrainingModality.bikeOutdoor) ?? false)) {
+      return caps;
+    }
+    final cycling = [
+      for (final r in personalRulesOf(athleteId).rules)
+        if (r.enabled &&
+            (r.sport == RuleSportScope.cycling ||
+                r.sport == RuleSportScope.indoorCycling))
+          r,
+    ];
+    if (cycling.any((r) => r.kind == PersonalRuleKind.maxDuration)) {
+      return caps;
+    }
+    var cap = indoorCyclingMinutes;
+    for (final r in cycling) {
+      if (r.kind == PersonalRuleKind.minDuration && (r.minutes ?? 0) > cap) {
+        cap = r.minutes!;
+      }
+    }
+    caps[XcModality.cycling] = cap;
+    return caps;
   }
 
   void _persist(String athleteId, CanonicalToday today, DateTime moment) {
