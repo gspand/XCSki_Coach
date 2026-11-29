@@ -18,7 +18,11 @@ class XcSidebar extends StatelessWidget {
     this.tools = const [],
     this.compact = false,
     this.onSettings,
+    this.onDiagnostics,
   });
+
+  /// Opens the performance diagnostics (lactate tests).
+  final VoidCallback? onDiagnostics;
 
   /// Opens the settings page; shown as the last navigation entry.
   final VoidCallback? onSettings;
@@ -103,8 +107,18 @@ class XcSidebar extends StatelessWidget {
                     compact: compact,
                     onTap: () => onSelect(i),
                   ),
-                if (onSettings != null) ...[
+                if (onDiagnostics != null || onSettings != null)
                   const SizedBox(height: Gap.m),
+                if (onDiagnostics != null)
+                  _NavItem(
+                    key: const ValueKey('sidebar-diagnostics'),
+                    label: 'Leistungsdiagnostik',
+                    icon: Icons.water_drop_outlined,
+                    active: false,
+                    compact: compact,
+                    onTap: onDiagnostics!,
+                  ),
+                if (onSettings != null) ...[
                   _NavItem(
                     key: const ValueKey('sidebar-settings'),
                     label: 'Einstellungen',
