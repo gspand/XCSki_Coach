@@ -70,6 +70,8 @@ class ActiveRecoveryPolicy {
     this.minDaysBetweenStability = 2,
     this.maxUnitsPerDay = 1,
     this.longMinutes = 120,
+    this.strengthPerWeek = 0,
+    this.minDaysBetweenStrength = 3,
   });
 
   /// RG01: 3× pro Woche.
@@ -85,9 +87,17 @@ class ActiveRecoveryPolicy {
   /// Ab dieser Dauer gilt eine ruhige Einheit als lang.
   final int longMinutes;
 
+  /// Maximalkraft pro Woche. Der Planer allein plant keine; die Häufigkeit
+  /// nach Phase setzt der Aufrufer aus [strengthPerWeekBefore].
+  final int strengthPerWeek;
+
+  /// 3 heisst: zwei Tage ohne Kraft dazwischen (etwa 72 h Erholung).
+  final int minDaysBetweenStrength;
+
   int perWeek(RecoveryKind kind) => switch (kind) {
     RecoveryKind.stability => stabilityPerWeek,
     RecoveryKind.mobility => mobilityPerWeek,
+    RecoveryKind.strength => strengthPerWeek,
   };
 
   ActiveRecoveryPolicy copyWith({
@@ -96,6 +106,8 @@ class ActiveRecoveryPolicy {
     int? minDaysBetweenStability,
     int? maxUnitsPerDay,
     int? longMinutes,
+    int? strengthPerWeek,
+    int? minDaysBetweenStrength,
   }) => ActiveRecoveryPolicy(
     stabilityPerWeek: stabilityPerWeek ?? this.stabilityPerWeek,
     mobilityPerWeek: mobilityPerWeek ?? this.mobilityPerWeek,
@@ -103,7 +115,29 @@ class ActiveRecoveryPolicy {
         minDaysBetweenStability ?? this.minDaysBetweenStability,
     maxUnitsPerDay: maxUnitsPerDay ?? this.maxUnitsPerDay,
     longMinutes: longMinutes ?? this.longMinutes,
+    strengthPerWeek: strengthPerWeek ?? this.strengthPerWeek,
+    minDaysBetweenStrength:
+        minDaysBetweenStrength ?? this.minDaysBetweenStrength,
   );
+}
+
+/// Maximalkraft je Woche nach Abstand zum nächsten Rennen (Trainingspraxis,
+/// Konzept 3.4): Grundlage zweimal, wettkampfspezifische Phase (bis acht
+/// Wochen davor) einmal, keinmal in einer Woche, die weniger als 14 Tage
+/// vor dem Rennen beginnt, damit die Beine im Taper frisch sind. Ohne Rennen gilt die Grundlage.
+int strengthPerWeekBefore({
+  required CalendarDay weekStart,
+  Iterable<CalendarDay> raceDays = const [],
+}) {
+  final ahead = [
+    for (final d in raceDays)
+      if (!d.isBefore(weekStart)) weekStart.daysUntil(d),
+  ]..sort();
+  if (ahead.isEmpty) return 2;
+  final days = ahead.first;
+  if (days <= 13) return 0;
+  if (days <= 56) return 1;
+  return 2;
 }
 
 /// Ein Vorschlag: diese Einheit an diesem Tag, mit Begründung.
@@ -157,6 +191,57 @@ class ActiveRecoveryPlanner {
       );
     }
 
+    // 0. Maximalkraft: schwerer als Stabi, deshalb zuerst. Nur an ruhigen
+    // Tagen und nie neben einem Wettkampf (XC14); der Tag vor einer harten
+    // oder langen Einheit ist erlaubt, aber nachrangig.
+    bool nextIsLoaded(RecoveryDayInput d) =>
+        switch (at(d.day.addDays(1))?.load) {
+          RecoveryDayLoad.hard ||
+          RecoveryDayLoad.long ||
+          RecoveryDayLoad.race => true,
+          _ => false,
+        };
+    final fixedStrength = [
+      for (final d in days)
+        if (d.planned.contains(RecoveryKind.strength)) d.day,
+    ];
+    final strengthDays = _bestSpaced(
+      [
+        for (final d in days)
+          if (open(d, RecoveryKind.strength) &&
+              (d.load == RecoveryDayLoad.easy ||
+                  d.load == RecoveryDayLoad.rest) &&
+              at(d.day.addDays(1))?.load != RecoveryDayLoad.race &&
+              at(d.day.addDays(-1))?.load != RecoveryDayLoad.race)
+            d,
+      ],
+      missing(RecoveryKind.strength),
+      fixedStrength,
+      // Lieber an einem lockeren Trainingstag als am Ruhetag, lieber
+      // nicht vor einer harten oder langen Einheit.
+      (d) =>
+          (d.load == RecoveryDayLoad.easy ? 3 : 2) - (nextIsLoaded(d) ? 2 : 0),
+      gap: policy.minDaysBetweenStrength,
+    );
+    final strength = recoverySessionById('recovery-strength')!;
+    for (final d in strengthDays) {
+      take(
+        d,
+        strength,
+        nextIsLoaded(d)
+            ? 'Lockerer Tag: Maximalkraft nicht am Tag einer intensiven '
+                  'Einheit. Morgen ist es fordernd, also sauber, aber ohne '
+                  'Zusatzsätze.'
+            : 'Lockerer Tag mit Abstand zur nächsten harten Einheit: Platz '
+                  'für schwere Kraft.',
+      );
+    }
+    // Die Kraft enthält einen Rumpfblock und zählt als Stabi-Einheit der
+    // Woche: so viele Stabi-Einheiten weniger.
+    final strengthCount = fixedStrength.length + strengthDays.length;
+    final stabilityWanted = (missing(RecoveryKind.stability) - strengthCount)
+        .clamp(0, policy.stabilityPerWeek);
+
     // 1. Stabi: am stärksten eingeschränkt, deshalb zuerst.
     final stabilityCandidates = [
       for (final d in days)
@@ -173,7 +258,7 @@ class ActiveRecoveryPlanner {
     ];
     final stabilityDays = _bestSpaced(
       stabilityCandidates,
-      missing(RecoveryKind.stability),
+      stabilityWanted,
       fixedStability,
       // Tage nach hoher Belastung bleiben bevorzugt der Mobilisation.
       (d) =>
@@ -260,10 +345,11 @@ class ActiveRecoveryPlanner {
     List<RecoveryDayInput> candidates,
     int count,
     List<CalendarDay> fixed,
-    int Function(RecoveryDayInput) score,
-  ) {
-    final gap = policy.minDaysBetweenStability;
-    bool spaced(CalendarDay a, CalendarDay b) => a.daysUntil(b).abs() >= gap;
+    int Function(RecoveryDayInput) score, {
+    int? gap,
+  }) {
+    final minGap = gap ?? policy.minDaysBetweenStability;
+    bool spaced(CalendarDay a, CalendarDay b) => a.daysUntil(b).abs() >= minGap;
     final usable = [
       for (final c in candidates)
         if (fixed.every((f) => spaced(f, c.day))) c,

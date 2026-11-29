@@ -142,7 +142,7 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Stabi und Mobilisation', style: text.titleMedium),
+            Text('Kraft, Stabi und Mobilisation', style: text.titleMedium),
             Text(
               'So oft pro Woche schlägt der Plan die Einheiten vor. Standard: '
               '${RecoveryFrequency.defaultStability}× Stabi, '
@@ -165,6 +165,19 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
               'Mobilisation pro Woche',
               f.mobility,
               (v) => set(f.copyWith(mobilityPerWeek: v)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('recovery-strength'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Maximalkraft im Kraftraum'),
+              subtitle: const Text(
+                '2× pro Woche in der Grundlage, 1× ab acht Wochen vor dem '
+                'Rennen, keine im Taper (Woche beginnt weniger als 14 Tage '
+                'vor dem Rennen). Enthält einen Rumpfblock und zählt als '
+                'Stabi.',
+              ),
+              value: f.strengthOn,
+              onChanged: (on) => set(f.copyWith(strength: on)),
             ),
             SwitchListTile(
               key: const ValueKey('recovery-next-week'),

@@ -1,4 +1,6 @@
-/// Wie oft pro Woche Stabi und Mobilisation vorgeschlagen werden.
+/// Wie oft pro Woche Stabi und Mobilisation vorgeschlagen werden, und ob
+/// Maximalkraft dazukommt (Häufigkeit nach Phase, siehe
+/// `strengthPerWeekBefore`).
 ///
 /// Ohne Einstellung gilt die Plan-Vorgabe (RG01: 3× Stabi, 2× Mobilisation).
 /// Eine Ausnahme für eine einzelne Woche geht der dauerhaften Einstellung
@@ -12,6 +14,7 @@ class RecoveryFrequency {
     this.stabilityPerWeek,
     this.mobilityPerWeek,
     this.weekOverride,
+    this.strength,
   });
 
   static const defaults = RecoveryFrequency();
@@ -26,10 +29,17 @@ class RecoveryFrequency {
   /// Nur für eine Kalenderwoche.
   final RecoveryWeekOverride? weekOverride;
 
+  /// Maximalkraft im Kraftraum. Null: an (Plan-Vorgabe). Aus für Athleten
+  /// ohne Kraftraum; dann bleibt es bei Stabi.
+  final bool? strength;
+
+  bool get strengthOn => strength ?? true;
+
   bool get isDefault =>
       stabilityPerWeek == null &&
       mobilityPerWeek == null &&
-      weekOverride == null;
+      weekOverride == null &&
+      strength == null;
 
   int get stability => stabilityPerWeek ?? defaultStability;
   int get mobility => mobilityPerWeek ?? defaultMobility;
@@ -48,16 +58,19 @@ class RecoveryFrequency {
     int? mobilityPerWeek,
     RecoveryWeekOverride? weekOverride,
     bool clearOverride = false,
+    bool? strength,
   }) => RecoveryFrequency(
     stabilityPerWeek: stabilityPerWeek ?? this.stabilityPerWeek,
     mobilityPerWeek: mobilityPerWeek ?? this.mobilityPerWeek,
     weekOverride: clearOverride ? null : weekOverride ?? this.weekOverride,
+    strength: strength ?? this.strength,
   );
 
   Map<String, Object?> toJson() => {
     'stabilityPerWeek': stabilityPerWeek,
     'mobilityPerWeek': mobilityPerWeek,
     'weekOverride': weekOverride?.toJson(),
+    'strength': strength,
   };
 
   factory RecoveryFrequency.fromJson(Object? json) {
@@ -66,6 +79,7 @@ class RecoveryFrequency {
       stabilityPerWeek: _count(json['stabilityPerWeek']),
       mobilityPerWeek: _count(json['mobilityPerWeek']),
       weekOverride: RecoveryWeekOverride.tryFromJson(json['weekOverride']),
+      strength: json['strength'] is bool ? json['strength'] as bool : null,
     );
   }
 }

@@ -77,6 +77,29 @@ void main() {
       ]);
     });
 
+    test('Maximalkraft: schwere Grundübungen wie in den Langlaufstudien', () {
+      final s = recoverySessionById('recovery-strength')!;
+      expect(s.kind, RecoveryKind.strength);
+      expect(s.evidenceClaimIds, containsAll(['C-XC09', 'C-XC10', 'C-XC14']));
+      final heavy = [
+        for (final e in s.exercises)
+          if (e.reps != null && e.reps! <= 6 && e.restSeconds >= 120) e.id,
+      ];
+      expect(
+        heavy,
+        containsAll([
+          'str-half-squat',
+          'str-lat-pulldown',
+          'str-double-pole-cable',
+          'str-triceps-press',
+        ]),
+      );
+      // Einstieg und Steigerung stehen in der Anleitung.
+      expect(s.guidance, contains('10 saubere Wiederholungen'));
+      expect(s.guidance, contains('2,5–5 kg'));
+      expect(s.evidence, contains('Trainingspraxis'));
+    });
+
     test('Stabi entspricht der Dosis der Langlaufstudie (etwa 15 min)', () {
       for (final s in recoverySessionsOf(RecoveryKind.stability)) {
         expect(s.minutes, inInclusiveRange(13, 17), reason: s.id);
@@ -127,7 +150,13 @@ void main() {
       expect(ids.toSet(), hasLength(ids.length));
       for (final session in activeRecoveryCatalogue) {
         expect(session.exercises.length, greaterThanOrEqualTo(5));
-        expect(session.minutes, inInclusiveRange(8, 35), reason: session.id);
+        expect(
+          session.minutes,
+          session.kind == RecoveryKind.strength
+              ? inInclusiveRange(40, 60)
+              : inInclusiveRange(8, 35),
+          reason: session.id,
+        );
         final exerciseIds = session.exercises.map((e) => e.id).toList();
         expect(exerciseIds.toSet(), hasLength(exerciseIds.length));
         for (final e in session.exercises) {
@@ -278,6 +307,47 @@ void main() {
       expect(s.every((x) => x.kind == RecoveryKind.stability), isTrue);
       final days = byKind(s)[RecoveryKind.stability]!;
       expect(days, hasLength(2));
+    });
+
+    test('Maximalkraft: ruhige Tage, drei Tage Abstand, zählt als Stabi', () {
+      final planner = ActiveRecoveryPlanner(
+        policy: const ActiveRecoveryPolicy().copyWith(strengthPerWeek: 2),
+      );
+      final s = planner.suggest(week: typicalWeek, today: monday);
+      final kinds = byKind(s);
+      final strength = kinds[RecoveryKind.strength]!;
+      expect(strength, hasLength(2));
+      for (final d in strength) {
+        expect(
+          typicalWeek[d].load,
+          anyOf(RecoveryDayLoad.easy, RecoveryDayLoad.rest),
+        );
+      }
+      expect(strength[1] - strength[0], greaterThanOrEqualTo(3));
+      // Drei Rumpfeinheiten: zwei Kraft, eine Stabi.
+      expect(kinds[RecoveryKind.stability], hasLength(1));
+      expect(kinds[RecoveryKind.mobility], hasLength(2));
+      expect(s.map((x) => x.day).toSet(), hasLength(s.length));
+    });
+
+    test('Maximalkraft nach Phase: 2 / 1 / 0', () {
+      // Rennen an einem Montag; gezählt wird ab Wochenbeginn.
+      final race = monday.addDays(70);
+      int weeksBefore(int weeks) => strengthPerWeekBefore(
+        weekStart: race.addDays(-7 * weeks),
+        raceDays: [race],
+      );
+      expect(strengthPerWeekBefore(weekStart: monday), 2);
+      expect(weeksBefore(9), 2);
+      expect(weeksBefore(8), 1);
+      expect(weeksBefore(2), 1);
+      expect(weeksBefore(1), 0);
+      expect(weeksBefore(0), 0);
+      // Nach dem Rennen zählt es nicht mehr.
+      expect(
+        strengthPerWeekBefore(weekStart: race.addDays(7), raceDays: [race]),
+        2,
+      );
     });
 
     test('ohne passenden Tag lieber weniger als falsch', () {

@@ -37,10 +37,13 @@ library;
 
 import '../domain/training_plan.dart';
 
-/// Die zwei Arten aktiver Regeneration.
+/// Die Arten der Einheiten neben dem Ausdauertraining: Stabi,
+/// Mobilisation und Maximalkraft. Alle drei verdrängen nie die
+/// Ausdauereinheit des Tages und zählen nicht in die Ausdauerbelastung.
 enum RecoveryKind {
   stability('stability', 'Stabi'),
-  mobility('mobility', 'Mobilisation');
+  mobility('mobility', 'Mobilisation'),
+  strength('strength', 'Kraft');
 
   const RecoveryKind(this.sportKey, this.label);
 
@@ -640,6 +643,109 @@ const _stabilityEvidence =
     'senkte in Studien mit Erwachsenen das Risiko einer Kreuzschmerz-Episode '
     '(RR 0,55–0,65). Die Übungsauswahl ist nicht langlaufspezifisch untersucht.';
 
+// --- Maximalkraft ----------------------------------------------------------
+//
+// Schwere Grundübungen wie in den Langlaufstudien (XC10, XC12): Beine
+// (Halbkniebeuge), Zug (Latzug, Doppelstockzug), Trizeps, hintere Kette.
+// Schwer heißt: ein Gewicht, das 6–7 Wiederholungen zulässt, davon 5
+// sauber (1–2 Wiederholungen Reserve).
+
+const _strWarmup = RecoveryExercise(
+  id: 'str-warmup',
+  name: 'Einwärmen',
+  focus: 'Kreislauf, Gelenke',
+  instructions:
+      '8 min locker auf Rad, Rudergerät oder Ercolina, dazu je 10 '
+      'Kniebeugen und Armkreisen ohne Gewicht. Vor jeder Hauptübung zwei '
+      'Aufwärmsätze mit leichtem Gewicht (10 und 5 Wdh.).',
+  holdSeconds: 600,
+);
+
+const _halfSquat = RecoveryExercise(
+  id: 'str-half-squat',
+  name: 'Halbkniebeuge mit Langhantel',
+  focus: 'Oberschenkel, Gesäss: Abstoss im Skating und Diagonalschritt',
+  instructions:
+      'Hantel auf dem oberen Rücken, Füsse hüftbreit. Kontrolliert bis etwa '
+      '90° Kniewinkel beugen, Rücken gerade, Knie über den Zehen. Aufwärts '
+      'zügig und kraftvoll strecken. Gewicht: 5 Wdh. sauber, 1–2 wären noch '
+      'gegangen.',
+  sets: 4,
+  reps: 5,
+  restSeconds: 180,
+  secondsPerRep: 4,
+);
+
+const _latPulldown = RecoveryExercise(
+  id: 'str-lat-pulldown',
+  name: 'Latzug zur Brust',
+  focus: 'Breiter Rückenmuskel: Stockschub im Doppelstock',
+  instructions:
+      'Griff etwas breiter als schulterbreit. Stange zügig zur oberen Brust '
+      'ziehen, Schulterblätter nach hinten unten, langsam zurück. Kein '
+      'Schwung aus dem Oberkörper. Alternative: Klimmzug.',
+  sets: 4,
+  reps: 5,
+  restSeconds: 180,
+  secondsPerRep: 4,
+);
+
+const _romanianDeadlift = RecoveryExercise(
+  id: 'str-romanian-deadlift',
+  name: 'Rumänisches Kreuzheben',
+  focus: 'Unterer Rücken, hintere Oberschenkel, Gesäss',
+  instructions:
+      'Hantel vor den Oberschenkeln, Knie leicht gebeugt. Mit geradem Rücken '
+      'die Hüfte nach hinten schieben, Hantel nah an den Beinen bis unter die '
+      'Knie, dann die Hüfte nach vorn strecken. Rücken bleibt die ganze Zeit '
+      'gerade.',
+  sets: 3,
+  reps: 6,
+  restSeconds: 150,
+  secondsPerRep: 4,
+);
+
+const _doublePoleCable = RecoveryExercise(
+  id: 'str-double-pole-cable',
+  name: 'Doppelstockzug am Kabelzug',
+  focus: 'Rumpfbeuger, Latissimus, Trizeps im Bewegungsmuster des Doppelstocks',
+  instructions:
+      'Vor dem hohen Kabelzug stehen, je Hand ein Griff. Wie beim Doppelstock: '
+      'Rumpf beugt aktiv mit, Arme drücken bis hinter die Hüfte, dann ruhig '
+      'zurück in die hohe Position. Alternativ Ercolina mit hohem Widerstand '
+      'oder ein starkes Band.',
+  sets: 3,
+  reps: 6,
+  restSeconds: 150,
+  secondsPerRep: 4,
+);
+
+const _tricepsPress = RecoveryExercise(
+  id: 'str-triceps-press',
+  name: 'Trizepsdrücken am Kabelzug',
+  focus: 'Trizeps: Druckphase des Stockeinsatzes',
+  instructions:
+      'Ellbogen eng am Körper, Unterarme von waagrecht nach unten strecken, '
+      'unten kurz halten, langsam zurück. Alternative: Dips am Barren.',
+  sets: 3,
+  reps: 6,
+  restSeconds: 120,
+  secondsPerRep: 4,
+);
+
+const _strengthEvidence =
+    'Krafttraining verbessert bei Langläufern die Maximalkraft; für die '
+    'skispezifische Leistung lag der mittlere Effekt bei 0,56, mit '
+    'uneinheitlichen Einzelstudien (Übersichtsarbeit, nur zwei Studien hoher '
+    'Qualität). Bei Elite-Langläufern stieg das Einermaximum im Zug um 19 %, '
+    'in der Halbkniebeuge um 12 %, der Doppelstocktest profitierte stärker '
+    'als das Rollski-Zeitfahren. Nach langer Vorbelastung hielten Langläufer '
+    'mit Krafttraining im Doppelstock länger durch. Bei Juniorinnen änderte '
+    'reines Oberkörper-Krafttraining die Doppelstockleistung nicht. '
+    'Weltklasse-Langläufer verwenden rund 6 % der Jahreszeit auf Kraft und '
+    'legen sie selten auf denselben Tag wie hochintensive Ausdauer. Häufigkeit '
+    'nach Phase und Übungsauswahl: Trainingspraxis.';
+
 /// Die Einheiten. Neue kommen hierher, geprüft – nicht in den Planer.
 const List<RecoverySession> activeRecoveryCatalogue = [
   RecoverySession(
@@ -730,6 +836,41 @@ const List<RecoverySession> activeRecoveryCatalogue = [
       _gkDiagonal,
       _gkReverseTable,
       _gkPlank,
+    ],
+  ),
+  RecoverySession(
+    id: 'recovery-strength',
+    kind: RecoveryKind.strength,
+    name: 'Maximalkraft',
+    purpose:
+        'Schwere Grundübungen für Abstoss und Stockschub, mit Rumpfblock. '
+        'Ziel ist mehr Kraft je Schub, ohne Muskelmasse aufzubauen.',
+    guidance:
+        'Etwa 50 Minuten im Kraftraum, an einem lockeren Tag, nicht am Tag '
+        'einer intensiven Einheit und möglichst nicht am Tag davor. Ersetzt '
+        'an diesem Tag die Stabi. Wer neu beginnt: zwei Wochen mit einem '
+        'Gewicht für 10 saubere Wiederholungen die Technik lernen, erst '
+        'dann schwer. Steigern: wenn alle Sätze mit 2 Wdh. Reserve gehen, '
+        'beim nächsten Mal 2,5–5 kg mehr. Bei Schmerz im Rücken oder in '
+        'den Knien die Übung beenden.',
+    evidence: _strengthEvidence,
+    evidenceClaimIds: [
+      'C-XC09',
+      'C-XC10',
+      'C-XC11',
+      'C-XC12',
+      'C-XC14',
+      'C-RG03',
+    ],
+    exercises: [
+      _strWarmup,
+      _halfSquat,
+      _latPulldown,
+      _romanianDeadlift,
+      _doublePoleCable,
+      _tricepsPress,
+      _pallof,
+      _sidePlank,
     ],
   ),
   RecoverySession(

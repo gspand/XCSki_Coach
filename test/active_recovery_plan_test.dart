@@ -142,9 +142,15 @@ void main() {
             !s.day.isBefore(today.addDays(1)) &&
             s.day.isBefore(today.addDays(8)),
       );
+      // Ohne Rennen zweimal Maximalkraft; sie zählt als Stabi (3 gesamt).
+      expect(
+        nextWeek.where((s) => s.kind == RecoveryKind.strength),
+        hasLength(2),
+        reason: a.id,
+      );
       expect(
         nextWeek.where((s) => s.kind == RecoveryKind.stability),
-        hasLength(3),
+        hasLength(1),
         reason: a.id,
       );
       expect(
@@ -170,6 +176,7 @@ void main() {
         frequency: RecoveryFrequency(
           stabilityPerWeek: stability,
           mobilityPerWeek: mobility,
+          strength: false,
         ),
       );
       expect(
@@ -180,11 +187,17 @@ void main() {
         suggestions.where((s) => s.kind == RecoveryKind.mobility),
         hasLength(mobility),
       );
+      // Ohne Kraftraum keine Maximalkraft.
+      expect(
+        suggestions.where((s) => s.kind == RecoveryKind.strength),
+        isEmpty,
+      );
     }
     // Nur nächste Woche anders, danach wieder dauerhaft.
     final f = RecoveryFrequency(
       stabilityPerWeek: 1,
       mobilityPerWeek: 2,
+      strength: false,
       weekOverride: RecoveryWeekOverride(
         weekStart: today.addDays(7),
         stability: 3,

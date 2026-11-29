@@ -88,6 +88,15 @@ List<RecoverySuggestion> horizonRecoverySuggestions({
     return policy.copyWith(
       stabilityPerWeek: f.stability,
       mobilityPerWeek: f.mobility,
+      strengthPerWeek: !frequency.strengthOn
+          ? 0
+          : strengthPerWeekBefore(
+              weekStart: weekStart,
+              raceDays: [
+                for (final goal in goals)
+                  if (goal.kind == GoalKind.race && goal.day != null) goal.day!,
+              ],
+            ),
     );
   }
 
