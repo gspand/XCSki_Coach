@@ -164,4 +164,56 @@ void main() {
     );
     expect(w.fold(0, (a, s) => a + s.minutes), lessThanOrEqualTo(600 * 3 ~/ 7 + 15));
   });
+
+  group('XC-HART-3 · Entlastungswoche hält die harte Einheit', () {
+    const deload = WeekPrescription(
+      minutes: 240,
+      hard: [SlotKind.threshold],
+      longMinutes: 90,
+      label: 'Entlastungswoche',
+      deload: true,
+    );
+    // Monday to Wednesday were easy and used the deload budget.
+    final past = [for (var k = 0; k < 3; k++) PastDay(monday.addDays(k), 75)];
+    final rest = janWeek(monday).sublist(4);
+
+    test('budget used by easy days: the hard session stays', () {
+      final w = composer.compose(
+        days: rest,
+        past: past,
+        prescriptionOf: (_, _) => deload,
+      );
+      expect(w.where((s) => s.kind.isHard), hasLength(1), reason: show(w));
+      expect(w.where((s) => s.kind.isHard).single.minutes, 60);
+    });
+
+    test('a build week drops it, as before', () {
+      final w = composer.compose(
+        days: rest,
+        past: past,
+        prescriptionOf: (_, _) => const WeekPrescription(
+          minutes: 240,
+          hard: [SlotKind.threshold],
+          longMinutes: 90,
+        ),
+      );
+      expect(w.where((s) => s.kind.isHard), isEmpty, reason: show(w));
+    });
+
+    test('the long session yields the only day with time for it', () {
+      final days = [
+        for (final d in janWeek(monday))
+          ComposerDay(
+            day: d.day,
+            availableMinutes: _weekdayOf(d.day) == 7 ? 120 : 45,
+            sports: d.sports,
+          ),
+      ];
+      final w = composer.compose(days: days, prescriptionOf: (_, _) => deload);
+      expect(w.where((s) => s.kind.isHard), hasLength(1), reason: show(w));
+      expect(w.where((s) => s.kind == SlotKind.long), isEmpty);
+    });
+  });
 }
+
+int _weekdayOf(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

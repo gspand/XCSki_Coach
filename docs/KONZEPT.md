@@ -183,7 +183,7 @@ Lücken, die das Raster zwischen den Ebenen fand und die jetzt geschlossen sind:
 
 Der Coach rechnet jeden Morgen neu. Bis Build 57 verteilte er dabei die harten Einheiten der Woche jedes Mal ab heute: Eine ausgelassene Einheit kam am nächsten Morgen wieder. Im Echtdaten-Replay ergab das 3,1 vorgeschlagene harte Tage pro Woche für einen Athleten mit 0,2–0,5 echten. Nachgestellt mit einem Athleten, der nur locker trainiert: vor PR #43 4, mit #43 7, jetzt 2. Regel: Eine harte Einheit, die der Coach an einem vergangenen Tag tatsächlich vorgeschlagen hat (die gespeicherte Tagesentscheidung, also das, was der Athlet sah), ist verbraucht, ob gemacht oder nicht. Ein harter Platz, den der Tag locker machte (Erholungswerte, Zyklus, Abstand), war kein Vorschlag und bleibt offen. Build 58 zählte noch den harten Platz statt des Vorschlags und rechnete dafür die Pläne vergangener Morgen nach: Im Replay sank der Wert auf 1,05 bzw. 0,64 pro Woche, und die Laufzeit stieg auf das Dreifache. Beides ist behoben (Build 59). Untergrenze: Wer dem Plan folgt und gesund ist, bekommt in jeder Aufbauwoche ab 4 h die zwei harten Einheiten. Das Replay weist die Verteilung 0/1/2/3+ je Wochenart aus und zählt, warum harte Plätze locker wurden. Sie hält auch den Abstand zur nächsten. Verpasste Reize werden nicht nachgeschoben (Seiler 2010: harte Tage bleiben getrennt; Trainingspraxis). Geprüft wird das in `test/hard_days_replay_test.dart` (Tag für Tag, 8 Wochen, 3/10/15 h, Athlet folgt oder lässt alles Harte aus): höchstens die harten Einheiten der Woche, mindestens zwei lockere Tage dazwischen. Das Wochenraster prüft zusätzlich die Obergrenze je Umfangsklasse und Phase: 2 im Aufbau, 1 in Entlastung und Taper, 1 unter der Kleinumfangsgrenze.
 
-### 3.5.4 Wohin die harten Einheiten einer Woche gehen (XC-HART-2, XC-EINSTIEG-1)
+### 3.5.4 Wohin die harten Einheiten einer Woche gehen (XC-HART-2, XC-HART-3, XC-EINSTIEG-1/2)
 
 Der Planer gibt für jede Woche an, wie viele harte Einheiten die Vorgabe vorsieht, wie viele schon vorbei sind (gemacht oder vorgeschlagen) und wie viele er noch legt. Legt er weniger, nennt er den Grund:
 - **Kleinumfang:** unter 4 h pro Woche eine harte Einheit.
@@ -205,6 +205,20 @@ Ein Planerfehler wurde dabei gefunden und behoben: Die Häufigkeitsregel zählte
 - nach mindestens 14 Tagen ganz ohne Training.
 
 Das Kriterium liest die Tage vor dem Montag. Es bleibt deshalb die ganze Woche gleich, und eine Einstiegswoche bekommt nie einen harten Tag (vorher kippte sie mitten in der Woche in eine Aufbauwoche).
+
+**Einstiegswoche nach Pausenlänge (XC-EINSTIEG-2).** Im Replay von Build 60 blieben im zweiten Fenster 59 von 220 Wochen Einstieg. Das 28/91-Tage-Kriterium hielt nach jeder längeren Pause sechs Wochen und länger an, bis zwölf Trainingstage zusammenkamen. Kurze Pausen unter vier Wochen kosten wenig VO₂max, längere deutlich mehr (Coyle et al. 1984; Mujika & Padilla 2000, kurz- gegen langfristiges Detraining). Deshalb richtet sich der Wiedereinstieg jetzt nach der Länge der Pause:
+- 14 Tage ohne Training: Einstiegswoche (Pause);
+- Pause unter 28 Tagen: nach dem ersten Trainingstag gilt sofort wieder die normale Woche;
+- Pause von 28 bis 55 Tagen: noch eine Woche Grundlage nach dem ersten Trainingstag, ab 56 Tagen zwei (Wiedereinstieg, die Dauer ist Trainingspraxis);
+- unter sechs bekannten Trainingstagen in 91 Tagen: Einstiegswoche, weil die Belastbarkeit unbelegt ist (neues Konto oder kaum Training).
+
+Wer regelmäßig ein- bis zweimal pro Woche trainiert, bekommt damit harte Reize. Wie viele die Häufigkeit trägt, entscheidet der Wochenplan (XC-WOCHE-9). Der Replay nennt je Einstiegswoche den Grund und zählt, wie oft die alte Regel ohne Pause gegriffen hätte.
+
+**Entlastungswoche hält die harte Einheit (XC-HART-3).** Im Replay strichen «Budget» und «Zeit» die eine harte Einheit in drei von vier Entlastungswochen. In der Entlastung sinkt der Umfang, die Intensität bleibt (Hickson et al. 1985; Mujika & Padilla 2003). Deshalb gilt jetzt:
+- Haben lockere Tage das Entlastungsbudget schon verbraucht, bleibt die harte Einheit trotzdem, mit mindestens 60 min. Die lockeren Tage danach geben die Minuten ab.
+- Nimmt die lange Einheit den letzten Tag mit Zeit für die harte, fällt die lange Einheit und nicht der Reiz.
+
+In Aufbauwochen bleibt die Budgetregel wie bisher.
 
 ## 4. Einheitenkatalog
 

@@ -1346,6 +1346,7 @@ class CanonicalTodayService {
       longMinutes: longMinutes,
       label: label,
       taper: label == 'Taper',
+      deload: label == 'Entlastungswoche',
       limit: label == 'Taper' ? 'Taper, Umfang −45 %' : limit,
     );
   }
@@ -1448,42 +1449,71 @@ class CanonicalTodayService {
     );
   }
 
-  /// Unter so vielen bekannten Trainingstagen in 28 Tagen keine harten
-  /// Reize im Wochenplan – sofern auch die 91 Tage davor keine Belastbarkeit
-  /// zeigen ([entryHistoryDays]).
+  /// Unter so vielen bekannten Trainingstagen in 91 Tagen ist die
+  /// Belastbarkeit unbelegt ([EntryReason.noData]).
   static const entryTrainingDays = 6;
-
-  /// So viele Trainingstage in 91 Tagen zeigen die Belastbarkeit.
-  static const entryHistoryDays = 12;
 
   /// Nach so vielen Tagen ohne Training beginnt die Woche mit Grundlage.
   static const entryBreakDays = 14;
 
-  /// XC-EINSTIEG-1 · Einstiegswoche (keine harten Reize), aus den Tagen vor
-  /// [monday] – stabil über die ganze Woche, auch für die Prognose:
-  /// - ohne belegte Belastbarkeit: unter [entryTrainingDays] Trainingstagen
-  ///   in 28 Tagen und unter [entryHistoryDays] in 91 Tagen;
-  /// - nach einer Pause von mindestens [entryBreakDays] Tagen ohne Training.
-  /// Vorher löste jede Phase mit weniger als sechs Trainingstagen in vier
-  /// Wochen aus, auch bei Jan mit sieben Jahren Historie, der oft nur ein-
-  /// bis zweimal pro Woche trainierte: 30 % seiner Wochen ohne einen harten
-  /// Reiz. Bei reduzierter Häufigkeit erhält gerade die Intensität die
-  /// Leistung (Hickson et al. 1985; Mujika & Padilla 2000); kurze Pausen
-  /// unter zwei Wochen kosten wenig VO₂max (Mujika & Padilla 2000,
-  /// Coyle et al. 1984).
-  static bool _entryWeek(CalendarDay monday, Map<CalendarDay, int> minutes) {
+  /// Ab so langer Pause folgt dem Wiedereinstieg eine weitere Woche
+  /// Grundlage, ab der doppelten Länge zwei ([EntryReason.reentry]).
+  static const entryLongBreakDays = 28;
+
+  /// XC-EINSTIEG-2 · Warum eine Woche Einstiegswoche ist (keine harten
+  /// Reize), aus den Tagen vor [monday] – stabil über die ganze Woche, auch
+  /// für die Prognose; `null`: keine.
+  /// - [EntryReason.noData]: unter [entryTrainingDays] Trainingstagen in
+  ///   91 Tagen, die Belastbarkeit ist unbelegt (neues Konto).
+  /// - [EntryReason.pause]: [entryBreakDays] Tage ohne Training.
+  /// - [EntryReason.reentry]: nach einer Pause ab [entryLongBreakDays]
+  ///   Tagen noch eine Woche Grundlage nach dem ersten Trainingstag, ab
+  ///   56 Tagen zwei. Kurze Pausen unter vier Wochen kosten wenig VO₂max,
+  ///   längere deutlich mehr (Coyle et al. 1984; Mujika & Padilla 2000);
+  ///   die Dauer des Wiedereinstiegs ist Trainingspraxis.
+  /// XC-EINSTIEG-1 hielt dazu jede Phase unter sechs Trainingstagen in
+  /// 28 und unter zwölf in 91 Tagen für Einstieg: nach jeder längeren
+  /// Pause blieb es sechs Wochen und länger dabei, bis zwölf Tage
+  /// zusammenkamen – bei Jan 27 % aller Wochen ohne harten Reiz. Gerade bei
+  /// wenigen Trainingstagen erhält die Intensität die Leistung
+  /// (Hickson et al. 1985); wie viele harte Einheiten die Häufigkeit trägt,
+  /// entscheidet der Wochenplan (XC-WOCHE-9).
+  static EntryReason? entryReason(
+    CalendarDay monday,
+    Map<CalendarDay, int> minutes,
+  ) {
+    bool trained(CalendarDay d) => (minutes[d] ?? 0) >= 20;
     int trainedIn(int days) {
       var n = 0;
       for (var k = 1; k <= days; k++) {
-        if ((minutes[monday.addDays(-k)] ?? 0) >= 20) n++;
+        if (trained(monday.addDays(-k))) n++;
       }
       return n;
     }
 
-    if (trainedIn(entryBreakDays) == 0) return true;
-    return trainedIn(28) < entryTrainingDays &&
-        trainedIn(91) < entryHistoryDays;
+    if (trainedIn(entryBreakDays) == 0) return EntryReason.pause;
+    if (trainedIn(91) < entryTrainingDays) return EntryReason.noData;
+    // The latest first training day after a break, within two weeks.
+    for (var k = 1; k <= 14; k++) {
+      final d = monday.addDays(-k);
+      if (!trained(d)) continue;
+      var gap = 0;
+      while (gap < 120 && !trained(d.addDays(-gap - 1))) {
+        gap++;
+      }
+      if (gap < entryBreakDays) continue;
+      final weeks = gap >= 2 * entryLongBreakDays
+          ? 2
+          : gap >= entryLongBreakDays
+          ? 1
+          : 0;
+      return k <= 7 * weeks ? EntryReason.reentry : null;
+    }
+    return null;
   }
+
+  static bool _entryWeek(CalendarDay monday, Map<CalendarDay, int> minutes) =>
+      entryReason(monday, minutes) != null;
 
   /// Konzept 3.3 · Schwellenlücke: kein Schwellenreiz in den letzten 21
   /// Tagen oder weniger als zwei in 28 Tagen. Dann trägt die
@@ -3057,4 +3087,19 @@ class SecondSession {
       'Heißhunger sofort langsamer und etwas essen. Danach ein Frühstück mit '
       'Kohlenhydraten und Eiweiß. Nie vor einem harten Tag oder nach einer '
       'schlechten Nacht.';
+}
+
+/// Warum eine Woche Einstiegswoche ist (XC-EINSTIEG-2).
+enum EntryReason {
+  /// Zwei Wochen ohne Training.
+  pause('Pause'),
+
+  /// Die Wochen nach einer Pause ab vier Wochen.
+  reentry('Wiedereinstieg'),
+
+  /// Zu wenige bekannte Trainingstage für eine belegte Belastbarkeit.
+  noData('wenig Training in 13 Wochen');
+
+  const EntryReason(this.label);
+  final String label;
 }
