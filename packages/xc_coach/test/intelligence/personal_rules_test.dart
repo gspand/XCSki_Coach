@@ -10,6 +10,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/training_need/need_types.dart';
 import 'package:xc_coach/intelligence/training_need/safety_constraint.dart';
 import 'package:xc_coach/intelligence/training_need/training_need_engine.dart';
@@ -474,6 +475,84 @@ void main() {
           plain.prescribedWorkout!.totalDurationMinutes,
         );
       }
+    });
+
+    WeeklyVolumePlan budget(int today) => WeeklyVolumePlan(
+      weekStart: monday,
+      targetMinutes: 420,
+      factor: 0.7,
+      adjustment: VolumeAdjustment.rampUp,
+      weekBudgetMinutes: 294,
+      doneMinutes: 0,
+      todayTargetMinutes: today,
+      reason: 'Einstieg: Test.',
+    );
+
+    test('fester Ruhetag: Ruhetag mit eigener Begründung', () {
+      final state = builder.buildState(
+        athleteId: 'a',
+        asOf: asOf,
+        sessions: history(),
+      );
+      final decision = engine.decide(
+        state: state,
+        needResult: needEngine.evaluate(state: state),
+        availability: DayAvailability(
+          date: asOf,
+          availableMinutes: 0,
+          allowedModalities: const {},
+          isFixedRestDay: true,
+        ),
+      );
+      expect(decision.actionType, CoachingActionType.restDay);
+      expect(decision.coachingReason, contains('fester Ruhetag'));
+    });
+
+    test('Wochenbudget erreicht: Ruhetag', () {
+      final state = builder.buildState(
+        athleteId: 'a',
+        asOf: asOf,
+        sessions: history(),
+      );
+      final decision = engine.decide(
+        state: state,
+        needResult: needEngine.evaluate(state: state),
+        availability: snowOnly,
+        volumePlan: budget(10),
+      );
+      expect(decision.actionType, CoachingActionType.restDay);
+      expect(decision.coachingReason, contains('Umfang'));
+    });
+
+    test('Tagesanteil begrenzt die Einheit und wird begründet', () {
+      final state = builder.buildState(
+        athleteId: 'a',
+        asOf: asOf,
+        sessions: history(),
+      );
+      final needs = needEngine.evaluate(state: state);
+      final plain = engine.decide(
+        state: state,
+        needResult: needs,
+        availability: snowOnly,
+      );
+      final capped = engine.decide(
+        state: state,
+        needResult: needs,
+        availability: snowOnly,
+        volumePlan: budget(60),
+      );
+      expect(capped.prescribedWorkout, isNotNull);
+      expect(
+        capped.prescribedWorkout!.totalDurationMinutes,
+        lessThanOrEqualTo(plain.prescribedWorkout!.totalDurationMinutes),
+      );
+      expect(
+        capped.prescribedWorkout!.totalDurationMinutes,
+        lessThanOrEqualTo(60),
+      );
+      expect(capped.coachingReason, contains('Einstieg'));
+      expect(capped.backwardTrace['Wochenbudget'], isNotNull);
     });
   });
 }

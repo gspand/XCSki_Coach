@@ -40,6 +40,7 @@ void main() {
     expect(changes, 1);
 
     // Bearbeiten.
+    await tester.ensureVisible(find.textContaining('mindestens 1,5 h'));
     await tester.tap(find.textContaining('mindestens 1,5 h'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('rule-minutes')), '120');
@@ -49,6 +50,7 @@ void main() {
     expect(find.textContaining('mindestens 2 h'), findsOneWidget);
 
     // Ungültige Eingabe wird nicht gespeichert.
+    await tester.ensureVisible(find.textContaining('mindestens 2 h'));
     await tester.tap(find.textContaining('mindestens 2 h'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('rule-minutes')), '0');
@@ -60,12 +62,15 @@ void main() {
     expect(repo.rulesOf('jan').rules.single.minutes, 120);
 
     // Pausieren.
-    await tester.tap(find.byType(Switch));
+    final toggle = find.byKey(ValueKey('rule-enabled-${saved.id}'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(repo.rulesOf('jan').rules.single.enabled, isFalse);
     expect(repo.rulesOf('jan').isEmpty, isTrue);
 
     // Löschen.
+    await tester.ensureVisible(find.byTooltip('Löschen'));
     await tester.tap(find.byTooltip('Löschen'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));

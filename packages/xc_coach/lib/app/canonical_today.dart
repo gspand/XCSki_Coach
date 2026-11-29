@@ -36,6 +36,7 @@ import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
 import '../intelligence/personal_rules/personal_training_rules.dart';
+import '../intelligence/personal_rules/weekly_volume_plan.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
@@ -61,9 +62,14 @@ class CanonicalToday {
     required this.decision,
     this.femaleContext,
     this.plannedWorkout,
+    this.volumePlan,
   });
 
   final XCAthleteState state;
+
+  /// Das Wochenbudget, aus dem der heutige Anteil stammt; null ohne
+  /// eingetragene Trainingszeiten.
+  final WeeklyVolumePlan? volumePlan;
   final TrainingNeedResult needs;
   final DayAvailability availability;
 
@@ -84,7 +90,10 @@ class CanonicalToday {
   /// dieselbe Form, eine andere Dosis, und genau das ist die Entscheidung,
   /// die begruendet werden muss.
   String? get dayNote {
-    final notes = [if (planDivergence case final v?) v, if (availability.assumption case final v?) v];
+    final notes = [
+      if (planDivergence case final v?) v,
+      if (availability.assumption case final v?) v,
+    ];
     return notes.isEmpty ? null : notes.join(' ');
   }
 
@@ -194,22 +203,33 @@ class CanonicalTodayService {
     final availability = _availabilityOf(athleteId, day, nowUtc);
     final planned = planRepository
         .planOf(athleteId, from: day, to: day)
-        .workouts.where((w) => w.isOpen)
+        .workouts
+        .where((w) => w.isOpen)
         .firstOrNull;
     final femaleContext = stateService.buildFemaleAthleteContext(
       athleteId: athleteId,
       asOf: nowUtc,
     );
+    final rules = personalRulesOf(athleteId);
+    final volumePlan = WeeklyVolumePlan.compute(
+      availability: goalRepository.availabilityOf(athleteId),
+      today: day,
+      minutesByDay: _minutesByDay(athleteId, day),
+      goals: goalRepository.goalsOf(athleteId),
+      settings: rules.volume,
+    );
     final decision = engine.decide(
       state: state,
       needResult: needs,
       availability: availability,
-      userOverride: storage?.latestUserOverride(athleteId, onDay:moment),
+      userOverride: storage?.latestUserOverride(athleteId, onDay: moment),
       femaleContext: femaleContext,
       plannedWorkout: planned,
-      personalRules: personalRulesOf(athleteId),
+      personalRules: rules,
+      volumePlan: volumePlan,
     );
     return CanonicalToday(
+      volumePlan: volumePlan,
       state: state,
       needs: needs,
       availability: availability,
@@ -217,6 +237,35 @@ class CanonicalTodayService {
       femaleContext: femaleContext,
       decision: decision,
     );
+  }
+
+  /// Trainierte Minuten je Kalendertag, von drei Wochen vor dem Montag
+  /// dieser Woche bis heute. Ohne Speicher: keine.
+  Map<CalendarDay, int> _minutesByDay(String athleteId, CalendarDay today) {
+    final store = storage;
+    if (store == null) return const {};
+    final from = today.weekStart.addDays(-21);
+    final sessions = store.loadNormalizedSessions(
+      athleteId,
+      fromUtcUs: DateTime(
+        from.year,
+        from.month,
+        from.day,
+      ).toUtc().microsecondsSinceEpoch,
+      toUtcUs: DateTime(
+        today.year,
+        today.month,
+        today.day + 1,
+      ).toUtc().microsecondsSinceEpoch,
+      limit: null,
+    );
+    final result = <CalendarDay, int>{};
+    for (final session in sessions) {
+      if (!session.eligibleForCoach) continue;
+      final day = CalendarDay.ofUtcUs(session.startedAtUtcUs);
+      result[day] = (result[day] ?? 0) + (session.durationSeconds / 60).round();
+    }
+    return result;
   }
 
   /// Verfügbarkeit heisst: wie viel Zeit **höchstens** da ist und welche
@@ -228,6 +277,20 @@ class CanonicalTodayService {
   ) {
     final weekly = goalRepository.availabilityOf(athleteId);
     final dayDef = weekly?.on(day);
+    final fixedRest =
+        weekly
+            ?.weekday(DateTime.utc(day.year, day.month, day.day).weekday)
+            .restDay ??
+        false;
+    if (fixedRest) {
+      return DayAvailability(
+        date: nowUtc,
+        availableMinutes: 0,
+        allowedModalities: const {},
+        environment: TrainingEnvironment.restOnly,
+        isFixedRestDay: true,
+      );
+    }
     final allowed = <XcModality>{
       for (final tm in dayDef?.modalities ?? const <TrainingModality>{})
         ...switch (tm) {
@@ -240,10 +303,7 @@ class CanonicalTodayService {
         },
     };
     if (allowed.isEmpty) {
-      allowed.addAll(const {
-        XcModality.skiSkating,
-        XcModality.skiClassic,
-      });
+      allowed.addAll(const {XcModality.skiSkating, XcModality.skiClassic});
     }
     final hasSnow =
         allowed.contains(XcModality.skiSkating) ||

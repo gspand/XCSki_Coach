@@ -7,6 +7,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../database/personal_training_rule_repository.dart';
+import '../../database/training_goal_repository.dart';
+import '../../intelligence/planning/planning_models.dart';
 import '../../domain/training_plan.dart';
 import '../../intelligence/personal_rules/personal_training_rules.dart';
 import '../design_system.dart';
@@ -19,7 +21,15 @@ class PersonalRulesScreen extends StatefulWidget {
     this.athleteName,
     this.onChanged,
     this.today,
+    this.goalRepository,
+    this.organizationId,
   });
+
+  /// Für feste Ruhetage: Sie liegen in der Wochenverfügbarkeit
+  /// ([WeekdayAvailability.restDay]), damit Plan und Zielzeit-Prognose
+  /// dieselben Tage sehen. Ohne Repository fehlt der Abschnitt.
+  final SqliteTrainingGoalRepository? goalRepository;
+  final String? organizationId;
 
   final String athleteId;
   final String? athleteName;
@@ -33,6 +43,147 @@ class PersonalRulesScreen extends StatefulWidget {
 
 class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
   late PersonalRuleSet _rules = widget.repository.rulesOf(widget.athleteId);
+  late WeeklyAvailability? _availability = widget.goalRepository
+      ?.availabilityOf(widget.athleteId);
+
+  static const _weekdayNames = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+  void _toggleRestDay(int weekday, bool rest) {
+    final repo = widget.goalRepository;
+    final org = widget.organizationId;
+    if (repo == null || org == null) return;
+    final current = _availability;
+    final days = [
+      for (var d = 1; d <= 7; d++)
+        () {
+          final entry =
+              current?.days.where((e) => e.weekday == d).firstOrNull ??
+              WeekdayAvailability(
+                weekday: d,
+                minutes: 60,
+                modalities: const {},
+              );
+          return d == weekday
+              ? WeekdayAvailability(
+                  weekday: d,
+                  minutes: entry.minutes,
+                  modalities: entry.modalities,
+                  restDay: rest,
+                  longDay: rest ? false : entry.longDay,
+                )
+              : entry;
+        }(),
+    ];
+    repo.saveAvailability(
+      WeeklyAvailability(days),
+      organizationId: org,
+      athleteId: widget.athleteId,
+      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+    );
+    setState(() => _availability = repo.availabilityOf(widget.athleteId));
+    widget.onChanged?.call();
+  }
+
+  Widget _restDays(TextTheme text) {
+    final availability = _availability;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(GiuliaTokens.spacingM),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Feste Ruhetage', style: text.titleMedium),
+            const SizedBox(height: GiuliaTokens.spacingXs),
+            Wrap(
+              spacing: GiuliaTokens.spacingXs,
+              children: [
+                for (var d = 1; d <= 7; d++)
+                  FilterChip(
+                    key: ValueKey('rest-day-$d'),
+                    label: Text(_weekdayNames[d - 1]),
+                    selected: availability?.weekday(d).restDay ?? false,
+                    onSelected: (on) => _toggleRestDay(d, on),
+                  ),
+              ],
+            ),
+            const SizedBox(height: GiuliaTokens.spacingXs),
+            Text(
+              availability == null || availability.trainableMinutesPerWeek == 0
+                  ? 'Trainingszeiten je Tag stellst du bei den Wettkampfzielen ein.'
+                  : 'Trainingszeit pro Woche: '
+                        '${_hours(availability.trainableMinutesPerWeek)}. '
+                        'Darauf richtet sich das Wochenbudget aus.',
+              style: text.bodySmall?.copyWith(
+                color: GiuliaTokens.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _hours(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')} min';
+  }
+
+  Widget _volume(TextTheme text) {
+    final v = _rules.volume;
+    void set(VolumeSettings next) => _save(_rules.withVolume(next));
+    Widget toggle(
+      String key,
+      String title,
+      String subtitle,
+      bool value,
+      ValueChanged<bool> onChanged,
+    ) => SwitchListTile(
+      key: ValueKey(key),
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: Text(subtitle),
+      value: value,
+      onChanged: onChanged,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: GiuliaTokens.spacingM,
+          vertical: GiuliaTokens.spacingXs,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: GiuliaTokens.spacingS),
+            Text('Wochenumfang', style: text.titleMedium),
+            toggle(
+              'volume-ramp',
+              'Einstieg',
+              'Höchstens 30 % mehr als zuletzt gemessen, mindestens 70 %. '
+                  'Endet von selbst.',
+              v.autoRampUp,
+              (on) => set(v.copyWith(autoRampUp: on)),
+            ),
+            toggle(
+              'volume-deload',
+              'Entlastungswochen',
+              'Nach 3 Aufbauwochen eine Woche mit 65 %.',
+              v.deloadWeeks,
+              (on) => set(v.copyWith(deloadWeeks: on)),
+            ),
+            toggle(
+              'volume-taper',
+              'Tapering vor dem A-Wettkampf',
+              '8–14 Tage vorher 70 %, letzte Woche 50 %, Intensität bleibt.',
+              v.taper,
+              (on) => set(v.copyWith(taper: on)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
 
@@ -109,6 +260,14 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
             style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
           ),
           const SizedBox(height: GiuliaTokens.spacingL),
+          if (widget.goalRepository != null) ...[
+            _restDays(text),
+            const SizedBox(height: GiuliaTokens.spacingM),
+          ],
+          _volume(text),
+          const SizedBox(height: GiuliaTokens.spacingL),
+          Text('Eigene Regeln', style: text.titleMedium),
+          const SizedBox(height: GiuliaTokens.spacingXs),
           if (_rules.rules.isEmpty)
             Card(
               child: Padding(
@@ -145,6 +304,7 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Switch(
+                      key: ValueKey('rule-enabled-${rule.id}'),
                       value: rule.enabled,
                       onChanged: (v) =>
                           _save(_rules.upsert(rule.copyWith(enabled: v))),

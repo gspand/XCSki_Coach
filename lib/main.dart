@@ -631,6 +631,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                       athleteId: id,
                       athleteName: a.name,
                       repository: s.rules,
+                      goalRepository: s.goals,
+                      organizationId: organization,
                     ),
                     refresh: true,
                   );
@@ -712,7 +714,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
               PopupMenuItem(
                 value: 'rules',
-                child: Text('Persönliche Trainingsregeln'),
+                child: Text('Ruhetage & Trainingsregeln'),
               ),
               PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
               PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),

@@ -32,6 +32,9 @@ import 'dart:convert';
 import '../../domain/training_plan.dart';
 import '../../domain/xc_modality.dart';
 import '../workout_selection/workout_prescription.dart';
+import 'weekly_volume_plan.dart';
+
+export 'weekly_volume_plan.dart' show VolumeSettings;
 
 /// Für welche Sportart eine Regel gilt.
 enum RuleSportScope {
@@ -337,13 +340,24 @@ class PersonalRuleEvaluation {
 
 /// Alle Regeln eines Athleten.
 class PersonalRuleSet {
-  const PersonalRuleSet([this.rules = const []]);
+  const PersonalRuleSet([
+    this.rules = const [],
+    this.volume = VolumeSettings.defaults,
+  ]);
 
   static const empty = PersonalRuleSet();
   static const schemaVersion = 1;
 
   final List<PersonalTrainingRule> rules;
 
+  /// Einstieg, Entlastungswochen und Tapering des Wochenbudgets.
+  final VolumeSettings volume;
+
+  PersonalRuleSet withVolume(VolumeSettings volume) =>
+      PersonalRuleSet(rules, volume);
+
+  /// Ob keine Dauerregel aktiv ist. [volume] zählt hier nicht: Es wirkt auf
+  /// das Wochenbudget, nicht auf die einzelne Einheit.
   bool get isEmpty => rules.every((rule) => !rule.enabled);
 
   PersonalRuleEvaluation evaluate(
@@ -409,17 +423,18 @@ class PersonalRuleSet {
         rule,
       ] else
         for (var i = 0; i < rules.length; i++) i == index ? rule : rules[i],
-    ]);
+    ], volume);
   }
 
   PersonalRuleSet remove(String id) => PersonalRuleSet([
     for (final r in rules)
       if (r.id != id) r,
-  ]);
+  ], volume);
 
   String encode() => jsonEncode({
     'schemaVersion': schemaVersion,
     'rules': [for (final rule in rules) rule.toJson()],
+    'volume': volume.toJson(),
   });
 
   /// Liest gespeicherte Regeln. Beschädigte oder unbekannte Einträge werden
@@ -435,7 +450,7 @@ class PersonalRuleSet {
         for (final item in list)
           if (item is Map)
             ?PersonalTrainingRule.tryFromJson(item.cast<String, Object?>()),
-      ]);
+      ], VolumeSettings.fromJson(json['volume']));
     } on FormatException {
       return empty;
     }

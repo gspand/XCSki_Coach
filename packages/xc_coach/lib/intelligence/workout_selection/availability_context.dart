@@ -47,9 +47,13 @@ class DayAvailability {
     this.hasBike = true,
     this.hasRunningShoes = true,
     this.preferredModality,
+    this.isFixedRestDay = false,
   });
 
   final DateTime date;
+
+  /// Vom Athleten als fester Ruhetag eingetragen.
+  final bool isFixedRestDay;
 
   /// Heute verfügbare Netto-Trainingszeit in Minuten.
   final int availableMinutes;
@@ -116,6 +120,7 @@ class DayAvailability {
       hasBike: hasBike ?? this.hasBike,
       hasRunningShoes: hasRunningShoes ?? this.hasRunningShoes,
       preferredModality: preferredModality ?? this.preferredModality,
+      isFixedRestDay: isFixedRestDay,
     );
   }
 
@@ -131,6 +136,7 @@ class DayAvailability {
     'hasBike': hasBike,
     'hasRunningShoes': hasRunningShoes,
     'preferredModality': preferredModality?.name,
+    if (isFixedRestDay) 'isFixedRestDay': true,
   };
 }
 

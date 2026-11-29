@@ -34,6 +34,7 @@ import '../training_need/transfer_model.dart';
 import 'modality_dose.dart';
 import 'personal_rule_adjuster.dart';
 import '../personal_rules/personal_training_rules.dart';
+import '../personal_rules/weekly_volume_plan.dart';
 import 'workout_candidate.dart';
 import 'workout_family.dart';
 import 'workout_prescription.dart';
@@ -119,6 +120,9 @@ class DailyDecisionEngine {
   /// Die plausible Dosis je Modalität — eine Stelle, benannt und versioniert.
   final ModalityDoseModel doseModel;
 
+  /// Unter diesem Tagesanteil des Wochenbudgets wird nicht trainiert.
+  static const minimumVolumeMinutes = 20;
+
   /// Die plausible Obergrenze dieser Modalität in Minuten.
   ///
   /// Hier stand eine Lauf-Sonderlogik mit den Faktoren 1,25 und 1,4 und einem
@@ -143,6 +147,7 @@ class DailyDecisionEngine {
     FemaleAthleteContext? femaleContext,
     PlannedWorkout? plannedWorkout,
     PersonalRuleSet personalRules = PersonalRuleSet.empty,
+    WeeklyVolumePlan? volumePlan,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -265,6 +270,26 @@ class DailyDecisionEngine {
     }
 
     // -------------------------------------------------------------------------
+    // 1c. FESTER RUHETAG DES ATHLETEN
+    // -------------------------------------------------------------------------
+    if (availability.isFixedRestDay) {
+      backwardTrace['Regel'] = 'XC-RUHE-2 · Fester Ruhetag des Athleten';
+      backwardTrace['decision'] = 'RestDay -> Ursache: fester Ruhetag';
+      return DailyCoachingDecision(
+        decisionDate: asOf,
+        athleteId: athleteId,
+        actionType: CoachingActionType.restDay,
+        coachingReason:
+            'Heute ist dein fester Ruhetag. Erholung gehört zum Plan: Erst in '
+            'der Pause passt sich der Körper an die Belastung an.',
+        safetyConstraintsApplied: safetyConstraints,
+        dataLimitations: dataLimitations,
+        confidence: NeedConfidence.high,
+        backwardTrace: backwardTrace,
+      );
+    }
+
+    // -------------------------------------------------------------------------
     // 2. USER OVERRIDE: ERZWUNGENER RUHETAG
     // -------------------------------------------------------------------------
     if (userOverride != null && userOverride.forcedRestDay) {
@@ -280,6 +305,29 @@ class DailyDecisionEngine {
         safetyConstraintsApplied: safetyConstraints,
         dataLimitations: dataLimitations,
         confidence: NeedConfidence.high,
+        backwardTrace: backwardTrace,
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // 2b. WOCHENBUDGET ERREICHT
+    // -------------------------------------------------------------------------
+    final volumeTarget = volumePlan?.todayTargetMinutes;
+    if (volumePlan != null) {
+      backwardTrace['Wochenbudget'] = volumePlan.reason;
+    }
+    if (volumeTarget != null && volumeTarget < minimumVolumeMinutes) {
+      backwardTrace['Regel'] = 'XC-UMFANG-1 · Wochenbudget erreicht';
+      backwardTrace['decision'] = 'RestDay -> Ursache: Wochenbudget';
+      return DailyCoachingDecision(
+        decisionDate: asOf,
+        athleteId: athleteId,
+        actionType: CoachingActionType.restDay,
+        coachingReason:
+            'Dein Umfang für diese Woche ist erreicht. ${volumePlan!.reason}',
+        safetyConstraintsApplied: safetyConstraints,
+        dataLimitations: dataLimitations,
+        confidence: decisionConfidence,
         backwardTrace: backwardTrace,
       );
     }
@@ -385,7 +433,13 @@ class DailyDecisionEngine {
 
       final prescription = family.buildPrescription(
         availableMinutes: effectiveAvailableMinutes,
-        doseCeilingMinutes: dose.ceilingMinutes,
+        // Das Wochenbudget ist eine dritte Obergrenze: Einstieg,
+        // Entlastungswoche und Tapering senken sie, ein ausgefallener Tag hebt
+        // sie — nie über das Zeitfenster.
+        doseCeilingMinutes: volumeTarget != null &&
+                volumeTarget < dose.ceilingMinutes
+            ? volumeTarget
+            : dose.ceilingMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
       );
@@ -918,6 +972,13 @@ class DailyDecisionEngine {
     //     Nur die Dauer der gewählten Einheit; Schutz und Zeitfenster gehen vor.
     //     Ohne Regeln bleibt die Vorgabe unverändert.
     // -------------------------------------------------------------------------
+    if (volumePlan != null &&
+        volumePlan.adjustment != VolumeAdjustment.none) {
+      coachingReason =
+          '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} '
+          '${volumePlan.reason}';
+    }
+
     var prescribed = winner.prescription;
     if (!personalRules.isEmpty) {
       final outcome = PersonalRuleAdjuster(
