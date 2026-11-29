@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import '../../app/mirco_preview.dart';
 import '../../workout_engine/blueprint_outline.dart';
@@ -41,10 +42,9 @@ class ErcolinaPreWorkoutSheet extends StatelessWidget {
     String? coachingReason,
     VoidCallback? onStartConfirmed,
   }) {
-    return showModalBottomSheet<void>(
+    return showXcSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: GiuliaTokens.surface1,
       builder: (_) => ErcolinaPreWorkoutSheet(
         blueprint: blueprint,
         prescribedMinutes: prescribedMinutes,

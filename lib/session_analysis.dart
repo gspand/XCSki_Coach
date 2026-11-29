@@ -1712,6 +1712,8 @@ Future<bool> addLactateSample(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
+        // With the keyboard open the fields must still scroll into view.
+        scrollable: true,
         title: const Text('Laktatprobe'),
         content: SizedBox(
           width: 380,

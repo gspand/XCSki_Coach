@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
@@ -31,11 +32,8 @@ Future<bool> showAlternatives(
   final refs = IntensityReferences.load(store, athlete);
   final chosen = store.chosenModality(athlete, day.day);
   var holiday = false;
-  final changed = await showModalBottomSheet<bool>(
+  final changed = await showXcSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 900),
     builder: (context) => _AlternativesSheet(
       day: day,
       options: options,
@@ -118,102 +116,98 @@ class _AlternativesSheet extends StatelessWidget {
     final c = XcColors.of(context);
     final d = day.day;
     return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .88,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 820),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Alternatives Training · ${weekdayOf(d).substring(0, 2)} ${d.day}.${d.month}.',
-                    style: XcType.title(c).copyWith(fontSize: 26),
-                  ),
-                  const SizedBox(height: Gap.xs),
-                  Text(
-                    day.isRest
-                        ? 'Geplant ist ein Ruhetag. Wenn du trotzdem trainieren willst:'
-                        : 'Statt „${day.title}“ (${formatMinutes(day.minutes)}). '
-                              'Langlauf, wenn du an diesem Tag auf die Loipe kannst, oder zwei '
-                              'Vorschläge ohne Langlauf, passend zu Bedarf und Erholung:',
-                    style: XcType.small(c),
-                  ),
-                  if (chosenLabel != null) ...[
-                    const SizedBox(height: Gap.s),
-                    Text(
-                      'Für diesen Tag hast du bereits $chosenLabel gewählt.',
-                      style: XcType.small(c).copyWith(color: c.warn),
-                    ),
-                  ],
-                  const SizedBox(height: Gap.m),
-                  if (onSki != null) ...[
-                    _SkiInstead(onSki: onSki!, onHoliday: onHoliday),
-                    const SizedBox(height: Gap.m),
-                  ],
-                  if (options.isEmpty)
-                    const DataState(
-                      'Ohne Langlauf passt heute keine Einheit in Zeit und Erholung.',
-                    )
-                  else
-                    LayoutBuilder(
-                      builder: (context, box) {
-                        final cards = [
-                          for (final (i, o) in options.indexed)
-                            _Option(
-                              rank: i + 1,
-                              decision: o,
-                              refs: refs,
-                              onChoose: () => onChoose(o),
-                              fill: box.maxWidth >= 600,
-                            ),
-                        ];
-                        if (box.maxWidth < 600) {
-                          return Column(
-                            children: [
-                              for (final card in cards) ...[
-                                card,
-                                const SizedBox(height: Gap.m),
-                              ],
-                            ],
-                          );
-                        }
-                        return IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final (i, card) in cards.indexed) ...[
-                                if (i > 0) const SizedBox(width: Gap.m),
-                                Expanded(child: card),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  if (onReset != null) ...[
-                    const SizedBox(height: Gap.s),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: onReset,
-                        icon: const Icon(Icons.undo, size: 18),
-                        label: const Text('Zurück zum Vorschlag des Coaches'),
-                      ),
-                    ),
-                  ],
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Alternatives Training · ${weekdayOf(d).substring(0, 2)} ${d.day}.${d.month}.',
+                  style: XcType.title(c).copyWith(fontSize: 26),
+                ),
+                const SizedBox(height: Gap.xs),
+                Text(
+                  day.isRest
+                      ? 'Geplant ist ein Ruhetag. Wenn du trotzdem trainieren willst:'
+                      : 'Statt „${day.title}“ (${formatMinutes(day.minutes)}). '
+                            'Langlauf, wenn du an diesem Tag auf die Loipe kannst, oder zwei '
+                            'Vorschläge ohne Langlauf, passend zu Bedarf und Erholung:',
+                  style: XcType.small(c),
+                ),
+                if (chosenLabel != null) ...[
                   const SizedBox(height: Gap.s),
                   Text(
-                    'Deine Wahl gilt nur für diesen Tag. Der Coach plant ihn in dieser Sportart neu '
-                    '(mit Vorgaben) und passt die folgenden Tage daran an.',
-                    style: XcType.small(c).copyWith(fontSize: 12),
+                    'Für diesen Tag hast du bereits $chosenLabel gewählt.',
+                    style: XcType.small(c).copyWith(color: c.warn),
                   ),
                 ],
-              ),
+                const SizedBox(height: Gap.m),
+                if (onSki != null) ...[
+                  _SkiInstead(onSki: onSki!, onHoliday: onHoliday),
+                  const SizedBox(height: Gap.m),
+                ],
+                if (options.isEmpty)
+                  const DataState(
+                    'Ohne Langlauf passt heute keine Einheit in Zeit und Erholung.',
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final cards = [
+                        for (final (i, o) in options.indexed)
+                          _Option(
+                            rank: i + 1,
+                            decision: o,
+                            refs: refs,
+                            onChoose: () => onChoose(o),
+                            fill: box.maxWidth >= 600,
+                          ),
+                      ];
+                      if (box.maxWidth < 600) {
+                        return Column(
+                          children: [
+                            for (final card in cards) ...[
+                              card,
+                              const SizedBox(height: Gap.m),
+                            ],
+                          ],
+                        );
+                      }
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (i, card) in cards.indexed) ...[
+                              if (i > 0) const SizedBox(width: Gap.m),
+                              Expanded(child: card),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                if (onReset != null) ...[
+                  const SizedBox(height: Gap.s),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: onReset,
+                      icon: const Icon(Icons.undo, size: 18),
+                      label: const Text('Zurück zum Vorschlag des Coaches'),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: Gap.s),
+                Text(
+                  'Deine Wahl gilt nur für diesen Tag. Der Coach plant ihn in dieser Sportart neu '
+                  '(mit Vorgaben) und passt die folgenden Tage daran an.',
+                  style: XcType.small(c).copyWith(fontSize: 12),
+                ),
+              ],
             ),
           ),
         ),

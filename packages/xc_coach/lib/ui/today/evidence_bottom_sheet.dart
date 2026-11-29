@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import '../design_system.dart';
 import 'today_view_model.dart';
@@ -20,10 +21,9 @@ class EvidenceBottomSheet extends StatefulWidget {
   final TodayViewModel viewModel;
 
   static Future<void> show(BuildContext context, TodayViewModel viewModel) {
-    return showModalBottomSheet<void>(
+    return showXcSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: GiuliaTokens.surface1,
       builder: (_) => EvidenceBottomSheet(viewModel: viewModel),
     );
   }

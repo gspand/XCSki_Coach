@@ -877,6 +877,7 @@ class _StageFactsDialogState extends State<_StageFactsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text('Stufe ${widget.stage.stageNumber} ergänzen'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
