@@ -802,6 +802,13 @@ void main() {
       if (j == i || j < 0 || j >= week.length) continue;
       expect(week[j].isIntense, isFalse, reason: 'Abstand zu ${week[j].day.key}');
     }
+    // Im Plan steht nicht nur «Feldstufentest», sondern der ganze Ablauf.
+    final planned = s.plan.days(_jan, now: now)[i];
+    expect(planned.description, isNotNull);
+    expect(planned.description!.missing, isEmpty);
+    expect(planned.description!.isTest, isTrue);
+    expect(planned.description!.test, contains('Gemessen'));
+    expect(planned.description!.test, contains('Laktat'));
   });
 
   test('no step test without training history', () {

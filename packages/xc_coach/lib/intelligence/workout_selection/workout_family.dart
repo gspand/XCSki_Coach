@@ -132,6 +132,42 @@ class WorkoutFamily {
     ];
   }
 
+  /// Die Einheit genau dieser Variante.
+  WorkoutPrescription prescriptionOf(
+    WorkoutVariant selectedVariant, {
+    required IntensityPrescription workIntensity,
+    required IntensityPrescription recoveryIntensity,
+  }) {
+    return WorkoutPrescription(
+      id: '${id}_${selectedVariant.id}',
+      title: selectedVariant.name,
+      modality: modality,
+      family: type,
+      totalDurationMinutes: selectedVariant.totalDurationMinutes,
+      warmupMinutes: selectedVariant.warmupMinutes,
+      workMinutes: selectedVariant.workMinutes,
+      cooldownMinutes: selectedVariant.cooldownMinutes,
+      structureDescription: selectedVariant.structureDescription,
+      workIntensity: workIntensity,
+      recoveryIntensity: recoveryIntensity,
+      intendedStimuli: [primaryStimulus, ...secondaryStimuli],
+      primaryNeedAddressed: primaryNeed,
+      recoveryCost: recoveryCost,
+      recoveryDemand: RecoveryDemand(
+        cost: recoveryCost,
+        affectedSystems: affectedSystems,
+        qualitativeDescription: 'Erholungsbedarf: ${recoveryCost.label}',
+      ),
+      terrainGuidance:
+          selectedVariant.terrainGuidance ?? workIntensity.terrainGuidance,
+      templateId: selectedVariant.templateId,
+      blueprintId: selectedVariant.blueprintId,
+      progressionVariant: selectedVariant.progressionVariant,
+      regressionVariant: selectedVariant.regressionVariant,
+      isAssessmentWorkout: isAssessmentWorkout,
+    );
+  }
+
   /// Erzeugt eine Prescription innerhalb des Zeitfensters und der plausiblen
   /// Dosis.
   ///
@@ -186,33 +222,10 @@ class WorkoutFamily {
     }
 
     if (selectedVariant != null) {
-      return WorkoutPrescription(
-        id: '${id}_${selectedVariant.id}',
-        title: selectedVariant.name,
-        modality: modality,
-        family: type,
-        totalDurationMinutes: selectedVariant.totalDurationMinutes,
-        warmupMinutes: selectedVariant.warmupMinutes,
-        workMinutes: selectedVariant.workMinutes,
-        cooldownMinutes: selectedVariant.cooldownMinutes,
-        structureDescription: selectedVariant.structureDescription,
+      return prescriptionOf(
+        selectedVariant,
         workIntensity: workIntensity,
         recoveryIntensity: recoveryIntensity,
-        intendedStimuli: [primaryStimulus, ...secondaryStimuli],
-        primaryNeedAddressed: primaryNeed,
-        recoveryCost: recoveryCost,
-        recoveryDemand: RecoveryDemand(
-          cost: recoveryCost,
-          affectedSystems: affectedSystems,
-          qualitativeDescription: 'Erholungsbedarf: ${recoveryCost.label}',
-        ),
-        terrainGuidance:
-            selectedVariant.terrainGuidance ?? workIntensity.terrainGuidance,
-        templateId: selectedVariant.templateId,
-        blueprintId: selectedVariant.blueprintId,
-        progressionVariant: selectedVariant.progressionVariant,
-        regressionVariant: selectedVariant.regressionVariant,
-        isAssessmentWorkout: isAssessmentWorkout,
       );
     }
 
@@ -622,34 +635,6 @@ class WorkoutFamily {
           regressionVariant: '3 × 6 min',
           terrainGuidance:
               'Gleichmäßiger Anstieg 4–6 %; Abstoß kräftig, Puls im Schwellenbereich.',
-        ),
-      ],
-    ),
-    WorkoutFamily(
-      id: 'fam_classic_tech',
-      name: 'Klassisch Technik & Koordination',
-      type: WorkoutFamilyType.techniqueFocus,
-      modality: XcModality.skiClassic,
-      primaryStimulus: StimulusType.technique,
-      primaryNeed: TrainingNeedType.technique,
-      minDurationMinutes: 90,
-      maxDurationMinutes: 90,
-      recoveryCost: RecoveryCost.low,
-      affectedSystems: {TrainedSystem.neuromuscular},
-      description:
-          'Diagonalschritt ohne Stöcke, Abstoßtiming, Doppelstock mit Zwischenschritt, Übergänge im Gelände.',
-      allowedVariants: [
-        WorkoutVariant(
-          id: '90m',
-          name: 'Klassisch Technik & Koordination (90 min)',
-          totalDurationMinutes: 90,
-          warmupMinutes: 15,
-          workMinutes: 30,
-          cooldownMinutes: 45,
-          structureDescription:
-              '15 min Einlaufen, 30 min Übungen (Diagonal ohne Stöcke, Abstoß-Timing, Doppelstock mit Zwischenschritt), 45 min ruhig in Zone 1/2 und die Übungen in die Spur übertragen.',
-          templateId: 'tech-ski',
-          terrainGuidance: 'Flache, gut gespurte Loipe und leichter Anstieg.',
         ),
       ],
     ),

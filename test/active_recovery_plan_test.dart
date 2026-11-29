@@ -6,6 +6,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/training/active_recovery.dart';
+import 'package:xc_coach/training/active_recovery_planner.dart';
 import 'package:xc_coach/workout_engine/workout_library.dart';
 import 'package:xc_coach/ui/plan/plan_view_model.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -112,6 +113,50 @@ void main() {
     );
     expect(after.where((s) => s.day == first.day), isEmpty);
     expect(after.length, before.length - 1);
+  });
+
+  test('neue Profile bekommen Stabi und Mobilisation, auch am Sonntag', () {
+    // Sonntag: von der laufenden Woche ist nur ein Tag übrig. Früher kamen
+    // die Vorschläge nur für diese Woche, die nächste blieb leer.
+    final sunday = DateTime(2026, 11, 29, 8);
+    final today = CalendarDay.ofLocal(sunday);
+    for (final a in store.athletes) {
+      final plan = store.plan.days(a.id, now: sunday);
+      final suggestions = horizonRecoverySuggestions(
+        today: today,
+        workouts: const [],
+        days: plan.length,
+        loads: {
+          for (final p in plan)
+            p.day: recoveryLoadOf(
+              rest: p.isRest,
+              race: false,
+              intense: p.intense,
+              minutes: p.minutes,
+            ),
+        },
+      );
+      final nextWeek = suggestions.where(
+        (s) =>
+            !s.day.isBefore(today.addDays(1)) &&
+            s.day.isBefore(today.addDays(8)),
+      );
+      expect(
+        nextWeek.where((s) => s.kind == RecoveryKind.stability),
+        hasLength(3),
+        reason: a.id,
+      );
+      expect(
+        nextWeek.where((s) => s.kind == RecoveryKind.mobility),
+        hasLength(2),
+        reason: a.id,
+      );
+      for (final s in suggestions) {
+        expect(s.day.isBefore(today), isFalse);
+        expect(s.day.isBefore(today.addDays(plan.length)), isTrue);
+        expect(s.session.exercises, isNotEmpty);
+      }
+    }
   });
 
   testWidgets('Plan-Tab zeigt Stabi und Mobilisation als eigene Einheiten', (

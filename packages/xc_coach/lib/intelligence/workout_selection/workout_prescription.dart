@@ -119,6 +119,7 @@ class WorkoutPrescription {
     this.progressionVariant,
     this.regressionVariant,
     this.isAssessmentWorkout = false,
+    this.testProtocol,
     this.notes = const [],
   });
 
@@ -175,6 +176,10 @@ class WorkoutPrescription {
 
   final List<String> notes;
 
+  /// Bei Tests: wie getestet und was gemessen wird. Pflicht, sobald
+  /// [isAssessmentWorkout] gesetzt ist (siehe workout_description.dart).
+  final String? testProtocol;
+
   RecoveryDemand get effectiveRecoveryDemand {
     if (recoveryDemand != null) return recoveryDemand!;
     final systems = <TrainedSystem>{TrainedSystem.systemic};
@@ -227,6 +232,7 @@ class WorkoutPrescription {
             .toList(),
         notes: (j['notes'] as List? ?? const []).cast<String>(),
         isAssessmentWorkout: j['isAssessmentWorkout'] == true,
+        testProtocol: j['testProtocol'] as String?,
         recoveryDemand: j['recoveryDemand'] == null
             ? null
             : RecoveryDemand.fromJson(
@@ -257,6 +263,7 @@ class WorkoutPrescription {
     'progressionVariant': progressionVariant,
     'regressionVariant': regressionVariant,
     'isAssessmentWorkout': isAssessmentWorkout,
+    'testProtocol': testProtocol,
     'notes': notes,
   };
 }

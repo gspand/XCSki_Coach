@@ -13,6 +13,7 @@ import 'day_exception_sheet.dart';
 import 'plan_evidence.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
+import 'workout_description_view.dart';
 import 'xc_design.dart';
 
 /// Theme-aware color of a plan day (light and dark).
@@ -623,6 +624,15 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                               ),
                           ],
                         ),
+                        if (d.description case final w?) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            w.main,
+                            maxLines: open ? null : 2,
+                            overflow: open ? null : TextOverflow.ellipsis,
+                            style: XcType.small(c).copyWith(color: c.ink),
+                          ),
+                        ],
                         if (targets != null && targets.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Text(
@@ -651,6 +661,10 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (d.description case final w?) ...[
+                        WorkoutDescriptionView(description: w, framed: false),
+                        const SizedBox(height: 14),
+                      ],
                       if (d.purpose != null || (d.reason ?? '').isNotEmpty) ...[
                         SectionLabel(
                           'Warum genau diese Einheit',
