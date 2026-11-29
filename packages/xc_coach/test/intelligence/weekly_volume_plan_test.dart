@@ -114,6 +114,40 @@ void main() {
     );
   });
 
+  test('Rückkehr nach einer Pause ist kein Aufbau (Replay 29.11.2026)', () {
+    // Jans echte Wochen: September/Oktober kaum Training, dann 282, 241,
+    // 347, 229 min. Das ist die Rückkehr auf das frühere Niveau, keine
+    // Überlastung – keine Entlastungswoche.
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        weeklyBudgetMinutes: 600,
+        minutesByDay: history([229, 347, 241, 282, 22, 8, 100, 309]),
+      ),
+      isNull,
+    );
+  });
+
+  test('keine zweite Entlastung direkt nach der ersten', () {
+    // Aufbau 300, 300, 300 auf 130er-Basis: Entlastung fällig.
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        minutesByDay: history([300, 300, 300, 130, 130, 130, 130]),
+      ),
+      isNotNull,
+    );
+    // Eine Woche später, die Entlastung mit 195 min gehalten: Die
+    // Entlastungswoche zählt nicht als Aufbauwoche.
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        minutesByDay: history([195, 300, 300, 300, 130, 130, 130, 130]),
+      ),
+      isNull,
+    );
+  });
+
   test('Schalter: Standard an, JSON rund', () {
     expect(VolumeSettings.defaults.isDefault, isTrue);
     const off = VolumeSettings(autoRampUp: false, deloadWeeks: false);
