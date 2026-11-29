@@ -49,8 +49,20 @@ void main() {
       expect(detail.workout.durationMinutes, planned.minutes);
       await tester.tap(find.text('Heute').last);
       await tester.pumpAndSettle();
-      expect(find.text('Die nächsten 7 Tage'), findsOneWidget);
+      // Heute answers five questions; the goal card sits one level down.
+      for (final q in ['ERHOLUNG', 'BELASTUNG', 'AUF KURS?']) {
+        expect(find.text(q), findsOneWidget);
+      }
+      expect(find.textContaining('ZEIT HEUTE'), findsOneWidget);
+      expect(find.text('Die nächsten 7 Tage'), findsNothing);
+      final more = find.text('Ziel & Entwicklung');
+      Scrollable.ensureVisible(tester.element(more), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
       expect(find.text('MEIN ZIEL'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.byType(SkiDashboard), findsNothing);
       await tester.tap(find.text('Analyse').last);
       await tester.pumpAndSettle();

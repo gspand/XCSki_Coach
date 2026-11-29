@@ -938,14 +938,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               visit(MonthPlan(store: s, athlete: a), refresh: true),
           icon: const Icon(Icons.calendar_month),
         ),
-      IconButton(
-        tooltip: 'Garmin Connect',
-        onPressed: () => visit(
-          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
-          refresh: true,
-        ),
-        icon: const Icon(Icons.watch_outlined),
-      ),
     ];
     final profileMenu = DropdownButtonHideUnderline(
       child: DropdownButton<String>(
@@ -962,6 +954,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     );
     final moreMenu = PopupMenuButton<String>(
       tooltip: 'Profil und Daten',
+      icon: const Icon(Icons.more_horiz),
       onSelected: (v) {
         switch (v) {
           case 'model':
@@ -989,6 +982,13 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             edit();
           case 'sources':
             visit(Connections(store: s, athlete: a), refresh: true);
+          case 'garmin':
+            visit(
+              GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+              refresh: true,
+            );
+          case 'status':
+            status();
           case 'watch':
           case 'unwatch':
             s.platform.setAppState(
@@ -1047,7 +1047,31 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             );
         }
       },
+      // Grouped like a settings list: training, data, knowledge, app.
       itemBuilder: (_) => [
+        const PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
+        const PopupMenuItem(
+          value: 'rules',
+          child: Text('Trainingsregeln, Umfang & Stabi'),
+        ),
+        const PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
+        const PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
+        if (GarminArchive(s, id).cycleApplies)
+          const PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'garmin', child: Text('Garmin Connect')),
+        const PopupMenuItem(
+          value: 'sources',
+          child: Text('Datenquellen & Import'),
+        ),
+        const PopupMenuItem(value: 'status', child: Text('Datenstatus')),
+        const PopupMenuItem(
+          value: 'model',
+          child: Text('Coach-Modell & Einrichtung'),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
+        const PopupMenuDivider(),
         if (Platform.isIOS)
           PopupMenuItem(
             value: "watch",
@@ -1058,20 +1082,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             value: 'unwatch',
             child: Text('Watch-Freigabe beenden'),
           ),
-        PopupMenuItem(value: 'sources', child: Text('Datenquellen & Import')),
-        PopupMenuItem(
-          value: 'model',
-          child: Text('Coach-Modell & Einrichtung'),
-        ),
-        PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
-        PopupMenuItem(
-          value: 'rules',
-          child: Text('Trainingsregeln, Umfang & Stabi'),
-        ),
-        PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
-        PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
-        PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
-        PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
+        const PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
         PopupMenuItem(
           value: 'theme',
           child: Text(
@@ -1080,8 +1091,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                 : 'Dunkle Darstellung',
           ),
         ),
-        if (GarminArchive(s, id).cycleApplies)
-          PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
       ],
     );
     final raceGoal = TrainingGoal.primary(

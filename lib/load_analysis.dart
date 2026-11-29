@@ -422,7 +422,7 @@ class LoadAnalysisView extends StatelessWidget {
 String _date(CalendarDay d) => '${d.day}.${d.month}.${d.year}';
 String _h(double v) => '${deNumber(v, v < 10 ? 1 : 0)} h';
 
-(String, Color) _formZone(double form, XcColors c) => form > 20
+(String, Color) loadFormZone(double form, XcColors c) => form > 20
     ? ('Übergang · Form geht verloren', c.muted)
     : form > 5
     ? ('Frisch · bereit für Wettkampf', c.power)
@@ -442,7 +442,7 @@ class _LoadHero extends StatelessWidget {
     final a = analysis;
     final s = a.latest;
     final form = s == null ? null : a.formOf(s);
-    final zone = form == null ? null : _formZone(form, c);
+    final zone = form == null ? null : loadFormZone(form, c);
     final ratio = a.states.isEmpty ? null : a.acwrAt(a.states.length - 1);
     final last4 = a.weeks.reversed.take(4).toList();
     final avg4 = last4.isEmpty
