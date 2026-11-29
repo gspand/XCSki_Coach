@@ -106,104 +106,77 @@ class CoachPlanView extends StatelessWidget {
                       ),
                       const SizedBox(height: Gap.xs),
                       Text(
-                        'Berechnet am ${computed.day}.${computed.month}. aus Ziel, Zeitbudget, '
-                        'Training und Erholung. Jede neue Einheit passt die kommenden Tage an.',
+                        [
+                          '${formatMinutes(minutes)} in 14 Tagen',
+                          budget == null
+                              ? '${formatMinutes(minutes ~/ 2)} pro Woche'
+                              : '${formatMinutes(minutes ~/ 2)} pro Woche (Budget ${formatMinutes(budget)})',
+                          '$intense intensiv',
+                          '$rest Ruhetage',
+                          if (open > 0) '$open offen',
+                        ].join(' · '),
+                        style: XcType.small(c),
+                      ),
+                      Text(
+                        'Berechnet am ${computed.day}.${computed.month}.; jede neue Einheit passt die kommenden Tage an.',
                         style: XcType.small(c),
                       ),
                       const SizedBox(height: Gap.m),
                       Wrap(
                         spacing: Gap.s,
-                        runSpacing: Gap.s,
-                        children: [
-                          _Stat('Training', formatMinutes(minutes), '14 Tage'),
-                          _Stat(
-                            'Pro Woche',
-                            formatMinutes(minutes ~/ 2),
-                            budget == null
-                                ? 'im Mittel'
-                                : 'Budget ${formatMinutes(budget)}',
-                          ),
-                          _Stat(
-                            'Intensiv',
-                            '$intense',
-                            'mind. 2 lockere Tage dazwischen',
-                            color: c.alert,
-                          ),
-                          _Stat('Ruhetage', '$rest', 'bewusst frei'),
-                          if (open > 0)
-                            _Stat(
-                              'Offen',
-                              '$open',
-                              'noch nicht geplant',
-                              color: c.warn,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: Gap.m),
-                      Wrap(
-                        spacing: Gap.s,
                         runSpacing: Gap.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          OutlinedButton.icon(
-                            onPressed: onCalendar,
-                            icon: const Icon(Icons.calendar_month, size: 17),
-                            label: const Text('Monatskalender'),
-                          ),
-                          OutlinedButton.icon(
+                          FilledButton.tonalIcon(
                             onPressed: () => onSchedule(day),
                             icon: const Icon(Icons.add, size: 17),
-                            label: const Text('Eigene Einheit eintragen'),
+                            label: const Text('Eigene Einheit'),
                           ),
-                          if (onWeekDetail != null)
-                            OutlinedButton.icon(
-                              onPressed: onWeekDetail,
-                              icon: const Icon(
-                                Icons.analytics_outlined,
-                                size: 17,
+                          MenuAnchor(
+                            menuChildren: [
+                              MenuItemButton(
+                                leadingIcon: const Icon(Icons.calendar_month),
+                                onPressed: onCalendar,
+                                child: const Text('Monatskalender'),
                               ),
-                              label: const Text('Wochenauswertung'),
+                              if (onWeekDetail != null)
+                                MenuItemButton(
+                                  leadingIcon: const Icon(
+                                    Icons.analytics_outlined,
+                                  ),
+                                  onPressed: onWeekDetail,
+                                  child: const Text('Wochenauswertung'),
+                                ),
+                              const Divider(),
+                              CheckboxMenuButton(
+                                value: store.classicPreferred(athlete),
+                                onChanged: (v) {
+                                  store.setClassicPreferred(
+                                    athlete,
+                                    v ?? false,
+                                  );
+                                  refresh(() {});
+                                },
+                                child: const Text('Viel klassisch laufen'),
+                              ),
+                              if (store.cycleOn(athlete, day) != null ||
+                                  !store.cycleAdapt(athlete))
+                                CheckboxMenuButton(
+                                  value: store.cycleAdapt(athlete),
+                                  onChanged: (v) {
+                                    store.setCycleAdapt(athlete, v ?? false);
+                                    refresh(() {});
+                                  },
+                                  child: const Text('Zyklusangepasst planen'),
+                                ),
+                            ],
+                            builder: (context, menu, _) => OutlinedButton.icon(
+                              onPressed: () =>
+                                  menu.isOpen ? menu.close() : menu.open(),
+                              icon: const Icon(Icons.tune, size: 17),
+                              label: const Text('Plan anpassen'),
                             ),
-                          FilterChip(
-                            avatar: const Icon(Icons.downhill_skiing, size: 17),
-                            label: const Text('Viel klassisch laufen'),
-                            tooltip:
-                                'Auf Schnee plant der Coach in der Grundlagenphase 2 von 3 Skitagen klassisch, '
-                                'in der Wettkampfvorbereitung abwechselnd.',
-                            selected: store.classicPreferred(athlete),
-                            selectedColor: c.accent.withValues(alpha: .18),
-                            side: BorderSide(
-                              color: store.classicPreferred(athlete)
-                                  ? c.accent
-                                  : c.line,
-                            ),
-                            onSelected: (v) {
-                              store.setClassicPreferred(athlete, v);
-                              refresh(() {});
-                            },
                           ),
-                          if (store.cycleOn(athlete, day) != null ||
-                              !store.cycleAdapt(athlete))
-                            FilterChip(
-                              avatar: const Icon(
-                                Icons.water_drop_outlined,
-                                size: 17,
-                              ),
-                              label: const Text('Zyklusangepasst planen'),
-                              tooltip:
-                                  'An den ersten beiden Tagen der Menstruation plant der Coach keine harte Einheit. '
-                                  'Zyklusdaten aus Garmin oder deinen Einträgen.',
-                              selected: store.cycleAdapt(athlete),
-                              selectedColor: c.lactate.withValues(alpha: .16),
-                              side: BorderSide(
-                                color: store.cycleAdapt(athlete)
-                                    ? c.lactate
-                                    : c.line,
-                              ),
-                              onSelected: (v) {
-                                store.setCycleAdapt(athlete, v);
-                                refresh(() {});
-                              },
-                            ),
                         ],
                       ),
                       const SizedBox(height: Gap.s),
@@ -258,32 +231,6 @@ class CoachPlanView extends StatelessWidget {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value, this.note, {this.color});
-  final String label, value, note;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = XcColors.of(context);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 150),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: xcSurface(c, radius: Radii.card - 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label.toUpperCase(), style: XcType.label(c)),
-          const SizedBox(height: 2),
-          Text(value, style: XcType.figure(c, size: 22, color: color ?? c.ink)),
-          Text(note, style: XcType.small(c).copyWith(fontSize: 12)),
-        ],
       ),
     );
   }
