@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/today/today_view_model.dart';
+import 'xc_design.dart';
 
 /// Both entry points show the same decision and the same dose, including rest.
 class WorkoutHeader extends StatelessWidget {
@@ -96,7 +97,7 @@ class WorkoutHeader extends StatelessWidget {
               FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: compact ? 1 : .72,
-                child: Text(
+                child: XcFitText(
                   title,
                   key: const ValueKey('daily-workout-title'),
                   style: TextStyle(

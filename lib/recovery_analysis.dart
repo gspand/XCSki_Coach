@@ -972,10 +972,10 @@ class _WeeksCard extends StatelessWidget {
                   ),
                   children: [
                     _cell(Text('WOCHE AB', style: head)),
-                    _cell(Text('TRAINING', style: head), right: true),
+                    _cell(XcFitText('TRAINING', style: head), right: true),
                     for (final m in cols)
                       _cell(
-                        Text(switch (m) {
+                        XcFitText(switch (m) {
                           HealthMeasure.hrv => 'HRV',
                           HealthMeasure.sleepScore => 'SCHLAFWERT',
                           HealthMeasure.battery => 'BATTERY',

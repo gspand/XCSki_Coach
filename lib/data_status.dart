@@ -236,13 +236,25 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
             padding: const EdgeInsets.all(20),
             children: [
               SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 7, label: Text('7 Tage')),
-                  ButtonSegment(value: 30, label: Text('30 Tage')),
-                  ButtonSegment(value: 365, label: Text('1 Jahr')),
-                  ButtonSegment(value: 3000, label: Text('Seit 2019')),
+                segments: [
+                  for (final (v, label) in const [
+                    (7, '7 Tage'),
+                    (30, '30 Tage'),
+                    (365, '1 Jahr'),
+                    (3000, 'Seit 2019'),
+                  ])
+                    ButtonSegment(
+                      value: v,
+                      // One line per segment; shrinks on a narrow phone.
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(label, maxLines: 1, softWrap: false),
+                      ),
+                    ),
                 ],
                 selected: {days},
+                // The check mark costs a phone the room of a whole word.
+                showSelectedIcon: false,
                 onSelectionChanged: (v) => setState(() => days = v.single),
               ),
               const SizedBox(height: 8),
@@ -257,38 +269,67 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
                     'Gespeichert: alle Datensätze dieser Quelle in der Datenbank. '
                     'Freigegeben: für Coach und Analyse zugelassen. '
                     'Im Trainingsbuch: nach Zusammenführen doppelter Aufzeichnungen derselben Einheit.',
-                child: Table(
-                  columnWidths: const {0: FlexColumnWidth(2.2)},
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    _row([
-                      'Quelle',
-                      'Gespeichert',
-                      'Freigegeben',
-                      'Im Trainingsbuch',
-                      'Stunden',
-                      'Letzte',
-                    ], header: true),
-                    for (final s in status.sources)
-                      _row([
-                        DataStatus.sourceLabels[s.source] ?? s.source,
-                        '${s.stored}',
-                        '${s.released}',
-                        '${s.shown}',
-                        s.hours.toStringAsFixed(1).replaceFirst('.', ','),
-                        d(s.last),
-                      ], warn: s.released < s.stored),
-                    if (status.sources.isEmpty)
-                      _row([
-                        'Keine Einheit im Zeitraum',
-                        '0',
-                        '0',
-                        '0',
-                        '0',
-                        '—',
-                      ], warn: true),
-                  ],
-                ),
+                // Six columns do not fit a phone: one block per source there.
+                child: MediaQuery.sizeOf(context).width < 600
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final s in status.sources)
+                            _block(
+                              DataStatus.sourceLabels[s.source] ?? s.source,
+                              [
+                                ('Gespeichert', '${s.stored}'),
+                                ('Freigegeben', '${s.released}'),
+                                ('Im Trainingsbuch', '${s.shown}'),
+                                (
+                                  'Stunden',
+                                  s.hours
+                                      .toStringAsFixed(1)
+                                      .replaceFirst('.', ','),
+                                ),
+                                ('Letzte', d(s.last)),
+                              ],
+                              warn: s.released < s.stored,
+                            ),
+                          if (status.sources.isEmpty)
+                            _block('Keine Einheit im Zeitraum', const [
+                              ('Gespeichert', '0'),
+                            ], warn: true),
+                        ],
+                      )
+                    : Table(
+                        columnWidths: const {0: FlexColumnWidth(2.2)},
+                        defaultVerticalAlignment:
+                            TableCellVerticalAlignment.middle,
+                        children: [
+                          _row([
+                            'Quelle',
+                            'Gespeichert',
+                            'Freigegeben',
+                            'Im Trainingsbuch',
+                            'Stunden',
+                            'Letzte',
+                          ], header: true),
+                          for (final s in status.sources)
+                            _row([
+                              DataStatus.sourceLabels[s.source] ?? s.source,
+                              '${s.stored}',
+                              '${s.released}',
+                              '${s.shown}',
+                              s.hours.toStringAsFixed(1).replaceFirst('.', ','),
+                              d(s.last),
+                            ], warn: s.released < s.stored),
+                          if (status.sources.isEmpty)
+                            _row([
+                              'Keine Einheit im Zeitraum',
+                              '0',
+                              '0',
+                              '0',
+                              '0',
+                              '—',
+                            ], warn: true),
+                        ],
+                      ),
               ),
               _Section(
                 title: 'Gesundheit und Erholung (Garmin)',
@@ -346,6 +387,53 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
       ),
     );
   }
+
+  /// A source as label–value pairs, for screens too narrow for the table.
+  static Widget _block(
+    String title,
+    List<(String, String)> values, {
+    bool warn = false,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: _border.withValues(alpha: .7))),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(fontWeight: FontWeight.w700, color: _ink),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 14,
+          runSpacing: 2,
+          children: [
+            for (final (label, value) in values)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$label ',
+                      style: TextStyle(color: _muted),
+                    ),
+                    TextSpan(
+                      text: value,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: warn ? _warn : _ink,
+                      ),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 13.5),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   static TableRow _row(
     List<String> cells, {

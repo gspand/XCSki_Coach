@@ -1059,7 +1059,7 @@ class _WeekTable extends StatelessWidget {
                       'LOCKER',
                       'LAST',
                     ].indexed)
-                      cell(Text(t, style: head), right: i > 0),
+                      cell(XcFitText(t, style: head), right: i > 0),
                   ],
                 ),
                 for (final w in rows)
