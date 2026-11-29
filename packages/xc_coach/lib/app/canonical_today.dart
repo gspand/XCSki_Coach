@@ -32,11 +32,13 @@ import '../database/coach_storage_repository.dart';
 import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
+import '../domain/normalized_session.dart';
 import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
 import '../intelligence/personal_rules/personal_training_rules.dart';
 import '../intelligence/personal_rules/weekly_volume_plan.dart';
+import '../intelligence/workout_selection/intensity_guard.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
@@ -150,6 +152,7 @@ class CanonicalTodayService {
     required this.planRepository,
     this.storage,
     this.ruleRepository,
+    this.readinessSignalsOf,
     this.persistDecisions = true,
     this.engine = const DailyDecisionEngine(),
     this.needEngine = const TrainingNeedEngine(),
@@ -163,6 +166,15 @@ class CanonicalTodayService {
   /// Persönliche Regeln des Athleten. Ohne Repository oder ohne Regeln gilt
   /// die Vorgabe unverändert.
   final PersonalTrainingRuleRepository? ruleRepository;
+
+  /// Nächtliche Messwerte (HRV, Ruhepuls, Schlaf) der letzten bis zu 29
+  /// Tage, heute zuletzt. Kommen aus der App-Schicht (Garmin); ohne sie
+  /// entscheidet die Engine wie bisher.
+  final List<DailyReadinessSignals> Function(
+    String athleteId,
+    CalendarDay today,
+  )?
+  readinessSignalsOf;
   final bool persistDecisions;
   final DailyDecisionEngine engine;
   final TrainingNeedEngine needEngine;
@@ -211,10 +223,12 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final rules = personalRulesOf(athleteId);
+    final weekly = goalRepository.availabilityOf(athleteId);
+    final recent = _recentSessions(athleteId, day);
     final volumePlan = WeeklyVolumePlan.compute(
-      availability: goalRepository.availabilityOf(athleteId),
+      availability: weekly,
       today: day,
-      minutesByDay: _minutesByDay(athleteId, day),
+      minutesByDay: _minutesByDay(recent),
       goals: goalRepository.goalsOf(athleteId),
       settings: rules.volume,
     );
@@ -227,6 +241,24 @@ class CanonicalTodayService {
       plannedWorkout: planned,
       personalRules: rules,
       volumePlan: volumePlan,
+      intensityBalance: storage == null
+          ? null
+          : IntensityBalance.of(
+              sessionsZoneSeconds: [
+                for (final s in recent)
+                  // Die sieben Tage bis einschließlich heute.
+                  if (day
+                      .addDays(-7)
+                      .isBefore(CalendarDay.ofUtcUs(s.startedAtUtcUs)))
+                    s.internalMetrics.timeInHrZonesSeconds,
+              ],
+              trainingDaysPerWeek:
+                  weekly?.days
+                      .where((d) => !d.restDay && d.modalities.isNotEmpty)
+                      .length ??
+                  5,
+            ),
+      physiologicalReadiness: _physiology(athleteId, day),
     );
     return CanonicalToday(
       volumePlan: volumePlan,
@@ -239,11 +271,36 @@ class CanonicalTodayService {
     );
   }
 
-  /// Trainierte Minuten je Kalendertag, von drei Wochen vor dem Montag
-  /// dieser Woche bis heute. Ohne Speicher: keine.
-  Map<CalendarDay, int> _minutesByDay(String athleteId, CalendarDay today) {
+  PhysiologicalReadiness? _physiology(String athleteId, CalendarDay day) {
+    final source = readinessSignalsOf;
+    if (source == null) return null;
+    final signals = source(athleteId, day);
+    final today = signals
+        .where((s) => CalendarDay.ofLocal(s.day) == day)
+        .firstOrNull;
+    return PhysiologicalReadiness.assess(
+      today: today,
+      history: [
+        for (final s in signals)
+          if (CalendarDay.ofLocal(s.day).isBefore(day)) s,
+      ],
+    );
+  }
+
+  Map<CalendarDay, int> _minutesByDay(List<NormalizedSession> sessions) {
+    final result = <CalendarDay, int>{};
+    for (final session in sessions) {
+      final day = CalendarDay.ofUtcUs(session.startedAtUtcUs);
+      result[day] = (result[day] ?? 0) + (session.durationSeconds / 60).round();
+    }
+    return result;
+  }
+
+  /// Eigene Einheiten von drei Wochen vor dem Montag dieser Woche bis heute.
+  /// Ohne Speicher: keine.
+  List<NormalizedSession> _recentSessions(String athleteId, CalendarDay today) {
     final store = storage;
-    if (store == null) return const {};
+    if (store == null) return const [];
     final from = today.weekStart.addDays(-21);
     final sessions = store.loadNormalizedSessions(
       athleteId,
@@ -259,13 +316,10 @@ class CanonicalTodayService {
       ).toUtc().microsecondsSinceEpoch,
       limit: null,
     );
-    final result = <CalendarDay, int>{};
-    for (final session in sessions) {
-      if (!session.eligibleForCoach) continue;
-      final day = CalendarDay.ofUtcUs(session.startedAtUtcUs);
-      result[day] = (result[day] ?? 0) + (session.durationSeconds / 60).round();
-    }
-    return result;
+    return [
+      for (final session in sessions)
+        if (session.eligibleForCoach) session,
+    ];
   }
 
   /// Verfügbarkeit heisst: wie viel Zeit **höchstens** da ist und welche

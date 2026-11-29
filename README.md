@@ -14,6 +14,13 @@ Heute, Plan und die Coach-Antwort auf die heutige Einheit lesen dieselbe Tagesen
 
 Unter **Profilmenü → Persönliche Trainingsregeln** legt jedes Profil eigene Regeln fest, etwa «Skilanglauf draußen: mindestens 1,5 h» oder eine Einstiegsphase, die in den ersten Wochen kürzer trainiert. Ohne Regel gilt der Plan unverändert. Regeln ändern nur die Dauer der gewählten Einheit. Schutz bei Krankheit oder Schmerz und das verfügbare Zeitfenster gehen immer vor.
 
+Auf derselben Seite stehen die festen Ruhetage und der Wochenumfang. Die eingetragenen Trainingszeiten ohne Ruhetage ergeben das Wochenbudget. Der Coach verteilt es auf die Trainingstage und rechnet bereits Trainiertes ab. Standardmäßig aktiv und einzeln abschaltbar sind:
+- ein Einstieg mit höchstens 30 % mehr als zuletzt gemessen, mindestens 70 %
+- eine Entlastungswoche mit 65 % nach drei Aufbauwochen
+- ein Tapering vor einem A-Wettkampf mit 70 % ab 14 Tagen und 50 % in der letzten Woche
+
+Harte Einheiten werden durch zwei Bedingungen zu lockeren. Das gilt, wenn das Kontingent von etwa 80/20 in den letzten sieben Tagen ausgeschöpft ist. Es gilt auch, wenn HRV, Ruhepuls oder Schlaf von Garmin deutlich vom persönlichen Normalbereich abweichen. Die Quellen stehen in `weekly_volume_plan.dart` und `intensity_guard.dart`.
+
 Unter **Plan → Monatskalender** stehen Wettkämpfe, geplante und absolvierte Einheiten je Tag. **Leistungsdiagnostik → Einzelproben** erfasst die Anzeige eines Laktatmessgeräts mit Probezeit und Stufe. **Trainingswissen → Quellen suchen** öffnet die Offline-Forschungsbibliothek.
 
 Die Trainingsübersicht zeigt die heutige Coach-Empfehlung, die geplanten und absolvierten Minuten je Wochentag sowie das wichtigste kommende Saisonziel. Garmin-Messwerte sind nach Profil und Messtag abrufbar.

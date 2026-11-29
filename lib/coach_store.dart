@@ -12,6 +12,11 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
+import 'package:xc_coach/intelligence/workout_selection/intensity_guard.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+
+import 'garmin_personal.dart';
+import 'health_trend.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
@@ -36,7 +41,34 @@ class CoachStore {
     planRepository: plans,
     storage: storage,
     ruleRepository: rules,
+    readinessSignalsOf: readinessSignals,
   );
+
+  /// HRV, Ruhepuls und Schlaf der letzten 29 Tage aus dem Garmin-Archiv,
+  /// heute zuletzt. Tage ohne einen der Werte bleiben ohne ihn.
+  List<DailyReadinessSignals> readinessSignals(
+    String athlete,
+    CalendarDay today,
+  ) {
+    const days = 29;
+    final archive = GarminArchive(this, athlete);
+    final hrv = HealthMeasure.hrv.series(archive, today, days: days);
+    final pulse = HealthMeasure.pulse.series(archive, today, days: days);
+    final sleep = HealthMeasure.sleep.series(archive, today, days: days);
+    return [
+      for (var i = 0; i < days; i++)
+        if (hrv[i] != null || pulse[i] != null || sleep[i] != null)
+          () {
+            final day = today.addDays(i - days + 1);
+            return DailyReadinessSignals(
+              day: DateTime(day.year, day.month, day.day),
+              hrvMs: hrv[i],
+              restingHeartRateBpm: pulse[i],
+              sleepSeconds: sleep[i],
+            );
+          }(),
+    ];
+  }
 
   List<AthleteSummary> get athletes => platform
       .visibleAthleteSummaries(userId: owner, organizationId: organization)

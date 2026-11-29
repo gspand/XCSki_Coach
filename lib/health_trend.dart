@@ -66,19 +66,21 @@ enum HealthMeasure {
     return '${value.round()}$unit';
   }
 
-  List<double?> series(GarminArchive archive, CalendarDay end) {
-    final values = List<double?>.filled(7, null);
+  List<double?> series(GarminArchive archive, CalendarDay end, {int days = 7}) {
+    final values = List<double?>.filled(days, null);
     if (this == cycle && !archive.cycleEnabled) return values;
     for (final source in {
       (this == cycle ? 'cycleConnectMetrics' : 'connectMetrics'): '\$.$name',
       ...paths,
     }.entries) {
       final keys = List.generate(
-        7,
-        (i) => '${archive.prefix}day.${end.addDays(i - 6).key}.${source.key}',
+        days,
+        (i) =>
+            '${archive.prefix}day.${end.addDays(i - days + 1).key}.${source.key}',
       );
       final rows = archive.store.db.raw.select(
-        'SELECT key,json_extract(value,?) AS measurement FROM app_state WHERE key IN (?,?,?,?,?,?,?)',
+        'SELECT key,json_extract(value,?) AS measurement FROM app_state '
+        'WHERE key IN (${List.filled(days, '?').join(',')})',
         [source.value, ...keys],
       );
       for (final row in rows) {

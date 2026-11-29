@@ -33,6 +33,7 @@ import 'user_override_context.dart';
 import '../training_need/transfer_model.dart';
 import 'modality_dose.dart';
 import 'personal_rule_adjuster.dart';
+import 'intensity_guard.dart';
 import '../personal_rules/personal_training_rules.dart';
 import '../personal_rules/weekly_volume_plan.dart';
 import 'workout_candidate.dart';
@@ -148,6 +149,8 @@ class DailyDecisionEngine {
     PlannedWorkout? plannedWorkout,
     PersonalRuleSet personalRules = PersonalRuleSet.empty,
     WeeklyVolumePlan? volumePlan,
+    IntensityBalance? intensityBalance,
+    PhysiologicalReadiness? physiologicalReadiness,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -695,6 +698,35 @@ class DailyDecisionEngine {
     }
 
     // -------------------------------------------------------------------------
+    // 8b. INTENSITÄTSVERTEILUNG (~80/20) & TAGESFORM AUS MESSWERTEN
+    //     Beide machen aus hart locker, nie aus Training einen Ruhetag.
+    // -------------------------------------------------------------------------
+    String? intensityNote;
+    final hardReason = physiologicalReadiness?.avoidHardTraining == true
+        ? 'Tagesform: ${physiologicalReadiness!.findings.join(' ')} Heute '
+              'locker statt hart.'
+        : intensityBalance?.hardBudgetUsed == true
+        ? '${intensityBalance!.reason} Heute locker.'
+        : null;
+    if (physiologicalReadiness != null &&
+        physiologicalReadiness.level == ReadinessSignalLevel.caution) {
+      dataLimitations.add(
+        'Tagesform: ${physiologicalReadiness.findings.join(' ')} '
+        'Auf das Körpergefühl achten.',
+      );
+    }
+    if (hardReason != null) {
+      for (final candidate in candidates.where((c) => !c.isRejected)) {
+        if (!RuleIntensityScope.intense.matches(candidate.prescription.family)) {
+          continue;
+        }
+        candidate.reject(stage: RejectionStage.recoveryContext, reason: hardReason);
+        intensityNote = hardReason;
+      }
+      backwardTrace['Intensität'] = hardReason;
+    }
+
+    // -------------------------------------------------------------------------
     // 9. MULTI-OBJECTIVE SCORING (OHNE PSEUDO-PUNKTE IM ATHLETENTEXT)
     // -------------------------------------------------------------------------
     final targetModality =
@@ -972,6 +1004,11 @@ class DailyDecisionEngine {
     //     Nur die Dauer der gewählten Einheit; Schutz und Zeitfenster gehen vor.
     //     Ohne Regeln bleibt die Vorgabe unverändert.
     // -------------------------------------------------------------------------
+    if (intensityNote != null) {
+      coachingReason =
+          '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} '
+          '$intensityNote';
+    }
     if (volumePlan != null &&
         volumePlan.adjustment != VolumeAdjustment.none) {
       coachingReason =
