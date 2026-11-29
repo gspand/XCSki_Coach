@@ -14,6 +14,9 @@ import 'package:xc_coach/ui/ercolina/goal_outlook_widgets.dart';
 import 'coach_store.dart';
 import 'race_estimate.dart';
 
+/// Longer than this is a recording error, not training.
+const maxSessionSeconds = 24 * 3600;
+
 GoalOutlookSource goalOutlookSource(
   CoachStore store,
   String athlete, {
@@ -21,11 +24,22 @@ GoalOutlookSource goalOutlookSource(
 }) {
   final moment = now ?? DateTime.now();
   final today = CalendarDay.ofLocal(moment);
+  // Training time is moving time, as in the planner (one Ist for both): a
+  // watch left running carries hours of elapsed time that were never
+  // trained (Jan, 25.10.2026: 280 h elapsed, 0 moving, 0 km). Without moving
+  // time the elapsed time counts, but no session lasts longer than a day.
   final sessions = [
     for (final s in trainingSessions(
       store.storage.loadNormalizedSessions(athlete, limit: null),
     ))
-      (s.startedAtUtcUs, s.durationSeconds),
+      (
+        s.startedAtUtcUs,
+        s.movingTimeSeconds > 0
+            ? s.movingTimeSeconds
+            : s.durationSeconds <= maxSessionSeconds
+            ? s.durationSeconds
+            : 0,
+      ),
   ];
   final current = weeklyHoursBefore(today.addDays(1), sessions);
   // Die Schätzung je Distanz nur einmal: der Zieleditor fragt bei jeder

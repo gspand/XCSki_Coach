@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:xc_coach/app/intelligence_data_source.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/deterministic_analysis.dart';
+import 'package:xc_coach/intelligence/models.dart';
 
 import 'coach_store.dart';
 import 'garmin_personal.dart';
@@ -12,10 +15,11 @@ import 'training_targets.dart';
 /// Basis is the best ski effort on snow of the last 18 months that was run
 /// like a race (≥ 15 km, average heart rate ≥ 85 % HFmax, plausible speed).
 /// It is carried over to the race distance with Riegel's endurance formula
-/// t₂ = t₁ · (d₂ / d₁)^1.06 and then scaled with the change of Garmin's
-/// VO₂max since that day (time ∝ 1 / VO₂max, running and cycling values
-/// compared separately). Every qualifying run or ride moves VO₂max and with it
-/// the estimate. Course, snow and wax are not modelled.
+/// t₂ = t₁ · (d₂ / d₁)^1.06 and then scaled with the form change since that
+/// day (XC-FORM-1): first the athlete's own lactate step tests (LT1/LT2
+/// load of a comparable test near the basis against a recent one; time ∝ 1 /
+/// threshold load), otherwise Garmin's VO₂max (time ∝ 1 / VO₂max, running
+/// and cycling compared separately). Course, snow and wax are not modelled.
 class RaceEstimate {
   const RaceEstimate({
     required this.seconds,
@@ -41,11 +45,23 @@ class RaceEstimate {
   final double? basisClimbMetres;
   final int? targetSeconds;
 
-  /// VO₂max at the basis ÷ VO₂max now (1: unchanged or unknown).
+  /// Form marker at the basis ÷ form marker now (1: unchanged or unknown):
+  /// threshold load of the step tests, else Garmin VO₂max.
   final double formFactor;
 
-  /// «VO₂max Laufen 55,2 → 53,9» etc.; null without comparable values.
+  /// «Stufentest Rad LT1 150 → 160 W, LT2 200 → 210 W» or «VO₂max Laufen
+  /// 55,2 → 53,9» etc.; null without comparable values.
   final String? formNote;
+
+  /// A step test is in this many days of the basis or of today to describe
+  /// the form then or now: six to twelve weeks of training move the
+  /// thresholds measurably (Faude et al. 2009), so an older test describes an
+  /// earlier form. Product parameter, same horizon as «Reif / Gültig».
+  static const testWindowDays = 84;
+
+  /// Races of at least this duration are run between LT1 and LT2, shorter
+  /// ones near LT2 (Joyner & Coyle 2008; Faude et al. 2009).
+  static const longRaceSeconds = 90 * 60;
 
   /// The estimate before the form adjustment.
   int get basisEstimate => (seconds / formFactor).round();
@@ -76,6 +92,7 @@ class RaceEstimate {
       store,
       athlete,
       _sessions(store, athlete, moment.subtract(_window), moment),
+      _tests(store, athlete),
       maxHr,
       distanceKm,
       targetSeconds,
@@ -97,13 +114,26 @@ class RaceEstimate {
     final maxHr = IntensityReferences.load(store, athlete, now: to).maxHr;
     if (maxHr == null || distanceKm <= 0) return const [];
     final sessions = _sessions(store, athlete, from.subtract(_window), to);
+    final tests = _tests(store, athlete);
     return [
       for (
         var d = to;
         !d.isBefore(from);
         d = d.subtract(Duration(days: stepDays))
       )
-        (d, _at(store, athlete, sessions, maxHr, distanceKm, targetSeconds, d)),
+        (
+          d,
+          _at(
+            store,
+            athlete,
+            sessions,
+            tests,
+            maxHr,
+            distanceKm,
+            targetSeconds,
+            d,
+          ),
+        ),
     ].reversed.toList();
   }
 
@@ -144,10 +174,20 @@ class RaceEstimate {
     limit: null,
   );
 
+  /// The athlete's evaluated step tests (LaLa), newest first.
+  static List<IntelligenceTest> _tests(CoachStore store, String athlete) =>
+      GiuliaIntelligenceDataSource(
+        database: store.db,
+        platform: store.platform,
+        organizationId: organization,
+        userId: owner,
+      ).getTests(athlete, limit: 200);
+
   static RaceEstimate? _at(
     CoachStore store,
     String athlete,
     List<NormalizedSession> sessions,
+    List<IntelligenceTest> tests,
     int maxHr,
     double distanceKm,
     int? targetSeconds,
@@ -162,11 +202,16 @@ class RaceEstimate {
       if (e != null && (best == null || e.seconds < best.seconds)) best = e;
     }
     if (best == null) return null;
-    final form = _form(
-      GarminArchive(store, athlete),
-      CalendarDay.ofLocal(best.basis.startedAtLocal),
-      CalendarDay.ofLocal(moment),
-    );
+    final basisDay = CalendarDay.ofLocal(best.basis.startedAtLocal);
+    final today = CalendarDay.ofLocal(moment);
+    final form =
+        testForm(
+          tests,
+          basisDay,
+          today,
+          longRace: best.seconds >= longRaceSeconds,
+        ) ??
+        _form(GarminArchive(store, athlete), basisDay, today);
     if (form == null) return best;
     return RaceEstimate(
       seconds: (best.seconds * form.factor).round(),
@@ -203,6 +248,90 @@ class RaceEstimate {
     }
     return null;
   }
+
+  /// XC-FORM-1 · Form change from the own step tests: per sport the newest
+  /// test of the last [testWindowDays] days after the basis against the
+  /// comparable test (same sport, load unit, load definition and step
+  /// structure, LaLa's rule) closest to the basis within [testWindowDays].
+  /// Factor = threshold load then ÷ now (time ∝ 1 / sustainable load); long
+  /// races use the geometric mean of LT1 and LT2, shorter ones LT2. Sports
+  /// are averaged like the VO₂max values. Null without such a pair.
+  static ({double factor, String note})? testForm(
+    List<IntelligenceTest> tests,
+    CalendarDay basis,
+    CalendarDay today, {
+    required bool longRace,
+  }) {
+    CalendarDay dayOf(IntelligenceTest t) => CalendarDay.ofLocal(
+      DateTime.fromMicrosecondsSinceEpoch(t.startedAtUtcUs),
+    );
+    const compare = LongitudinalIntelligence();
+    final ratios = <double>[];
+    final notes = <String>[];
+    final seen = <String>{};
+    for (final now in tests) {
+      final day = dayOf(now);
+      final age = day.daysUntil(today);
+      if (age < 0 || age > testWindowDays || !basis.isBefore(day)) continue;
+      final faster = switch (now.loadUnit) {
+        'W' || 'km/h' || 'm/s' => true,
+        'pace_s_per_km' => false,
+        _ => null,
+      };
+      if (faster == null || seen.contains(now.sportKey)) continue;
+      IntelligenceTest? then;
+      for (final t in tests) {
+        if (t.id == now.id || t.sportKey != now.sportKey) continue;
+        final d = dayOf(t);
+        if (!d.isBefore(day) || basis.daysUntil(d).abs() > testWindowDays) {
+          continue;
+        }
+        if (!compare.compare(t, now).comparable) continue;
+        if (then == null ||
+            basis.daysUntil(d).abs() < basis.daysUntil(dayOf(then)).abs()) {
+          then = t;
+        }
+      }
+      if (then == null) continue;
+      final parts = <String>[];
+      var logSum = 0.0;
+      var count = 0;
+      for (final type in longRace ? const ['lt1', 'lt2'] : const ['lt2']) {
+        final a = then.threshold(type)?.load, b = now.threshold(type)?.load;
+        if (a == null || b == null || a <= 0 || b <= 0) continue;
+        logSum += math.log(faster ? a / b : b / a);
+        count++;
+        parts.add('${type.toUpperCase()} ${_load(a)} → ${_load(b)}');
+      }
+      if (count == 0) continue;
+      seen.add(now.sportKey);
+      ratios.add(math.exp(logSum / count));
+      notes.add(
+        'Stufentest ${_sportLabel(now.sportKey)} ${parts.join(', ')} '
+        '${now.loadUnit == 'pace_s_per_km' ? 's/km' : now.loadUnit}',
+      );
+    }
+    if (ratios.isEmpty) return null;
+    // Like the VO₂max: more than ±10 % in one season is not plausible for a
+    // trained athlete; beyond that a protocol difference is likelier.
+    final factor = (ratios.reduce((x, y) => x + y) / ratios.length).clamp(
+      .9,
+      1.1,
+    );
+    return (factor: factor, note: notes.join('; '));
+  }
+
+  static String _load(double v) => v == v.roundToDouble()
+      ? '${v.round()}'
+      : v.toStringAsFixed(1).replaceAll('.', ',');
+
+  static String _sportLabel(String key) => switch (key) {
+    'cycling' => 'Rad',
+    'running' => 'Laufen',
+    'ercolina' => 'Ercolina',
+    'langlauf' => 'Ski',
+    _ => key,
+  };
 
   static ({double factor, String note})? _form(
     GarminArchive a,
