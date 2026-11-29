@@ -109,19 +109,25 @@ void main() {
       out.writeln(
         'RaceEstimate: ${estimate == null ? 'null' : '${RaceEstimate.clock(estimate.seconds)} aus ${estimate.basisLabel}, Form ${estimate.formNote ?? '-'} (${estimate.formFactor})'}',
       );
-      final efforts = RaceEstimate.efforts(s, athlete, distanceKm: km, now: now);
+      final efforts = RaceEstimate.efforts(
+        s,
+        athlete,
+        distanceKm: km,
+        now: now,
+      );
       out.writeln('Rennähnliche Einheiten: ${efforts.length}');
       final sessions = [
         for (final x in trainingSessions(
           s.storage.loadNormalizedSessions(athlete, limit: null),
         ))
-          (x.startedAtUtcUs, x.durationSeconds),
+          (x.startedAtUtcUs, x.movingTimeSeconds),
       ];
       out.writeln(
-        'Ist-Stunden (12 Wo): ${weeklyHoursBefore(today.addDays(1), sessions)}',
+        'Ist-Stunden Bewegungszeit (12 Wo): ${weeklyHoursBefore(today.addDays(1), sessions)}',
       );
       if (goal != null) {
-        final av = s.goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback;
+        final av =
+            s.goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback;
         final o = goalOutlookSource(s, athlete, now: now)(
           goal,
           av,
