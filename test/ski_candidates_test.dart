@@ -23,6 +23,7 @@ void main() {
     double? hr = 138,
     (double, double)? place = _loipe,
     double? loss,
+    double? gain,
   }) => s.storage.saveNormalizedSession(
     NormalizedSession(
       id: id,
@@ -36,7 +37,7 @@ void main() {
       isIndoor: false,
       title: 'Sonstiges',
       distanceMetres: km == null ? null : km * 1000,
-      elevationGainMetres: loss == null ? null : 80,
+      elevationGainMetres: gain ?? (loss == null ? null : 80),
       elevationLossMetres: loss,
       internalMetrics: SessionInternalMetrics(averageHeartRateBpm: hr),
       rawMetadata: {
@@ -64,7 +65,6 @@ void main() {
     save('walk', DateTime(2025, 1, 13, 10), km: 4); // 3.4 km/h
     save('car', DateTime(2025, 1, 14, 10), km: 60); // 51 km/h
     save('short', DateTime(2025, 1, 15, 10), minutes: 10);
-    save('downhill', DateTime(2025, 1, 16, 10), loss: 4000);
     save('indoor-ish', DateTime(2025, 1, 17, 10), km: null, hr: null);
     save('ride', DateTime(2025, 1, 18, 10), modality: XcModality.cycling);
     expect(ids(), ['winter']);
@@ -78,7 +78,7 @@ void main() {
     save('a', DateTime(2025, 2, 1, 10));
     save('b', DateTime(2025, 2, 2, 10), place: _city);
     final c = SkiCandidates(s, _karina);
-    c.confirm(['a'], XcModality.skiClassic);
+    c.confirm(['a'], pickClassic);
     expect(modalityOf('a'), XcModality.skiClassic);
     expect(ids(), ['b']);
     c.dismiss(['b']);
@@ -112,7 +112,7 @@ void main() {
 
   test('a confirmed session stays ski after the technique rules run again', () {
     save('a', DateTime(2025, 3, 1, 10));
-    SkiCandidates(s, _karina).confirm(['a'], XcModality.skiSkating);
+    SkiCandidates(s, _karina).confirm(['a'], pickSkating);
     expect(modalityOf('a'), XcModality.skiSkating);
   });
 
@@ -135,12 +135,48 @@ void main() {
       ),
     );
     await show();
-    expect(find.text('2 „Sonstiges“ sehen nach Langlauf aus'), findsOneWidget);
-    await tester.tap(find.text('Alle 2 als Klassisch'));
+    expect(find.text('2 „Sonstiges“ zuordnen'), findsOneWidget);
+    await tester.tap(find.text('Alle 2 wie vorgeschlagen'));
     await show();
     expect(changed, 1);
-    expect(modalityOf('a'), XcModality.skiClassic);
-    expect(modalityOf('b'), XcModality.skiClassic);
-    expect(find.textContaining('nach Langlauf aus'), findsNothing);
+    expect(modalityOf('a'), XcModality.skiNordicUnknown);
+    expect(modalityOf('b'), XcModality.skiNordicUnknown);
+    expect(find.textContaining('zuordnen'), findsNothing);
+  });
+
+  test('ski touring and downhill are proposed as such, not as Langlauf', () {
+    save('alpin', DateTime(2025, 2, 8, 10), km: 40, loss: 4200);
+    save(
+      'tour',
+      DateTime(2025, 3, 8, 8),
+      minutes: 240,
+      km: 14,
+      gain: 1300,
+      loss: 1300,
+    );
+    final found = {for (final f in SkiCandidates(s, _karina).find()) f.id: f};
+    expect(found['alpin']!.suggestion, pickAlpine);
+    expect(found['alpin']!.reason, contains('4.200 Hm bergab'));
+    expect(found['tour']!.suggestion, pickTour);
+    expect(found['tour']!.reason, contains('1.300 Hm bergauf'));
+  });
+
+  test('another sport counts like a Garmin activity of that sport', () {
+    save('tour', DateTime(2025, 3, 8, 8));
+    save('hike', DateTime(2025, 3, 9, 8));
+    final c = SkiCandidates(s, _karina);
+    c.confirm(['tour'], pickTour);
+    c.confirm(['hike'], morePicks.firstWhere((p) => p.label == 'Wandern'));
+    String? sport(String id) =>
+        s.db.raw.select(
+              r"SELECT json_extract(data_json, '$.rawMetadata.originalSportType') AS s FROM normalized_session_record WHERE id = ?",
+              [id],
+            ).single['s']
+            as String?;
+    expect(sport('tour'), 'backcountry_skiing');
+    expect(modalityOf('tour'), XcModality.other);
+    expect(sport('hike'), 'hiking');
+    expect(modalityOf('hike'), XcModality.running);
+    expect(ids(), isEmpty);
   });
 }

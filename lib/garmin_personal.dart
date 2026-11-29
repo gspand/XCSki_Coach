@@ -476,11 +476,13 @@ class GarminPersonal {
           // HR and power streams) is richer than this list summary; only a
           // sport changed in Garmin Connect is taken over.
           final known = archive.store.db.raw.select(
-            r"SELECT json_extract(data_json, '$.rawMetadata.originalSportType') AS sport FROM normalized_session_record WHERE id = ?",
+            r"SELECT provenance, json_extract(data_json, '$.rawMetadata.originalSportType') AS sport FROM normalized_session_record WHERE id = ?",
             [session.id],
           );
           if (known.isNotEmpty) {
-            if (_takeSport(known.single['sport'] as String?, session)) {
+            // What the athlete decided in the app stays.
+            if (known.single['provenance'] != 'manual' &&
+                _takeSport(known.single['sport'] as String?, session)) {
               result.changedSports++;
             }
             continue;
