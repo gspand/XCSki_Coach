@@ -123,6 +123,9 @@ class GarminSyncResult {
   int activities = 0;
   int records = 0;
   int skippedDays = 0;
+
+  /// Units already in the book whose sport was changed in Garmin Connect.
+  int changedSports = 0;
   final unavailable = <String>{};
 
   /// Signed-in runs: days on which a data type could not be read, per type.
@@ -313,6 +316,50 @@ class GarminPersonal {
     }
   }
 
+  /// Takes over the sport of [session] when Garmin Connect reports another
+  /// one than stored, e.g. "Sonstiges" changed to cross-country skiing on
+  /// the athlete's old watch. Streams, laps and loads stay. Technique the
+  /// athlete assigned in the app is applied again afterwards
+  /// (SkiTechniqueBook.apply runs after every sync).
+  bool _takeSport(String? stored, NormalizedSession session) {
+    final sport = session.rawMetadata['originalSportType'];
+    if (sport is! String ||
+        sport.isEmpty ||
+        stored?.toLowerCase() == sport.toLowerCase()) {
+      return false;
+    }
+    final m = session.modality.key,
+        t = session.technique.key,
+        p = session.classificationProvenance.key;
+    archive.store.db.raw.execute(
+      r'''UPDATE normalized_session_record
+             SET modality = ?, technique = ?, provenance = ?, title = ?,
+                 data_json = json_set(data_json, '$.modality', ?, '$.technique', ?,
+                   '$.classificationProvenance', ?, '$.title', ?, '$.rawMetadata.originalSportType', ?),
+                 analysis_json = CASE WHEN analysis_json IS NULL THEN NULL
+                   ELSE json_set(analysis_json, '$.modality', ?, '$.technique', ?,
+                     '$.classificationProvenance', ?, '$.title', ?) END
+           WHERE id = ?''',
+      [
+        m,
+        t,
+        p,
+        session.title,
+        m,
+        t,
+        p,
+        session.title,
+        sport,
+        m,
+        t,
+        p,
+        session.title,
+        session.id,
+      ],
+    );
+    return true;
+  }
+
   void bind() {
     final account = _account;
     if (account == null) {
@@ -330,6 +377,11 @@ class GarminPersonal {
     required CalendarDay end,
     required bool extended,
     bool fullActivityHistory = true,
+
+    /// First day of the activity list when not [fullActivityHistory];
+    /// defaults to [start]. The list is cheap (99 per request), so it can
+    /// reach further back than the daily health values.
+    CalendarDay? activitiesFrom,
     bool checkpointActivities = false,
     bool skipLoadedDays = false,
     void Function(String)? progress,
@@ -389,7 +441,7 @@ class GarminPersonal {
         query: {
           'start': '$offset',
           'limit': '99',
-          if (!fullActivityHistory) 'startDate': start.key,
+          if (!fullActivityHistory) 'startDate': (activitiesFrom ?? start).key,
           'endDate': activityEnd,
         },
       );
@@ -421,11 +473,16 @@ class GarminPersonal {
             continue;
           }
           // A unit already in the book (e.g. the FIT file from the push with
-          // HR and power streams) is richer than this list summary.
-          if (archive.store.db.raw.select(
-            'SELECT 1 FROM normalized_session_record WHERE id = ?',
+          // HR and power streams) is richer than this list summary; only a
+          // sport changed in Garmin Connect is taken over.
+          final known = archive.store.db.raw.select(
+            r"SELECT json_extract(data_json, '$.rawMetadata.originalSportType') AS sport FROM normalized_session_record WHERE id = ?",
             [session.id],
-          ).isNotEmpty) {
+          );
+          if (known.isNotEmpty) {
+            if (_takeSport(known.single['sport'] as String?, session)) {
+              result.changedSports++;
+            }
             continue;
           }
           archive.store.storage.saveNormalizedSession(
