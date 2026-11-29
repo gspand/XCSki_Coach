@@ -25,7 +25,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Coach'), findsOneWidget);
+      expect(find.text('Coach bestimmt'), findsOneWidget);
+      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsNothing);
 
       // Jan's case: 10 h set, the recent average is far below.
       s.setOwnWeeklyMinutes(id, 600);
@@ -74,6 +75,19 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('weekly-hours-minus')));
       await tester.pumpAndSettle();
       expect(s.ownWeeklyMinutes(id), 570);
+
+      // Back to the coach: one tap, the own value is gone.
+      await tester.tap(find.text('Coach bestimmt'));
+      await tester.pumpAndSettle();
+      expect(s.ownWeeklyMinutes(id), isNull);
+      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsNothing);
+      expect(s.today.weekVolume(id, monday).budgetMinutes, isNot(600));
+
+      // And own again: starts from the recommendation, editable.
+      await tester.tap(find.text('Eigener Umfang'));
+      await tester.pumpAndSettle();
+      expect(s.ownWeeklyMinutes(id), isNotNull);
+      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsOneWidget);
     },
   );
 }
