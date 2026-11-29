@@ -1,0 +1,114 @@
+// XC-SOLL-1: the goal sets the weekly volume (Soll), the budget is the
+// ceiling, the current volume the floor.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/platform.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+
+const athlete = 'own-athlete';
+
+void main() {
+  final now = DateTime.now();
+  final today = CalendarDay.ofLocal(now);
+  late CoachStore s;
+  var n = 0;
+  void session(DateTime start, {required int seconds, double? km, double? hr}) {
+    n++;
+    s.storage.saveNormalizedSession(
+      NormalizedSession(
+        id: 's$n',
+        athleteId: athlete,
+        source: NormalizedSessionSource.manual,
+        sourceId: 's$n',
+        startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+        durationSeconds: seconds,
+        movingTimeSeconds: seconds,
+        modality: km == null ? XcModality.running : XcModality.skiSkating,
+        isIndoor: false,
+        title: 'E $n',
+        distanceMetres: km == null ? null : km * 1000,
+        internalMetrics: SessionInternalMetrics(averageHeartRateBpm: hr),
+      ),
+      nowUtcUs: 1,
+    );
+  }
+
+  void goal(int? targetSeconds) => s.goals.saveGoal(
+    TrainingGoal(
+      name: 'Rennen',
+      day: today.addDays(84),
+      modality: TrainingModality.skiSkating,
+      distanceKm: 50,
+      targetSeconds: targetSeconds,
+    ),
+    id: 'g',
+    organizationId: organization,
+    athleteId: athlete,
+    nowUtcUs: 1,
+  );
+
+  setUp(() {
+    s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    s.platform.recordAttribute(
+      id: 'hf',
+      athleteId: athlete,
+      attribute: AthleteAttribute.maxHeartRateBpm,
+      value: 196,
+      unit: 'bpm',
+      effectiveFromUtcUs: 0,
+      recordedAtUtcUs: 1,
+    );
+    s.platform.setAppState(
+      key: 'xc.budget.$athlete.weeklyMinutes',
+      value: '600',
+      nowUtcUs: 1,
+    );
+    // 12 weeks at 4 h (four 60-minute runs a week) and one race-like ski
+    // effort: 32.4 km in 1:37:17 at 88 % HFmax, three weeks ago.
+    for (var d = 1; d <= 84; d++) {
+      if (d % 7 < 4) {
+        session(now.subtract(Duration(days: d)), seconds: 3600);
+      }
+    }
+    session(now.subtract(const Duration(days: 21)), seconds: 5837, km: 32.4, hr: 172);
+  });
+  tearDown(() => s.db.dispose());
+
+  int? budget() => s.today.weeklyBudgetOf?.call(athlete);
+
+  test('no target time: the own budget alone', () {
+    goal(null);
+    expect(s.goalWeeklyMinutes(athlete), isNull);
+    expect(budget(), 600);
+  });
+
+  test('ambitious target: the volume the forecast needs, below the budget', () {
+    // Today's form carried over to 50 km is about 2:40 h; 2:25 needs more
+    // hours, but fewer than 10.
+    goal(8700);
+    final soll = s.goalWeeklyMinutes(athlete)!;
+    expect(soll.currentHours, closeTo(4.1, .2));
+    expect(soll.requiredHours, greaterThan(soll.currentHours));
+    expect(soll.minutes, (soll.requiredHours * 60).round());
+    expect(budget(), soll.minutes);
+    expect(budget(), lessThan(600));
+    expect(s.weeklyVolume(athlete).label, contains('Soll für deine Zielzeit'));
+  });
+
+  test('easy target: hold the current volume, do not cut it', () {
+    goal(14400);
+    final soll = s.goalWeeklyMinutes(athlete)!;
+    expect(soll.requiredHours, lessThan(soll.currentHours));
+    expect(soll.minutes, (soll.currentHours * 60).round());
+  });
+
+  test('out of reach even with 20 h: the own budget, no Soll', () {
+    goal(3600);
+    expect(s.goalWeeklyMinutes(athlete), isNull);
+    expect(budget(), 600);
+  });
+}

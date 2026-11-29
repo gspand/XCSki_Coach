@@ -54,6 +54,8 @@ void main() {
       out.writeln();
 
       out.writeln('volumeStatus: ${s.today.volumeStatus(athlete, now: now)}');
+      out.writeln('goals: ${[for (final g in s.goals.goalsOf(athlete)) '${g.name} ${g.day?.key} ${g.distanceKm} km target ${g.targetSeconds}']}');
+      out.writeln('Soll (XC-SOLL-1): ${s.goalWeeklyMinutes(athlete, now: now)}; weeklyVolume ${s.weeklyVolume(athlete)}');
       final av = s.goals.availabilityOf(athlete);
       out.writeln('availability:');
       for (final d in av?.days ?? const <WeekdayAvailability>[]) {

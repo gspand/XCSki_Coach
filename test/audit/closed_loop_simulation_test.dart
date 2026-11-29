@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
 import 'closed_loop_simulation.dart';
 
@@ -191,6 +192,62 @@ void main() {
       isEmpty,
       reason: r.report('return'),
     );
+  });
+
+  // Jan's real week (build 46, 29.11.2026): Mo 60, Tu 60, We 45, Th fixed
+  // rest, Fr 120, Sa/Su 240 with snow; Ercolina, bike, running on all days.
+  // The plan had three rest days in a row, 30 and 45 min on weekdays and
+  // bike rides on a snow weekend. The goal is cross-country skiing: a snow
+  // weekend gets ski sessions (XC-SKI-90), no three rest days in a row.
+  for (final phone in [false, true])
+  test("Jan's real week${phone ? ' (phone: weekend without ski, skied 2 days ago)' : ''}: "
+      'ski on the snow weekend, never three rest days', () {
+    final s = simStore(
+      start: start,
+      raceInDays: 16 * 7,
+      weeklyBudget: 600,
+      availability: WeeklyAvailability([
+        for (final (wd, min) in [(1, 60), (2, 60), (3, 45), (4, 60), (5, 120), (6, 240), (7, 240)])
+          WeekdayAvailability(
+            weekday: wd,
+            minutes: min,
+            restDay: wd == 4,
+            modalities: {
+              TrainingModality.ercolina,
+              TrainingModality.bikeIndoor,
+              TrainingModality.bikeOutdoor,
+              TrainingModality.running,
+              if (wd >= 6 && !phone) TrainingModality.skiSkating,
+              if (wd >= 6 && !phone) TrainingModality.skiClassic,
+            },
+          ),
+      ]),
+    );
+    addTearDown(s.db.dispose);
+    List<int?> week(int minutes, {bool ski = false}) => [
+      for (var d = 0; d < 7; d++) d < 4 ? (minutes / 4).round() : 0,
+    ];
+    seedHistory(s, start, [
+      ...week(100), ...week(0), ...week(8), ...week(22),
+      ...week(282), ...week(241), ...week(347), ...week(229),
+    ]);
+    // The real skating session of 28.11. (102 min).
+    s.storage.saveNormalizedSession(
+      simSession('ski', start.subtract(const Duration(days: 2)), 102, XcModality.skiSkating),
+      nowUtcUs: start.microsecondsSinceEpoch,
+    );
+    final r = runClosedLoop(s, start, 3 * 7);
+    show(r, "Jan's real week ${phone ? 'phone' : 'Mac'}");
+    commonRules(r);
+    for (final w in r.weeks) {
+      final weekend = w.where((d) => DateTime(d.day.year, d.day.month, d.day.day).weekday >= 6);
+      expect(
+        weekend.where((d) => d.modality?.isSkiing == true && d.minutes >= 90),
+        isNotEmpty,
+        reason: r.report('ski weekend'),
+      );
+    }
+    expect(weekly(r).first, greaterThanOrEqualTo(250), reason: '${weekly(r)}');
   });
 
   test('4 h/week athlete with a 4 h budget: holds the budget, 3:1 rhythm', () {

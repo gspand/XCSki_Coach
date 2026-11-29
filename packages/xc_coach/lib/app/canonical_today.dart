@@ -169,6 +169,7 @@ class CanonicalTodayService {
     this.recoveryOf,
     this.recoveryHistoryOf,
     this.weeklyBudgetOf,
+    this.weeklyBudgetLabelOf,
     this.minuteCapsOf,
     this.modalityChoiceOf,
     this.classicPreferredOf,
@@ -205,6 +206,12 @@ class CanonicalTodayService {
   /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
   /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
   final int? Function(String athleteId)? weeklyBudgetOf;
+
+  /// XC-SOLL-1: how the athlete-facing text names the weekly volume
+  /// («Das Soll für deine Zielzeit»); null: «Das Wochenbudget».
+  final String? Function(String athleteId)? weeklyBudgetLabelOf;
+  String _budgetLabel(String athleteId) =>
+      weeklyBudgetLabelOf?.call(athleteId) ?? 'Das Wochenbudget';
 
   /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
   final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
@@ -960,12 +967,24 @@ class CanonicalTodayService {
       return k < recent.length ? recent[k].minutes : (realBefore[d] ?? 0);
     }
 
+    // Fixed rest days of the availability ahead count too: rest on Tuesday
+    // and Wednesday before a fixed rest Thursday was three in a row (Jan's
+    // real week, 29.11.2026).
+    bool fixedRest(CalendarDay d) =>
+        dayOverrideOf?.call(athleteId, d) == null &&
+        modalityChoiceOf?.call(athleteId, d) == null &&
+        (goalRepository
+                .availabilityOf(athleteId)
+                ?.weekday(DateTime(d.year, d.month, d.day).weekday)
+                ?.restDay ??
+            false);
+    bool off(int k) => k > 0 ? fixedRest(day.addDays(k)) : minutesOn(day.addDays(k)) < 20;
+    final restRun = (off(-1) && off(-2)) || (off(-1) && off(1)) || (off(1) && off(2));
     final limitedOnly =
         phase != CoachPhase.taper &&
         phase != CoachPhase.recovery &&
         offeredMinutes >= restBreakMinutes &&
-        minutesOn(day.addDays(-1)) < 20 &&
-        minutesOn(day.addDays(-2)) < 20 &&
+        restRun &&
         ((left != null && left < 20) ||
             (paced != null && paced < 20) ||
             minutes < 20);
@@ -1056,7 +1075,7 @@ class CanonicalTodayService {
                   '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
             : deloadBudget != null
             ? 'Wochenplanung: ${deload!.reason} Die $budget min sind in den letzten sieben Tagen ausgeschöpft.'
-            : 'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
+            : 'Wochenplanung: ${_budgetLabel(athleteId)} von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
       );
     }
     if (taperLeft != null && taperLeft < 20) {
@@ -1077,7 +1096,7 @@ class CanonicalTodayService {
         info: null,
         limitNote: null,
         restNote:
-            'Wochenplanung: ${progressionBinds ? 'Die Steigerungsgrenze von $budget min (höchstens $factorText × dein Wochenschnitt der letzten vier Wochen)' : deloadBinds ? 'Die Entlastungswoche mit $budget min' : 'Das Wochenbudget von $budget min'} '
+            'Wochenplanung: ${progressionBinds ? 'Die Steigerungsgrenze von $budget min (höchstens $factorText × dein Wochenschnitt der letzten vier Wochen)' : deloadBinds ? 'Die Entlastungswoche mit $budget min' : '${_budgetLabel(athleteId)} von $budget min'} '
             'verteilt sich über die Woche; die letzten zwei Tage haben den '
             'Anteil dieser drei Tage schon genutzt. Heute Pause, morgen geht '
             'es weiter.',
@@ -1093,7 +1112,7 @@ class CanonicalTodayService {
         : deloadBudget != null
         ? 'Wochenplanung: ${deload!.reason} In diesen sieben Tagen bleiben '
               'noch $left min.'
-        : 'Wochenplanung: Das Wochenbudget von $budget min lässt in diesen '
+        : 'Wochenplanung: ${_budgetLabel(athleteId)} von $budget min lässt in diesen '
               'sieben Tagen nur noch $left min zu – zu wenig für eine '
               'sinnvolle Einheit.';
     // The streak rest moves onto a fixed rest day of the availability
@@ -2089,6 +2108,33 @@ class CanonicalTodayService {
 
   /// Verfügbarkeit heisst: wie viel Zeit **höchstens** da ist und welche
   /// Modalitäten praktisch in Frage kommen. Nicht: diese Zeit ausfüllen.
+  static const skiAutoMinutes = 120;
+  static const skiAutoDays = 14;
+  final Map<String, Set<XcModality>> _recentSkiMemo = {};
+
+  /// Ski sports recorded in the [skiAutoDays] days before [day] (real
+  /// sessions only).
+  Set<XcModality> _recentSki(String athleteId, CalendarDay day) {
+    final key = '$athleteId|${day.key}|${generation(athleteId)}';
+    return _recentSkiMemo.putIfAbsent(key, () {
+      final today = CalendarDay.ofLocal(DateTime.now());
+      final end = today.isBefore(day) ? today : day;
+      final from = end.addDays(-skiAutoDays);
+      return {
+        for (final s in stateService.storage.loadNormalizedSessions(
+          athleteId,
+          fromUtcUs: DateTime(from.year, from.month, from.day).microsecondsSinceEpoch,
+          toUtcUs: DateTime(end.year, end.month, end.day).microsecondsSinceEpoch - 1,
+          limit: null,
+        ))
+          if ((s.modality == XcModality.skiSkating ||
+                  s.modality == XcModality.skiClassic) &&
+              s.movingTimeSeconds >= 1800)
+            s.modality,
+      };
+    });
+  }
+
   DayAvailability _availabilityOf(
     String athleteId,
     CalendarDay day,
@@ -2118,6 +2164,17 @@ class CanonicalTodayService {
             ? fromProfile
             : const {XcModality.skiSkating, XcModality.skiClassic},
       );
+    }
+    // XC-SKI-AUTO: skied in the last 14 days (snow is there) and a long
+    // window today (≥ 120 min): the ski sports of those sessions are
+    // allowed even when the weekday does not list them – the goal is
+    // cross-country skiing, and settings live per device (the phone planned
+    // bike rides on a snow weekend the Mac planned as ski days, 29.11.2026).
+    // Specificity: the race sport carries the most transfer (Sandbakk &
+    // Holmberg 2017). Personal exclusions below still apply.
+    if ((dayDef?.minutes ?? 0) >= skiAutoMinutes &&
+        !allowed.any(ModalityDoseModel.isSnow)) {
+      allowed.addAll(_recentSki(athleteId, day));
     }
     final exception = dayOverrideOf?.call(athleteId, day);
     // XC-REGEL-2: personal exclusions (e.g. «Mo–Fr no outdoor skiing»)
