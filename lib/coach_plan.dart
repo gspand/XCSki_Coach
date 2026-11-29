@@ -18,6 +18,7 @@ import 'package:xc_coach/presentation/decision_card.dart';
 
 import 'coach_store.dart';
 import 'training_targets.dart';
+import 'unit_kind.dart';
 
 enum PlanDayKind {
   training('Training'),
@@ -47,7 +48,11 @@ class PlanDay {
     this.intense = false,
     this.targets,
     this.description,
+    this.unit,
   });
+
+  /// Platz der Einheit (locker, lang, Schwelle …) für Farbe und Etikett.
+  final UnitKind? unit;
 
   final CalendarDay day;
   final PlanDayKind kind;
@@ -131,6 +136,11 @@ class PlanDay {
       description: kind == PlanDayKind.training || kind == PlanDayKind.race
           ? describeCoachDay(d)
           : null,
+      unit: switch (kind) {
+        PlanDayKind.rest => UnitKind.rest,
+        PlanDayKind.unplanned => null,
+        _ => unitKindOf(d),
+      },
     );
   }
 }
@@ -177,6 +187,9 @@ class CoachPlan {
       store.db.raw.execute(
         'ALTER TABLE $_table ADD COLUMN description_json TEXT',
       );
+    }
+    if (!columns.contains('unit_kind')) {
+      store.db.raw.execute('ALTER TABLE $_table ADD COLUMN unit_kind TEXT');
     }
     _ready = true;
   }
@@ -269,11 +282,12 @@ class CoachPlan {
           // Same session; personal targets and the explanation follow the
           // newest data without counting as a change of the plan.
           store.db.raw.execute(
-            'UPDATE $_table SET targets_json = ?, reason = ?, description_json = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
+            'UPDATE $_table SET targets_json = ?, reason = ?, description_json = ?, unit_kind = ? WHERE athlete_id = ? AND day = ? AND revision = ?',
             [
               next.targets?.encode(),
               next.reason,
               _encode(next.description),
+              next.unit?.name,
               athlete,
               d.day.key,
               old.revision,
@@ -290,8 +304,8 @@ class CoachPlan {
           '''INSERT INTO $_table (athlete_id, day, revision, kind, title, minutes,
                intensity, modality, purpose, reason, phase, fixed, intense,
                computed_for, change_note, created_at_utc_us, targets_json,
-               description_json)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+               description_json, unit_kind)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
           [
             athlete,
             d.day.key,
@@ -311,6 +325,7 @@ class CoachPlan {
             now,
             next.targets?.encode(),
             _encode(next.description),
+            next.unit?.name,
           ],
         );
       }
@@ -359,6 +374,7 @@ class CoachPlan {
       ),
       _ => null,
     },
+    unit: UnitKind.tryParse(r['unit_kind'] as String?),
   );
 
   static String? _encode(WorkoutDescription? d) =>
