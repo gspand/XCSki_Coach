@@ -337,6 +337,7 @@ class CoachStore {
     // budget stays the ceiling.
     weeklyBudgetOf: (athlete) => weeklyVolume(athlete).minutes,
     weeklyBudgetLabelOf: (athlete) => weeklyVolume(athlete).label,
+    ownVolumeOf: (athlete) => ownWeeklyMinutes(athlete) != null,
     dayOverrideOf: (athlete, day) {
       final e = dayException(athlete, day);
       return e == null ? null : (minutes: e.minutes, modalities: e.modalities);

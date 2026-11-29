@@ -195,11 +195,20 @@ class DaySlot {
 }
 
 class WeekComposer {
+  /// Longest hard day: intervals plus a longer easy part around them.
+  static const maxHardSlotMinutes = 120;
+
+  /// XC-UMFANG-4: the athlete set his own weekly volume and switched the
+  /// Steigerungsgrenze off – minutes the easy days cannot carry go to the
+  /// long session and the hard days instead of being dropped.
+  final bool fillWeek;
+
   const WeekComposer({
     this.minEasyMinutes = 45,
     this.minHardGapDays = 3,
     this.maxStreak = 6,
     this.minHardMinutes = 60,
+    this.fillWeek = false,
     this.snowMinimumMinutes = 90,
     this.lowFrequencyDays = 4,
     this.lowVolumeMinutes = 240,
@@ -317,7 +326,14 @@ class WeekComposer {
         );
         runLeft = cap - spent;
       }
-      final slots = _composeWeek(week, p, minutes, intense, restBefore, runLeft);
+      final slots = _composeWeek(
+        week,
+        p,
+        minutes,
+        intense,
+        restBefore,
+        runLeft,
+      );
       for (final s in slots) {
         minutes[s.day] = s.minutes;
         if (s.sport == SlotSport.running) running[s.day] = s.minutes;
@@ -371,7 +387,8 @@ class WeekComposer {
       final m = minutes[d] ?? 0;
       spent += m;
       if (intense.contains(d)) hardDone++;
-      if (p.longMinutes > 0 && m >= math.max(90, (p.longMinutes * .8).round())) {
+      if (p.longMinutes > 0 &&
+          m >= math.max(90, (p.longMinutes * .8).round())) {
         longDone = true;
       }
     }
@@ -409,9 +426,11 @@ class WeekComposer {
     // [maxStreak] Tage, ist der erste freie Tag Ruhetag – bevor die Woche
     // verteilt wird, damit sein Umfang auf die anderen Tage geht.
     var pastStreak = 0;
-    for (var d = first.addDays(-1);
-        (minutes[d] ?? 0) >= 20 && pastStreak < 60;
-        d = d.addDays(-1)) {
+    for (
+      var d = first.addDays(-1);
+      (minutes[d] ?? 0) >= 20 && pastStreak < 60;
+      d = d.addDays(-1)
+    ) {
       pastStreak++;
     }
     if (pastStreak >= maxStreak && !slots.containsKey(first)) {
@@ -561,11 +580,12 @@ class WeekComposer {
     // Ruhetage am besten verteilt (keine drei am Stück, möglichst keine
     // zwei), bei Gleichstand die mit der meisten Zeit.
     if (easy.length > easyDays) {
-      List<ComposerDay> choose(int n) => _bestTrainingDays(easy, n, monday, (d) {
-        if (d.isBefore(first)) return restBefore(d);
-        final slot = slots[d];
-        return slot != null && slot.minutes == 0;
-      }, (d) => slots[d.addDays(1)]);
+      List<ComposerDay> choose(int n) =>
+          _bestTrainingDays(easy, n, monday, (d) {
+            if (d.isBefore(first)) return restBefore(d);
+            final slot = slots[d];
+            return slot != null && slot.minutes == 0;
+          }, (d) => slots[d.addDays(1)]);
       var keep = choose(easyDays);
       // Ein Schneetag kostet mindestens 90 min: passen die gewählten Tage
       // nicht ins Budget, einer weniger.
@@ -619,6 +639,51 @@ class WeekComposer {
       );
     }
 
+    // XC-UMFANG-4 ([fillWeek]): are the easy days full and minutes of the
+    // week still open, the long session takes them up to its time (at most a third of
+    // week), then the hard days up to [maxHardSlotMinutes] – a longer easy
+    // part around the intervals. Before, a budget above the easy days'
+    // time was silently lost (Jan, 29.11.2026: 12 h set, 6:50 planned).
+    var left =
+        (budget - easy.fold<int>(0, (a, d) => a + (slots[d.day]?.minutes ?? 0)))
+            .toInt();
+    if (fillWeek && left >= 15 && !p.taper) {
+      ComposerDay? dayOf(CalendarDay d) =>
+          week.where((w) => w.day == d).firstOrNull;
+      void grow(DaySlot s, int limit) {
+        // Whole quarter hours, never above the day's limit.
+        final m = math.min(limit, s.minutes + left) ~/ 15 * 15;
+        final add = m - s.minutes;
+        if (add < 15) return;
+        slots[s.day] = DaySlot(
+          day: s.day,
+          kind: s.kind,
+          minutes: m,
+          sport: s.sport,
+          reason: s.reason,
+          locked: s.locked,
+        );
+        left -= add;
+      }
+
+      if (longDay != null) {
+        final s = slots[longDay.day]!;
+        grow(
+          s,
+          math.min(
+            longDay.availableMinutes,
+            math.max(90, (p.minutes / 3).round()),
+          ),
+        );
+      }
+      for (final d in chosenHard) {
+        final s = slots[d.day];
+        final day = dayOf(d.day);
+        if (s == null || !s.kind.isHard || day == null || left < 15) continue;
+        grow(s, math.min(day.availableMinutes, maxHardSlotMinutes));
+      }
+    }
+
     var out = [for (final d in week) slots[d.day]!];
     out = _breakStreaks(out, minutes, first);
     out = _breakRestRuns(
@@ -651,9 +716,8 @@ class WeekComposer {
       if (chosen.length == count) {
         final chosenDays = {for (final d in chosen) d.day};
         final easyDays = {for (final d in sorted) d.day};
-        bool rest(CalendarDay d) => easyDays.contains(d)
-            ? !chosenDays.contains(d)
-            : restOutside(d);
+        bool rest(CalendarDay d) =>
+            easyDays.contains(d) ? !chosenDays.contains(d) : restOutside(d);
         // Ruhe-Serien von Sonntag davor bis Sonntag.
         var score = 0.0;
         var run = 0;
@@ -720,7 +784,8 @@ class WeekComposer {
       if (s.kind.isHard) hard++;
     }
     final total = past + out.fold(0, (a, s) => a + s.minutes);
-    if ((training > lowFrequencyDays && total >= lowVolumeMinutes) || hard < 2) {
+    if ((training > lowFrequencyDays && total >= lowVolumeMinutes) ||
+        hard < 2) {
       return out;
     }
     final last = out.lastIndexWhere((s) => s.kind.isHard && !s.locked);
@@ -771,8 +836,11 @@ class WeekComposer {
     for (var guard = 0; guard < 7; guard++) {
       List<CalendarDay>? fixable;
       var run = <CalendarDay>[];
-      for (var d = monday.addDays(-2); !list.last.day.isBefore(d);
-          d = d.addDays(1)) {
+      for (
+        var d = monday.addDays(-2);
+        !list.last.day.isBefore(d);
+        d = d.addDays(1)
+      ) {
         if (rest(d)) {
           run.add(d);
           if (run.length >= 3) {
@@ -833,7 +901,11 @@ class WeekComposer {
     CalendarDay first,
   ) {
     var streak = 0;
-    for (var d = first.addDays(-1); (minutes[d] ?? 0) >= 20; d = d.addDays(-1)) {
+    for (
+      var d = first.addDays(-1);
+      (minutes[d] ?? 0) >= 20;
+      d = d.addDays(-1)
+    ) {
       streak++;
       if (streak > 14) break;
     }
@@ -863,7 +935,10 @@ class WeekComposer {
                 'Anpassung entsteht in der Erholung.',
           );
           streak = k - j;
-          run = [for (final r in run) if (r > j) r];
+          run = [
+            for (final r in run)
+              if (r > j) r,
+          ];
         }
       } else {
         streak = 0;
@@ -962,7 +1037,10 @@ class WeekComposer {
     }
     final target = kind == SlotKind.threshold ? 75 : 65;
     return _round15(
-      math.min(d.availableMinutes, math.max(minHardMinutes, math.min(target, budget))),
+      math.min(
+        d.availableMinutes,
+        math.max(minHardMinutes, math.min(target, budget)),
+      ),
     );
   }
 
@@ -984,7 +1062,10 @@ class WeekComposer {
       return true;
     }).toList();
     if (!runningOk && options.any((s) => s != SlotSport.running)) {
-      options = [for (final s in options) if (s != SlotSport.running) s];
+      options = [
+        for (final s in options)
+          if (s != SlotSport.running) s,
+      ];
     }
     if (options.isEmpty) return d.sports.isEmpty ? null : d.sports.first;
     double score(SlotSport s) {
@@ -1075,10 +1156,7 @@ class WeekComposer {
         if (excess <= 15) break;
         final m = out[d.day]!;
         final snowDay = snowBump && d.snow && m >= snowMinimumMinutes;
-        final floor = math.max(
-          floorOf(d),
-          snowDay ? snowMinimumMinutes : 0,
-        );
+        final floor = math.max(floorOf(d), snowDay ? snowMinimumMinutes : 0);
         final cut = math.min(excess, m - floor) ~/ 15 * 15;
         if (cut > 0) {
           out[d.day] = m - cut;
@@ -1092,10 +1170,8 @@ class WeekComposer {
   /// Kürzeste sinnvolle lockere Einheit an [d]: ein Tag nur mit Schnee
   /// braucht die Schnee-Mindestdauer, sonst ist er nicht trainierbar
   /// (XC-SKI-90).
-  int _floor(ComposerDay d, int minEasy) => math.min(
-    _snowOnly(d) ? snowMinimumMinutes : minEasy,
-    d.availableMinutes,
-  );
+  int _floor(ComposerDay d, int minEasy) =>
+      math.min(_snowOnly(d) ? snowMinimumMinutes : minEasy, d.availableMinutes);
 
   static bool _snowOnly(ComposerDay d) =>
       d.snow && d.sports.every((x) => x == SlotSport.snow);
@@ -1110,5 +1186,6 @@ class WeekComposer {
 
   static int _round15(int m) => m < 30 ? m : (m / 15).round() * 15;
 
-  static int _weekday(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;
+  static int _weekday(CalendarDay d) =>
+      DateTime(d.year, d.month, d.day).weekday;
 }

@@ -15,6 +15,8 @@
 ///   8. Transparente Begründung, Heute-Karte und lückenloser Rückwärts-Trace.
 library;
 
+import 'dart:math' as math;
+
 import '../../domain/training_plan.dart';
 import '../../domain/xc_modality.dart';
 import '../female_athlete/female_athlete_models.dart';
@@ -119,6 +121,26 @@ class DailyDecisionEngine {
 
   /// Die plausible Dosis je Modalität — eine Stelle, benannt und versioniert.
   final ModalityDoseModel doseModel;
+
+  /// The dose ceiling, lifted to the day's target when the athlete switched
+  /// the Steigerungsgrenze off (XC-UMFANG-4) – not under a moderate or
+  /// stronger safety constraint (pain, illness).
+  static int _doseCeiling(
+    int ceiling,
+    DayAvailability availability,
+    List<SafetyConstraint> constraints,
+  ) {
+    final target = availability.targetMinutes;
+    if (!availability.doseFollowsTarget ||
+        target == null ||
+        target <= ceiling ||
+        constraints.any(
+          (c) => c.severity >= SafetyConstraintSeverity.moderate,
+        )) {
+      return ceiling;
+    }
+    return target;
+  }
 
   /// Die plausible Obergrenze dieser Modalität in Minuten.
   ///
@@ -441,7 +463,11 @@ class DailyDecisionEngine {
         availableMinutes: cap != null && cap < effectiveAvailableMinutes
             ? cap
             : effectiveAvailableMinutes,
-        doseCeilingMinutes: dose.ceilingMinutes,
+        doseCeilingMinutes: _doseCeiling(
+          dose.ceilingMinutes,
+          availability,
+          safetyConstraints,
+        ),
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
@@ -607,7 +633,11 @@ class DailyDecisionEngine {
       // unerreichbar zu machen — das ist keine Dosisentscheidung, sondern
       // ein Loch im Angebot. Die Dauertoleranz beschreibt lange Arbeit, nicht
       // die Struktur eines Intervalls.
-      final maxSafe = _ceilingForPrescription(p, state);
+      final maxSafe = _doseCeiling(
+        _ceilingForPrescription(p, state),
+        availability,
+        safetyConstraints,
+      );
       // Bei Intervallen ist ein Teil der Gesamtdauer lockeres Ein- und
       // Ausfahren. Bis zu 15 min davon gelten nicht als belegte Dauerarbeit.
       final isInterval =
@@ -871,10 +901,8 @@ class DailyDecisionEngine {
         state.goal?.modality ?? habitual ?? XcModality.skiSkating;
 
     final race = state.stimulusHistory.entries[StimulusType.raceSpecific];
-    final lastRace = [
-      race?.lastObservedAt,
-      race?.lastPlannedAt,
-    ].nonNulls.fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    final lastRace = [race?.lastObservedAt, race?.lastPlannedAt].nonNulls
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     final racePaceDue =
         lastRace == null || asOf.difference(lastRace).inDays >= 6;
     for (final candidate in candidates.where((c) => !c.isRejected)) {
@@ -961,10 +989,21 @@ class DailyDecisionEngine {
           '${dose.ceilingMinutes} min (${dose.evidence.name}, '
           '${dose.confidence.name}) — ${dose.reason} '
           '[${dose.signals.join(", ")}]';
-      if (dose.ceilingMinutes < effectiveAvailableMinutes &&
-          p.totalDurationMinutes >= dose.ceilingMinutes) {
+      final ceiling = _doseCeiling(
+        dose.ceilingMinutes,
+        availability,
+        safetyConstraints,
+      );
+      if (ceiling < effectiveAvailableMinutes &&
+          p.totalDurationMinutes >= ceiling) {
         matchReasons.add(
           'Dauer an die aktuelle ${p.modality.label}-Exposition angepasst',
+        );
+      } else if (p.totalDurationMinutes > dose.ceilingMinutes) {
+        matchReasons.add(
+          'Länger als deine bisherigen ${p.modality.label}-Einheiten '
+          '(${dose.ceilingMinutes} min), weil du die Steigerungsgrenze '
+          'ausgeschaltet hast. Auf Ermüdung achten',
         );
       }
 
@@ -1026,8 +1065,7 @@ class DailyDecisionEngine {
       // E4. Renntempo in der wettkampfspezifischen Phase (Kandidat nur im
       // Fenster, siehe oben): einmal pro Woche vor der reinen Schwelle,
       // sonst Schwelle und VO₂max wie gewohnt (Trainingspraxis).
-      if (p.intendedStimuli.first == StimulusType.raceSpecific &&
-          racePaceDue) {
+      if (p.intendedStimuli.first == StimulusType.raceSpecific && racePaceDue) {
         score += 12.0;
         matchReasons.add(
           'Noch $daysToRace Tage bis zum Rennen: Renntempo in der Renntechnik üben',
@@ -1227,6 +1265,47 @@ class DailyDecisionEngine {
       if (outcome.reason case final reason?) {
         coachingReason =
             '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} $reason';
+      }
+    }
+
+    // XC-UMFANG-4: the athlete's own weekly volume without Steigerungsgrenze
+    // – the unit fills the day's share of it, not only the longest library
+    // step. Not for tests and device programmes (fixed protocol) and not
+    // under a moderate or stronger safety constraint.
+    final stretchTarget = availability.targetMinutes;
+    if (availability.doseFollowsTarget &&
+        stretchTarget != null &&
+        !prescribed.isAssessmentWorkout &&
+        prescribed.blueprintId == null &&
+        !safetyConstraints.any(
+          (c) => c.severity >= SafetyConstraintSeverity.moderate,
+        )) {
+      final cap = availability.minuteCaps[prescribed.modality];
+      var target = math.min(stretchTarget, effectiveAvailableMinutes);
+      if (cap != null) target = math.min(target, cap);
+      if (target >= prescribed.totalDurationMinutes + 10) {
+        final before = prescribed.totalDurationMinutes;
+        prescribed = PersonalRuleAdjuster(intensityResolver: intensityResolver)
+            .stretchTo(
+              prescribed,
+              target,
+              family: WorkoutFamily.standardFamilies
+                  .where(
+                    (f) =>
+                        f.type == prescribed.family &&
+                        f.modality == prescribed.modality,
+                  )
+                  .firstOrNull,
+              diagnostics: state.diagnostics,
+            );
+        if (prescribed.totalDurationMinutes > before) {
+          backwardTrace['Eigener Wochenumfang'] =
+              '$before -> ${prescribed.totalDurationMinutes} min';
+          coachingReason =
+              '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} '
+              '${prescribed.totalDurationMinutes} statt $before min für '
+              'deinen eigenen Wochenumfang.';
+        }
       }
     }
 

@@ -122,13 +122,31 @@ class PersonalRuleAdjuster {
     );
   }
 
+  /// XC-UMFANG-4: [prescription] stretched to [target] minutes for the
+  /// athlete's own weekly volume – a longer library step, else the rest in
+  /// the easy part.
+  WorkoutPrescription stretchTo(
+    WorkoutPrescription prescription,
+    int target, {
+    WorkoutFamily? family,
+    required DiagnosticsState diagnostics,
+  }) => _reshape(
+    prescription,
+    target,
+    family,
+    diagnostics,
+    <String>[],
+    cause: 'an deinen Wochenumfang',
+  );
+
   WorkoutPrescription _reshape(
     WorkoutPrescription original,
     int target,
     WorkoutFamily? family,
     DiagnosticsState diagnostics,
-    List<String> limitations,
-  ) {
+    List<String> limitations, {
+    String cause = 'durch deine Regel',
+  }) {
     final longer = target > original.totalDurationMinutes;
     var candidate = original;
 
@@ -207,7 +225,7 @@ class PersonalRuleAdjuster {
       workMinutes: work,
       cooldownMinutes: cooldown,
       structureDescription:
-          '${candidate.structureDescription} Angepasst durch deine Regel: '
+          '${candidate.structureDescription} Angepasst $cause: '
           '$total min gesamt ($change).',
       workIntensity: candidate.workIntensity,
       recoveryIntensity: candidate.recoveryIntensity,

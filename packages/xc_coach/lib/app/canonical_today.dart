@@ -176,6 +176,7 @@ class CanonicalTodayService {
     this.recoveryHistoryOf,
     this.weeklyBudgetOf,
     this.weeklyBudgetLabelOf,
+    this.ownVolumeOf,
     this.minuteCapsOf,
     this.modalityChoiceOf,
     this.classicPreferredOf,
@@ -217,6 +218,10 @@ class CanonicalTodayService {
   /// («Das Soll für deine Zielzeit»); null: «Das Wochenbudget».
   final String? Function(String athleteId)? weeklyBudgetLabelOf;
 
+  /// XC-UMFANG-4: whether the athlete set the weekly volume himself
+  /// (Einstellungen › Trainingswoche › Eigener Umfang).
+  final bool Function(String athleteId)? ownVolumeOf;
+
   /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
   final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
 
@@ -231,7 +236,6 @@ class CanonicalTodayService {
   /// Predicted cycle day of [day] for athletes with cycle-aware planning
   /// (natural cycle, tracking on, adaptation not switched off); else null.
   final int? Function(String athleteId, CalendarDay day)? cycleOf;
-
 
   /// XC-ZYKLUS-1: no hard session on the first two days of menstruation.
   String? _cycleBlock(String athleteId, CalendarDay day) {
@@ -336,7 +340,11 @@ class CanonicalTodayService {
     final end = DateTime(today.year, today.month, today.day).toUtc();
     return _adaptationMemo[key] = AdaptationModel.analyse(
       rides: [
-        for (final r in stateService.powerRides(athleteId, from: from, toUtc: end))
+        for (final r in stateService.powerRides(
+          athleteId,
+          from: from,
+          toUtc: end,
+        ))
           EfficiencyRide(day: r.day, watts: r.watts, heartRate: r.heartRate),
       ],
       training: stateService.trainingDays(athleteId, from: from, toUtc: end),
@@ -357,7 +365,8 @@ class CanonicalTodayService {
       today,
       responseLookbackDays,
     );
-    if (history == null) return _responseMemo[key] = TrainingResponseProfile.empty;
+    if (history == null)
+      return _responseMemo[key] = TrainingResponseProfile.empty;
     final from = today.addDays(1 - responseLookbackDays);
     final training = stateService.trainingDays(
       athleteId,
@@ -375,7 +384,9 @@ class CanonicalTodayService {
             intense: t?.intense ?? false,
             known: t != null,
             hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
-            restingHr: i < history.restingHr.length ? history.restingHr[i] : null,
+            restingHr: i < history.restingHr.length
+                ? history.restingHr[i]
+                : null,
           );
         }(),
     ];
@@ -537,15 +548,16 @@ class CanonicalTodayService {
         projected: projected,
       );
       final needs = needEngine.evaluate(state: state);
-      final availability = _availabilityOf(
-        athleteId,
-        day,
-        dayStart.toUtc(),
-      );
+      final availability = _availabilityOf(athleteId, day, dayStart.toUtc());
       // Diagnostik einplanen: Solange die Schwelle der Zieldisziplin
       // unbekannt ist, ein Feldstufentest am ersten harten Schneetag.
       if (!assessmentPlanned && slot.kind.isHard) {
-        final test = _assessmentFor(first.state, first.needs, availability, phase);
+        final test = _assessmentFor(
+          first.state,
+          first.needs,
+          availability,
+          phase,
+        );
         if (test != null && modalityChoiceOf?.call(athleteId, day) == null) {
           assessmentPlanned = true;
           final decision = DailyCoachingDecision(
@@ -763,6 +775,9 @@ class CanonicalTodayService {
           ? progressionFactor
           : null,
       runningFloorMinutes: runningFloorMinutes,
+      fillWeek:
+          (ownVolumeOf?.call(athleteId) ?? false) &&
+          !personalRulesOf(athleteId).volume.autoRampUp,
     );
     final slots = composer.compose(
       days: days,
@@ -821,7 +836,8 @@ class CanonicalTodayService {
       monday,
       minutesSoFar,
     );
-    double meanBefore(CalendarDay start) => _meanWeekBefore(start, minutesSoFar);
+    double meanBefore(CalendarDay start) =>
+        _meanWeekBefore(start, minutesSoFar);
     final limits = [?userBudget, ?cap, ?deload?.minutes];
     // Without budget, Soll and progression limit (switched off) the own
     // availability is the frame.
@@ -876,9 +892,9 @@ class CanonicalTodayService {
     }
     final mid = phases[3];
     final hasRace = phases.contains(CoachPhase.race);
-    final onlyRecovery = phases.every(
-      (p) => p == CoachPhase.recovery || p == CoachPhase.open,
-    ) && phases.contains(CoachPhase.recovery);
+    final onlyRecovery =
+        phases.every((p) => p == CoachPhase.recovery || p == CoachPhase.open) &&
+        phases.contains(CoachPhase.recovery);
     final List<SlotKind> hard;
     final String label;
     var longShare = .3;
@@ -949,7 +965,10 @@ class CanonicalTodayService {
     final userBudget = weeklyBudgetOf?.call(athleteId);
     final chronic = _meanWeekBefore(monday, minutesSoFar);
     final cap = rules.volume.autoRampUp
-        ? math.max(progressionFloorMinutes, (progressionFactor * chronic).round())
+        ? math.max(
+            progressionFloorMinutes,
+            (progressionFactor * chronic).round(),
+          )
         : null;
     final deload = rules.volume.deloadWeeks
         ? DeloadWeek.of(
@@ -996,7 +1015,8 @@ class CanonicalTodayService {
         final d = monday.addDays(k);
         available =
             available! +
-            (dayOverrideOf?.call(athleteId, d)?.minutes ?? weekly.on(d).minutes);
+            (dayOverrideOf?.call(athleteId, d)?.minutes ??
+                weekly.on(d).minutes);
       }
     }
     final rules = personalRulesOf(athleteId);
@@ -1150,36 +1170,35 @@ class CanonicalTodayService {
       _ => null,
     };
     final rules = _rulesOn(athleteId, day);
-    DailyCoachingDecision decide(DayAvailability a, {bool slotted = true}) =>
-        engine.decide(
-          state: state,
-          needResult: needs,
-          availability: a,
-          personalRules: rules,
-          userOverride:
-              override ??
-              UserOverrideContext(
-                preferredModality: modality,
-                focusNeed: focus,
-              ),
-          femaleContext: femaleContext,
-          plannedWorkout: planned,
-          objectiveRecovery: recovery,
-          intensityBlockReason:
-              intensityBlock ??
-              (hard ? null : 'Wochenplanung: lockerer Tag im Wochenplan.'),
-          longBlockReason: slot.kind == SlotKind.long
-              ? null
-              : 'Wochenplanung: Die lange Einheit liegt an einem anderen Tag der Woche.',
-          repeatBlockedKinds: _repeatBlocked(before),
-          repeatBlockReason:
-              'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
-          slotFamilies: slotted && planned == null && override == null
-              ? slotFamilies(slot.kind)
-              : null,
-          slotWantsHard: hard && intensityBlock == null,
-          slotReason: 'Wochenplanung: ${slot.reason}',
-        );
+    DailyCoachingDecision decide(
+      DayAvailability a, {
+      bool slotted = true,
+    }) => engine.decide(
+      state: state,
+      needResult: needs,
+      availability: a,
+      personalRules: rules,
+      userOverride:
+          override ??
+          UserOverrideContext(preferredModality: modality, focusNeed: focus),
+      femaleContext: femaleContext,
+      plannedWorkout: planned,
+      objectiveRecovery: recovery,
+      intensityBlockReason:
+          intensityBlock ??
+          (hard ? null : 'Wochenplanung: lockerer Tag im Wochenplan.'),
+      longBlockReason: slot.kind == SlotKind.long
+          ? null
+          : 'Wochenplanung: Die lange Einheit liegt an einem anderen Tag der Woche.',
+      repeatBlockedKinds: _repeatBlocked(before),
+      repeatBlockReason:
+          'Wochenplanung: Dieselbe Einheitsart höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.',
+      slotFamilies: slotted && planned == null && override == null
+          ? slotFamilies(slot.kind)
+          : null,
+      slotWantsHard: hard && intensityBlock == null,
+      slotReason: 'Wochenplanung: ${slot.reason}',
+    );
     // A snow day is skied in the chosen technique whenever that fits dose
     // and recovery (XC-WOCHE-4/8); a roller-ski day on roller skis.
     if (modality != null &&
@@ -1249,7 +1268,9 @@ class CanonicalTodayService {
   ) {
     var sum = 0;
     for (final e in realBefore.entries) {
-      if (!e.key.isBefore(from) && e.key.isBefore(to) && e.key.isBefore(today)) {
+      if (!e.key.isBefore(from) &&
+          e.key.isBefore(to) &&
+          e.key.isBefore(today)) {
         sum += e.value;
       }
     }
@@ -1387,16 +1408,12 @@ class CanonicalTodayService {
           real: realIntense,
           response: response,
         ) ??
-        _learnedLongBlock(
-          response,
-          day,
-          {
-            for (final d in before)
-              if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
-            for (final e in realMinutes.entries)
-              if (e.value >= TrainingResponseModel.longMinutes) e.key,
-          },
-        );
+        _learnedLongBlock(response, day, {
+          for (final d in before)
+            if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
+          for (final e in realMinutes.entries)
+            if (e.value >= TrainingResponseModel.longMinutes) e.key,
+        });
   }
 
   /// XC-REAKTION-1: Belasten lange Tage den Athleten nachweislich bis zum
@@ -1581,8 +1598,7 @@ class CanonicalTodayService {
     }
     if (!availability.hasSnow ||
         !availability.isModalityFeasible(modality) ||
-        availability.availableMinutes <
-            ModalityDoseModel.snowMinimumMinutes) {
+        availability.availableMinutes < ModalityDoseModel.snowMinimumMinutes) {
       return null;
     }
     return fieldStepTest(modality);
@@ -1657,7 +1673,11 @@ class CanonicalTodayService {
           from.day,
         ).microsecondsSinceEpoch,
         toUtcUs:
-            DateTime(today.year, today.month, today.day).microsecondsSinceEpoch -
+            DateTime(
+              today.year,
+              today.month,
+              today.day,
+            ).microsecondsSinceEpoch -
             1,
         limit: null,
       ),
@@ -1673,7 +1693,12 @@ class CanonicalTodayService {
 
   /// Umfangsstand für die Anzeige: Wochenschnitt der letzten 28 Tage und die
   /// daraus folgende Grenze für die nächsten sieben Tage.
-  ({int chronicWeeklyMinutes, int? capMinutes, int? budgetMinutes, bool historyKnown})
+  ({
+    int chronicWeeklyMinutes,
+    int? capMinutes,
+    int? budgetMinutes,
+    bool historyKnown,
+  })
   volumeStatus(String athleteId, {DateTime? now}) {
     final moment = now ?? DateTime.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
@@ -1821,9 +1846,8 @@ class CanonicalTodayService {
         ) ??
         _cycleBlock(athleteId, day);
     final override = storage?.latestUserOverride(athleteId, onDay: moment);
-    final restNote = planned == null &&
-            override == null &&
-            slot.kind == SlotKind.rest
+    final restNote =
+        planned == null && override == null && slot.kind == SlotKind.rest
         ? 'Wochenplanung: ${slot.reason}'
         : null;
     // A rest slot the athlete overrides (own wish) is planned as easy.
@@ -1925,8 +1949,13 @@ class CanonicalTodayService {
       return {
         for (final s in stateService.storage.loadNormalizedSessions(
           athleteId,
-          fromUtcUs: DateTime(from.year, from.month, from.day).microsecondsSinceEpoch,
-          toUtcUs: DateTime(end.year, end.month, end.day).microsecondsSinceEpoch - 1,
+          fromUtcUs: DateTime(
+            from.year,
+            from.month,
+            from.day,
+          ).microsecondsSinceEpoch,
+          toUtcUs:
+              DateTime(end.year, end.month, end.day).microsecondsSinceEpoch - 1,
           limit: null,
         ))
           if ((s.modality == XcModality.skiSkating ||
@@ -2087,6 +2116,9 @@ class CanonicalTodayService {
       hasSnow: hasSnow,
       hasErcolina: hasErcolina,
       hasRollerSki: allowed.any((m) => m.isRollerSkiing),
+      doseFollowsTarget:
+          (ownVolumeOf?.call(athleteId) ?? false) &&
+          !personalRulesOf(athleteId).volume.autoRampUp,
     );
   }
 
