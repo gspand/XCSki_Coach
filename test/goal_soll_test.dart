@@ -95,6 +95,7 @@ void main() {
     goal(null);
     expect(s.goalWeeklyMinutes(athlete), isNull);
     expect(budget(), 600);
+    expect(s.weeklyVolume(athlete).label, isNull);
   });
 
   test('ambitious target: the volume the forecast needs, below the budget', () {
@@ -121,6 +122,10 @@ void main() {
     goal(3600);
     expect(s.goalWeeklyMinutes(athlete), isNull);
     expect(budget(), 600);
+    expect(
+      s.weeklyVolume(athlete).label,
+      contains('Zielzeit derzeit außer Reichweite'),
+    );
   });
 
   test('the Ist is moving time: a watch left running does not count', () {
