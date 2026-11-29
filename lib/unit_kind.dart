@@ -41,7 +41,7 @@ const longUnitMinutes = 120;
 
 /// Der Platz eines Plantags aus dem, was der Coach verschrieben hat.
 UnitKind? unitKindOf(CoachDay d) {
-  if (d.phase == CoachPhase.race && d.special != null) return UnitKind.race;
+  if (d.isRace) return UnitKind.race;
   final p = d.prescription;
   if (p != null) return unitKindOfPrescription(p);
   if (d.minutes == 0) return UnitKind.rest;

@@ -92,7 +92,7 @@ class PlanDay {
             d.special == null &&
             p == null &&
             d.decision?.actionType == CoachingActionType.restDay);
-    final kind = d.phase == CoachPhase.race && d.special != null
+    final kind = d.isRace
         ? PlanDayKind.race
         : rest
         ? PlanDayKind.rest

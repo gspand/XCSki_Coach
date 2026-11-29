@@ -17,7 +17,11 @@ class XcSidebar extends StatelessWidget {
     this.race,
     this.tools = const [],
     this.compact = false,
+    this.onSettings,
   });
+
+  /// Opens the settings page; shown as the last navigation entry.
+  final VoidCallback? onSettings;
 
   /// (label, icon) of the main areas.
   final List<(String, IconData)> items;
@@ -99,6 +103,17 @@ class XcSidebar extends StatelessWidget {
                     compact: compact,
                     onTap: () => onSelect(i),
                   ),
+                if (onSettings != null) ...[
+                  const SizedBox(height: Gap.m),
+                  _NavItem(
+                    key: const ValueKey('sidebar-settings'),
+                    label: 'Einstellungen',
+                    icon: Icons.settings_outlined,
+                    active: false,
+                    compact: compact,
+                    onTap: onSettings!,
+                  ),
+                ],
                 const Spacer(),
                 if (race case (final raceName, final days, final date))
                   _RaceCard(
@@ -347,6 +362,7 @@ class _ProfileSwitch extends StatelessWidget {
 
 class _NavItem extends StatefulWidget {
   const _NavItem({
+    super.key,
     required this.label,
     required this.icon,
     required this.active,
@@ -415,13 +431,19 @@ class _NavItemState extends State<_NavItem> {
                   Icon(widget.icon, size: 21, color: active ? c.action : fg),
                   if (!widget.compact) ...[
                     const SizedBox(width: 12),
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 14.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        letterSpacing: -.1,
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 14.5,
+                          fontWeight: active
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          letterSpacing: -.1,
+                        ),
                       ),
                     ),
                   ],

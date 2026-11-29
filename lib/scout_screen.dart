@@ -56,7 +56,7 @@ class _ScoutScreenState extends State<ScoutScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text('Laktat · ${widget.athlete.name}'),
+        title: Text('Einzelproben · ${widget.athlete.name}'),
         actions: [
           if (all.isNotEmpty &&
               {
@@ -83,7 +83,12 @@ class _ScoutScreenState extends State<ScoutScreen> {
             const ListTile(
               title: Text('Noch keine Einzelprobe'),
               subtitle: Text(
-                'Trage die Anzeige des Messgeräts zum Zeitpunkt der Blutprobe ein.',
+                'Eine einzelne Laktatmessung in einer lockeren Einheit prüft, '
+                'ob locker wirklich locker ist: nach mindestens 20 Minuten '
+                'gleichmäßigem Tempo einen Tropfen Blut messen und den Wert '
+                'mit Uhrzeit hier eintragen. Liegt er über deiner ersten '
+                'Schwelle (LT1), senkt der Coach Puls- und Wattvorgaben für '
+                'lockere Einheiten. Kein Laktattest nötig.',
               ),
             ),
           for (final r in latest.values)

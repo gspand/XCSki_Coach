@@ -617,6 +617,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           body: LalaArea(
             controller: controller,
             activityImport: garminFitImport(context: context),
+            showAthleteSelector: false,
           ),
         ),
         refresh: true,
@@ -1113,7 +1114,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                               .inDays,
                           '${raceDay.day}.${raceDay.month}.${raceDay.year}',
                         ),
-                  tools: [...tools, settingsButton],
+                  tools: tools,
+                  onSettings: openSettings,
                 ),
                 Expanded(child: page),
               ],

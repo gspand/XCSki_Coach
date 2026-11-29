@@ -43,7 +43,8 @@ import '../intelligence/personal_rules/weekly_volume_plan.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
-import '../intelligence/planning/planning_models.dart' show TrainingModality;
+import '../intelligence/planning/planning_models.dart'
+    show GoalKind, GoalPriority, TrainingGoal, TrainingModality;
 import '../intelligence/planning/week_composer.dart';
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
@@ -419,10 +420,28 @@ class CanonicalTodayService {
     // A test prescribed for today counts: no second one in the horizon.
     var assessmentPlanned =
         first.decision.actionType == CoachingActionType.diagnosticSession;
+    final sides = sideRaces(athleteId, raceDay);
     for (var i = 0; i < days; i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
       final goal = first.state.goal;
+      final side = sides[day];
+      if (side != null &&
+          side.role != SideRaceRole.recovery &&
+          phase != CoachPhase.race &&
+          !(i == 0 && doneToday >= trainedTodayMinutes)) {
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: side.title,
+            specialMinutes: side.minutes,
+            note: side.note,
+            race: side.role == SideRaceRole.race,
+          ),
+        );
+        continue;
+      }
       if (phase == CoachPhase.race) {
         final seconds = goal?.targetDurationSeconds;
         result.add(
@@ -576,6 +595,31 @@ class CanonicalTodayService {
     return week;
   }
 
+  /// XC-RENNEN-2 · Weitere Rennen (alle Rennziele außer dem Hauptziel
+  /// [mainRace]) mit ihren Tagen davor und danach.
+  Map<CalendarDay, SideRaceDay> sideRaces(
+    String athleteId,
+    CalendarDay? mainRace,
+  ) {
+    final races = [
+      for (final g in goalRepository.goalsOf(athleteId))
+        if (g.kind == GoalKind.race && g.day != null && g.day != mainRace) g,
+    ];
+    final out = <CalendarDay, SideRaceDay>{
+      for (final g in races) g.day!: SideRaceDay(g, SideRaceRole.race),
+    };
+    bool free(CalendarDay d) =>
+        !out.containsKey(d) &&
+        (mainRace == null || d.daysUntil(mainRace).abs() > 1 && d != mainRace);
+    for (final g in races) {
+      if (g.priority == GoalPriority.c) continue;
+      final before = g.day!.addDays(-1), after = g.day!.addDays(1);
+      if (free(before)) out[before] = SideRaceDay(g, SideRaceRole.activation);
+      if (free(after)) out[after] = SideRaceDay(g, SideRaceRole.recovery);
+    }
+    return out;
+  }
+
   final Map<String, List<DaySlot>> _slotMemo = {};
 
   /// Shortest session a chosen day is planned with (XC-WAHL-1).
@@ -613,6 +657,7 @@ class CanonicalTodayService {
     final availability = goalRepository.availabilityOf(athleteId);
     final days = <ComposerDay>[];
     final lockedSpecial = <CalendarDay, int>{};
+    final sides = sideRaces(athleteId, raceDay);
     for (var i = 0; i < planHorizonDays; i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
@@ -645,6 +690,16 @@ class CanonicalTodayService {
           intense: realIntense.containsKey(today),
           reason: 'Heute bereits trainiert',
         );
+      } else if (sides[day] case final side?) {
+        // XC-RENNEN-2: weitere Rennen stehen fest wie das Hauptziel.
+        locked = LockedDay(
+          minutes: side.role == SideRaceRole.recovery
+              ? math.min(side.minutes, a.availableMinutes)
+              : side.minutes,
+          intense: side.role == SideRaceRole.race,
+          reason: side.reason,
+        );
+        lockedSpecial[day] = locked.minutes;
       } else if (fixed != null) {
         locked = LockedDay(
           minutes: fixed.durationSeconds ~/ 60,
@@ -2178,6 +2233,78 @@ enum CoachPhase {
 }
 
 /// Ein Tag im Wochenplan des Coaches.
+/// XC-RENNEN-2 · Was ein weiteres Rennen (B, C) an einem Tag bedeutet.
+enum SideRaceRole { race, activation, recovery }
+
+/// Ein Tag rund um ein weiteres Rennen.
+///
+/// B-Rennen (und spätere A-Rennen): Mini-Taper – am Vortag nur Aktivierung,
+/// am Tag danach höchstens 45 min locker; der Wochenumfang bleibt. Umfang
+/// kurz senken, Intensität halten wie im Taper (Bosquet et al. 2007);
+/// die Kürze von zwei Tagen ist Trainingspraxis. C-Rennen: aus dem
+/// Training heraus, ohne Taper (Trainingspraxis). Jedes Rennen ist die
+/// harte Einheit seines Tages und zählt zu den harten Reizen der Woche;
+/// der Wochenplaner hält den Abstand zu weiteren harten Tagen.
+class SideRaceDay {
+  const SideRaceDay(this.goal, this.role);
+
+  final TrainingGoal goal;
+  final SideRaceRole role;
+
+  bool get _minor => goal.priority == GoalPriority.c;
+  String get _letter => goal.priority.name.toUpperCase();
+
+  /// Renndauer: Zielzeit, sonst aus der Strecke (≈ 3,5 min/km), sonst 90 min.
+  int get raceMinutes {
+    final seconds = goal.targetSeconds;
+    if (seconds != null) return (seconds / 60).round();
+    final km = goal.distanceKm;
+    if (km != null) return (km * 3.5).round().clamp(20, 300);
+    return 90;
+  }
+
+  int get minutes => switch (role) {
+    SideRaceRole.race => raceMinutes,
+    SideRaceRole.activation => 25,
+    SideRaceRole.recovery => CanonicalTodayService.recoveryMinutes,
+  };
+
+  String get title => switch (role) {
+    SideRaceRole.race => 'Rennen ($_letter): ${goal.name}',
+    SideRaceRole.activation => 'Aktivierung vor dem Rennen',
+    SideRaceRole.recovery => 'Regeneration nach dem Rennen',
+  };
+
+  /// Kurzer Grund für den Wochenplan.
+  String get reason => switch (role) {
+    SideRaceRole.race => '$_letter-Rennen ${goal.name}',
+    SideRaceRole.activation => 'Aktivierung vor dem $_letter-Rennen',
+    SideRaceRole.recovery =>
+      'Regeneration nach dem $_letter-Rennen: höchstens '
+          '${CanonicalTodayService.recoveryMinutes} min locker.',
+  };
+
+  String get note => switch (role) {
+    SideRaceRole.race when _minor =>
+      'C-Rennen: aus dem Training heraus, ohne Taper. Es ist die harte '
+          'Einheit dieser Tage; davor und danach bleibt es locker. '
+          'Gleichmäßig anlaufen, die ersten 15 Minuten bewusst kontrolliert '
+          '(Trainingspraxis).',
+    SideRaceRole.race =>
+      '$_letter-Rennen: voll laufen, es zählt als harte Einheit der Woche. '
+          'Davor ein Aktivierungstag, danach ein lockerer Tag – Umfang kurz '
+          'senken, Intensität halten wie im Taper (Bosquet et al. 2007; die '
+          'Länge ist Trainingspraxis). Das Hauptziel bleibt der Rahmen der '
+          'Saison.',
+    SideRaceRole.activation =>
+      '25 min locker mit 3 × 1 min im Renntempo, dazwischen 2 min locker. '
+          'Material und Wachs prüfen.',
+    SideRaceRole.recovery =>
+      'Locker bewegen, höchstens '
+          '${CanonicalTodayService.recoveryMinutes} min, kein intensiver Reiz.',
+  };
+}
+
 class CoachDay {
   const CoachDay({
     required this.day,
@@ -2192,7 +2319,14 @@ class CoachDay {
     this.doneIntense = false,
     this.doneIntensitySources = const {},
     this.slot,
+    this.race = false,
   });
+
+  /// XC-RENNEN-2: ein weiteres Rennen (B, C) an diesem Tag.
+  final bool race;
+
+  /// Renntag: Hauptziel oder weiteres Rennen.
+  bool get isRace => race || phase == CoachPhase.race && special != null;
 
   /// XC-PLAN-2: der Platz des Tages im Wochenplan (Ruhe, locker, lang,
   /// Schwelle, VO₂max), aus dem die Einheit gewählt wurde.

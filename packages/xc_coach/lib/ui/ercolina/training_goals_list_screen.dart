@@ -142,8 +142,9 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                     const SizedBox(height: GiuliaTokens.spacingXs),
                     Text(
                       'Der Plan baut auf dein Hauptziel (A) hin auf: Grundlage, '
-                      'spezifische Wochen, Taper. Weitere Rennen (B, C) bleiben '
-                      'im Kalender; plane am Renntag eine eigene Einheit ein.',
+                      'spezifische Wochen, Taper. Weitere Rennen plant er als '
+                      'harte Einheit ein – B mit Aktivierung davor und lockerem '
+                      'Tag danach, C aus dem Training heraus.',
                       style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
                   ],
