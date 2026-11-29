@@ -9,6 +9,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -201,11 +202,15 @@ void main() {
     );
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 14);
-    // Day 0 is today's decision (made before the week is known); every
-    // window that starts with a planned day respects the budget.
-    for (var i = 1; i + 7 <= week.length; i++) {
-      final sum = week.skip(i).take(7).fold(0, (a, d) => a + d.minutes);
-      expect(sum, lessThanOrEqualTo(150), reason: 'window $i');
+    // XC-PLAN-2: the budget holds per calendar week (Monday to Sunday),
+    // 15 min tolerance for the shortest session; a week the horizon cuts
+    // off carries its share.
+    final byWeek = <CalendarDay, int>{};
+    for (final d in week) {
+      byWeek[d.day.weekStart] = (byWeek[d.day.weekStart] ?? 0) + d.minutes;
+    }
+    for (final e in byWeek.entries) {
+      expect(e.value, lessThanOrEqualTo(150 + 15), reason: e.key.key);
     }
     expect(week.where((d) => d.reason.contains('Wochenbudget')), isNotEmpty);
   });
@@ -1140,14 +1145,17 @@ void main() {
     // Toleranz für die kürzeste Einheit); das Wachstum über Wochen prüft
     // der geschlossene Kreislauf (test/audit).
     expect(sevenDays(week, 0), lessThanOrEqualTo(228 + 15));
-    // Die Grenze verteilt sich über die Zieldauer der Tage (XC-UMFANG-1):
-    // lockere Einheiten werden kürzer, statt dass Ruhetage entstehen.
-    expect(sevenDays(week, 0), greaterThan(150));
+    // XC-PLAN-2: die Grenze trägt wenige sinnvolle Einheiten statt vieler
+    // Mini-Einheiten – kein lockerer Platz unter 45 min (die Dosis der
+    // Einheit selbst darf kürzer sein: 25-min-Läufe belegen noch keine
+    // 45 min, XC-DOSIS).
+    expect(sevenDays(week, 0), greaterThan(150), reason: [for (final d in week) "${d.day.key} ${d.slot} ${d.minutes}"].join("\n"));
     expect(
-      week.where((d) => d.prescription != null && !d.isIntense).every(
-        (d) => d.minutes <= 45,
-      ),
+      week
+          .where((d) => d.slot?.kind == SlotKind.easy && !d.slot!.locked)
+          .every((d) => d.slot!.minutes >= 45),
       isTrue,
+      reason: [for (final d in week) '${d.day.key} ${d.minutes}'].join(' '),
     );
     // Heute gilt dieselbe Regel wie für jeden geplanten Tag: nach 28 Tagen
     // am Stück ist heute Ruhetag (vorher nur im Ausblick).
@@ -1281,11 +1289,14 @@ void main() {
     );
     s.today.invalidate(_jan);
     final after = s.today.week(_jan, now: now, days: 7);
-    final plannedAhead = planned.skip(1).fold(0, (a, d) => a + d.minutes);
-    final ahead = after.skip(1).fold(0, (a, d) => a + d.minutes);
-    // The real 180 minutes count, not the planned session of today.
-    expect(180 + ahead, lessThanOrEqualTo(300));
-    expect(ahead, lessThan(plannedAhead));
+    // XC-PLAN-2: the budget holds per calendar week (Thursday to Sunday
+    // here); the real 180 minutes count, not the planned session of today.
+    int restOfWeek(List<CoachDay> w) => w
+        .skip(1)
+        .where((d) => d.day.weekStart == today.weekStart)
+        .fold(0, (a, d) => a + d.minutes);
+    expect(180 + restOfWeek(after), lessThanOrEqualTo(300 + 15));
+    expect(restOfWeek(after), lessThanOrEqualTo(restOfWeek(planned)));
   });
 }
 

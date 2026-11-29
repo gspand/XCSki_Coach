@@ -155,7 +155,7 @@ void main() {
     expect(
       skiDay.prescription?.modality.isSkiing ?? false,
       isTrue,
-      reason: '${skiDay.title} ${skiDay.note}',
+      reason: '${skiDay.title} ${skiDay.note}\n${[for (final d in week) '${d.day.key} ${d.slot} ${d.minutes} ${d.reason}'].join('\n')}',
     );
     expect(skiDay.prescription!.totalDurationMinutes, greaterThanOrEqualTo(90));
 

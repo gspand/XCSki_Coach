@@ -144,9 +144,11 @@ void main() {
       final a1 = _observe(s, a, now);
       final b1 = _observe(s, b, now);
 
-      // Eigener Plan: heute als trainiert, Folgewoche durch das Budget kürzer.
+      // Eigener Plan: heute als trainiert; der Rest der Kalenderwoche
+      // (Sonntag) bekommt nur, was vom Wochenbudget bleibt (XC-PLAN-2:
+      // Budget je Kalenderwoche, ohne Historie 150 min).
       expect(a1.week.first.doneMinutes, 90);
-      expect(_minutes(a1.week, 1, 6), lessThan(_minutes(a0.week, 1, 6)));
+      expect(90 + _minutes(a1.week, 1, 1), lessThanOrEqualTo(150 + 15));
       expect(
         a1.week.sublist(1, 7).any((d) => d.reason.contains('Wochenbudget')),
         isTrue,

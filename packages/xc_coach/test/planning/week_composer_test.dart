@@ -1,0 +1,164 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
+
+/// Jan's real availability (29.11.2026): Mo 60, Tu 60, We 45, Th fixed
+/// rest, Fr 120, Sa/Su 240 with snow; Ercolina, bike, running every day.
+List<ComposerDay> janWeek(CalendarDay monday, {bool snow = true, int weeks = 1}) => [
+  for (var k = 0; k < 7 * weeks; k++)
+    () {
+      final d = monday.addDays(k);
+      final wd = k % 7 + 1;
+      final minutes = const [60, 60, 45, 60, 120, 240, 240][wd - 1];
+      return ComposerDay(
+        day: d,
+        availableMinutes: minutes,
+        fixedRest: wd == 4,
+        sports: {
+          SlotSport.ercolina,
+          SlotSport.running,
+          SlotSport.cycling,
+          if (wd >= 6 && snow) SlotSport.snow,
+        },
+      );
+    }(),
+];
+
+String show(List<DaySlot> w) => w
+    .map((s) => '${s.kind.name[0]}${s.minutes}${s.sport?.name[0] ?? ''}')
+    .join(' ');
+
+void main() {
+  final monday = CalendarDay(2026, 11, 30);
+  const composer = WeekComposer();
+
+  test("Jan's week at 375 min: key sessions first, no mini sessions", () {
+    final w = composer.compose(
+      days: janWeek(monday),
+      prescriptionOf: (_, _) => const WeekPrescription(
+        minutes: 375,
+        hard: [SlotKind.threshold, SlotKind.threshold],
+        longMinutes: 150,
+      ),
+    );
+    expect(w.where((s) => s.kind.isHard).length, 2);
+    expect(w.where((s) => s.kind == SlotKind.long).single.sport, SlotSport.snow);
+    for (final s in w.where((s) => s.kind == SlotKind.easy)) {
+      expect(s.minutes, greaterThanOrEqualTo(45), reason: show(w));
+    }
+    final total = w.fold(0, (a, s) => a + s.minutes);
+    expect(total, inInclusiveRange(330, 400), reason: show(w));
+  });
+
+  test("Jan's week at 600 min", () {
+    final w = composer.compose(
+      days: janWeek(monday, weeks: 2),
+      prescriptionOf: (_, _) => const WeekPrescription(
+        minutes: 600,
+        hard: [SlotKind.threshold, SlotKind.vo2max],
+        longMinutes: 180,
+      ),
+    );
+    expect(show(w), 'e60e t60r e45r r0 e120c v90s l180s e60e t60r e45r r0 e120c v90s l180s');
+    for (var k = 0; k < 14; k += 7) {
+      final week = w.sublist(k, k + 7);
+      // Two hard days at least three days apart, the long one on snow.
+      final hard = [for (var i = 0; i < 7; i++) if (week[i].kind.isHard) i];
+      expect(hard, hasLength(2));
+      expect(hard[1] - hard[0], greaterThanOrEqualTo(3));
+      expect(week.last.kind, SlotKind.long);
+      expect(week.last.sport, SlotSport.snow);
+      // The fixed rest day stays the only one; the budget holds.
+      expect(week.where((s) => s.kind == SlotKind.rest), hasLength(1));
+      // 555 min: Mo–Fr are full, Saturday is the hard day, Sunday the long one.
+      expect(week.fold(0, (a, s) => a + s.minutes), inInclusiveRange(540, 615));
+    }
+  });
+
+  test('low volume 200 min, no snow', () {
+    final w = composer.compose(
+      days: janWeek(monday, snow: false),
+      prescriptionOf: (_, _) => const WeekPrescription(
+        minutes: 200,
+        hard: [SlotKind.threshold, SlotKind.vo2max],
+        longMinutes: 90,
+      ),
+    );
+    // XC-WOCHE-9: under 240 min one hard day and no separate long one.
+    expect(w.where((s) => s.kind.isHard), hasLength(1));
+    expect(w.where((s) => s.kind == SlotKind.long), isEmpty);
+    expect(w.where((s) => s.kind == SlotKind.easy).every((s) => s.minutes >= 45), isTrue);
+    expect(w.fold(0, (a, s) => a + s.minutes), inInclusiveRange(185, 215));
+  });
+
+  test('beginner 150 min, 60/120 availability', () {
+    final w = composer.compose(
+      days: [
+        for (var k = 0; k < 14; k++)
+          ComposerDay(
+            day: monday.addDays(k),
+            availableMinutes: k % 7 >= 5 ? 120 : 60,
+            sports: {SlotSport.running, SlotSport.cycling, if (k % 7 >= 5) SlotSport.snow},
+          ),
+      ],
+      prescriptionOf: (_, _) => const WeekPrescription(
+        minutes: 150,
+        hard: [SlotKind.threshold, SlotKind.vo2max],
+        longMinutes: 90,
+      ),
+    );
+    // No three rest days in a row, every week holds its budget.
+    var run = 0, longest = 0;
+    for (final s in w) {
+      run = s.minutes == 0 ? run + 1 : 0;
+      if (run > longest) longest = run;
+    }
+    expect(longest, lessThanOrEqualTo(2), reason: show(w));
+    for (var k = 0; k < 14; k += 7) {
+      expect(
+        w.sublist(k, k + 7).fold(0, (a, s) => a + s.minutes),
+        inInclusiveRange(135, 165),
+      );
+    }
+  });
+
+  test('running grows like a running programme (XC-UMFANG-LAUF)', () {
+    const capped = WeekComposer(runningFactor: 1.3);
+    final w = capped.compose(
+      days: [
+        for (var k = 0; k < 7; k++)
+          ComposerDay(
+            day: monday.addDays(k),
+            availableMinutes: 75,
+            sports: const {SlotSport.running, SlotSport.cycling},
+          ),
+      ],
+      prescriptionOf: (_, _) => const WeekPrescription(minutes: 400),
+    );
+    final running = w
+        .where((s) => s.sport == SlotSport.running)
+        .fold(0, (a, s) => a + s.minutes);
+    // No running history: at most the 90-minute floor (+15).
+    expect(running, lessThanOrEqualTo(105), reason: show(w));
+  });
+
+  test('a streak from the real days ends with a rest day today', () {
+    final w = composer.compose(
+      days: janWeek(monday),
+      past: [
+        for (var k = 1; k <= 10; k++) PastDay(monday.addDays(-k), 40),
+      ],
+      prescriptionOf: (_, _) => const WeekPrescription(minutes: 375),
+    );
+    expect(w.first.kind, SlotKind.rest);
+    expect(w.first.reason, contains('sechs Trainingstagen'));
+  });
+
+  test('a week cut off by the horizon carries only its share', () {
+    final w = composer.compose(
+      days: janWeek(monday).take(3).toList(),
+      prescriptionOf: (_, _) => const WeekPrescription(minutes: 600),
+    );
+    expect(w.fold(0, (a, s) => a + s.minutes), lessThanOrEqualTo(600 * 3 ~/ 7 + 15));
+  });
+}

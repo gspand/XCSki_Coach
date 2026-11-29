@@ -92,21 +92,22 @@ class SimResult {
 
   /// XC-WOCHE-9: intense days whose seven-day window (the six days before
   /// and the day) has at most five training days but another intense day.
-  List<CalendarDay> get lowFrequencyViolations => [
-    // From day 7: before, the window reaches into the history.
-    for (var i = 6; i < days.length; i++)
-      if (days[i].intense &&
-          [
-                for (var k = math.max(0, i - 6); k <= i; k++)
-                  if (days[k].minutes >= 20) k,
-              ].length <=
-              5 &&
-          [
-            for (var k = math.max(0, i - 6); k < i; k++)
-              if (days[k].intense) k,
-          ].isNotEmpty)
-        days[i].day,
-  ];
+  /// XC-WOCHE-9: calendar weeks with at most four training days or under
+  /// 240 min that still hold two hard days (full weeks only).
+  List<CalendarDay> get lowFrequencyViolations {
+    final byWeek = <CalendarDay, List<SimDay>>{};
+    for (final d in days) {
+      (byWeek[d.day.weekStart] ??= []).add(d);
+    }
+    return [
+      for (final e in byWeek.entries)
+        if (e.value.length == 7 &&
+            e.value.where((d) => d.intense).length > 1 &&
+            (e.value.where((d) => d.minutes >= 20).length <= 4 ||
+                minutesOf(e.value) < 240))
+          e.key,
+    ];
+  }
 
   /// Longest run of rest days outside taper and race recovery.
   int get longestRestRun {
