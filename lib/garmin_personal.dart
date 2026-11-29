@@ -11,9 +11,6 @@ import 'provider_import.dart';
 
 typedef GarminJson = Map<String, dynamic>;
 
-const garminKeyPage =
-    'https://connect.garmin.com/app/settings/personalApiToken';
-
 class GarminFailure implements Exception {
   const GarminFailure(this.message, [this.status]);
   final String message;
@@ -136,10 +133,9 @@ class GarminPersonal {
   GarminPersonal(this.archive, this.client);
   final GarminArchive archive;
   final http.Client client;
-  String? _token;
   String? _account;
 
-  /// Garmin sign-in (see [GarminLogin]); when set, data comes from
+  /// Garmin sign-in (see [GarminLogin]); data comes from
   /// connectapi.garmin.com like in Garmin's own app.
   GarminSession? session;
 
@@ -158,53 +154,42 @@ class GarminPersonal {
   Future<dynamic> _request(
     String path, {
     Map<String, String>? query,
-    String? apiKey,
     bool retried = false,
   }) async {
-    final signedIn = session != null && apiKey == null;
-    if (signedIn && session!.expiresSoon) await _renew();
-    if (signedIn && pace > Duration.zero) await Future<void>.delayed(pace);
-    final uri = Uri.https(
-      signedIn ? 'connectapi.garmin.com' : 'personal.connectapi.garmin.com',
-      path,
-      query,
-    );
-    final req = http.Request(apiKey == null ? 'GET' : 'POST', uri)
-      ..followRedirects = false;
-    if (signedIn) {
-      req.headers.addAll(
-        GarminLogin.nativeHeaders({
-          'Authorization': 'Bearer ${session!.accessToken}',
-          'Accept': 'application/json',
-        }),
-      );
-    } else {
-      req.headers['Accept'] = apiKey == null ? 'application/json' : '*/*';
-      req.headers['Authorization'] = apiKey == null
-          ? 'Bearer $_token'
-          : 'ApiKey $apiKey';
+    if (session == null) {
+      throw const GarminFailure('Bitte zuerst mit Garmin verbinden.', 401);
     }
+    if (session!.expiresSoon) await _renew();
+    if (pace > Duration.zero) await Future<void>.delayed(pace);
+    final req =
+        http.Request('GET', Uri.https('connectapi.garmin.com', path, query))
+          ..followRedirects = false
+          ..headers.addAll(
+            GarminLogin.nativeHeaders({
+              'Authorization': 'Bearer ${session!.accessToken}',
+              'Accept': 'application/json',
+            }),
+          );
     final res = await client
         .send(req)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 30));
-    if (signedIn && res.statusCode == 401 && !retried) {
+    if (res.statusCode == 401 && !retried) {
       await _renew();
       return _request(path, query: query, retried: true);
     }
     // Garmin answers 400 for days or series an account never recorded.
-    if (signedIn && res.statusCode == 400) return null;
+    if (res.statusCode == 400) return null;
     switch (res.statusCode) {
       case 200:
       case 201:
         if (res.bodyBytes.isEmpty) return null;
-        final body = utf8.decode(res.bodyBytes).trim();
-        return apiKey != null ? body : jsonDecode(body);
+        return jsonDecode(utf8.decode(res.bodyBytes).trim());
       case 204:
         return null;
       case 401:
         throw const GarminFailure(
-          'Garmin hat den Schlüssel abgelehnt. Bitte Gültigkeit prüfen.',
+          'Die Garmin-Anmeldung ist abgelaufen. Bitte erneut mit Garmin verbinden.',
           401,
         );
       case 403:
@@ -247,25 +232,6 @@ class GarminPersonal {
     }
   }
 
-  /// Resolve identity before binding or writing any private measurements.
-  Future<({String account, String name})> identify(
-    String key,
-    CalendarDay day,
-  ) async {
-    _token = null;
-    _account = null;
-    final response = await _request(
-      '/personalapitoken-service/personal-api/personal-api-key/token',
-      apiKey: key.trim(),
-    );
-    final token = response;
-    if (token is! String || token.isEmpty) {
-      throw const GarminFailure('Garmin hat keinen Zugangstoken geliefert.');
-    }
-    _token = token;
-    return _resolveIdentity(day);
-  }
-
   /// Identity of the signed-in account ([session] must be set).
   Future<({String account, String name})> identifySession(
     CalendarDay day,
@@ -273,7 +239,6 @@ class GarminPersonal {
     if (session == null) {
       throw const GarminFailure('Bitte zuerst mit Garmin anmelden.');
     }
-    _token = null;
     _account = null;
     final social = await _request('/userprofile-service/socialProfile');
     final display = social is Map ? social['displayName'] : null;
@@ -452,7 +417,6 @@ class GarminPersonal {
           } on FormatException {
             // E.g. a manual entry without duration; one such activity must
             // not end a history of thousands.
-            if (this.session == null) rethrow;
             result.failed['activity'] = (result.failed['activity'] ?? 0) + 1;
             continue;
           }
@@ -505,10 +469,7 @@ class GarminPersonal {
       final d = day.key;
       if (skipLoadedDays &&
           (archive.setting('healthChecked.$d') == '1' ||
-              const [
-                'summary',
-                'dailyV2',
-              ].any((s) => archive.read(d, s) != null))) {
+              archive.read(d, 'summary') != null)) {
         result.skippedDays++;
         continue;
       }
@@ -517,30 +478,21 @@ class GarminPersonal {
       );
       final date = {'date': d};
       final range = {'startDate': d, 'endDate': d};
-      // Signed in, Garmin's app paths carry the display name; the daily
-      // summary already holds resting HR, stress, Body Battery and steps.
-      final dn = session != null ? _displayName : null;
+      // Garmin's app paths carry the display name; the daily summary
+      // already holds resting HR, stress, Body Battery and steps.
+      final dn = _displayName!;
       final requests = <String, (String, Map<String, String>?)>{
-        if (dn == null) ...{
-          'dailyV2': ('/usersummary-service/v2/dailysummaries', range),
-          'summary': (
-            '/usersummary-service/usersummary/daily',
-            {'calendarDate': d},
-          ),
-          'sleep': ('/sleep-service/sleep/dailySleep', date),
-        } else ...{
-          'summary': (
-            '/usersummary-service/usersummary/daily/$dn',
-            {'calendarDate': d},
-          ),
-          'sleep': (
-            '/wellness-service/wellness/dailySleepData/$dn',
-            {'date': d, 'nonSleepBufferMinutes': '60'},
-          ),
-          'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
-        },
+        'summary': (
+          '/usersummary-service/usersummary/daily/$dn',
+          {'calendarDate': d},
+        ),
+        'sleep': (
+          '/wellness-service/wellness/dailySleepData/$dn',
+          {'date': d, 'nonSleepBufferMinutes': '60'},
+        ),
+        'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
         'hrv': ('/hrv-service/hrv/$d', null),
-        if (dn == null || extended)
+        if (extended)
           'battery': (
             '/wellness-service/wellness/bodyBattery/reports/daily',
             range,
@@ -553,12 +505,7 @@ class GarminPersonal {
           ),
         },
         if (extended) ...{
-          'heart': (
-            dn == null
-                ? '/wellness-service/wellness/dailyHeartRate'
-                : '/wellness-service/wellness/dailyHeartRate/$dn',
-            date,
-          ),
+          'heart': ('/wellness-service/wellness/dailyHeartRate/$dn', date),
           'oxygen': (
             '/wellness-service/wellness/daily/spo2acclimation/$d',
             null,
@@ -566,8 +513,6 @@ class GarminPersonal {
           if (day == end)
             'zones': ('/biometric-service/heartRateZones/v2', null),
           'fitnessAge': ('/fitnessage-service/fitnessage/v2/$d', null),
-          if (dn == null)
-            'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
           'nutrition': ('/nutrition-service/food/logs/$d', null),
           'hydration': (
             '/usersummary-service/stats/hydration/daily/$d/$d',
@@ -592,10 +537,6 @@ class GarminPersonal {
         try {
           var value = await _optional(e.value.$1, e.value.$2);
           checkCancellation();
-          if (e.key == 'dailyV2' && value != null) {
-            final rows = value['data'] as List;
-            value = rows.isEmpty ? null : rows.single;
-          }
           if (e.key == 'sleep' &&
               value is Map &&
               value['dailySleepDTO'] is Map) {
@@ -639,14 +580,12 @@ class GarminPersonal {
             result.unavailable.add(e.key);
             continue;
           }
-          if (session == null ||
-              const {401, 409, 429, 499}.contains(error.status)) {
+          if (const {401, 409, 429, 499}.contains(error.status)) {
             rethrow;
           }
           skip(e.key);
         } on Object {
           // A long history run must not end on one odd day of one type.
-          if (session == null) rethrow;
           skip(e.key);
         }
       }

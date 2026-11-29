@@ -181,6 +181,18 @@ abstract final class GarminLogin {
     _ => null,
   };
 
+  /// The redirect that ends Garmin's consent page for the XC connection.
+  static Uri? connectCallback(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'xcski' ||
+        uri.host != 'garmin' ||
+        uri.path != '/callback') {
+      return null;
+    }
+    return uri;
+  }
+
   /// A redirect to the service URL with `?ticket=ST-…` also completes sign-in.
   static ({String ticket, String service})? ticketFromUrl(String url) {
     final uri = Uri.tryParse(url);
@@ -270,9 +282,28 @@ class GarminSession {
   }
 }
 
-/// Garmin's sign-in page; pops with the ticket once the user is signed in.
+/// Result of the one Garmin connection: Garmin's consent for new data and
+/// the sign-in ticket for everything recorded before.
+///
+/// [ticket] is null when the user left step 2 early; the consent of step 1
+/// still connects, and the history can be signed in for later.
+typedef GarminSignIn = ({Uri? callback, String? ticket, String service});
+
+/// The single Garmin connection, both steps in one web view.
+///
+/// 1. With [authorizationUrl]: Garmin's consent page for the XC connection,
+///    which delivers new data as it is recorded. Ends at `xcski://garmin/callback`.
+/// 2. Garmin's own sign-in, as in the Garmin Connect app, which reads the
+///    history. Garmin keeps the sign-in of step 1 in the web view's cookies,
+///    so step 2 usually needs no second password.
+///
+/// Pops with a [GarminSignIn] once the ticket of step 2 arrives. Garmin gives
+/// out days before the connection only this way (partner API: HTTP 412
+/// without the paid Enterprise access, see docs/CONNECTORS.md).
 class GarminLoginPage extends StatefulWidget {
-  const GarminLoginPage({super.key, this.onResult});
+  const GarminLoginPage({super.key, this.authorizationUrl, this.onResult});
+
+  final Uri? authorizationUrl;
 
   /// Garmin's answer to each sign-in attempt (HTTP status, result type),
   /// without any credentials; for the diagnosis in the app.
@@ -287,6 +318,10 @@ class GarminLoginPageState extends State<GarminLoginPage> {
   late final WebViewController web;
   bool loading = true, done = false;
   String? notice;
+  Uri? callback;
+
+  /// Step 1 (consent) is done or was not needed.
+  bool get historyStep => widget.authorizationUrl == null || callback != null;
 
   // The page reports success to `window.GMNEventHandler.handleEvent(json)`,
   // the hook Garmin's own app provides. Garmin's answers to the sign-in
@@ -322,9 +357,43 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
 """;
 
   void _finish(({String ticket, String service})? t) {
-    if (t == null || done || !mounted) return;
+    if (t == null || done || !mounted || !historyStep) return;
     done = true;
-    Navigator.pop(context, t);
+    Navigator.pop<GarminSignIn>(context, (
+      callback: callback,
+      ticket: t.ticket,
+      service: t.service,
+    ));
+  }
+
+  /// Leaving the page keeps a consent already given.
+  void _leave() {
+    if (done || !mounted) return;
+    done = true;
+    Navigator.pop<GarminSignIn>(
+      context,
+      callback == null
+          ? null
+          : (callback: callback, ticket: null, service: GarminLogin.serviceUrl),
+    );
+  }
+
+  /// Garmin answered the consent page: continue with the history sign-in.
+  @visibleForTesting
+  void consented(Uri result) {
+    if (callback != null || !mounted) return;
+    setState(() {
+      callback = result;
+      loading = true;
+      notice = null;
+    });
+    if (result.queryParameters['code'] == null) {
+      // Refused or cancelled at Garmin: nothing to continue with.
+      done = true;
+      Navigator.pop<GarminSignIn>(context, null);
+      return;
+    }
+    web.loadRequest(GarminLogin.signInUrl);
   }
 
   void _message(String message) {
@@ -355,6 +424,11 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (r) {
+            final consent = GarminLogin.connectCallback(r.url);
+            if (consent != null) {
+              consented(consent);
+              return NavigationDecision.prevent;
+            }
             final t = GarminLogin.ticketFromUrl(r.url);
             if (t == null) return NavigationDecision.navigate;
             _finish(t);
@@ -371,15 +445,24 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) '
         'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
       )
-      ..loadRequest(GarminLogin.signInUrl);
+      ..loadRequest(widget.authorizationUrl ?? GarminLogin.signInUrl);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
+    return PopScope<GarminSignIn>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
       appBar: AppBar(
-        title: const Text('Bei Garmin anmelden'),
+        title: Text(
+          widget.authorizationUrl == null
+              ? 'Mit Garmin verbinden'
+              : 'Mit Garmin verbinden · ${historyStep ? 2 : 1} von 2',
+        ),
         bottom: loading
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(3),
@@ -393,9 +476,13 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
             color: scheme.surfaceContainerHighest,
-            child: const Text(
-              'Das ist die Anmeldeseite von Garmin (sso.garmin.com). Dein Passwort geht direkt an Garmin; '
-              'die App erhält nur einen Zugangstoken, der im Schlüsselbund gespeichert wird.',
+            child: Text(
+              historyStep
+                  ? 'Jetzt noch deine bisherigen Trainings seit 2019: Falls Garmin '
+                        'erneut fragt, bitte noch einmal anmelden. Dein Passwort geht '
+                        'nur an Garmin; die App erhält einen Zugangstoken im Schlüsselbund.'
+                  : 'Bei Garmin anmelden und „Zustimmen“ tippen. Danach kommen neue '
+                        'Trainings, Schlaf und HRV automatisch. Dein Passwort geht nur an Garmin.',
             ),
           ),
           if (notice != null)
@@ -420,6 +507,7 @@ window.GMNEventHandler={handleEvent:function(s){XcGarmin.postMessage(String(s));
             ),
           ),
         ],
+      ),
       ),
     );
   }

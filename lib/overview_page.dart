@@ -701,7 +701,7 @@ class _OverviewPageState extends State<OverviewPage> {
               : 'Gesamtauswertung',
           source: garmin.setting('historyComplete') == '1'
               ? 'Garmin-Historie seit 2019 geladen; Nächte ohne Messung bleiben leer.'
-              : 'Lücken bleiben leer. Ältere Werte: Garmin › „Mit Garmin anmelden“.',
+              : 'Lücken bleiben leer. Ältere Werte lädt die Garmin-Verbindung im Hintergrund.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -42,6 +42,23 @@ void main() {
     );
   });
 
+  test('the consent redirect of the one Garmin connection is recognised', () {
+    final r = GarminLogin.connectCallback(
+      'xcski://garmin/callback?code=abc&state=s1',
+    );
+    expect(r?.queryParameters['code'], 'abc');
+    expect(r?.queryParameters['state'], 's1');
+    expect(GarminLogin.connectCallback('xcski://other/callback?code=a'), isNull);
+    expect(
+      GarminLogin.connectCallback('https://garmin/callback?code=a'),
+      isNull,
+    );
+    expect(
+      GarminLogin.connectCallback('https://connect.garmin.com/oauth2Confirm'),
+      isNull,
+    );
+  });
+
   test('Garmin answers to a sign-in attempt are explained', () {
     final refused = GarminLogin.loginResult(
       jsonEncode({

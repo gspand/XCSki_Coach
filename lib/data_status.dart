@@ -177,7 +177,7 @@ class DataStatus {
         if (h.days < periodDays)
           '${h.measure.label}: ${periodDays - h.days} von $periodDays Tagen ohne Wert',
       if (denied.isNotEmpty && garmin.setting('historyComplete') != '1')
-        'Daten vor der Garmin-Verbindung fehlen – unter Garmin „Mit Garmin anmelden“ laden',
+        'Daten vor der Garmin-Verbindung fehlen noch – sie kommen über die Garmin-Verbindung',
     ];
     return DataStatus._(
       from: from,
@@ -321,8 +321,8 @@ class _DataStatusScreenState extends State<DataStatusScreen> {
                           '„required HISTORICAL_DATA_EXPORT“ für die App, nicht für dein Konto). '
                           'Die XC-Verbindung läuft als Starter; neue Daten kommen normal. '
                           'Betroffen: ${status.historyDenied.map((f) => f.split(' ').first).join(', ')}. '
-                          'Ältere Daten kommen über „Mit Garmin anmelden“ (Anmeldung wie in der '
-                          'Garmin-Connect-App) oder den Garmin-Datenexport (ZIP) in die App.',
+                          'Ältere Daten lädt die Garmin-Verbindung über deine Garmin-Anmeldung '
+                          '(wie in der Garmin-Connect-App) im Hintergrund.',
                 child: widget.onConnect == null
                     ? const SizedBox.shrink()
                     : Align(

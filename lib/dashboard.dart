@@ -906,8 +906,7 @@ class _RecoveryState extends State<_Recovery> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Ältere Garmin-Gesundheitsdaten fehlen noch. Garmin gibt die Historie über die laufende Verbindung nicht frei. '
-                'Unter Garmin-Verbindung → Optionaler Direktabruf lässt sie sich ab einem frei gewählten Datum laden.',
+                'Ältere Garmin-Gesundheitsdaten fehlen noch. Sie werden nach dem Verbinden mit Garmin im Hintergrund geladen.',
                 style: _type(
                   13,
                   color: activePalette.warn,

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'xc_design.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'garmin_training_status.dart';
@@ -14,10 +13,20 @@ class GiuliaGarminPanel extends StatefulWidget {
     required this.service,
     required this.name,
     required this.onBusy,
+    required this.openGarmin,
+    required this.onDisconnected,
+    required this.footer,
   });
   final GiuliaGarmin service;
   final String name;
   final ValueChanged<bool> onBusy;
+
+  /// Shows Garmin's page for [url] and returns Garmin's redirect.
+  final Future<Uri> Function(Uri url) openGarmin;
+  final Future<void> Function() onDisconnected;
+
+  /// Status of the history below the connection, by connection state.
+  final Widget Function(bool connected) footer;
   @override
   State<GiuliaGarminPanel> createState() => _GiuliaGarminPanelState();
 }
@@ -68,21 +77,10 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
   }
 
   Future<void> connect() async {
-    account = await widget.service.connect(
-      (url) async => Uri.parse(
-        await FlutterWebAuth2.authenticate(
-          url: url.toString(),
-          callbackUrlScheme: 'xcski',
-          options: const FlutterWebAuth2Options(
-            httpsHost: 'garmin',
-            httpsPath: '/callback',
-            preferEphemeral: true,
-          ),
-        ),
-      ),
-    );
+    account = await widget.service.connect(widget.openGarmin);
     await widget.service.synchronize();
-    message = 'Verbunden. Neue Garmin-Daten werden automatisch übernommen.';
+    message =
+        'Verbunden. Neue Trainings kommen automatisch, die bisherigen werden im Hintergrund geladen.';
   }
 
   @override
@@ -117,7 +115,7 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
           Text(
             connected
                 ? 'Verbunden${name is String && name.isNotEmpty ? ' als $name' : ''} · Profil ${widget.name}'
-                : 'Gib dein Garmin-Konto im Browser für das Trainingsprofil von ${widget.name} frei.',
+                : 'Einmal verbinden: Danach kommen alle bisherigen Trainings seit 2019 und laufend alle neuen in das Profil von ${widget.name}.',
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -150,7 +148,7 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
                             builder: (c) => AlertDialog(
                               title: const Text('Garmin-Verbindung trennen?'),
                               content: Text(
-                                'Die Garmin-Freigabe für dieses Profil wird widerrufen. Garmin kann damit auch andere Verbindungen dieses Kontos zur selben Garmin-Anwendung trennen.',
+                                'Die Garmin-Freigabe für dieses Profil wird widerrufen und die Garmin-Anmeldung auf diesem Gerät gelöscht. Bereits geladene Trainings bleiben erhalten.',
                               ),
                               actions: [
                                 TextButton(
@@ -167,6 +165,7 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
                           if (yes == true && mounted)
                             await run(() async {
                               await widget.service.disconnect();
+                              await widget.onDisconnected();
                               account = await widget.service.status();
                             });
                         },
@@ -198,6 +197,7 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
             if ((widget.service.archive.setting('pushError') ?? '').isNotEmpty)
               Text(widget.service.archive.setting('pushError')!),
           ],
+          widget.footer(connected),
           if (busy) const LinearProgressIndicator(),
           if (message.isNotEmpty)
             Padding(
