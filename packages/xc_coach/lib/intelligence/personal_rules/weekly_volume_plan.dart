@@ -91,6 +91,28 @@ class DeloadWeek {
     required Map<CalendarDay, int> minutesByDay,
   }) {
     final monday = mondayOf(day);
+    // A deload week starts a new block: the three weeks after it are the
+    // next build (3:1, Issurin 2010). Before, the planned deload week
+    // counted as a build week and the next week was a deload again
+    // (replay with real data, 29.11.2026).
+    for (var w = 1; w <= buildWeeks; w++) {
+      if (_of(
+            monday.addDays(-7 * w),
+            weeklyBudgetMinutes,
+            minutesByDay,
+          ) !=
+          null) {
+        return null;
+      }
+    }
+    return _of(monday, weeklyBudgetMinutes, minutesByDay);
+  }
+
+  static DeloadWeek? _of(
+    CalendarDay monday,
+    int? weeklyBudgetMinutes,
+    Map<CalendarDay, int> minutesByDay,
+  ) {
     int weekSum(CalendarDay start) {
       var sum = 0;
       for (var i = 0; i < 7; i++) {
@@ -131,8 +153,22 @@ class DeloadWeek {
         );
     final known =
         earliest != null && earliest.isBefore(beforeStart.addDays(7));
+    // A rise after a break is a return to the earlier level, not an
+    // overload: the fatigue a deload dissipates comes from sustained load
+    // (Issurin 2010; Mujika & Padilla 2000 on detraining). The four weeks
+    // before the block must each be a training week; otherwise the
+    // progression limit (XC-UMFANG-2) governs the return alone (Gabbett
+    // 2016). Before, 100, 8, 22 min and then 282, 241, 347 min started a
+    // deload (replay with real data, 29.11.2026).
+    final base = [
+      for (var k = buildWeeks + 1; k <= buildWeeks + 4; k++)
+        weekSum(monday.addDays(-7 * k)),
+    ].every((t) => t >= minimumWeekMinutes);
     final building =
-        known && before > 0 && totals.every((t) => t >= buildGrowth * before);
+        known &&
+        base &&
+        before > 0 &&
+        totals.every((t) => t >= buildGrowth * before);
     if (!full && !building) return null;
     var minutes = (mean * factor).round();
     if (budget != null && minutes > budget * factor) {
