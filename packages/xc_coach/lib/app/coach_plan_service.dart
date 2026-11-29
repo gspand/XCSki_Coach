@@ -80,7 +80,7 @@ class CoachPlanService {
     return workout;
   }
 
-  /// Plant eine Einheit aktiver Regeneration (Dehnen, Blackroll, Stabi) für
+  /// Plant eine Einheit aktiver Regeneration (Stabi, Mobilisation) für
   /// [day]. Sie steht neben der Trainingseinheit, nie an ihrer Stelle.
   PlannedWorkout planRecovery({
     required String athleteId,

@@ -27,7 +27,7 @@ void main() {
     final stretch = service.planRecovery(
       athleteId: athlete,
       day: today,
-      session: recoverySessionById('recovery-stretch-short')!,
+      session: recoverySessionById('recovery-mobility')!,
       reason: 'Nach der intensiven Einheit.',
     );
     final training = service.planBlueprint(
@@ -38,7 +38,7 @@ void main() {
     );
 
     final stored = store.plans.byId(stretch.id)!;
-    expect(stored.sport, 'stretching');
+    expect(stored.sport, 'mobility');
     expect(stored.isActiveRecovery, isTrue);
     expect(stored.recoverySession!.exercises, isNotEmpty);
     expect(
@@ -59,7 +59,7 @@ void main() {
     service.planRecovery(
       athleteId: athlete,
       day: today,
-      session: recoverySessionById('recovery-stability-core')!,
+      session: recoverySessionById('recovery-stability-static')!,
     );
     store.today.invalidate(athlete);
     expect(store.today.of(athlete).plannedWorkout, isNull);
@@ -70,7 +70,7 @@ void main() {
     final roll = service.planRecovery(
       athleteId: athlete,
       day: day,
-      session: recoverySessionById('recovery-roll-long')!,
+      session: recoverySessionById('recovery-mobility')!,
     );
     service.markDone(roll);
     expect(store.plans.byId(roll.id)!.status, PlannedWorkoutStatus.completed);

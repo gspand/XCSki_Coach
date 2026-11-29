@@ -1,6 +1,6 @@
 # Forschungsbibliothek für den XC Ski Coach
 
-**Stand 26. November 2026.** Die Sammlung umfasst 47 Arbeiten mit überprüfter Bibliografie und gelesenem Abstract. Zu jeder Arbeit gibt es eine konkrete, deutschsprachige Aussage mit Fundstelle, untersuchter Gruppe und Grenze der Übertragbarkeit. Die Doppelstockstudie LA03 wurde vollständig ausgewertet. Für vier weitere Arbeiten wurden ergänzend Methodenabschnitte konsultiert. Keine Arbeit ist bereits vollständig fachlich beurteilt. Keine der neun abgeleiteten Regelideen ist für individuelle Trainingsentscheidungen freigegeben.
+**Stand 26. November 2026.** Die Sammlung umfasst 54 Arbeiten (47 vom 26.11., sieben zu Stabi und Mobilisation vom 29.11.2026) mit überprüfter Bibliografie und gelesenem Abstract. Zu jeder Arbeit gibt es eine konkrete, deutschsprachige Aussage mit Fundstelle, untersuchter Gruppe und Grenze der Übertragbarkeit. Die Doppelstockstudie LA03 wurde vollständig ausgewertet. Für vier weitere Arbeiten wurden ergänzend Methodenabschnitte konsultiert. Keine Arbeit ist bereits vollständig fachlich beurteilt. Keine der neun abgeleiteten Regelideen ist für individuelle Trainingsentscheidungen freigegeben.
 
 | Datei | Inhalt |
 | --- | --- |

@@ -6,12 +6,13 @@
     "Europe PMC": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=SRC%3AMED+AND+%28EXT_ID%3A28095083+OR+EXT_ID%3A29326603+OR+EXT_ID%3A25019608+OR+EXT_ID%3A25648345+OR+EXT_ID%3A40400090+OR+EXT_ID%3A33718870+OR+EXT_ID%3A31076890+OR+EXT_ID%3A27334280+OR+EXT_ID%3A36523891+OR+EXT_ID%3A20136751+OR+EXT_ID%3A26146761+OR+EXT_ID%3A29024041+OR+EXT_ID%3A28241030+OR+EXT_ID%3A42618034+OR+EXT_ID%3A32552520+OR+EXT_ID%3A24071549+OR+EXT_ID%3A34351642+OR+EXT_ID%3A36270625+OR+EXT_ID%3A30450246+OR+EXT_ID%3A25365459+OR+EXT_ID%3A29283421+OR+EXT_ID%3A37635277+OR+EXT_ID%3A11708692+OR+EXT_ID%3A12840641+OR+EXT_ID%3A28463642+OR+EXT_ID%3A35320776+OR+EXT_ID%3A39881202+OR+EXT_ID%3A34489178+OR+EXT_ID%3A26423706+OR+EXT_ID%3A33144349+OR+EXT_ID%3A32661839+OR+EXT_ID%3A32957079+OR+EXT_ID%3A37726100+OR+EXT_ID%3A37752011+OR+EXT_ID%3A37342913+OR+EXT_ID%3A37528891+OR+EXT_ID%3A27031742+OR+EXT_ID%3A33886100+OR+EXT_ID%3A29902811+OR+EXT_ID%3A38100499+OR+EXT_ID%3A19453206+OR+EXT_ID%3A30059543+OR+EXT_ID%3A30899341+OR+EXT_ID%3A39158591+OR+EXT_ID%3A41876912+OR+EXT_ID%3A40124604%29&format=json&resultType=core&pageSize=100",
     "Crossref": "https://api.crossref.org/works/10.5960/dzsm.2026.683"
   },
-  "title_records": 65,
+  "title_records": 72,
   "title_screening_counts": {
     "already_registered": 9,
     "queued": 38,
     "excluded": 11,
-    "duplicate": 7
+    "duplicate": 7,
+    "registered": 7
   },
   "searches": [
     {
@@ -700,6 +701,109 @@
           "title_screening": "duplicate",
           "canonical": "MED-41845944",
           "reason": "Identische PMID/DOI oder übereinstimmender normalisierter Titel. Zeitschriftenfassung vorrangig."
+        }
+      ]
+    },
+    {
+      "strand": "Aktive Regeneration: Stabi, Dehnen, Faszienrolle",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "core strength training cross-country skiing performance randomized study pubmed (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "Effects of Core Strength Training on Skiing Economy in Elite Junior Cross-Country Skiers.",
+          "doi": "10.1080/02701367.2021.1887441",
+          "pmid": "34665683",
+          "year": "2022",
+          "title_screening": "registered",
+          "canonical": "MED-34665683",
+          "reason": "Abstract gelesen und als RG01 registriert."
+        }
+      ]
+    },
+    {
+      "strand": "Aktive Regeneration: Stabi, Dehnen, Faszienrolle",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "meta-analysis foam rolling performance recovery Wiewelhove (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "A Meta-Analysis of the Effects of Foam Rolling on Performance and Recovery.",
+          "doi": "10.3389/fphys.2019.00376",
+          "pmid": "31024339",
+          "year": "2019",
+          "title_screening": "registered",
+          "canonical": "MED-31024339",
+          "reason": "Abstract gelesen und als RG04 registriert."
+        }
+      ]
+    },
+    {
+      "strand": "Aktive Regeneration: Stabi, Dehnen, Faszienrolle",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "post-exercise stretching recovery strength range of motion DOMS systematic review meta-analysis Afonso 2021 (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "The Effectiveness of Post-exercise Stretching in Short-Term and Delayed Recovery of Strength, Range of Motion and Delayed Onset Muscle Soreness: A Systematic Review and Meta-Analysis of Randomized Controlled Trials.",
+          "doi": "10.3389/fphys.2021.677581",
+          "pmid": "34025459",
+          "year": "2021",
+          "title_screening": "registered",
+          "canonical": "MED-34025459",
+          "reason": "Abstract gelesen und als RG07 registriert."
+        },
+        {
+          "title": "Strength Training versus Stretching for Improving Range of Motion: A Systematic Review and Meta-Analysis.",
+          "doi": "10.3390/healthcare9040427",
+          "pmid": "33917036",
+          "year": "2021",
+          "title_screening": "registered",
+          "canonical": "MED-33917036",
+          "reason": "Abstract gelesen und als RG06 registriert."
+        }
+      ]
+    },
+    {
+      "strand": "Aktive Regeneration: Stabi, Dehnen, Faszienrolle",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "Lauersen effectiveness of exercise interventions to prevent sports injuries meta-analysis stretching strength (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis of randomised controlled trials.",
+          "doi": "10.1136/bjsports-2013-092538",
+          "pmid": "24100287",
+          "year": "2014",
+          "title_screening": "registered",
+          "canonical": "MED-24100287",
+          "reason": "Abstract gelesen und als RG02 registriert."
+        },
+        {
+          "title": "Strength training as superior, dose-dependent and safe prevention of acute and overuse sports injuries: a systematic review, qualitative analysis and meta-analysis.",
+          "doi": "10.1136/bjsports-2018-099078",
+          "pmid": "30131332",
+          "year": "2018",
+          "title_screening": "registered",
+          "canonical": "MED-30131332",
+          "reason": "Abstract gelesen und als RG03 registriert."
+        }
+      ]
+    },
+    {
+      "strand": "Aktive Regeneration: Stabi, Dehnen, Faszienrolle",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "Behm 2016 acute effects of muscle stretching on physical performance range of motion injury incidence systematic review (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "Foam Rolling Training Effects on Range of Motion: A Systematic Review and Meta-Analysis.",
+          "doi": "10.1007/s40279-022-01699-8",
+          "pmid": "35616852",
+          "year": "2022",
+          "title_screening": "registered",
+          "canonical": "MED-35616852",
+          "reason": "Abstract gelesen und als RG05 registriert."
         }
       ]
     }

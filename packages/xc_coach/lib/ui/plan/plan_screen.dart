@@ -36,7 +36,7 @@ class PlanScreen extends StatefulWidget {
   final VoidCallback? onEditGoal;
   final ValueChanged<String>? onStartWorkout;
 
-  /// Übernimmt einen Vorschlag für Dehnen, Blackroll oder Stabi in den Plan.
+  /// Übernimmt einen Vorschlag für Stabi oder Mobilisation in den Plan.
   final void Function(CalendarDay day, RecoveryUnitView unit)? onPlanRecovery;
 
   /// Bestätigt eine geplante Regenerationseinheit als erledigt.

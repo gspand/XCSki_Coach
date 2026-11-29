@@ -136,7 +136,7 @@ class _ScheduleState extends State<Schedule> {
             ),
           ),
           const Text(
-            'Dehnen, Blackroll und Stabi als eigene Einheit, zusätzlich zum '
+            'Stabi und Mobilisation als eigene Einheit, zusätzlich zum '
             'Training des Tages.',
           ),
           for (final session in activeRecoveryCatalogue)

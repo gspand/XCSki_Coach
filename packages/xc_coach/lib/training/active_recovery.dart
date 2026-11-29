@@ -1,27 +1,44 @@
-/// Aktive Regeneration: Dehnen, Blackroll und Stabi als eigene Einheiten.
+/// Aktive Regeneration: Stabi und Mobilisation als eigene Einheiten.
 ///
-/// Eine Regenerationseinheit ist keine Ausdauereinheit. Sie setzt keinen
-/// Trainingsreiz für die Tagesentscheidung, zählt nicht in die Belastung und
-/// verdrängt nie die Einheit, die der Coach für heute vorsieht. Im Plan liegt
-/// sie als eigene [PlannedWorkout] mit einer der drei Sportarten aus
-/// [RecoveryKind] und verweist über `blueprintId` auf eine Einheit dieses
-/// Katalogs.
+/// Eine solche Einheit setzt keinen Ausdauerreiz für die Tagesentscheidung,
+/// zählt nicht in die Belastung und verdrängt nie die Einheit, die der Coach
+/// für heute vorsieht. Im Plan liegt sie als eigene [PlannedWorkout] mit
+/// einer der Sportarten aus [RecoveryKind] und verweist über `blueprintId`
+/// auf eine Einheit dieses Katalogs.
 ///
-/// Die Übungen sind bewusst einfach und ohne Geräte ausser Matte, Blackroll
-/// und Gymnastikband ausführbar. Dosierungen folgen gängigen Empfehlungen:
-/// statisches Dehnen 30–45 s je Position und nicht vor intensiven Einheiten,
-/// Faszienrolle 45–90 s je Region langsam, Stabilität in 2–3 Sätzen.
+/// ## Was die Evidenz trägt (Stand 29.11.2026, nur Abstracts gelesen)
+///
+/// Belege stehen im Forschungsregister `docs/evidence` (Quellen RG01–RG07,
+/// XC14). Keine Aussage ist für individuelle Trainingsentscheidungen
+/// freigegeben.
+///
+/// * **Stabi**: Krafttraining senkt das Verletzungsrisiko deutlich (RG02,
+///   RG03, sportartübergreifend). Im Langlauf zeigte eine Studie mit
+///   Elite-Junioren keinen Unterschied zwischen statischem und dynamischem
+///   Rumpftraining (15 min, 3× pro Woche, 9 Wochen); einen Leistungseffekt
+///   gegenüber keinem Rumpftraining hat sie nicht geprüft (RG01). Daher
+///   beide Varianten, Dosis wie in RG01.
+/// * **Mobilisation** (Blackroll und Dehnen): Dehnen beugt Verletzungen
+///   nicht vor (RG02) und beschleunigt die Erholung nach Belastung nicht
+///   (RG07). Regelmässiges Rollen verbessert die Beweglichkeit über Wochen
+///   (RG05), Rollen nach Belastung senkt den wahrgenommenen Muskelschmerz
+///   etwas (RG04). Dehnen und Krafttraining verbessern die Beweglichkeit
+///   ähnlich (RG06). Die Einheit verspricht deshalb nur Beweglichkeit und
+///   Wohlbefinden, keine schnellere Erholung und keinen Verletzungsschutz.
+///
+/// Langlaufspezifische Studien zur Auswahl einzelner Übungen liegen im
+/// Register nicht vor. Die Übungen sind gängige Varianten für die Muskeln,
+/// die Doppelstock, Abstoss und Gleitphase belasten.
 ///
 /// Reines Dart, ohne Datenbank und ohne Oberfläche.
 library;
 
 import '../domain/training_plan.dart';
 
-/// Die drei Arten aktiver Regeneration.
+/// Die zwei Arten aktiver Regeneration.
 enum RecoveryKind {
-  stretching('stretching', 'Dehnen'),
-  foamRolling('foam_rolling', 'Blackroll'),
-  stability('stability', 'Stabi');
+  stability('stability', 'Stabi'),
+  mobility('mobility', 'Mobilisation');
 
   const RecoveryKind(this.sportKey, this.label);
 
@@ -118,7 +135,8 @@ class RecoverySession {
     required this.purpose,
     required this.guidance,
     required this.exercises,
-    this.short = false,
+    required this.evidence,
+    required this.evidenceClaimIds,
   });
 
   final String id;
@@ -132,8 +150,11 @@ class RecoverySession {
   final String guidance;
   final List<RecoveryExercise> exercises;
 
-  /// Kurzform, die neben einer Trainingseinheit Platz hat.
-  final bool short;
+  /// Was die Forschung zu dieser Einheit sagt und was nicht, in Klartext.
+  final String evidence;
+
+  /// Belege im Forschungsregister (`docs/evidence/claims.json`).
+  final List<String> evidenceClaimIds;
 
   int get durationSeconds =>
       exercises.fold(0, (sum, exercise) => sum + exercise.estimatedSeconds);
@@ -159,164 +180,13 @@ RecoverySession? recoverySessionById(String? id) => id == null
     ? null
     : activeRecoveryCatalogue.where((session) => session.id == id).firstOrNull;
 
-/// Die Einheiten einer Art, kurze zuerst.
+/// Die Einheiten einer Art.
 List<RecoverySession> recoverySessionsOf(RecoveryKind kind) => [
   for (final session in activeRecoveryCatalogue)
-    if (session.kind == kind && session.short) session,
-  for (final session in activeRecoveryCatalogue)
-    if (session.kind == kind && !session.short) session,
+    if (session.kind == kind) session,
 ];
 
-// --- Dehnen -----------------------------------------------------------------
-
-const _calfWall = RecoveryExercise(
-  id: 'stretch-calf',
-  name: 'Wadendehnung an der Wand',
-  focus: 'Waden, Achillessehne',
-  instructions:
-      'Hände an die Wand, ein Bein weit nach hinten. Hintere Ferse bleibt am '
-      'Boden, Knie gestreckt. Hüfte langsam Richtung Wand schieben.',
-  sets: 2,
-  holdSeconds: 30,
-  perSide: true,
-);
-
-const _hipFlexor = RecoveryExercise(
-  id: 'stretch-hip-flexor',
-  name: 'Hüftbeuger im Kniestand',
-  focus: 'Hüftbeuger, vordere Leiste',
-  instructions:
-      'Halber Kniestand, hinteres Knie auf weicher Unterlage. Po anspannen, '
-      'Becken aufrichten und die Hüfte nach vorn schieben, bis es vorn an der '
-      'Leiste zieht. Kein Hohlkreuz.',
-  sets: 2,
-  holdSeconds: 40,
-  perSide: true,
-);
-
-const _hamstring = RecoveryExercise(
-  id: 'stretch-hamstring',
-  name: 'Hintere Oberschenkel mit Band',
-  focus: 'Hintere Oberschenkel, Wade',
-  instructions:
-      'Rückenlage, Band oder Handtuch um den Fuss. Bein gestreckt anheben, bis '
-      'es deutlich zieht. Das andere Bein bleibt lang am Boden.',
-  sets: 2,
-  holdSeconds: 40,
-  perSide: true,
-);
-
-const _glute = RecoveryExercise(
-  id: 'stretch-glute',
-  name: 'Gesäss in Rückenlage («Vierer»)',
-  focus: 'Gesäss, Piriformis',
-  instructions:
-      'Rückenlage, einen Knöchel auf das andere Knie legen. Das untere Bein '
-      'mit beiden Händen zur Brust ziehen, Kopf bleibt am Boden.',
-  sets: 2,
-  holdSeconds: 40,
-  perSide: true,
-);
-
-const _latTriceps = RecoveryExercise(
-  id: 'stretch-lat',
-  name: 'Latissimus und Trizeps am Türrahmen',
-  focus: 'Breiter Rückenmuskel, Trizeps (Doppelstock)',
-  instructions:
-      'Seitlich zum Türrahmen, Arm über Kopf, Hand oben am Rahmen. Hüfte zur '
-      'Seite schieben und den Oberkörper vom Rahmen weg neigen.',
-  sets: 2,
-  holdSeconds: 30,
-  perSide: true,
-);
-
-const _chest = RecoveryExercise(
-  id: 'stretch-chest',
-  name: 'Brust und vordere Schulter',
-  focus: 'Brustmuskel, vordere Schulter',
-  instructions:
-      'Unterarm in Schulterhöhe an Türrahmen oder Wand, Ellbogen 90°. '
-      'Oberkörper langsam wegdrehen, Schulter bleibt tief.',
-  sets: 2,
-  holdSeconds: 30,
-  perSide: true,
-);
-
-const _quad = RecoveryExercise(
-  id: 'stretch-quad',
-  name: 'Vordere Oberschenkel in Seitlage',
-  focus: 'Quadrizeps, Hüftbeuger',
-  instructions:
-      'Seitlage, oberen Fuss greifen und die Ferse zum Po ziehen. Knie zeigt '
-      'nach unten, Becken leicht nach vorn schieben.',
-  sets: 2,
-  holdSeconds: 40,
-  perSide: true,
-);
-
-const _adductor = RecoveryExercise(
-  id: 'stretch-adductor',
-  name: 'Adduktoren im seitlichen Ausfallschritt',
-  focus: 'Innenseite Oberschenkel (Skating-Abstoss)',
-  instructions:
-      'Breiter Stand, Gewicht auf ein gebeugtes Bein verlagern, das andere '
-      'bleibt gestreckt, Fusssohlen am Boden. Rücken gerade.',
-  sets: 2,
-  holdSeconds: 40,
-  perSide: true,
-);
-
-const _soleus = RecoveryExercise(
-  id: 'stretch-soleus',
-  name: 'Tiefe Wade mit gebeugtem Knie',
-  focus: 'Schollenmuskel, Achillessehne',
-  instructions:
-      'Wie die Wadendehnung, aber das hintere Knie leicht beugen. Ferse '
-      'bleibt am Boden. Zieht tiefer, näher an der Ferse.',
-  sets: 2,
-  holdSeconds: 30,
-  perSide: true,
-);
-
-const _openBook = RecoveryExercise(
-  id: 'mobility-open-book',
-  name: 'Brustwirbelsäule öffnen («Open Book»)',
-  focus: 'Rotation der Brustwirbelsäule',
-  instructions:
-      'Seitlage, Knie 90° angewinkelt, Arme gestreckt vor der Brust. Oberen '
-      'Arm in einem Bogen zur anderen Seite öffnen, Blick folgt der Hand, '
-      'Knie bleiben zusammen. 2 s offen halten.',
-  sets: 2,
-  reps: 8,
-  perSide: true,
-);
-
-const _childSide = RecoveryExercise(
-  id: 'stretch-child-side',
-  name: 'Kindhaltung mit Seitneigung',
-  focus: 'Unterer und breiter Rücken',
-  instructions:
-      'Fersensitz, Arme weit nach vorn auf den Boden. Beide Hände zu einer '
-      'Seite wandern lassen, bis die gegenüberliegende Flanke zieht.',
-  sets: 2,
-  holdSeconds: 30,
-  perSide: true,
-);
-
-const _ankleMobility = RecoveryExercise(
-  id: 'mobility-ankle',
-  name: 'Sprunggelenk: Knie zur Wand',
-  focus: 'Beweglichkeit Sprunggelenk (Vorlage)',
-  instructions:
-      'Halber Kniestand vor der Wand. Knie über den Fuss nach vorn zur Wand '
-      'führen, Ferse bleibt am Boden. Langsam vor und zurück.',
-  sets: 2,
-  reps: 10,
-  perSide: true,
-  secondsPerRep: 2,
-);
-
-// --- Blackroll --------------------------------------------------------------
+// --- Blackroll -------------------------------------------------------------
 
 const _rollCalf = RecoveryExercise(
   id: 'roll-calf',
@@ -341,29 +211,6 @@ const _rollQuad = RecoveryExercise(
   perSide: true,
 );
 
-const _rollLateral = RecoveryExercise(
-  id: 'roll-lateral-thigh',
-  name: 'Oberschenkel aussen rollen',
-  focus: 'Aussenseite Oberschenkel',
-  instructions:
-      'Seitlage auf der Rolle, oberes Bein vorn aufgestellt zum Dosieren. '
-      'Langsam zwischen Hüfte und Knie rollen. Sanft: Hier ist es oft '
-      'empfindlich.',
-  holdSeconds: 45,
-  perSide: true,
-);
-
-const _rollAdductor = RecoveryExercise(
-  id: 'roll-adductor',
-  name: 'Adduktoren rollen',
-  focus: 'Innenseite Oberschenkel',
-  instructions:
-      'Bauchlage im Unterarmstütz, ein Bein seitlich angewinkelt, Rolle unter '
-      'der Innenseite des Oberschenkels. Vom Knie Richtung Leiste rollen.',
-  holdSeconds: 60,
-  perSide: true,
-);
-
 const _rollGlute = RecoveryExercise(
   id: 'roll-glute',
   name: 'Gesäss rollen',
@@ -371,17 +218,6 @@ const _rollGlute = RecoveryExercise(
   instructions:
       'Auf die Rolle setzen, einen Knöchel aufs andere Knie legen und zur '
       'Seite des angehobenen Beins kippen. Kleine Bewegungen.',
-  holdSeconds: 60,
-  perSide: true,
-);
-
-const _rollHamstring = RecoveryExercise(
-  id: 'roll-hamstring',
-  name: 'Hintere Oberschenkel rollen',
-  focus: 'Hintere Oberschenkel',
-  instructions:
-      'Sitz, Rolle unter den Oberschenkeln, Hände hinter dem Körper. Gesäss '
-      'anheben und vom Knie bis unter den Po rollen.',
   holdSeconds: 60,
   perSide: true,
 );
@@ -409,7 +245,70 @@ const _rollLat = RecoveryExercise(
   perSide: true,
 );
 
-// --- Stabi ------------------------------------------------------------------
+// --- Dehnen ---------------------------------------------------------------
+
+const _calfWall = RecoveryExercise(
+  id: 'stretch-calf',
+  name: 'Wadendehnung an der Wand',
+  focus: 'Waden, Achillessehne',
+  instructions:
+      'Hände an die Wand, ein Bein weit nach hinten. Hintere Ferse bleibt am '
+      'Boden, Knie gestreckt. Hüfte langsam Richtung Wand schieben.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _hipFlexor = RecoveryExercise(
+  id: 'stretch-hip-flexor',
+  name: 'Hüftbeuger im Kniestand',
+  focus: 'Hüftbeuger, vordere Leiste',
+  instructions:
+      'Halber Kniestand, hinteres Knie auf weicher Unterlage. Po anspannen, '
+      'Becken aufrichten und die Hüfte nach vorn schieben, bis es vorn an der '
+      'Leiste zieht. Kein Hohlkreuz.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _hamstring = RecoveryExercise(
+  id: 'stretch-hamstring',
+  name: 'Hintere Oberschenkel mit Band',
+  focus: 'Hintere Oberschenkel, Wade',
+  instructions:
+      'Rückenlage, Band oder Handtuch um den Fuss. Bein gestreckt anheben, bis '
+      'es deutlich zieht. Das andere Bein bleibt lang am Boden.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _glute = RecoveryExercise(
+  id: 'stretch-glute',
+  name: 'Gesäss in Rückenlage («Vierer»)',
+  focus: 'Gesäss, Piriformis',
+  instructions:
+      'Rückenlage, einen Knöchel auf das andere Knie legen. Das untere Bein '
+      'mit beiden Händen zur Brust ziehen, Kopf bleibt am Boden.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _latTriceps = RecoveryExercise(
+  id: 'stretch-lat',
+  name: 'Latissimus und Trizeps am Türrahmen',
+  focus: 'Breiter Rückenmuskel, Trizeps (Doppelstock)',
+  instructions:
+      'Seitlich zum Türrahmen, Arm über Kopf, Hand oben am Rahmen. Hüfte zur '
+      'Seite schieben und den Oberkörper vom Rahmen weg neigen.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+);
+
+// --- Stabi ----------------------------------------------------------------
 
 const _plank = RecoveryExercise(
   id: 'stab-plank',
@@ -419,8 +318,8 @@ const _plank = RecoveryExercise(
       'Ellbogen unter den Schultern, Körper eine Linie von Kopf bis Ferse. '
       'Po leicht anspannen, Bauchnabel einziehen, ruhig weiteratmen.',
   sets: 3,
-  holdSeconds: 40,
-  restSeconds: 30,
+  holdSeconds: 30,
+  restSeconds: 20,
 );
 
 const _sidePlank = RecoveryExercise(
@@ -436,86 +335,17 @@ const _sidePlank = RecoveryExercise(
   restSeconds: 20,
 );
 
-const _deadBug = RecoveryExercise(
-  id: 'stab-dead-bug',
-  name: 'Dead Bug',
-  focus: 'Tiefe Bauchmuskeln, Koordination',
+const _hollowHold = RecoveryExercise(
+  id: 'stab-hollow-hold',
+  name: 'Hohlkörperhalte',
+  focus: 'Bauchmuskeln (Doppelstock-Rumpfbeuge)',
   instructions:
-      'Rückenlage, Arme senkrecht, Knie 90° über der Hüfte. Unteren Rücken '
-      'fest in den Boden drücken. Gegengleich einen Arm und ein Bein langsam '
-      'strecken und zurückholen.',
+      'Rückenlage, unteren Rücken in den Boden drücken. Schultern und '
+      'gestreckte Beine leicht anheben, Arme lang neben dem Kopf. Leichter: '
+      'Knie anwinkeln, Arme neben dem Körper.',
   sets: 3,
-  reps: 8,
-  perSide: true,
-  restSeconds: 30,
-  secondsPerRep: 4,
-);
-
-const _birdDog = RecoveryExercise(
-  id: 'stab-bird-dog',
-  name: 'Vierfüsslerstand diagonal («Bird Dog»)',
-  focus: 'Rückenstrecker, Gesäss, Rumpfstabilität',
-  instructions:
-      'Vierfüsslerstand, Rücken neutral. Gegengleich Arm und Bein lang '
-      'strecken, 3 s halten, Becken bleibt waagrecht.',
-  sets: 3,
-  reps: 8,
-  perSide: true,
-  restSeconds: 30,
-  secondsPerRep: 5,
-);
-
-const _singleLegBridge = RecoveryExercise(
-  id: 'stab-single-leg-bridge',
-  name: 'Beckenheben einbeinig',
-  focus: 'Gesäss, hintere Oberschenkel',
-  instructions:
-      'Rückenlage, ein Fuss aufgestellt, das andere Bein gestreckt. Becken '
-      'über die Ferse anheben, oben 2 s halten, Becken nicht absacken lassen.',
-  sets: 3,
-  reps: 10,
-  perSide: true,
-  restSeconds: 30,
-);
-
-const _backExtension = RecoveryExercise(
-  id: 'stab-back-extension',
-  name: 'Rückenstrecker in Bauchlage',
-  focus: 'Rückenstrecker, hintere Schulter',
-  instructions:
-      'Bauchlage, Stirn über dem Boden, Arme in U-Halte. Brust und Arme '
-      'leicht anheben, Schulterblätter nach hinten unten ziehen, 2 s halten.',
-  sets: 3,
-  reps: 12,
-  restSeconds: 30,
-);
-
-const _skaterHold = RecoveryExercise(
-  id: 'stab-skater-hold',
-  name: 'Skating-Einbeinstand',
-  focus: 'Hüft- und Kniestabilität in der Gleitphase',
-  instructions:
-      'Einbeinig in Skating-Position: Knie leicht gebeugt über dem Fuss, '
-      'Oberkörper vorgeneigt, Gewicht auf der ganzen Fusssohle. Hüfte bleibt '
-      'waagrecht. Schwerer: Augen schliessen oder auf weicher Unterlage.',
-  sets: 3,
-  holdSeconds: 30,
-  perSide: true,
+  holdSeconds: 20,
   restSeconds: 20,
-);
-
-const _skaterHops = RecoveryExercise(
-  id: 'stab-skater-hops',
-  name: 'Seitliche Skating-Sprünge',
-  focus: 'Abstoss und stabile Landung',
-  instructions:
-      'Seitlich von einem Bein aufs andere springen, wie ein Skating-Schritt. '
-      'Jede Landung 2 s ruhig halten, Knie bleibt über dem Fuss. Kontrolle '
-      'vor Weite.',
-  sets: 3,
-  reps: 8,
-  perSide: true,
-  restSeconds: 45,
 );
 
 const _copenhagen = RecoveryExercise(
@@ -529,7 +359,63 @@ const _copenhagen = RecoveryExercise(
   sets: 3,
   holdSeconds: 20,
   perSide: true,
-  restSeconds: 30,
+  restSeconds: 20,
+);
+
+const _skaterHold = RecoveryExercise(
+  id: 'stab-skater-hold',
+  name: 'Skating-Einbeinstand',
+  focus: 'Hüft- und Kniestabilität in der Gleitphase',
+  instructions:
+      'Einbeinig in Skating-Position: Knie leicht gebeugt über dem Fuss, '
+      'Oberkörper vorgeneigt, Gewicht auf der ganzen Fusssohle. Hüfte bleibt '
+      'waagrecht. Schwerer: Augen schliessen oder auf weicher Unterlage.',
+  sets: 2,
+  holdSeconds: 30,
+  perSide: true,
+  restSeconds: 15,
+);
+
+const _deadBug = RecoveryExercise(
+  id: 'stab-dead-bug',
+  name: 'Dead Bug',
+  focus: 'Tiefe Bauchmuskeln, Koordination',
+  instructions:
+      'Rückenlage, Arme senkrecht, Knie 90° über der Hüfte. Unteren Rücken '
+      'fest in den Boden drücken. Gegengleich einen Arm und ein Bein langsam '
+      'strecken und zurückholen.',
+  sets: 2,
+  reps: 8,
+  perSide: true,
+  restSeconds: 20,
+  secondsPerRep: 4,
+);
+
+const _birdDog = RecoveryExercise(
+  id: 'stab-bird-dog',
+  name: 'Vierfüsslerstand diagonal («Bird Dog»)',
+  focus: 'Rückenstrecker, Gesäss, Rumpfstabilität',
+  instructions:
+      'Vierfüsslerstand, Rücken neutral. Gegengleich Arm und Bein lang '
+      'strecken, 3 s halten, Becken bleibt waagrecht.',
+  sets: 2,
+  reps: 6,
+  perSide: true,
+  restSeconds: 20,
+  secondsPerRep: 5,
+);
+
+const _singleLegBridge = RecoveryExercise(
+  id: 'stab-single-leg-bridge',
+  name: 'Beckenheben einbeinig',
+  focus: 'Gesäss, hintere Oberschenkel',
+  instructions:
+      'Rückenlage, ein Fuss aufgestellt, das andere Bein gestreckt. Becken '
+      'über die Ferse anheben, oben 2 s halten, Becken nicht absacken lassen.',
+  sets: 2,
+  reps: 10,
+  perSide: true,
+  restSeconds: 20,
 );
 
 const _pallof = RecoveryExercise(
@@ -540,10 +426,10 @@ const _pallof = RecoveryExercise(
       'Band seitlich auf Brusthöhe befestigt, Griff vor der Brust. Arme '
       'langsam nach vorn strecken, ohne dass der Oberkörper mitdreht, 2 s '
       'halten, zurück.',
-  sets: 3,
+  sets: 2,
   reps: 10,
   perSide: true,
-  restSeconds: 30,
+  restSeconds: 20,
 );
 
 const _singleLegRdl = RecoveryExercise(
@@ -554,139 +440,103 @@ const _singleLegRdl = RecoveryExercise(
       'Einbeinstand, Standknie leicht gebeugt. Oberkörper mit geradem Rücken '
       'nach vorn neigen, das freie Bein lang nach hinten, bis beide fast '
       'waagrecht sind. Langsam zurück. Optional leichte Hantel.',
-  sets: 3,
+  sets: 2,
   reps: 8,
   perSide: true,
-  restSeconds: 30,
+  restSeconds: 20,
   secondsPerRep: 4,
 );
 
-const _hollowHold = RecoveryExercise(
-  id: 'stab-hollow-hold',
-  name: 'Hohlkörperhalte',
-  focus: 'Bauchmuskeln (Doppelstock-Rumpfbeuge)',
+const _backExtension = RecoveryExercise(
+  id: 'stab-back-extension',
+  name: 'Rückenstrecker in Bauchlage',
+  focus: 'Rückenstrecker, hintere Schulter',
   instructions:
-      'Rückenlage, unteren Rücken in den Boden drücken. Schultern und '
-      'gestreckte Beine leicht anheben, Arme lang neben dem Kopf. Leichter: '
-      'Knie anwinkeln, Arme neben dem Körper.',
-  sets: 3,
-  holdSeconds: 30,
-  restSeconds: 30,
+      'Bauchlage, Stirn über dem Boden, Arme in U-Halte. Brust und Arme '
+      'leicht anheben, Schulterblätter nach hinten unten ziehen, 2 s halten.',
+  sets: 2,
+  reps: 12,
+  restSeconds: 20,
 );
+
+const _stabilityEvidence =
+    'Krafttraining senkt in Metaanalysen das Verletzungsrisiko deutlich '
+    '(RR 0,32–0,34). Im Langlauf unterschieden sich statisches und '
+    'dynamisches Rumpftraining (15 min, 3× pro Woche, 9 Wochen) bei '
+    'Elite-Junioren nicht in der Laufökonomie; ob Rumpftraining selbst die '
+    'Leistung verbessert, wurde nicht gegen eine Gruppe ohne Rumpftraining '
+    'geprüft. Die Übungsauswahl ist nicht langlaufspezifisch untersucht.';
 
 /// Die Einheiten. Neue kommen hierher, geprüft – nicht in den Planer.
 const List<RecoverySession> activeRecoveryCatalogue = [
   RecoverySession(
-    id: 'recovery-stretch-short',
-    kind: RecoveryKind.stretching,
-    name: 'Dehnen nach dem Training',
-    purpose:
-        'Die im Langlauf am stärksten beanspruchten Muskeln nach der Einheit '
-        'locker dehnen.',
-    guidance:
-        'Direkt nach dem Training, solange die Muskulatur warm ist. Ruhig '
-        'atmen, Zug deutlich, aber nie schmerzhaft. Nicht vor intensiven '
-        'Einheiten oder Wettkämpfen statisch dehnen.',
-    short: true,
-    exercises: [_calfWall, _hipFlexor, _hamstring, _glute, _latTriceps, _chest],
-  ),
-  RecoverySession(
-    id: 'recovery-stretch-long',
-    kind: RecoveryKind.stretching,
-    name: 'Mobilität und Dehnen',
-    purpose:
-        'Beweglichkeit von Sprunggelenk, Hüfte und Brustwirbelsäule erhalten, '
-        'die für Vorlage, Abstoss und Doppelstock gebraucht wird.',
-    guidance:
-        'Am Ruhetag oder abends an einem lockeren Tag. Mobilisationen '
-        'langsam und kontrolliert, Dehnpositionen 30–40 s halten.',
-    exercises: [
-      _ankleMobility,
-      _calfWall,
-      _soleus,
-      _hipFlexor,
-      _quad,
-      _adductor,
-      _hamstring,
-      _glute,
-      _openBook,
-      _childSide,
-      _latTriceps,
-    ],
-  ),
-  RecoverySession(
-    id: 'recovery-roll-short',
-    kind: RecoveryKind.foamRolling,
-    name: 'Blackroll kurz',
-    purpose: 'Beine und Rücken nach dem Training kurz lockern.',
-    guidance:
-        'Nach der Einheit oder abends. Langsam rollen, Druck bis höchstens '
-        'mittelstark (etwa 6 von 10). Knochen, Gelenke und den unteren Rücken '
-        'auslassen.',
-    short: true,
-    exercises: [_rollCalf, _rollQuad, _rollGlute, _rollThoracic, _rollLat],
-  ),
-  RecoverySession(
-    id: 'recovery-roll-long',
-    kind: RecoveryKind.foamRolling,
-    name: 'Blackroll Ganzkörper',
-    purpose:
-        'Nach harten oder langen Tagen die Beine, das Gesäss und den '
-        'Oberkörper ausführlich lockern.',
-    guidance:
-        'Am Tag nach einer harten oder langen Einheit oder am Ruhetag. Je '
-        'Region langsam rollen und auf Druckpunkten 10–20 s verweilen. Nicht '
-        'auf frischen Verletzungen oder Prellungen rollen.',
-    exercises: [
-      _rollCalf,
-      _rollQuad,
-      _rollLateral,
-      _rollAdductor,
-      _rollGlute,
-      _rollHamstring,
-      _rollThoracic,
-      _rollLat,
-    ],
-  ),
-  RecoverySession(
-    id: 'recovery-stability-core',
+    id: 'recovery-stability-static',
     kind: RecoveryKind.stability,
-    name: 'Stabi Rumpf',
+    name: 'Stabi statisch',
     purpose:
-        'Rumpf- und Hüftstabilität als Grundlage für Kraftübertragung im '
-        'Doppelstock und eine ruhige Hüfte im Skating.',
+        'Halteübungen für Rumpf, Hüfte und Adduktoren als Teil des '
+        'Krafttrainings, vor allem zur Verletzungsvorbeugung.',
     guidance:
-        'Als Zirkel oder Satz für Satz. Saubere Ausführung vor Dauer: Wenn '
-        'die Position zerfällt, den Satz beenden. Nicht direkt vor einer '
-        'intensiven Einheit.',
+        'Etwa 15 Minuten, nicht am Tag einer intensiven Einheit. Saubere '
+        'Position vor Dauer: Wenn die Haltung zerfällt, den Satz beenden.',
+    evidence: _stabilityEvidence,
+    evidenceClaimIds: ['C-RG01', 'C-RG02', 'C-RG03', 'C-XC14'],
+    exercises: [_plank, _sidePlank, _hollowHold, _copenhagen, _skaterHold],
+  ),
+  RecoverySession(
+    id: 'recovery-stability-dynamic',
+    kind: RecoveryKind.stability,
+    name: 'Stabi dynamisch',
+    purpose:
+        'Bewegte Übungen für Rumpf, Gesäss und hintere Kette als Teil des '
+        'Krafttrainings, vor allem zur Verletzungsvorbeugung.',
+    guidance:
+        'Etwa 15 Minuten, nicht am Tag einer intensiven Einheit. Langsam '
+        'und kontrolliert, Becken und Knie bleiben stabil.',
+    evidence: _stabilityEvidence,
+    evidenceClaimIds: ['C-RG01', 'C-RG02', 'C-RG03', 'C-XC14'],
     exercises: [
-      _plank,
-      _sidePlank,
       _deadBug,
       _birdDog,
       _singleLegBridge,
+      _pallof,
+      _singleLegRdl,
       _backExtension,
     ],
   ),
   RecoverySession(
-    id: 'recovery-stability-xc',
-    kind: RecoveryKind.stability,
-    name: 'Stabi Langlauf',
+    id: 'recovery-mobility',
+    kind: RecoveryKind.mobility,
+    name: 'Mobilisation',
     purpose:
-        'Einbeinige Stabilität, Adduktoren und Antirotation, wie sie die '
-        'Gleitphase im Skating und der Abstoss im Klassisch verlangen.',
+        'Blackroll und Dehnen für Beweglichkeit und Wohlbefinden. Keine '
+        'schnellere Erholung und kein Verletzungsschutz.',
     guidance:
-        'An einem lockeren Tag oder nach einer ruhigen Grundlage. Kontrolle '
-        'vor Tempo, Knie stets über dem Fuss. Sprünge weglassen, wenn die '
-        'Beine vom Vortag schwer sind.',
+        'Erst rollen, dann dehnen. Langsam rollen, Druck höchstens '
+        'mittelstark, Knochen, Gelenke und den unteren Rücken auslassen. '
+        'Dehnpositionen 30 s halten, Zug deutlich, aber nie schmerzhaft. '
+        'Beweglichkeit verbessert sich erst bei regelmässiger Anwendung über '
+        'mehr als vier Wochen. Nicht auf offenen Wunden, Brüchen oder '
+        'entzündetem Gewebe rollen.',
+    evidence:
+        'Regelmässiges Rollen über Wochen verbesserte die Beweglichkeit '
+        '(ES 0,82), Rollen nach Belastung senkte den wahrgenommenen '
+        'Muskelschmerz leicht (g = 0,47). Dehnen nach Belastung '
+        'beschleunigte die Erholung von Kraft und Muskelkater nicht und '
+        'beugte Verletzungen nicht vor. Dehnen und Krafttraining verbessern '
+        'die Beweglichkeit ähnlich. Keine der Studien betraf Langläufer.',
+    evidenceClaimIds: ['C-RG04', 'C-RG05', 'C-RG06', 'C-RG07', 'C-RG02'],
     exercises: [
-      _skaterHold,
-      _skaterHops,
-      _singleLegRdl,
-      _copenhagen,
-      _pallof,
-      _hollowHold,
-      _sidePlank,
+      _rollCalf,
+      _rollQuad,
+      _rollGlute,
+      _rollThoracic,
+      _rollLat,
+      _calfWall,
+      _hipFlexor,
+      _hamstring,
+      _glute,
+      _latTriceps,
     ],
   ),
 ];

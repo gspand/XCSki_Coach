@@ -7,8 +7,7 @@ import '../../training/active_recovery.dart';
 import '../design_system.dart';
 
 IconData recoveryIcon(RecoveryKind kind) => switch (kind) {
-  RecoveryKind.stretching => Icons.self_improvement,
-  RecoveryKind.foamRolling => Icons.blur_circular,
+  RecoveryKind.mobility => Icons.self_improvement,
   RecoveryKind.stability => Icons.accessibility_new,
 };
 
@@ -85,6 +84,23 @@ class RecoverySessionScreen extends StatelessWidget {
               child: Text(reason!, style: text.bodyMedium),
             ),
           ],
+          const SizedBox(height: GiuliaTokens.spacingM),
+          Text(
+            'WAS DIE FORSCHUNG SAGT',
+            style: text.labelSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+              color: GiuliaTokens.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(session.evidence, style: text.bodyMedium),
+          const SizedBox(height: 4),
+          Text(
+            'Quellen: ${session.evidenceClaimIds.map((id) => id.replaceFirst('C-', '')).join(', ')} '
+            '· Trainingswissen → Quellen suchen',
+            style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
+          ),
           const SizedBox(height: GiuliaTokens.spacingL),
           for (var i = 0; i < session.exercises.length; i++) ...[
             _ExerciseCard(index: i + 1, exercise: session.exercises[i]),

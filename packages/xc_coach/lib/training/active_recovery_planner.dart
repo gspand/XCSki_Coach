@@ -1,20 +1,25 @@
-/// Wann in einer Woche Dehnen, Blackroll und Stabi Platz haben.
+/// Wann in einer Woche Stabi und Mobilisation Platz haben.
 ///
 /// Der Planer schlägt vor, er trägt nichts ein. Er liest nur, wie belastend
-/// jeder Tag geplant ist, und verteilt die Regenerationseinheiten nach festen,
-/// nachvollziehbaren Regeln:
+/// jeder Tag geplant ist, und verteilt die Einheiten nach festen,
+/// nachvollziehbaren Regeln. Herkunft jeder Regel (Register `docs/evidence`):
 ///
-/// * **Stabi** an lockeren oder freien Tagen, nie an harten Tagen, nicht am
-///   Wettkampftag oder am Tag davor und mit mindestens
-///   [ActiveRecoveryPolicy.minDaysBetweenStability] Tagen Abstand.
-/// * **Blackroll** bevorzugt am Tag nach einer harten oder langen Einheit
-///   oder einem Wettkampf, sonst am Ruhetag.
-/// * **Dehnen** kurz nach harten oder langen Einheiten, ausführlich am Ruhetag.
+/// * **Stabi** 3× pro Woche, etwa 15 min: Dosis der Langlaufstudie RG01.
+///   Nie an harten Tagen: Kraft und hochintensive Ausdauer liegen bei
+///   Weltklasse-Langläufern selten am selben Tag (XC14, beobachtete Praxis,
+///   nicht experimentell geprüft). Mindestens
+///   [ActiveRecoveryPolicy.minDaysBetweenStability] Tage Abstand und nicht
+///   am Wettkampftag, am Tag davor oder danach: Vorsichtsregeln ohne
+///   Studienbeleg.
+/// * **Mobilisation** bevorzugt am Tag nach einer harten oder langen Einheit
+///   oder einem Wettkampf: Rollen nach Belastung senkt den wahrgenommenen
+///   Muskelschmerz leicht (RG04). Sonst am Ruhetag. Die Wochenzahl ist
+///   nicht durch Studien festgelegt; Beweglichkeit braucht regelmässige
+///   Anwendung über mehr als vier Wochen (RG05).
 ///
 /// Alle Mengen und Abstände stehen in [ActiveRecoveryPolicy], damit
 /// persönliche Trainingsregeln sie überschreiben können, ohne den Planer zu
-/// ändern. Bereits geplante Regenerationseinheiten zählen auf das
-/// Wochensoll.
+/// ändern. Bereits geplante Einheiten zählen auf das Wochensoll.
 library;
 
 import '../domain/training_plan.dart';
@@ -60,17 +65,16 @@ class RecoveryDayInput {
 /// persönliche Regeln ersetzen sie über [copyWith].
 class ActiveRecoveryPolicy {
   const ActiveRecoveryPolicy({
-    this.stabilityPerWeek = 2,
-    this.foamRollingPerWeek = 2,
-    this.stretchingPerWeek = 3,
+    this.stabilityPerWeek = 3,
+    this.mobilityPerWeek = 2,
     this.minDaysBetweenStability = 2,
     this.maxUnitsPerDay = 1,
     this.longMinutes = 120,
   });
 
+  /// RG01: 3× pro Woche.
   final int stabilityPerWeek;
-  final int foamRollingPerWeek;
-  final int stretchingPerWeek;
+  final int mobilityPerWeek;
 
   /// 2 heisst: mindestens ein Tag ohne Stabi dazwischen.
   final int minDaysBetweenStability;
@@ -83,21 +87,18 @@ class ActiveRecoveryPolicy {
 
   int perWeek(RecoveryKind kind) => switch (kind) {
     RecoveryKind.stability => stabilityPerWeek,
-    RecoveryKind.foamRolling => foamRollingPerWeek,
-    RecoveryKind.stretching => stretchingPerWeek,
+    RecoveryKind.mobility => mobilityPerWeek,
   };
 
   ActiveRecoveryPolicy copyWith({
     int? stabilityPerWeek,
-    int? foamRollingPerWeek,
-    int? stretchingPerWeek,
+    int? mobilityPerWeek,
     int? minDaysBetweenStability,
     int? maxUnitsPerDay,
     int? longMinutes,
   }) => ActiveRecoveryPolicy(
     stabilityPerWeek: stabilityPerWeek ?? this.stabilityPerWeek,
-    foamRollingPerWeek: foamRollingPerWeek ?? this.foamRollingPerWeek,
-    stretchingPerWeek: stretchingPerWeek ?? this.stretchingPerWeek,
+    mobilityPerWeek: mobilityPerWeek ?? this.mobilityPerWeek,
     minDaysBetweenStability:
         minDaysBetweenStability ?? this.minDaysBetweenStability,
     maxUnitsPerDay: maxUnitsPerDay ?? this.maxUnitsPerDay,
@@ -162,7 +163,8 @@ class ActiveRecoveryPlanner {
         if (open(d, RecoveryKind.stability) &&
             (d.load == RecoveryDayLoad.easy ||
                 d.load == RecoveryDayLoad.rest) &&
-            at(d.day.addDays(1))?.load != RecoveryDayLoad.race)
+            at(d.day.addDays(1))?.load != RecoveryDayLoad.race &&
+            at(d.day.addDays(-1))?.load != RecoveryDayLoad.race)
           d,
     ];
     final fixedStability = [
@@ -173,7 +175,7 @@ class ActiveRecoveryPlanner {
       stabilityCandidates,
       missing(RecoveryKind.stability),
       fixedStability,
-      // Tage nach hoher Belastung bleiben bevorzugt der Blackroll.
+      // Tage nach hoher Belastung bleiben bevorzugt der Mobilisation.
       (d) =>
           (d.load == RecoveryDayLoad.easy ? 2 : 1) -
           (_afterLoad(at, d) ? 1 : 0),
@@ -182,23 +184,23 @@ class ActiveRecoveryPlanner {
     for (final d in stabilityDays) {
       final session = recoverySessionById(
         stabilityIndex.isEven
-            ? 'recovery-stability-core'
-            : 'recovery-stability-xc',
+            ? 'recovery-stability-static'
+            : 'recovery-stability-dynamic',
       )!;
       stabilityIndex++;
       take(
         d,
         session,
         d.load == RecoveryDayLoad.rest
-            ? 'Freier Tag ohne harten Reiz: Platz für Rumpf- und '
-                  'Hüftstabilität, mit Abstand zur nächsten Stabi-Einheit.'
-            : 'Lockerer Tag: Stabi ergänzt die ruhige Einheit, ohne einem '
-                  'harten Reiz die Frische zu nehmen.',
+            ? 'Freier Tag ohne intensive Einheit: Platz für Stabi, mit '
+                  'Abstand zur nächsten Stabi-Einheit.'
+            : 'Lockerer Tag: Stabi nicht am selben Tag wie eine intensive '
+                  'Einheit.',
       );
     }
 
-    // 2. Blackroll: vor allem am Tag nach hoher Belastung.
-    int rollScore(RecoveryDayInput d) {
+    // 2. Mobilisation: vor allem am Tag nach hoher Belastung (RG04).
+    int mobilityScore(RecoveryDayInput d) {
       if (_afterLoad(at, d)) return 4;
       return switch (d.load) {
         RecoveryDayLoad.rest => 3,
@@ -207,70 +209,22 @@ class ActiveRecoveryPlanner {
       };
     }
 
+    final mobility = recoverySessionById('recovery-mobility')!;
     for (final d in _ranked([
       for (final d in days)
-        if (open(d, RecoveryKind.foamRolling)) d,
-    ], rollScore).take(missing(RecoveryKind.foamRolling))) {
-      if (occupancy[d.day.key]! >= policy.maxUnitsPerDay) continue;
-      final before = at(d.day.addDays(-1))?.load;
-      final full =
-          d.load == RecoveryDayLoad.rest || d.load == RecoveryDayLoad.easy;
-      take(
-        d,
-        recoverySessionById(
-          full ? 'recovery-roll-long' : 'recovery-roll-short',
-        )!,
-        switch (before) {
-          RecoveryDayLoad.race =>
-            'Tag nach dem Wettkampf: Blackroll lockert die beanspruchte '
-                'Muskulatur.',
-          RecoveryDayLoad.hard =>
-            'Tag nach der intensiven Einheit: Blackroll lockert die '
-                'beanspruchte Muskulatur.',
-          RecoveryDayLoad.long =>
-            'Tag nach der langen Einheit: Blackroll lockert Beine und '
-                'Rücken.',
-          _ =>
-            d.load == RecoveryDayLoad.rest
-                ? 'Ruhetag: Zeit für eine ausführliche Blackroll-Einheit.'
-                : 'Ruhiger Tag: Blackroll als Ausgleich zur Trainingswoche.',
-        },
-      );
-    }
-
-    // 3. Dehnen: nach harten oder langen Einheiten, sonst am Ruhetag.
-    int stretchScore(RecoveryDayInput d) => switch (d.load) {
-      RecoveryDayLoad.hard || RecoveryDayLoad.long => 3,
-      RecoveryDayLoad.rest => 2,
-      _ => 1,
-    };
-    final stretchCandidates = _ranked([
-      for (final d in days)
-        if (open(d, RecoveryKind.stretching)) d,
-    ], stretchScore);
-    var stretchMissing = missing(RecoveryKind.stretching);
-    for (final d in stretchCandidates) {
-      if (stretchMissing == 0) break;
-      if (occupancy[d.day.key]! >= policy.maxUnitsPerDay) continue;
-      stretchMissing--;
-      final full = d.load == RecoveryDayLoad.rest;
-      take(
-        d,
-        recoverySessionById(
-          full ? 'recovery-stretch-long' : 'recovery-stretch-short',
-        )!,
-        switch (d.load) {
-          RecoveryDayLoad.hard =>
-            'Nach der intensiven Einheit, nicht davor: kurz dehnen, solange '
-                'die Muskulatur warm ist.',
-          RecoveryDayLoad.long =>
-            'Nach der langen Einheit: kurz dehnen, solange die Muskulatur '
-                'warm ist.',
-          RecoveryDayLoad.rest =>
-            'Ruhetag: ausführliche Mobilität ohne Trainingsbelastung.',
-          _ => 'Nach der ruhigen Einheit: kurz dehnen.',
-        },
-      );
+        if (open(d, RecoveryKind.mobility) && d.load != RecoveryDayLoad.hard) d,
+    ], mobilityScore).take(missing(RecoveryKind.mobility))) {
+      take(d, mobility, switch (at(d.day.addDays(-1))?.load) {
+        RecoveryDayLoad.race || RecoveryDayLoad.hard || RecoveryDayLoad.long =>
+          'Tag nach hoher Belastung: Rollen kann den Muskelschmerz etwas '
+              'mindern. Eine schnellere Erholung ist nicht belegt.',
+        _ =>
+          d.load == RecoveryDayLoad.rest
+              ? 'Ruhetag: regelmässige Mobilisation erhält die '
+                    'Beweglichkeit.'
+              : 'Ruhiger Tag: regelmässige Mobilisation erhält die '
+                    'Beweglichkeit.',
+      });
     }
 
     result.sort((a, b) {

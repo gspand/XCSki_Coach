@@ -18,7 +18,7 @@ enum CoachDecisionType {
   /// Die aus der Einheit gestartete Session wurde abgeschlossen.
   sessionCompleted,
 
-  /// Ohne Aufzeichnung als erledigt bestätigt, z. B. Dehnen oder Stabi.
+  /// Ohne Aufzeichnung als erledigt bestätigt, z. B. Stabi oder Mobilisation.
   markedDone,
 }
 

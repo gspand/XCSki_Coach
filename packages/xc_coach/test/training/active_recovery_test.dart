@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -63,13 +66,39 @@ Map<RecoveryKind, List<int>> byKind(List<RecoverySuggestion> suggestions) => {
 
 void main() {
   group('Katalog', () {
-    test('Dehnen und Blackroll kurz und ausführlich, Stabi zweifach', () {
-      for (final kind in [RecoveryKind.stretching, RecoveryKind.foamRolling]) {
-        final sessions = recoverySessionsOf(kind);
-        expect(sessions.where((s) => s.short), isNotEmpty, reason: '$kind');
-        expect(sessions.where((s) => !s.short), isNotEmpty, reason: '$kind');
+    test('Stabi statisch und dynamisch, eine Mobilisation', () {
+      expect(recoverySessionsOf(RecoveryKind.stability).map((s) => s.id), [
+        'recovery-stability-static',
+        'recovery-stability-dynamic',
+      ]);
+      expect(recoverySessionsOf(RecoveryKind.mobility).map((s) => s.id), [
+        'recovery-mobility',
+      ]);
+    });
+
+    test('Stabi entspricht der Dosis der Langlaufstudie (etwa 15 min)', () {
+      for (final s in recoverySessionsOf(RecoveryKind.stability)) {
+        expect(s.minutes, inInclusiveRange(13, 17), reason: s.id);
       }
-      expect(recoverySessionsOf(RecoveryKind.stability), hasLength(2));
+    });
+
+    test('jede Einheit nennt Belege aus dem Forschungsregister', () {
+      final claims =
+          (jsonDecode(
+                    File('../../docs/evidence/claims.json').readAsStringSync(),
+                  )
+                  as Map<String, Object?>)['claims']
+              as List;
+      final ids = {for (final c in claims) (c as Map)['id']};
+      for (final s in activeRecoveryCatalogue) {
+        expect(s.evidence, isNotEmpty);
+        expect(s.evidenceClaimIds, isNotEmpty);
+        expect(ids, containsAll(s.evidenceClaimIds), reason: s.id);
+      }
+      // Ehrlich: Mobilisation verspricht keine schnellere Erholung.
+      final mobility = recoverySessionById('recovery-mobility')!;
+      expect(mobility.purpose, contains('Keine'));
+      expect(mobility.evidenceClaimIds, contains('C-RG07'));
     });
 
     test('IDs sind eindeutig, Übungen vollständig und Dauern plausibel', () {
@@ -123,10 +152,11 @@ void main() {
 
     test('Sportart erkennt Regeneration und nur sie', () {
       expect(RecoveryKind.ofSport('stability'), RecoveryKind.stability);
-      expect(RecoveryKind.ofSport('Foam_Rolling'), RecoveryKind.foamRolling);
+      expect(RecoveryKind.ofSport(' Mobility'), RecoveryKind.mobility);
+      expect(RecoveryKind.ofSport('stretching'), isNull);
       expect(isActiveRecoverySport('langlauf'), isFalse);
       expect(isActiveRecoverySport('ercolina'), isFalse);
-      expect(workout(0, sport: 'stretching').isActiveRecovery, isTrue);
+      expect(workout(0, sport: 'mobility').isActiveRecovery, isTrue);
     });
   });
 
@@ -136,23 +166,18 @@ void main() {
     test('verteilt eine typische Woche nach den Regeln', () {
       final s = planner.suggest(week: typicalWeek, today: monday);
       final kinds = byKind(s);
-      expect(kinds[RecoveryKind.stability], hasLength(2));
-      expect(kinds[RecoveryKind.foamRolling], hasLength(2));
-      expect(kinds[RecoveryKind.stretching], hasLength(3));
+      expect(kinds[RecoveryKind.stability], hasLength(3));
+      expect(kinds[RecoveryKind.mobility], hasLength(2));
       // Höchstens eine Einheit pro Tag.
       expect(s.map((x) => x.day).toSet(), hasLength(s.length));
-      // Blackroll am Tag nach den harten Tagen.
-      expect(kinds[RecoveryKind.foamRolling], containsAll([1, 4]));
-      // Dehnen nach den harten und langen Einheiten.
-      expect(kinds[RecoveryKind.stretching], containsAll([0, 3, 5]));
+      // Mobilisation am Tag nach der harten Einheit, nie an harten Tagen.
+      expect(kinds[RecoveryKind.mobility], contains(1));
+      for (final d in kinds[RecoveryKind.mobility]!) {
+        expect(typicalWeek[d].load, isNot(RecoveryDayLoad.hard));
+      }
       for (final x in s) {
         expect(x.reason, isNotEmpty);
       }
-      // Kurz neben Training, ausführlich am Ruhetag.
-      final stretchMon = s.firstWhere(
-        (x) => x.day == monday && x.kind == RecoveryKind.stretching,
-      );
-      expect(stretchMon.session.short, isTrue);
     });
 
     test('Stabi nie an harten Tagen und mit einem Tag Abstand', () {
@@ -164,13 +189,18 @@ void main() {
           anyOf(RecoveryDayLoad.easy, RecoveryDayLoad.rest),
         );
       }
-      expect((days[1] - days[0]).abs(), greaterThanOrEqualTo(2));
-      // Abwechselnd Rumpf und langlaufspezifisch.
+      for (var i = 1; i < days.length; i++) {
+        expect(days[i] - days[i - 1], greaterThanOrEqualTo(2));
+      }
+      // Abwechselnd statisch und dynamisch.
       final sessions = s
           .where((x) => x.kind == RecoveryKind.stability)
           .map((x) => x.session.id)
           .toSet();
-      expect(sessions, {'recovery-stability-core', 'recovery-stability-xc'});
+      expect(sessions, {
+        'recovery-stability-static',
+        'recovery-stability-dynamic',
+      });
     });
 
     test('kein Stabi am Wettkampftag oder davor, nichts am Wettkampftag', () {
@@ -188,8 +218,8 @@ void main() {
       final stability = byKind(s)[RecoveryKind.stability]!;
       expect(stability, isNot(contains(4)));
       expect(stability, isNot(contains(5)));
-      // Am Tag nach dem Wettkampf wird gerollt.
-      expect(byKind(s)[RecoveryKind.foamRolling], contains(6));
+      // Am Tag nach dem Wettkampf wird mobilisiert.
+      expect(byKind(s)[RecoveryKind.mobility], contains(6));
     });
 
     test('schlägt für vergangene Tage nichts vor', () {
@@ -202,32 +232,30 @@ void main() {
       week[1] = day(1, RecoveryDayLoad.easy, planned: {RecoveryKind.stability});
       final s = planner.suggest(week: week, today: monday);
       final stability = byKind(s)[RecoveryKind.stability]!;
-      expect(stability, hasLength(1));
-      expect((stability.single - 1).abs(), greaterThanOrEqualTo(2));
+      expect(stability, hasLength(2));
+      for (final d in stability) {
+        expect((d - 1).abs(), greaterThanOrEqualTo(2));
+      }
       // Dienstag ist mit einer Einheit voll.
       expect(s.where((x) => x.day == monday.addDays(1)), isEmpty);
       // Die zweite Stabi-Einheit der Woche ist die langlaufspezifische.
       expect(
         s.firstWhere((x) => x.kind == RecoveryKind.stability).session.id,
-        'recovery-stability-xc',
+        'recovery-stability-dynamic',
       );
     });
 
     test('persönliche Regeln überschreiben die Vorgaben', () {
       final planner = ActiveRecoveryPlanner(
         policy: const ActiveRecoveryPolicy().copyWith(
-          stabilityPerWeek: 3,
-          foamRollingPerWeek: 0,
-          stretchingPerWeek: 0,
+          stabilityPerWeek: 2,
+          mobilityPerWeek: 0,
         ),
       );
       final s = planner.suggest(week: typicalWeek, today: monday);
       expect(s.every((x) => x.kind == RecoveryKind.stability), isTrue);
       final days = byKind(s)[RecoveryKind.stability]!;
-      expect(days, hasLength(3));
-      for (var i = 1; i < days.length; i++) {
-        expect(days[i] - days[i - 1], greaterThanOrEqualTo(2));
-      }
+      expect(days, hasLength(2));
     });
 
     test('ohne passenden Tag lieber weniger als falsch', () {
@@ -264,7 +292,7 @@ void main() {
             3,
             sport: 'stability',
             intensity: 'recovery',
-            blueprintId: 'recovery-stability-core',
+            blueprintId: 'recovery-stability-static',
           ),
         ],
         availability: availability,
@@ -295,16 +323,16 @@ void main() {
         weekWorkouts: [
           workout(
             2,
-            sport: 'stretching',
+            sport: 'mobility',
             intensity: 'recovery',
-            blueprintId: 'recovery-stretch-short',
+            blueprintId: 'recovery-mobility',
           ),
           workout(2, intensity: 'threshold'),
         ],
         recoverySuggestions: [
           RecoverySuggestion(
             day: monday.addDays(2),
-            session: recoverySessionById('recovery-roll-short')!,
+            session: recoverySessionById('recovery-stability-dynamic')!,
             reason: 'Test',
           ),
         ],
@@ -314,7 +342,7 @@ void main() {
       expect(wednesday.plannedWorkoutId, 'w2-langlauf');
       expect(wednesday.recovery, hasLength(2));
       expect(wednesday.recovery.first.isSuggestion, isFalse);
-      expect(wednesday.recovery.first.kind, RecoveryKind.stretching);
+      expect(wednesday.recovery.first.kind, RecoveryKind.mobility);
       expect(wednesday.recovery.last.isSuggestion, isTrue);
       // Wochenumfang zählt nur das Training.
       expect(vm.weekFocus.plannedSessionsCount, 1);
@@ -333,7 +361,7 @@ void main() {
         recoverySuggestions: [
           RecoverySuggestion(
             day: monday,
-            session: recoverySessionById('recovery-stability-core')!,
+            session: recoverySessionById('recovery-stability-static')!,
             reason: 'Lockerer Tag.',
           ),
         ],
@@ -353,21 +381,22 @@ void main() {
         ),
       );
       final row = find.byKey(
-        ValueKey('recovery-${monday.key}-recovery-stability-core'),
+        ValueKey('recovery-${monday.key}-recovery-stability-static'),
       );
       expect(row, findsOneWidget);
-      expect(find.text('Stabi · Stabi Rumpf'), findsOneWidget);
+      expect(find.text('Stabi · Stabi statisch'), findsOneWidget);
       await tester.tap(
         find.descendant(of: row, matching: find.text('Einplanen')),
       );
       expect(plannedDay, monday);
-      expect(plannedUnit!.session.id, 'recovery-stability-core');
+      expect(plannedUnit!.session.id, 'recovery-stability-static');
 
-      await tester.tap(find.text('Stabi · Stabi Rumpf'));
+      await tester.tap(find.text('Stabi · Stabi statisch'));
       await tester.pumpAndSettle();
       expect(find.byType(RecoverySessionScreen), findsOneWidget);
       expect(find.text('Unterarmstütz'), findsOneWidget);
-      expect(find.text('3 × 40 s'), findsOneWidget);
+      expect(find.text('3 × 30 s'), findsOneWidget);
+      expect(find.text('WAS DIE FORSCHUNG SAGT'), findsOneWidget);
     });
   });
 }

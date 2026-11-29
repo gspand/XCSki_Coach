@@ -1,4 +1,4 @@
-/// Vorschläge für Dehnen, Blackroll und Stabi in der aktuellen Woche.
+/// Vorschläge für Stabi und Mobilisation in der aktuellen Woche.
 ///
 /// Verbindet Plan, Ziele, Verfügbarkeit und Tagesentscheidung mit dem reinen
 /// [ActiveRecoveryPlanner]. Trägt nichts ein; übernommen wird ein Vorschlag

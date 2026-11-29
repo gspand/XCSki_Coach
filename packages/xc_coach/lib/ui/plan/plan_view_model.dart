@@ -145,7 +145,7 @@ class DayPlanItem {
   final String? decisionId;
   final String? decisionVersion;
 
-  /// Dehnen, Blackroll und Stabi an diesem Tag, geplante zuerst.
+  /// Stabi und Mobilisation an diesem Tag, geplante zuerst.
   final List<RecoveryUnitView> recovery;
 }
 
