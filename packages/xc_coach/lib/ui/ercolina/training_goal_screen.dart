@@ -9,8 +9,10 @@ import 'package:flutter/material.dart';
 import '../../domain/training_plan.dart';
 import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/goal_feasibility.dart';
+import '../../intelligence/training_need/personal_performance_calibration.dart';
 import '../../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../design_system.dart';
+import 'goal_outlook_widgets.dart';
 
 class TrainingGoalResult {
   const TrainingGoalResult({required this.goal, required this.availability});
@@ -26,12 +28,16 @@ class TrainingGoalScreen extends StatefulWidget {
     this.availability,
     this.today,
     this.diagnostics,
+    this.outlookOf,
   });
 
   final TrainingGoal? goal;
   final WeeklyAvailability? availability;
   final CalendarDay? today;
   final DiagnosticsState? diagnostics;
+
+  /// Prognose aus der Rennzeitschätzung; null ohne Formstand.
+  final GoalOutlookSource? outlookOf;
 
   @override
   State<TrainingGoalScreen> createState() => _TrainingGoalScreenState();
@@ -110,6 +116,20 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
         ),
         availability: WeeklyAvailability(List.of(_days)),
       ),
+    );
+  }
+
+  /// Live mit den aktuellen Feldern: Stunden, Datum, Distanz, Zielzeit.
+  GoalOutlook? get _outlook {
+    final source = widget.outlookOf;
+    final day = _day;
+    final km = double.tryParse(_distance.text.replaceAll(',', '.'));
+    if (source == null || _kind != GoalKind.race || day == null) return null;
+    if (km == null || km <= 0) return null;
+    return source(
+      TrainingGoal(name: _name.text, day: day, modality: _modality, distanceKm: km),
+      WeeklyAvailability(List.of(_days)),
+      _parseClock(_time.text),
     );
   }
 
@@ -298,6 +318,10 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                 ),
               ],
             ),
+            if (_outlook case final outlook?) ...[
+              const SizedBox(height: GiuliaTokens.spacingM),
+              GoalOutlookCard(outlook: outlook),
+            ],
             if (_checkFeasibility() case final verdict?) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
               _buildFeasibilityCard(context, verdict),
