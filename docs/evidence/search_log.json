@@ -6,13 +6,13 @@
     "Europe PMC": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=SRC%3AMED+AND+%28EXT_ID%3A28095083+OR+EXT_ID%3A29326603+OR+EXT_ID%3A25019608+OR+EXT_ID%3A25648345+OR+EXT_ID%3A40400090+OR+EXT_ID%3A33718870+OR+EXT_ID%3A31076890+OR+EXT_ID%3A27334280+OR+EXT_ID%3A36523891+OR+EXT_ID%3A20136751+OR+EXT_ID%3A26146761+OR+EXT_ID%3A29024041+OR+EXT_ID%3A28241030+OR+EXT_ID%3A42618034+OR+EXT_ID%3A32552520+OR+EXT_ID%3A24071549+OR+EXT_ID%3A34351642+OR+EXT_ID%3A36270625+OR+EXT_ID%3A30450246+OR+EXT_ID%3A25365459+OR+EXT_ID%3A29283421+OR+EXT_ID%3A37635277+OR+EXT_ID%3A11708692+OR+EXT_ID%3A12840641+OR+EXT_ID%3A28463642+OR+EXT_ID%3A35320776+OR+EXT_ID%3A39881202+OR+EXT_ID%3A34489178+OR+EXT_ID%3A26423706+OR+EXT_ID%3A33144349+OR+EXT_ID%3A32661839+OR+EXT_ID%3A32957079+OR+EXT_ID%3A37726100+OR+EXT_ID%3A37752011+OR+EXT_ID%3A37342913+OR+EXT_ID%3A37528891+OR+EXT_ID%3A27031742+OR+EXT_ID%3A33886100+OR+EXT_ID%3A29902811+OR+EXT_ID%3A38100499+OR+EXT_ID%3A19453206+OR+EXT_ID%3A30059543+OR+EXT_ID%3A30899341+OR+EXT_ID%3A39158591+OR+EXT_ID%3A41876912+OR+EXT_ID%3A40124604%29&format=json&resultType=core&pageSize=100",
     "Crossref": "https://api.crossref.org/works/10.5960/dzsm.2026.683"
   },
-  "title_records": 73,
+  "title_records": 78,
   "title_screening_counts": {
     "already_registered": 9,
-    "queued": 38,
+    "queued": 41,
     "excluded": 11,
     "duplicate": 7,
-    "registered": 8
+    "registered": 10
   },
   "searches": [
     {
@@ -821,6 +821,59 @@
           "title_screening": "registered",
           "canonical": "MED-40052143",
           "reason": "Abstract gelesen und als TE01 registriert. Keine Interventionsstudie zu Technikübungen gefunden."
+        }
+      ]
+    },
+    {
+      "strand": "Unterer Rücken und Kreuzschmerz",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "low back pain cross-country skiers prevalence; trunk muscle activation double poling cross-country skiing; exercise therapy prevention low back pain meta-analysis (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "The prevalence of low back pain among former elite cross-country skiers, rowers, orienteerers, and nonathletes: a 10-year cohort study.",
+          "doi": "10.1177/0363546512458413",
+          "pmid": "22972850",
+          "year": "2012",
+          "title_screening": "registered",
+          "canonical": "MED-22972850",
+          "reason": "Abstract gelesen und als RG08 registriert."
+        },
+        {
+          "title": "Prevention of Low Back Pain: A Systematic Review and Meta-analysis.",
+          "doi": "10.1001/jamainternmed.2015.7431",
+          "pmid": "26752509",
+          "year": "2016",
+          "title_screening": "registered",
+          "canonical": "MED-26752509",
+          "reason": "Abstract gelesen und als RG09 registriert."
+        },
+        {
+          "title": "Young elite cross-country skiers and low back pain-A 5-year study.",
+          "doi": null,
+          "pmid": "21663829",
+          "year": null,
+          "title_screening": "queued",
+          "canonical": "MED-21663829",
+          "reason": "Abstract nicht abrufbar (Rate-Limit)."
+        },
+        {
+          "title": "Exercise-induced trunk fatigue decreases double poling performance in well-trained cross-country skiers.",
+          "doi": null,
+          "pmid": "30006669",
+          "year": null,
+          "title_screening": "queued",
+          "canonical": "MED-30006669",
+          "reason": "Abstract nicht abrufbar (Rate-Limit)."
+        },
+        {
+          "title": "How does pole length affect lower back muscle activity at different inclines and skiing intensities during double poling?",
+          "doi": null,
+          "pmid": "40040780",
+          "year": null,
+          "title_screening": "queued",
+          "canonical": "MED-40040780",
+          "reason": "Abstract nicht abrufbar (Rate-Limit)."
         }
       ]
     }

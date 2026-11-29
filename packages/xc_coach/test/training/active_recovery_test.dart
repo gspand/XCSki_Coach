@@ -101,6 +101,26 @@ void main() {
       expect(mobility.evidenceClaimIds, contains('C-RG07'));
     });
 
+    test('jede Einheit enthält eine Übung für den unteren Rücken', () {
+      for (final session in activeRecoveryCatalogue) {
+        expect(
+          session.exercises.where((e) => e.focus.contains('Unterer Rücken')),
+          isNotEmpty,
+          reason: session.id,
+        );
+      }
+      // Den unteren Rücken nicht direkt rollen.
+      final mobility = activeRecoveryCatalogue.firstWhere(
+        (s) => s.kind == RecoveryKind.mobility,
+      );
+      expect(
+        mobility.exercises.where(
+          (e) => e.id.startsWith('roll-') && e.focus.contains('Unterer Rücken'),
+        ),
+        isEmpty,
+      );
+    });
+
     test('IDs sind eindeutig, Übungen vollständig und Dauern plausibel', () {
       final ids = activeRecoveryCatalogue.map((s) => s.id).toList();
       expect(ids.toSet(), hasLength(ids.length));

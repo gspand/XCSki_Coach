@@ -8,7 +8,7 @@
 ///
 /// ## Was die Evidenz trägt (Stand 29.11.2026, nur Abstracts gelesen)
 ///
-/// Belege stehen im Forschungsregister `docs/evidence` (Quellen RG01–RG07,
+/// Belege stehen im Forschungsregister `docs/evidence` (Quellen RG01–RG09,
 /// XC14). Keine Aussage ist für individuelle Trainingsentscheidungen
 /// freigegeben.
 ///
@@ -17,7 +17,9 @@
 ///   Elite-Junioren keinen Unterschied zwischen statischem und dynamischem
 ///   Rumpftraining (15 min, 3× pro Woche, 9 Wochen); einen Leistungseffekt
 ///   gegenüber keinem Rumpftraining hat sie nicht geprüft (RG01). Daher
-///   beide Varianten, Dosis wie in RG01.
+///   beide Varianten, Dosis wie in RG01. Beide enthalten eine Übung für den
+///   unteren Rücken: Hoher Umfang erhöht bei Langläufern das Risiko für
+///   Kreuzschmerz (RG08), Training senkt es allgemein (RG09).
 /// * **Mobilisation** (Blackroll und Dehnen): Dehnen beugt Verletzungen
 ///   nicht vor (RG02) und beschleunigt die Erholung nach Belastung nicht
 ///   (RG07). Regelmässiges Rollen verbessert die Beweglichkeit über Wochen
@@ -308,6 +310,30 @@ const _latTriceps = RecoveryExercise(
   perSide: true,
 );
 
+const _catCow = RecoveryExercise(
+  id: 'mob-cat-cow',
+  name: 'Katze-Kuh im Vierfüsslerstand',
+  focus: 'Unterer Rücken, Lendenwirbelsäule',
+  instructions:
+      'Vierfüsslerstand, Hände unter den Schultern, Knie unter der Hüfte. '
+      'Ausatmen und den Rücken langsam rund machen, einatmen und ihn sanft '
+      'durchhängen lassen. Nur im schmerzfreien Bereich bewegen.',
+  sets: 2,
+  reps: 8,
+  restSeconds: 10,
+);
+
+const _kneesToChest = RecoveryExercise(
+  id: 'stretch-knees-chest',
+  name: 'Knie zur Brust in Rückenlage',
+  focus: 'Unterer Rücken, Gesäss',
+  instructions:
+      'Rückenlage, beide Knie mit den Händen zur Brust ziehen, bis der untere '
+      'Rücken sanft gedehnt wird. Schultern und Kopf bleiben am Boden.',
+  sets: 2,
+  holdSeconds: 30,
+);
+
 // --- Stabi ----------------------------------------------------------------
 
 const _plank = RecoveryExercise(
@@ -332,6 +358,19 @@ const _sidePlank = RecoveryExercise(
   sets: 3,
   holdSeconds: 30,
   perSide: true,
+  restSeconds: 20,
+);
+
+const _proneHold = RecoveryExercise(
+  id: 'stab-prone-hold',
+  name: 'Rückenstrecker halten in Bauchlage',
+  focus: 'Unterer Rücken, Gesäss (Abstoss und Doppelstock)',
+  instructions:
+      'Bauchlage, Arme neben dem Körper, Blick zum Boden. Brust und Beine '
+      'wenige Zentimeter anheben, Po anspannen, nicht ins Hohlkreuz '
+      'überstrecken. Ruhig weiteratmen.',
+  sets: 3,
+  holdSeconds: 20,
   restSeconds: 20,
 );
 
@@ -450,7 +489,7 @@ const _singleLegRdl = RecoveryExercise(
 const _backExtension = RecoveryExercise(
   id: 'stab-back-extension',
   name: 'Rückenstrecker in Bauchlage',
-  focus: 'Rückenstrecker, hintere Schulter',
+  focus: 'Unterer Rücken, Rückenstrecker, hintere Schulter',
   instructions:
       'Bauchlage, Stirn über dem Boden, Arme in U-Halte. Brust und Arme '
       'leicht anheben, Schulterblätter nach hinten unten ziehen, 2 s halten.',
@@ -465,7 +504,10 @@ const _stabilityEvidence =
     'dynamisches Rumpftraining (15 min, 3× pro Woche, 9 Wochen) bei '
     'Elite-Junioren nicht in der Laufökonomie; ob Rumpftraining selbst die '
     'Leistung verbessert, wurde nicht gegen eine Gruppe ohne Rumpftraining '
-    'geprüft. Die Übungsauswahl ist nicht langlaufspezifisch untersucht.';
+    'geprüft. Bei ehemaligen Langläufern erhöhten hoher Trainingsumfang und '
+    'frühere Episoden das Risiko für Kreuzschmerz; regelmässiges Training '
+    'senkte in Studien mit Erwachsenen das Risiko einer Kreuzschmerz-Episode '
+    '(RR 0,55–0,65). Die Übungsauswahl ist nicht langlaufspezifisch untersucht.';
 
 /// Die Einheiten. Neue kommen hierher, geprüft – nicht in den Planer.
 const List<RecoverySession> activeRecoveryCatalogue = [
@@ -474,27 +516,48 @@ const List<RecoverySession> activeRecoveryCatalogue = [
     kind: RecoveryKind.stability,
     name: 'Stabi statisch',
     purpose:
-        'Halteübungen für Rumpf, Hüfte und Adduktoren als Teil des '
+        'Halteübungen für Rumpf, unteren Rücken, Hüfte und Adduktoren als Teil des '
         'Krafttrainings, vor allem zur Verletzungsvorbeugung.',
     guidance:
         'Etwa 15 Minuten, nicht am Tag einer intensiven Einheit. Saubere '
         'Position vor Dauer: Wenn die Haltung zerfällt, den Satz beenden.',
     evidence: _stabilityEvidence,
-    evidenceClaimIds: ['C-RG01', 'C-RG02', 'C-RG03', 'C-XC14'],
-    exercises: [_plank, _sidePlank, _hollowHold, _copenhagen, _skaterHold],
+    evidenceClaimIds: [
+      'C-RG01',
+      'C-RG02',
+      'C-RG03',
+      'C-RG08',
+      'C-RG09',
+      'C-XC14',
+    ],
+    exercises: [
+      _plank,
+      _sidePlank,
+      _proneHold,
+      _hollowHold,
+      _copenhagen,
+      _skaterHold,
+    ],
   ),
   RecoverySession(
     id: 'recovery-stability-dynamic',
     kind: RecoveryKind.stability,
     name: 'Stabi dynamisch',
     purpose:
-        'Bewegte Übungen für Rumpf, Gesäss und hintere Kette als Teil des '
+        'Bewegte Übungen für Rumpf, unteren Rücken, Gesäss und hintere Kette als Teil des '
         'Krafttrainings, vor allem zur Verletzungsvorbeugung.',
     guidance:
         'Etwa 15 Minuten, nicht am Tag einer intensiven Einheit. Langsam '
         'und kontrolliert, Becken und Knie bleiben stabil.',
     evidence: _stabilityEvidence,
-    evidenceClaimIds: ['C-RG01', 'C-RG02', 'C-RG03', 'C-XC14'],
+    evidenceClaimIds: [
+      'C-RG01',
+      'C-RG02',
+      'C-RG03',
+      'C-RG08',
+      'C-RG09',
+      'C-XC14',
+    ],
     exercises: [
       _deadBug,
       _birdDog,
@@ -513,7 +576,8 @@ const List<RecoverySession> activeRecoveryCatalogue = [
         'schnellere Erholung und kein Verletzungsschutz.',
     guidance:
         'Erst rollen, dann dehnen. Langsam rollen, Druck höchstens '
-        'mittelstark, Knochen, Gelenke und den unteren Rücken auslassen. '
+        'mittelstark, Knochen, Gelenke und den unteren Rücken auslassen; '
+        'den unteren Rücken mobilisieren und dehnen statt rollen. '
         'Dehnpositionen 30 s halten, Zug deutlich, aber nie schmerzhaft. '
         'Beweglichkeit verbessert sich erst bei regelmässiger Anwendung über '
         'mehr als vier Wochen. Nicht auf offenen Wunden, Brüchen oder '
@@ -537,6 +601,8 @@ const List<RecoverySession> activeRecoveryCatalogue = [
       _hamstring,
       _glute,
       _latTriceps,
+      _catCow,
+      _kneesToChest,
     ],
   ),
 ];

@@ -1677,6 +1677,66 @@
       "reviewed_on": "2026-11-29",
       "independent_expert_review": false,
       "prescription_approved": false
+    },
+    {
+      "id": "C-RG08",
+      "source_id": "RG08",
+      "finding": "Kreuzschmerz in den letzten 12 Monaten war bei ehemaligen Langläufern nicht häufiger als bei Nichtsportlern (p = 0,66). Risikofaktoren waren hoher Trainingsumfang (> 550 h/Jahr gegenüber < 200 h/Jahr, OR 2,51; KI 1,26–5,02) und eine frühere Kreuzschmerz-Episode (OR 3,02; KI 2,22–4,10). Wegen Kreuzschmerz änderten 7 % der Langläufer den Beruf.",
+      "scope": "Ehemalige Eliteathleten (242 Langläufer) und Nichtsportler",
+      "limitations": "Selbstauskunft, ehemalige Athleten, Beobachtungsstudie ohne Intervention. Sagt nichts darüber, welche Übungen vorbeugen.",
+      "tags": [
+        "Verletzung",
+        "Kreuzschmerz",
+        "Langlauf"
+      ],
+      "target": "Verletzung",
+      "status": "abstract_extracted",
+      "technique": null,
+      "sample": "740",
+      "sex": null,
+      "age": null,
+      "training_experience_years": null,
+      "level_population": "Ehemalige Eliteathleten (242 Langläufer) und Nichtsportler",
+      "study_design": "Kohortenstudie",
+      "intervention_comparison_measurement": "Fragebogen zu Kreuzschmerz, Vergleich mit Ruderern, Orientierungsläufern und Nichtsportlern",
+      "duration_or_design": "10 Jahre",
+      "locator": "Abstract (Europe PMC)",
+      "primary_url": "https://pubmed.ncbi.nlm.nih.gov/22972850/",
+      "applicability": "Direkt Langlauf, aber ehemalige Elite. Begründet, dass hoher Umfang und frühere Episoden das Risiko erhöhen, nicht die Übungsauswahl.",
+      "version": "1.0.0",
+      "reviewed_on": "2026-11-29",
+      "independent_expert_review": false,
+      "prescription_approved": false
+    },
+    {
+      "id": "C-RG09",
+      "source_id": "RG09",
+      "finding": "Training senkte das Risiko einer Kreuzschmerz-Episode, mit Schulung RR 0,55 (KI 0,41–0,74, moderate Qualität), allein RR 0,65 (KI 0,50–0,86, geringe Qualität). Schulung allein, Rückengurte und Einlagen wirkten nicht.",
+      "scope": "Erwachsene, 21 RCTs, 30.850 Teilnehmende",
+      "limitations": "Keine Sportler, keine Langläufer; die Programme mischten Kraft-, Stabilisations- und Dehnübungen, welche Übung wirkt, bleibt offen.",
+      "tags": [
+        "Verletzung",
+        "Kreuzschmerz",
+        "Krafttraining"
+      ],
+      "target": "Verletzung",
+      "status": "abstract_extracted",
+      "technique": null,
+      "sample": "30850",
+      "sex": null,
+      "age": null,
+      "training_experience_years": null,
+      "level_population": "Erwachsene, 21 RCTs, 30.850 Teilnehmende",
+      "study_design": "Systematischer Review und Metaanalyse randomisierter Studien",
+      "intervention_comparison_measurement": "Training mit oder ohne Schulung gegen keine Massnahme",
+      "duration_or_design": "21 RCTs",
+      "locator": "Abstract (Europe PMC)",
+      "primary_url": "https://pubmed.ncbi.nlm.nih.gov/26752509/",
+      "applicability": "Indirekte Übertragung: Begründet regelmässiges Rumpf- und Rückentraining zur Vorbeugung, nicht eine bestimmte Übung.",
+      "version": "1.0.0",
+      "reviewed_on": "2026-11-29",
+      "independent_expert_review": false,
+      "prescription_approved": false
     }
   ]
 }

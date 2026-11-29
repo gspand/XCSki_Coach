@@ -2800,6 +2800,101 @@
         "handling": "Keine Kohortenprüfung."
       },
       "primary_claim_id": "C-TE01"
+    },
+    {
+      "id": "RG08",
+      "title": "The prevalence of low back pain among former elite cross-country skiers, rowers, orienteerers, and nonathletes: a 10-year cohort study.",
+      "authors": [
+        "Foss IS",
+        "Holme I",
+        "Bahr R"
+      ],
+      "journal": "The American journal of sports medicine",
+      "issue_year": "2012",
+      "online_year": "2012",
+      "pmid": "22972850",
+      "pmcid": null,
+      "doi": "10.1177/0363546512458413",
+      "bibliography_sources": [
+        "Europe PMC MED"
+      ],
+      "primary_urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/22972850/",
+        "https://europepmc.org/article/MED/22972850"
+      ],
+      "source_date": "2026-11-29",
+      "access": {
+        "open_access_in_europe_pmc": null,
+        "license_indexed": null,
+        "reuse_verified": false
+      },
+      "publication_types": [
+        "Journal Article"
+      ],
+      "corrections_pubmed_or_crossref": [],
+      "corrections_europe_pmc": [],
+      "study_design_supplied": "Kohortenstudie über 10 Jahre",
+      "research_topic": "Kreuzschmerz bei ehemaligen Langläufern",
+      "transfer_limit_supplied": "Ehemalige Eliteathleten, Selbstauskunft, keine Intervention.",
+      "status": "abstract_read",
+      "approved_for_prescription": false,
+      "full_text_review": "pending",
+      "screening_scope": "Titelabgleich und Abstract über Europe PMC; Korrekturhinweise nicht gesondert geprüft.",
+      "cohort_overlap": {
+        "status": "not_established",
+        "handling": "Keine Kohortenprüfung."
+      },
+      "primary_claim_id": "C-RG08"
+    },
+    {
+      "id": "RG09",
+      "title": "Prevention of Low Back Pain: A Systematic Review and Meta-analysis.",
+      "authors": [
+        "Steffens D",
+        "Maher CG",
+        "Pereira LS",
+        "Stevens ML",
+        "Oliveira VC",
+        "Chapple M",
+        "Teixeira-Salmela LF",
+        "Hancock MJ"
+      ],
+      "journal": "JAMA internal medicine",
+      "issue_year": "2016",
+      "online_year": "2016",
+      "pmid": "26752509",
+      "pmcid": null,
+      "doi": "10.1001/jamainternmed.2015.7431",
+      "bibliography_sources": [
+        "Europe PMC MED"
+      ],
+      "primary_urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/26752509/",
+        "https://europepmc.org/article/MED/26752509"
+      ],
+      "source_date": "2026-11-29",
+      "access": {
+        "open_access_in_europe_pmc": null,
+        "license_indexed": null,
+        "reuse_verified": false
+      },
+      "publication_types": [
+        "Journal Article"
+      ],
+      "corrections_pubmed_or_crossref": [],
+      "corrections_europe_pmc": [],
+      "study_design_supplied": "Systematischer Review und Metaanalyse randomisierter Studien",
+      "research_topic": "Vorbeugung von Kreuzschmerz durch Training",
+      "transfer_limit_supplied": "Allgemeinbevölkerung, keine Sportler; Übungsarten gemischt.",
+      "status": "abstract_read",
+      "approved_for_prescription": false,
+      "full_text_review": "pending",
+      "screening_scope": "Titelabgleich und Abstract über Europe PMC; Korrekturhinweise nicht gesondert geprüft.",
+      "cohort_overlap": {
+        "status": "not_established",
+        "handling": "Keine Kohortenprüfung."
+      },
+      "primary_claim_id": "C-RG09"
     }
   ]
 }
