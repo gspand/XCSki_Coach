@@ -92,6 +92,137 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
 
   CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
 
+  /// Stabi und Mobilisation pro Woche, dauerhaft oder nur nächste Woche.
+  Widget _recovery(TextTheme text) {
+    final f = _rules.recovery;
+    final nextWeek = _today.weekStart.addDays(7);
+    final override = f.weekOverride?.weekStart == nextWeek
+        ? f.weekOverride
+        : null;
+    void set(RecoveryFrequency next) => _save(_rules.withRecovery(next));
+    Widget counter(
+      String key,
+      String title,
+      int value,
+      ValueChanged<int> onChanged,
+    ) => Row(
+      children: [
+        Expanded(child: Text(title)),
+        IconButton(
+          key: ValueKey('$key-minus'),
+          tooltip: 'Weniger',
+          onPressed: value > 0 ? () => onChanged(value - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 36,
+          child: Text(
+            '$value×',
+            key: ValueKey('$key-value'),
+            textAlign: TextAlign.center,
+            style: text.titleMedium,
+          ),
+        ),
+        IconButton(
+          key: ValueKey('$key-plus'),
+          tooltip: 'Mehr',
+          onPressed: value < RecoveryFrequency.maxPerWeek
+              ? () => onChanged(value + 1)
+              : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: GiuliaTokens.spacingM,
+          vertical: GiuliaTokens.spacingS,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Stabi und Mobilisation', style: text.titleMedium),
+            Text(
+              'So oft pro Woche schlägt der Plan die Einheiten vor. Standard: '
+              '${RecoveryFrequency.defaultStability}× Stabi, '
+              '${RecoveryFrequency.defaultMobility}× Mobilisation. Der Plan '
+              'verteilt sie auf ruhige Tage, Stabi nicht an Tagen mit '
+              'intensiver Einheit.',
+              style: text.bodySmall?.copyWith(
+                color: GiuliaTokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: GiuliaTokens.spacingXs),
+            counter(
+              'recovery-stability',
+              'Stabi pro Woche',
+              f.stability,
+              (v) => set(f.copyWith(stabilityPerWeek: v)),
+            ),
+            counter(
+              'recovery-mobility',
+              'Mobilisation pro Woche',
+              f.mobility,
+              (v) => set(f.copyWith(mobilityPerWeek: v)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('recovery-next-week'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Nächste Woche anders'),
+              subtitle: Text(
+                'Nur für die Woche ab ${nextWeek.day}.${nextWeek.month}.; '
+                'danach gilt wieder die Einstellung oben.',
+              ),
+              value: override != null,
+              onChanged: (on) => set(
+                on
+                    ? f.copyWith(
+                        weekOverride: RecoveryWeekOverride(
+                          weekStart: nextWeek,
+                          stability: f.stability,
+                          mobility: f.mobility,
+                        ),
+                      )
+                    : f.copyWith(clearOverride: true),
+              ),
+            ),
+            if (override case final o?) ...[
+              counter(
+                'recovery-week-stability',
+                'Stabi nächste Woche',
+                o.stability,
+                (v) => set(
+                  f.copyWith(
+                    weekOverride: RecoveryWeekOverride(
+                      weekStart: nextWeek,
+                      stability: v,
+                      mobility: o.mobility,
+                    ),
+                  ),
+                ),
+              ),
+              counter(
+                'recovery-week-mobility',
+                'Mobilisation nächste Woche',
+                o.mobility,
+                (v) => set(
+                  f.copyWith(
+                    weekOverride: RecoveryWeekOverride(
+                      weekStart: nextWeek,
+                      stability: o.stability,
+                      mobility: v,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   void _save(PersonalRuleSet rules) {
     widget.repository.save(
       widget.athleteId,
@@ -167,6 +298,7 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
           const SizedBox(height: GiuliaTokens.spacingL),
           _volume(text),
           const SizedBox(height: GiuliaTokens.spacingL),
+
           Text('Eigene Regeln', style: text.titleMedium),
           const SizedBox(height: GiuliaTokens.spacingXs),
           if (_rules.rules.isEmpty)
@@ -221,6 +353,8 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
                 ),
               ),
             ),
+          const SizedBox(height: GiuliaTokens.spacingL),
+          _recovery(text),
         ],
       ),
     );
