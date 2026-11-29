@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import '../../intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import '../design_system.dart';
@@ -28,10 +29,9 @@ class QuickCheckInSheet extends StatefulWidget {
     required SubjectiveReadinessState initialState,
     required ValueChanged<SubjectiveReadinessState> onSave,
   }) {
-    return showModalBottomSheet<void>(
+    return showXcSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: GiuliaTokens.surface1,
       builder: (_) => QuickCheckInSheet(
         initialState: initialState,
         onSave: onSave,
@@ -380,11 +380,19 @@ class _MuscleSelector extends StatelessWidget {
         ),
         const SizedBox(height: GiuliaTokens.spacingXs),
         SegmentedButton<MuscleSorenessLevel>(
-          segments: const [
-            ButtonSegment(value: MuscleSorenessLevel.none, label: Text('Frisch')),
-            ButtonSegment(value: MuscleSorenessLevel.mild, label: Text('Normal')),
-            ButtonSegment(value: MuscleSorenessLevel.severe, label: Text('Schwer')),
+          // One line per segment, shrinking on narrow phones; the check
+          // mark would take the room of a whole word.
+          segments: [
+            for (final level in MuscleSorenessLevel.values)
+              ButtonSegment(
+                value: level,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(level.label, maxLines: 1, softWrap: false),
+                ),
+              ),
           ],
+          showSelectedIcon: false,
           selected: {current},
           onSelectionChanged: (set) => onSelected(set.first),
           style: ButtonStyle(

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import 'xc_design.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -407,35 +408,29 @@ class HealthTrendTile extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => showModalBottomSheet<void>(
+        onTap: () => showXcSheet<void>(
           context: context,
-          showDragHandle: true,
-          isScrollControlled: true,
           builder: (c) => SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(c).height * .8,
-              ),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                children: [
-                  Text(metric.label, style: Theme.of(c).textTheme.titleLarge),
-                  Text(
-                    count == 0
-                        ? 'Kein Messwert in diesem Zeitraum.'
-                        : '$count von $days Tagen gemessen · Ø ${metric.show(mean)}',
-                  ),
-                  for (var i = days - 1; i >= 0; i--)
-                    if (values[i] != null || days <= 31)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(first.addDays(i).key),
-                        trailing: Text(metric.show(values[i])),
-                      ),
-                ],
-              ),
+            top: false,
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+              children: [
+                Text(metric.label, style: Theme.of(c).textTheme.titleLarge),
+                Text(
+                  count == 0
+                      ? 'Kein Messwert in diesem Zeitraum.'
+                      : '$count von $days Tagen gemessen · Ø ${metric.show(mean)}',
+                ),
+                for (var i = days - 1; i >= 0; i--)
+                  if (values[i] != null || days <= 31)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(first.addDays(i).key),
+                      trailing: Text(metric.show(values[i])),
+                    ),
+              ],
             ),
           ),
         ),

@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 
@@ -40,11 +41,9 @@ Future<bool> showDayException(
   required CalendarDay from,
   bool skiTrip = false,
 }) async {
-  final changed = await showModalBottomSheet<bool>(
+  final changed = await showXcSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 720),
+    maxWidth: 720,
     builder: (context) => _DayExceptionSheet(
       store: store,
       athlete: athlete,
@@ -95,6 +94,7 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
       child: Text(s.toUpperCase(), style: XcType.label(c)),
     );
     return SafeArea(
+      top: false,
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           Gap.l,

@@ -278,6 +278,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) => AlertDialog(
+          scrollable: true,
           title: const Text('Periodenbeginn erfassen'),
           content: Column(
             mainAxisSize: MainAxisSize.min,

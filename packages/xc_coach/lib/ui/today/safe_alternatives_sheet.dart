@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import '../../domain/xc_modality.dart';
 import '../../intelligence/workout_selection/user_override_context.dart';
@@ -29,10 +30,9 @@ class SafeAlternativesSheet extends StatelessWidget {
     required TodayViewModel viewModel,
     required void Function(UserOverrideContext override, int? newAvailableMinutes) onApplyOverride,
   }) {
-    return showModalBottomSheet<void>(
+    return showXcSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: GiuliaTokens.surface1,
       builder: (_) => SafeAlternativesSheet(
         viewModel: viewModel,
         onApplyOverride: onApplyOverride,

@@ -11,6 +11,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/sheet.dart';
 
 import '../../intelligence/female_athlete/female_athlete_models.dart';
 import '../design_system.dart';
@@ -30,10 +31,9 @@ class DailyCycleSymptomSheet extends StatefulWidget {
     DailyCycleSymptomReport? initialReport,
     required ValueChanged<DailyCycleSymptomReport> onSave,
   }) {
-    return showModalBottomSheet<void>(
+    return showXcSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: GiuliaTokens.surface1,
       builder: (_) => DailyCycleSymptomSheet(
         initialReport: initialReport,
         onSave: onSave,
