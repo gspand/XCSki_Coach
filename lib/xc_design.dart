@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// Spacing on a 4/8 grid.
 /// The typeface of the app: Inter (SIL Open Font License, bundled in
@@ -223,6 +224,170 @@ abstract final class XcType {
   );
 }
 
+/// Text that never breaks inside a word. German compounds such as
+/// "Grundlagenausdauer" in a large headline can be wider than a phone; the
+/// font then shrinks just enough for the longest word to fit one line, down
+/// to [minScale] of its size. Ordinary text keeps its size and wraps between
+/// words as before. Builds a plain [Text]; unlike a LayoutBuilder it answers
+/// intrinsic size queries, so it may sit in IntrinsicHeight rows and tables.
+class XcFitText extends StatelessWidget {
+  const XcFitText(
+    this.text, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.maxLines,
+    this.overflow,
+    this.minScale = .6,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final double minScale;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final factors = <double, double>{};
+    double factor(double width) => factors.putIfAbsent(width, () {
+      if (!width.isFinite || width <= 0) return 1;
+      var widest = 0.0;
+      for (final word in text.split(RegExp(r'\s+'))) {
+        if (word.isEmpty) continue;
+        final p = TextPainter(
+          text: TextSpan(text: word, style: base),
+          textScaler: scaler,
+          textDirection: direction,
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, p.width);
+        p.dispose();
+      }
+      // A hair below the exact ratio, so rounding never breaks the word.
+      return widest <= width ? 1 : math.max(minScale, width / widest * .98);
+    });
+    TextStyle fitted(double width) {
+      final f = factor(width);
+      if (f == 1) return base;
+      return base.copyWith(
+        fontSize: (base.fontSize ?? 14) * f,
+        letterSpacing: base.letterSpacing == null
+            ? null
+            : base.letterSpacing! * f,
+      );
+    }
+
+    Size measure(double width, {bool widest = false}) {
+      final p = TextPainter(
+        text: TextSpan(text: text, style: widest ? base : fitted(width)),
+        textScaler: scaler,
+        textDirection: direction,
+        textAlign: textAlign ?? TextAlign.start,
+        maxLines: maxLines,
+        ellipsis: overflow == TextOverflow.ellipsis ? '\u2026' : null,
+      )..layout(maxWidth: width);
+      final size = widest
+          ? Size(p.minIntrinsicWidth * minScale, p.maxIntrinsicWidth)
+          : p.size;
+      p.dispose();
+      return size;
+    }
+
+    return _FitLayout(
+      measure: measure,
+      builder: (context, box) => Text(
+        text,
+        style: fitted(box.maxWidth),
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+      ),
+    );
+  }
+}
+
+/// A LayoutBuilder that can report its size without building: [measure]
+/// gives the text size for a width (or, with widest, the min and max
+/// intrinsic widths as width and height).
+class _FitLayout extends ConstrainedLayoutBuilder<BoxConstraints> {
+  const _FitLayout({required this.measure, required super.builder});
+  final Size Function(double width, {bool widest}) measure;
+
+  @override
+  _RenderFitLayout createRenderObject(BuildContext context) =>
+      _RenderFitLayout(measure);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFitLayout renderObject) {
+    if (renderObject.measure != measure) {
+      renderObject.measure = measure;
+      renderObject.markNeedsLayout();
+    }
+  }
+}
+
+class _RenderFitLayout extends RenderBox
+    with
+        RenderObjectWithChildMixin<RenderBox>,
+        RenderObjectWithLayoutCallbackMixin,
+        RenderAbstractLayoutBuilderMixin<BoxConstraints, RenderBox> {
+  _RenderFitLayout(this.measure);
+  Size Function(double width, {bool widest}) measure;
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      measure(double.infinity, widest: true).width.ceilToDouble();
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      measure(double.infinity, widest: true).height.ceilToDouble();
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      measure(width).height.ceilToDouble();
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      measure(width).height.ceilToDouble();
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final s = measure(constraints.maxWidth);
+    return constraints.constrain(
+      Size(s.width.ceilToDouble(), s.height.ceilToDouble()),
+    );
+  }
+
+  @override
+  void performLayout() {
+    runLayoutCallback();
+    if (child case final child?) {
+      child.layout(constraints, parentUsesSize: true);
+      size = constraints.constrain(child.size);
+    } else {
+      size = constraints.smallest;
+    }
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      child?.getDistanceToActualBaseline(baseline);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      child?.hitTest(result, position: position) ?? false;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child case final child?) context.paintChild(child, offset);
+  }
+}
+
 /// Austrian number format with a decimal comma.
 String deNumber(num v, [int digits = 0]) =>
     v.toStringAsFixed(digits).replaceFirst('.', ',');
@@ -282,7 +447,7 @@ class XcCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: XcType.section(c)),
+                      XcFitText(title, style: XcType.section(c)),
                       if (period != null) Text(period!, style: XcType.small(c)),
                     ],
                   ),
