@@ -79,7 +79,12 @@ class SessionDetail {
     required this.lactate,
     required this.plan,
     this.device,
+    this.lactateReaction,
   });
+
+  /// What the coach does with the lactate samples of this sport
+  /// (XC-LAKTAT-1/3), or null without a reaction.
+  final String? lactateReaction;
   final NormalizedSession session;
   final String? device;
   final List<SessionPoint> points;
@@ -233,6 +238,30 @@ class SessionDetail {
       );
     }
     lactate.sort((a, b) => a.minute.compareTo(b.minute));
+    String? reaction;
+    final sport = lactateSportOf(s.modality);
+    if (lactate.isNotEmpty) {
+      final check = refs.lactateChecks[sport];
+      final test =
+          refs.tests[sport] ?? refs.tests['cycling'] ?? refs.tests['running'];
+      final own = refs.lactate[sport];
+      if (own != null) {
+        reaction =
+            'Fließt in deine eigene Laktatkurve (${own.n} Proben): Puls- und '
+            'Laktatbereiche für diese Sportart rechnet der Coach daraus.';
+      } else if (check != null) {
+        final hr = check.lt1Hr.round();
+        final ref = refs.tests[sport]?.lt1Hr;
+        reaction = ref != null && hr < ref - 1
+            ? 'Erste Schwelle derzeit ≈ ${math.max(ref - LactateCheck.maxDropBpm, hr)} bpm statt $ref bpm '
+                  '(Test). Der Coach senkt Puls${check.lt1Watt != null ? ' und Watt' : ''} aller lockeren '
+                  'und Grundlageneinheiten der nächsten 28 Tage; die Begründung steht in jeder Einheit.'
+            : ref == null && check.latest.lactate > check.lt1Lactate
+            ? 'Über ${deNumber(check.lt1Lactate, 1)} mmol/L (LT1${test == null ? ', Standard' : ''}): Der Coach '
+                  'begrenzt den Puls lockerer Einheiten dieser Sportart 28 Tage lang auf ≈ ${hr - 3} bpm.'
+            : 'Passt zu deiner ersten Schwelle – keine Änderung der Bereiche.';
+      }
+    }
     DayPlanActual? plan;
     try {
       plan = planActual(
@@ -252,6 +281,7 @@ class SessionDetail {
       lactate: lactate,
       plan: plan,
       device: device,
+      lactateReaction: reaction,
     );
   }
 
@@ -1646,6 +1676,11 @@ class _LactateCard extends StatelessWidget {
                   ],
                 ),
               ),
+          if (detail.lactateReaction case final r?)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.s),
+              child: Text(r, style: XcType.small(c).copyWith(color: c.ink)),
+            ),
           const SizedBox(height: Gap.s),
           Align(
             alignment: Alignment.centerLeft,
@@ -1670,6 +1705,28 @@ class _LactateCard extends StatelessWidget {
   }
 }
 
+String _hhmm(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Minute of a sample in the session from «30» (minute) or «10:45» / «10.45»
+/// (clock time on the day of [start]); null if unreadable.
+double? sampleMinute(String text, DateTime start) {
+  final t = text.trim();
+  final clock = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(t);
+  if (clock != null) {
+    final h = int.parse(clock[1]!), m = int.parse(clock[2]!);
+    if (h > 23 || m > 59) return null;
+    var at = DateTime(start.year, start.month, start.day, h, m);
+    // Sessions across midnight: a clock time before the start is next day.
+    if (at.isBefore(start.subtract(const Duration(minutes: 30)))) {
+      at = at.add(const Duration(days: 1));
+    }
+    return at.difference(start).inSeconds / 60;
+  }
+  final n = int.tryParse(t);
+  return n == null ? null : n.toDouble();
+}
+
 /// Dialog: one lactate sample of this session. Heart rate and power at the
 /// moment are taken from the recording and stay editable.
 Future<bool> addLactateSample(
@@ -1688,7 +1745,7 @@ Future<bool> addLactateSample(
   var occasion = 'Belastung';
   String? error;
   void fill() {
-    final m = double.tryParse(minute.text.replaceAll(',', '.'));
+    final m = sampleMinute(minute.text, s.startedAtLocal);
     if (m == null) return;
     // Mean over the minute before the sample: the value the athlete saw.
     double? before(double? Function(SessionPoint) f) {
@@ -1736,12 +1793,16 @@ Future<bool> addLactateSample(
               const SizedBox(height: 10),
               TextField(
                 controller: minute,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                keyboardType: TextInputType.datetime,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9:.]')),
+                ],
                 onChanged: (_) => setState(fill),
                 decoration: InputDecoration(
-                  labelText: 'Minute in der Einheit',
-                  helperText: 'Gesamt ${_clock(total)} h',
+                  labelText: 'Minute in der Einheit oder Uhrzeit',
+                  helperText:
+                      'z. B. 30 oder ${_hhmm(s.startedAtLocal.add(Duration(minutes: math.max(1, (total * .3).round()))))} · '
+                      'Start ${_hhmm(s.startedAtLocal)}, Dauer ${_clock(total)} h',
                 ),
               ),
               const SizedBox(height: 10),
@@ -1805,7 +1866,15 @@ Future<bool> addLactateSample(
           ),
           FilledButton(
             onPressed: () {
-              final m = int.tryParse(minute.text) ?? 0;
+              final parsed = sampleMinute(minute.text, s.startedAtLocal);
+              if (parsed == null || parsed > total + 60) {
+                setState(
+                  () => error =
+                      'Minute (z. B. 30) oder Uhrzeit (z. B. 10:45) angeben.',
+                );
+                return;
+              }
+              final m = parsed.round();
               try {
                 ScoutSamples(store, athlete).save(
                   raw: value.text,

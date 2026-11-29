@@ -258,7 +258,12 @@ class IntensityReferences {
     required this.today,
     this.lactate = const {},
     this.lactatePower = const {},
+    this.lactateChecks = const {},
   });
+
+  /// XC-LAKTAT-3: recent single lactate samples per sport that place LT1
+  /// below the reference (only for sports without an own lactate curve).
+  final Map<String, LactateCheck> lactateChecks;
 
   /// Power ↔ lactate per sport ('cycling', 'ercolina') from training
   /// samples with power.
@@ -299,19 +304,182 @@ class IntensityReferences {
     final estimate = PerformanceEstimate.decode(
       store.platform.appState('profile.$athlete.estimate'),
     );
+    final lactate = LactateHeartRelation.load(store, athlete);
     return IntensityReferences(
       maxHr: (maxRow?['value_numeric'] as num?)?.round(),
       maxHrEstimated: maxRow?['source'] == 'xc-estimate',
       tests: tests,
       bike: PowerHeartRelation.fromRides(store, athlete, today),
       ercolinaThreshold: estimate?.watt,
-      lactate: LactateHeartRelation.load(store, athlete),
+      lactate: lactate,
       lactatePower: LactateHeartRelation.loadPower(store, athlete),
+      lactateChecks: LactateCheck.load(
+        store,
+        athlete,
+        tests: tests,
+        fitted: lactate.keys.toSet(),
+        today: today,
+      ),
       ercolinaDate: estimate == null
           ? null
           : DateTime.fromMicrosecondsSinceEpoch(estimate.sessionStartedAtUtcUs),
       today: today,
     );
+  }
+}
+
+/// XC-LAKTAT-3 · single lactate samples between two step tests.
+///
+/// A steady-state sample (occasion «Belastung», ≥ 10 min into the session,
+/// lactate ≤ the LT2 lactate) tells where LT1 lies today: lactate rises
+/// about exponentially with the load between LT1 and LT2, so with the
+/// slope k = ln(La₂/La₁) / (HR₂ − HR₁) of the own step test the heart rate at
+/// the LT1 lactate is HR − ln(La / La₁) / k. A value above La₁ is first
+/// reduced by the meter error (0,3 mmol/L) so noise alone never moves the
+/// zones. The median over the samples of the last 28 days is the current LT1;
+/// it only ever lowers the reference (safe direction), by at most 15 bpm,
+/// and expires with the samples or when four samples form an own curve
+/// (XC-LAKTAT-1).
+class LactateCheck {
+  const LactateCheck({
+    required this.sport,
+    required this.lt1Hr,
+    required this.lt1Lactate,
+    required this.samples,
+    required this.slopeSource,
+    this.lt1Watt,
+  });
+  final String sport;
+
+  /// Heart rate at the LT1 lactate implied by the samples (median).
+  final double lt1Hr;
+
+  /// Power at the LT1 lactate implied by samples with power (bike only).
+  final double? lt1Watt;
+  final double lt1Lactate;
+
+  /// The samples behind it: (time, mmol/L, bpm, W).
+  final List<({DateTime at, double lactate, double hr, double? watt})> samples;
+
+  /// Where the slope comes from (own test or typical value).
+  final String slopeSource;
+
+  /// The latest sample.
+  ({DateTime at, double lactate, double hr, double? watt}) get latest =>
+      samples.reduce((a, b) => a.at.isAfter(b.at) ? a : b);
+
+  static const window = Duration(days: 28);
+  static const meterError = .3;
+  static const maxDropBpm = 15;
+
+  /// Typical slope of ln(lactate) per bpm between LT1 and LT2 when no own
+  /// test exists (Trainingspraxis: ≈ 4 % more lactate per beat).
+  static const typicalSlope = .04;
+
+  /// Heart rate (or power with [slope] per W) at [la1] implied by one
+  /// sample at [load] with [lactate].
+  static double implied(double load, double lactate, double la1, double slope) {
+    final la = lactate > la1 ? math.max(la1, lactate - meterError) : lactate;
+    return load - math.log(la / la1) / slope;
+  }
+
+  static Map<String, LactateCheck> load(
+    CoachStore store,
+    String athlete, {
+    required Map<String, StepTestReference> tests,
+    required Set<String> fitted,
+    required DateTime today,
+  }) {
+    final reference = tests['cycling'] ?? tests['running'];
+    final bySport =
+        <
+          String,
+          List<({DateTime at, double lactate, double hr, double? watt})>
+        >{};
+    for (final d in currentScoutSamples(store, athlete)) {
+      final sport = d['sport'] as String?;
+      final at = d['sampledAtUs'] as int?;
+      final la = (d['number'] as num?)?.toDouble();
+      final hr = (d['heartRate'] as num?)?.toDouble();
+      final minute = (d['minute'] as num?)?.toDouble();
+      if (sport == null || fitted.contains(sport) || d['kind'] != 'exact') {
+        continue;
+      }
+      if (at == null || la == null || la <= 0 || hr == null || hr <= 0) {
+        continue;
+      }
+      if ((d['occasion'] as String? ?? 'Belastung') != 'Belastung') continue;
+      if (minute != null && minute < 10) continue;
+      final time = DateTime.fromMicrosecondsSinceEpoch(at);
+      if (time.isAfter(today.add(const Duration(days: 1))) ||
+          today.difference(time) > window) {
+        continue;
+      }
+      final test = tests[sport] ?? reference;
+      if (la > math.max(4.0, test?.lt2Lactate ?? 4.0)) continue;
+      final w = (d['powerW'] as num?)?.toDouble();
+      bySport.putIfAbsent(sport, () => []).add((
+        at: time,
+        lactate: la,
+        hr: hr,
+        watt: w != null && w > 0 ? w : null,
+      ));
+    }
+    final out = <String, LactateCheck>{};
+    for (final MapEntry(key: sport, value: samples) in bySport.entries) {
+      final own = tests[sport];
+      final test = own ?? reference;
+      final la1 = test?.lt1Lactate ?? 2.0;
+      final la2 = test?.lt2Lactate ?? 4.0;
+      final k = test != null && test.lt2Hr > test.lt1Hr && la2 > la1
+          ? math.log(la2 / la1) / (test.lt2Hr - test.lt1Hr)
+          : typicalSlope;
+      double median(List<double> v) {
+        v.sort();
+        final m = v.length ~/ 2;
+        return v.length.isOdd ? v[m] : (v[m - 1] + v[m]) / 2;
+      }
+
+      // A sample within the meter error of La₁ only shows LT1 is not
+      // lower: it counts as the reference LT1 (or higher).
+      bool high(double la) => la > la1 + meterError;
+      final hr = median([
+        for (final s in samples)
+          high(s.lactate) || test == null
+              ? implied(s.hr, s.lactate, la1, k)
+              : math.max(
+                  implied(s.hr, s.lactate, la1, k),
+                  test.lt1Hr.toDouble(),
+                ),
+      ]);
+      double? watt;
+      if (own != null &&
+          own.unit == 'W' &&
+          own.lt2Load > own.lt1Load &&
+          la2 > la1) {
+        final kw = math.log(la2 / la1) / (own.lt2Load - own.lt1Load);
+        final ws = [
+          for (final s in samples)
+            if (s.watt != null)
+              high(s.lactate)
+                  ? implied(s.watt!, s.lactate, la1, kw)
+                  : math.max(implied(s.watt!, s.lactate, la1, kw), own.lt1Load),
+        ];
+        if (ws.isNotEmpty) watt = median(ws);
+      }
+      out[sport] = LactateCheck(
+        sport: sport,
+        lt1Hr: hr,
+        lt1Watt: watt,
+        lt1Lactate: la1,
+        samples: samples,
+        slopeSource: test == null
+            ? 'typische Steigung (≈ 4 % mehr Laktat je Schlag, Trainingspraxis)'
+            : 'Steigung aus deinem ${test.sport == 'cycling' ? 'Rad' : 'Lauf'}test '
+                  '${_date(test.date)}',
+      );
+    }
+    return out;
   }
 }
 
@@ -635,9 +803,20 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
         _ => null,
       } ??
       _fromTraining(relation, reference);
+  final check = refs.lactateChecks[lactateSportOf(p.modality)];
+  final easyLevel =
+      level == _Level.easy || level == _Level.base || level == _Level.long;
   if (test != null) {
     // Hofmann model: base below LTP1, development zone between LTP1 and LTP2.
-    final l1 = test.lt1Hr, l2 = test.lt2Hr;
+    final l2 = test.lt2Hr;
+    // XC-LAKTAT-3: recent samples above the LT1 lactate lower LT1.
+    final checked = check == null || check.lt1Hr >= test.lt1Hr - 1
+        ? null
+        : math.min(
+            l2 - 6,
+            math.max(test.lt1Hr - LactateCheck.maxDropBpm, check.lt1Hr.round()),
+          );
+    final l1 = checked ?? test.lt1Hr;
     final bike = p.modality == XcModality.cycling
         ? _bikeFromLactate(refs, test) ??
               refs.bike ??
@@ -672,10 +851,33 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     final base = test.baselineLactate;
     easy = band(l1 - 35, l1 - 18, null, null);
     pause = band(l1 - 35, l1 - 15, null, null);
+    // Power at LT1 from the samples themselves (bike with a watt test).
+    final wattCap =
+        checked != null &&
+            check!.lt1Watt != null &&
+            p.modality == XcModality.cycling &&
+            test.unit == 'W'
+        ? (math.max(.8 * test.lt1Load, check.lt1Watt!) * .97 / 5).round() * 5
+        : null;
+    TargetBand capped(TargetBand b) =>
+        wattCap == null || b.wattHigh == null || b.wattHigh! <= wattCap
+        ? b
+        : TargetBand(
+            hrLow: b.hrLow,
+            hrHigh: b.hrHigh,
+            wattLow: math.min(b.wattLow ?? wattCap - 15, wattCap - 15),
+            wattHigh: wattCap,
+            lactateLow: b.lactateLow,
+            lactateHigh: b.lactateHigh,
+          );
     main = switch (level) {
-      _Level.easy => band(l1 - 30, l1 - 18, null, base + .3),
-      _Level.base => band(l1 - 16, l1 - 3, math.max(.8, base - .3), la1),
-      _Level.long => band(l1 - 20, l1 - 5, math.max(.8, base - .3), la1),
+      _Level.easy => capped(band(l1 - 30, l1 - 18, null, base + .3)),
+      _Level.base => capped(
+        band(l1 - 16, l1 - 3, math.max(.8, base - .3), la1),
+      ),
+      _Level.long => capped(
+        band(l1 - 20, l1 - 5, math.max(.8, base - .3), la1),
+      ),
       _Level.threshold => band(
         (l1 + .6 * (l2 - l1)).round(),
         l2 - 3,
@@ -719,6 +921,10 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
                     ? '; dein eigener Test (bestätigt)'
                     : ''}.',
     );
+    if (checked != null) {
+      sources.insert(0, _checkSource(check!, test.lt1Hr, checked, wattCap));
+      deviations.add(_checkDeviation(check));
+    }
     if (bike != null && bike.fromLactate) {
       sources.add(
         'Watt aus ${bike.n} eigenen Laktatproben mit Leistung im Training '
@@ -787,6 +993,25 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       _Level.threshold => pct(.82, .87, la),
       _Level.hard => pct(.87, .92, la),
     };
+    // XC-LAKTAT-3 without a test for this sport: the samples cap the top
+    // of the easy bands directly.
+    if (check != null && easyLevel && main.hrHigh != null) {
+      final top = math.max(
+        main.hrHigh! - LactateCheck.maxDropBpm,
+        check.lt1Hr.round() - 3,
+      );
+      if (top < main.hrHigh!) {
+        final before = main.hrHigh!;
+        main = TargetBand(
+          hrLow: math.min(main.hrLow!, top - 12),
+          hrHigh: top,
+          lactateLow: main.lactateLow,
+          lactateHigh: main.lactateHigh,
+        );
+        sources.insert(0, _checkSource(check, before + 3, top + 3, null));
+        deviations.add(_checkDeviation(check));
+      }
+    }
     sources.add(
       reference == null
           ? 'Laktatbereich nach der Olympiatoppen-Intensitätsskala (I1–I5).'
@@ -874,6 +1099,26 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
 }
 
 const _trainingMethod = 'Laktatproben im Training';
+
+String _checkSource(LactateCheck c, int before, int after, int? wattCap) {
+  final l = c.latest;
+  final more = c.samples.length > 1
+      ? ' Median aus ${c.samples.length} Proben der letzten 28 Tage.'
+      : '';
+  return 'Laktatprobe ${_date(l.at)}: ${_d(l.lactate)} mmol/L bei '
+      '${l.hr.round()} bpm${l.watt == null ? '' : ' / ${l.watt!.round()} W'} – '
+      '${l.lactate > c.lt1Lactate ? 'über' : 'unter'} deinem LT1-Laktat ${_d(c.lt1Lactate)} mmol/L. '
+      'Laktat steigt exponentiell mit der Belastung (${c.slopeSource}); abzüglich '
+      '0,3 mmol/L Messfehler liegt deine erste Schwelle damit derzeit bei '
+      '≈ $after bpm statt $before bpm${wattCap == null ? '' : ', die Grundlage höchstens bei $wattCap W'}. '
+      'Alle lockeren und Grundlageneinheiten sind darum abgesenkt.$more';
+}
+
+String _checkDeviation(LactateCheck c) =>
+    'Gegenprobe: in der nächsten Grundlageneinheit nach 30 min wieder messen. '
+    'Liegt der Wert dann bei höherem Puls unter ${_d(c.lt1Lactate)} mmol/L, '
+    'hebt der Coach die Grenze wieder an; ohne neue Probe gilt die Absenkung 28 Tage. '
+    'Probe von trockener, abgewischter Fingerkuppe nehmen: Schweiß verfälscht nach oben.';
 
 /// Bike power ↔ heart rate through lactate: power and heart rate at the
 /// LT1 and LT2 lactate of the athlete's own training samples.
