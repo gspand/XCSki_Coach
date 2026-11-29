@@ -43,6 +43,7 @@ import 'month_plan.dart';
 import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
+import 'onboarding.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -75,8 +76,8 @@ void main() => runApp(
   ),
 );
 
-void _initializeCoachArchive((String, String?) paths) {
-  initializeArchive(paths.$1, paths.$2);
+void _initializeCoachArchive((String, String?, bool) paths) {
+  initializeArchive(paths.$1, paths.$2, withPrivateProfiles: paths.$3);
 }
 
 class ArchiveStart extends StatefulWidget {
@@ -97,7 +98,11 @@ class _ArchiveStartState extends State<ArchiveStart> {
     open();
   }
 
-  Future<void> open({bool create = false, bool import = false}) async {
+  Future<void> open({
+    bool create = false,
+    bool import = false,
+    bool fresh = false,
+  }) async {
     setState(() {
       busy = true;
       error = null;
@@ -106,7 +111,7 @@ class _ArchiveStartState extends State<ArchiveStart> {
       final directory = await getApplicationSupportDirectory();
       await directory.create(recursive: true);
       path = '${directory.path}/xc-coach.db';
-      if (create || import) {
+      if (create || import || fresh) {
         final file = import
             ? await openFile(
                 acceptedTypeGroups: const [
@@ -121,7 +126,7 @@ class _ArchiveStartState extends State<ArchiveStart> {
         if (import && file == null) return;
         final destination = path;
         final source = file?.path;
-        await compute(_initializeCoachArchive, (destination, source));
+        await compute(_initializeCoachArchive, (destination, source, !fresh));
       }
       if (File(path).existsSync()) {
         store = CoachStore(GiuliaDatabase.open(path));
@@ -135,7 +140,12 @@ class _ArchiveStartState extends State<ArchiveStart> {
 
   @override
   Widget build(BuildContext context) {
-    if (store case final s?) return CoachHome(store: s);
+    if (store case final s?) {
+      if (s.needsOnboarding) {
+        return OnboardingScreen(store: s, onDone: (_) => setState(() {}));
+      }
+      return CoachHome(store: s);
+    }
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -158,20 +168,28 @@ class _ArchiveStartState extends State<ArchiveStart> {
                   ),
                   const SizedBox(height: 10),
                   const Text(
-                    'Öffne euer GIULIA-Archiv, um mit Trainingshistorie und Wettkampfzielen zu starten. Der Coach arbeitet mit einer eigenen Kopie.',
+                    'Richte dein Profil in wenigen Schritten ein: Ziel, '
+                    'aktuelle Form und wann du trainieren kannst. Wer schon ein '
+                    'GIULIA-Archiv hat, übernimmt es mit seiner Trainingshistorie.',
                   ),
                   const SizedBox(height: 24),
                   if (busy)
                     const LinearProgressIndicator()
                   else ...[
                     FilledButton.icon(
+                      key: const Key('start-onboarding'),
+                      onPressed: () => open(fresh: true),
+                      icon: const Icon(Icons.flag_outlined),
+                      label: const Text('Neu einrichten'),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () => open(import: true),
                       icon: const Icon(Icons.folder_open),
                       label: const Text('GIULIA-Archiv übernehmen'),
                     ),
                     TextButton(
                       onPressed: () => open(create: true),
-                      child: const Text('Mit leeren Profilen starten'),
+                      child: const Text('Jan & Karina mit leeren Profilen'),
                     ),
                   ],
                   if (error != null)
