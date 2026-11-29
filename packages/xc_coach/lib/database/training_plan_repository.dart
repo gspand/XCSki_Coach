@@ -115,6 +115,25 @@ class SqliteTrainingPlanRepository implements TrainingPlanReader {
     });
   }
 
+  /// Bestätigt eine offene Einheit ohne Session als erledigt. Gedacht für
+  /// aktive Regeneration, die meist keine Aufzeichnung hinterlässt.
+  void markDone(String plannedWorkoutId, {required CoachDecision decision}) {
+    final workout = _require(plannedWorkoutId);
+    _requireDecision(decision, workout, CoachDecisionType.markedDone);
+    if (!workout.isOpen || workout.isStarted) {
+      throw StateError('Nur eine offene, nicht begonnene Einheit.');
+    }
+    database.transaction(() {
+      _setStatus(
+        workout.id,
+        PlannedWorkoutStatus.completed,
+        null,
+        decision.decidedAtUtcUs,
+      );
+      _insertDecision(decision);
+    });
+  }
+
   /// Ordnet eine bereits beendete Session nachträglich zu – nur auf
   /// ausdrückliche Bestätigung. Der Status folgt aus dem Plan-Ist-Vergleich.
   PlanActual linkSession(

@@ -12,6 +12,8 @@ Beim ersten Start ein vollständiges GIULIA-SQLite-Archiv auswählen oder mit zw
 
 Heute, Plan und die Coach-Antwort auf die heutige Einheit lesen dieselbe Tagesentscheidung. Training, Wettkampfziele, Verfügbarkeit, Diagnostik und Check-ins fließen in den Langlauf-Coach ein. Über das Profilmenü lassen sich Einheiten planen, Leistungsdiagnostik öffnen und FIT-Dateien importieren. Die Rohdatei bleibt beim FIT-Import erhalten.
 
+**Aktive Regeneration** (Dehnen, Blackroll, Stabi) sind eigene Einheiten mit Übungen, Dosierung und Anleitung. Die Wochenansicht im Plan schlägt sie nach festen Regeln vor: Stabi an lockeren Tagen mit Abstand, Blackroll am Tag nach harten oder langen Einheiten, Dehnen nach harten Einheiten und am Ruhetag. Ein Vorschlag wird mit **Einplanen** übernommen und ohne Aufzeichnung als **Erledigt** bestätigt. Die Einheiten stehen neben dem Training des Tages und ändern die Tagesentscheidung nicht.
+
 Unter **Plan → Monatskalender** stehen Wettkämpfe, geplante und absolvierte Einheiten je Tag. **Leistungsdiagnostik → Einzelproben** erfasst die Anzeige eines Laktatmessgeräts mit Probezeit und Stufe. **Trainingswissen → Quellen suchen** öffnet die Offline-Forschungsbibliothek.
 
 Die Trainingsübersicht zeigt die heutige Coach-Empfehlung, die geplanten und absolvierten Minuten je Wochentag sowie das wichtigste kommende Saisonziel. Garmin-Messwerte sind nach Profil und Messtag abrufbar.

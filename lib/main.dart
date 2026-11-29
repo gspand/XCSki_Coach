@@ -5,6 +5,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:xc_coach/app/active_recovery_service.dart';
+import 'package:xc_coach/app/coach_plan_service.dart';
 import 'package:xc_coach/app/intelligence_factory.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -459,6 +461,14 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       }
     }
     final sessions = SessionRepository(s.db);
+    final weekWorkouts = s.plans
+        .planOf(id, from: day.weekStart, to: day.weekStart.addDays(6))
+        .workouts;
+    final plans = CoachPlanService(
+      repository: s.plans,
+      organizationId: organization,
+      userId: owner,
+    );
     final page = switch (section) {
       0 => SkiDashboard(
         key: ValueKey('$id-$revision-${day.key}'),
@@ -525,10 +535,15 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         viewModel: PlanViewModel.build(
           today: day,
           primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
-          weekWorkouts: s.plans
-              .planOf(id, from: day.weekStart, to: day.weekStart.addDays(6))
-              .workouts,
+          weekWorkouts: weekWorkouts,
           availability: s.goals.availabilityOf(id),
+          recoverySuggestions: weekRecoverySuggestions(
+            today: day,
+            weekWorkouts: weekWorkouts,
+            availability: s.goals.availabilityOf(id),
+            goals: s.goals.goalsOf(id),
+            todayDecision: today.decision,
+          ),
           observed: trainingSessions(
             s.storage.loadNormalizedSessions(
               id,
@@ -546,6 +561,20 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           todayDecision: today.decision,
         ),
         onEditGoal: goals,
+        onPlanRecovery: (planDay, unit) {
+          plans.planRecovery(
+            athleteId: id,
+            day: planDay,
+            session: unit.session,
+            reason: unit.reason,
+          );
+          changed();
+        },
+        onCompleteRecovery: (workoutId) {
+          final workout = s.plans.byId(workoutId);
+          if (workout != null && workout.isOpen) plans.markDone(workout);
+          changed();
+        },
         showAppBar: false,
       ),
       2 => AthleteStateViewScreen(

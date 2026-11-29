@@ -4,6 +4,8 @@ import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/planning/workout_catalogue.dart';
+import 'package:xc_coach/training/active_recovery.dart';
+import 'package:xc_coach/ui/recovery/recovery_session_screen.dart';
 import 'coach_store.dart';
 
 class Schedule extends StatefulWidget {
@@ -124,6 +126,56 @@ class _ScheduleState extends State<Schedule> {
                 );
                 Navigator.pop(context);
               },
+            ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Aktive Regeneration',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const Text(
+            'Dehnen, Blackroll und Stabi als eigene Einheit, zusätzlich zum '
+            'Training des Tages.',
+          ),
+          for (final session in activeRecoveryCatalogue)
+            ListTile(
+              key: ValueKey('schedule-${session.id}'),
+              leading: Icon(recoveryIcon(session.kind)),
+              title: Text('${session.kind.label} · ${session.name}'),
+              subtitle: Text(
+                'ca. ${session.minutes} min · '
+                '${session.exercises.length} Übungen',
+              ),
+              trailing: IconButton(
+                tooltip: 'Einplanen',
+                icon: const Icon(Icons.add),
+                onPressed: () {
+                  service.planRecovery(
+                    athleteId: widget.athlete.id,
+                    day: day,
+                    session: session,
+                  );
+                  Navigator.pop(context);
+                },
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RecoverySessionScreen(
+                    session: session,
+                    actionLabel: 'Einplanen',
+                    onAction: () {
+                      service.planRecovery(
+                        athleteId: widget.athlete.id,
+                        day: day,
+                        session: session,
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+              ),
             ),
         ],
       ),

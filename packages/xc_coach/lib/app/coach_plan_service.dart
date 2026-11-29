@@ -4,6 +4,7 @@ library;
 import '../domain/coach_decision.dart';
 import '../domain/training_plan.dart';
 import '../database/training_plan_repository.dart';
+import '../training/active_recovery.dart';
 import '../workout_engine/workout_engine.dart';
 import '../workout_engine/ercolina_canonical_blueprints.dart';
 import '../workout_engine/workout_library.dart';
@@ -77,6 +78,73 @@ class CoachPlanService {
       ),
     );
     return workout;
+  }
+
+  /// Plant eine Einheit aktiver Regeneration (Dehnen, Blackroll, Stabi) für
+  /// [day]. Sie steht neben der Trainingseinheit, nie an ihrer Stelle.
+  PlannedWorkout planRecovery({
+    required String athleteId,
+    required CalendarDay day,
+    required RecoverySession session,
+    String? reason,
+  }) {
+    final now = _clock();
+    final workout = PlannedWorkout(
+      id: _id('plan', now),
+      organizationId: organizationId,
+      athleteId: athleteId,
+      day: day,
+      sport: session.kind.sportKey,
+      goal: session.name,
+      durationSeconds: session.minutes * 60,
+      intensity: 'recovery',
+      blueprintId: session.id,
+      structure: session.plannedSteps,
+      createdByUserId: userId,
+      createdAtUtcUs: now,
+      updatedAtUtcUs: now,
+    );
+    repository.plan(
+      workout,
+      decision: CoachDecision(
+        id: _id('decision', now),
+        organizationId: organizationId,
+        athleteId: athleteId,
+        decidedAtUtcUs: now,
+        type: CoachDecisionType.planned,
+        author: CoachDecisionAuthor.user,
+        decidedByUserId: userId,
+        plannedWorkoutIds: [workout.id],
+        change: {'added': workout.toJson()},
+        reason: reason == null
+            ? 'Vom Nutzer geplant: ${session.kind.label} · ${session.name}.'
+            : 'Vorschlag übernommen: ${session.kind.label} · ${session.name}. '
+                  '$reason',
+      ),
+    );
+    return workout;
+  }
+
+  /// Bestätigt eine Einheit ohne Aufzeichnung als erledigt.
+  void markDone(PlannedWorkout workout) {
+    final now = _clock();
+    repository.markDone(
+      workout.id,
+      decision: CoachDecision(
+        id: _id('decision', now),
+        organizationId: organizationId,
+        athleteId: workout.athleteId,
+        decidedAtUtcUs: now,
+        type: CoachDecisionType.markedDone,
+        author: CoachDecisionAuthor.user,
+        decidedByUserId: userId,
+        plannedWorkoutIds: [workout.id],
+        change: {
+          'status': {'from': workout.status.name, 'to': 'completed'},
+        },
+        reason: 'Vom Nutzer als erledigt bestätigt.',
+      ),
+    );
   }
 
   void skip(PlannedWorkout workout) {

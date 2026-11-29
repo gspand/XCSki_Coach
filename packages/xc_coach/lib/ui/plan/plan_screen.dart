@@ -14,7 +14,9 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../domain/training_plan.dart';
 import '../design_system.dart';
+import '../recovery/recovery_session_screen.dart';
 import 'plan_view_model.dart';
 
 class PlanScreen extends StatefulWidget {
@@ -24,6 +26,8 @@ class PlanScreen extends StatefulWidget {
     this.onSelectDay,
     this.onEditGoal,
     this.onStartWorkout,
+    this.onPlanRecovery,
+    this.onCompleteRecovery,
     this.showAppBar = true,
   });
 
@@ -31,6 +35,12 @@ class PlanScreen extends StatefulWidget {
   final ValueChanged<DayPlanItem>? onSelectDay;
   final VoidCallback? onEditGoal;
   final ValueChanged<String>? onStartWorkout;
+
+  /// Übernimmt einen Vorschlag für Dehnen, Blackroll oder Stabi in den Plan.
+  final void Function(CalendarDay day, RecoveryUnitView unit)? onPlanRecovery;
+
+  /// Bestätigt eine geplante Regenerationseinheit als erledigt.
+  final ValueChanged<String>? onCompleteRecovery;
   final bool showAppBar;
 
   @override
@@ -147,7 +157,13 @@ class _PlanScreenState extends State<PlanScreen> {
           Expanded(
             flex: 5,
             child: selectedDay != null
-                ? _buildSelectedDayDetail(context, selectedDay, elevated: true)
+                ? SingleChildScrollView(
+                    child: _buildSelectedDayDetail(
+                      context,
+                      selectedDay,
+                      elevated: true,
+                    ),
+                  )
                 : const SizedBox.shrink(),
           ),
         ],
@@ -454,6 +470,18 @@ class _PlanScreenState extends State<PlanScreen> {
                 color: GiuliaTokens.textSecondary,
               ),
             ),
+            if (item.recovery.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                '+ ${item.recovery.map((r) => r.isSuggestion ? '${r.kind.label}?' : r.kind.label).join(' · ')}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(
+                  color: GiuliaTokens.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -616,6 +644,20 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
             ),
           ],
+          if (item.recovery.isNotEmpty) ...[
+            const SizedBox(height: GiuliaTokens.spacingL),
+            Text(
+              'AKTIVE REGENERATION',
+              style: text.labelSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: GiuliaTokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: GiuliaTokens.spacingS),
+            for (final unit in item.recovery)
+              _buildRecoveryRow(context, item, unit),
+          ],
           if (item.isTentative) ...[
             const SizedBox(height: GiuliaTokens.spacingM),
             Text(
@@ -627,6 +669,93 @@ class _PlanScreenState extends State<PlanScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildRecoveryRow(
+    BuildContext context,
+    DayPlanItem item,
+    RecoveryUnitView unit,
+  ) {
+    final text = Theme.of(context).textTheme;
+    final status = unit.isSuggestion
+        ? 'Vorschlag'
+        : unit.isDone
+        ? 'Erledigt'
+        : unit.isSkipped
+        ? 'Ausgelassen'
+        : 'Geplant';
+    final String? actionLabel;
+    final VoidCallback? action;
+    if (unit.isSuggestion && widget.onPlanRecovery != null) {
+      actionLabel = 'Einplanen';
+      action = () => widget.onPlanRecovery!(item.day, unit);
+    } else if (unit.isOpen && widget.onCompleteRecovery != null) {
+      actionLabel = 'Erledigt';
+      action = () => widget.onCompleteRecovery!(unit.plannedWorkoutId!);
+    } else {
+      actionLabel = null;
+      action = null;
+    }
+    return InkWell(
+      key: ValueKey('recovery-${item.day.key}-${unit.session.id}'),
+      borderRadius: BorderRadius.circular(GiuliaTokens.radiusM),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RecoverySessionScreen(
+            session: unit.session,
+            reason: unit.reason,
+            statusLabel: status,
+            actionLabel: actionLabel,
+            onAction: action,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              unit.isDone ? Icons.check_circle : recoveryIcon(unit.kind),
+              size: 20,
+              color: unit.isSuggestion
+                  ? GiuliaTokens.textMuted
+                  : GiuliaTokens.accent,
+            ),
+            const SizedBox(width: GiuliaTokens.spacingS),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    unit.title,
+                    style: text.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '$status · ca. ${unit.session.minutes} min · '
+                    '${unit.session.exercises.length} Übungen',
+                    style: text.bodySmall?.copyWith(
+                      color: GiuliaTokens.textSecondary,
+                    ),
+                  ),
+                  if (unit.reason != null)
+                    Text(
+                      unit.reason!,
+                      style: text.bodySmall?.copyWith(
+                        color: GiuliaTokens.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (action != null)
+              TextButton(onPressed: action, child: Text(actionLabel!)),
+          ],
+        ),
       ),
     );
   }
