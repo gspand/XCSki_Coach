@@ -66,15 +66,19 @@ Map<RecoveryKind, List<int>> byKind(List<RecoverySuggestion> suggestions) => {
 
 void main() {
   group('Katalog', () {
-    test('Stabi statisch und dynamisch, eine Mobilisation', () {
-      expect(recoverySessionsOf(RecoveryKind.stability).map((s) => s.id), [
-        'recovery-stability-static',
-        'recovery-stability-dynamic',
-      ]);
-      expect(recoverySessionsOf(RecoveryKind.mobility).map((s) => s.id), [
-        'recovery-mobility',
-      ]);
-    });
+    test(
+      'Stabi statisch, dynamisch und Trainerprogramm, eine Mobilisation',
+      () {
+        expect(recoverySessionsOf(RecoveryKind.stability).map((s) => s.id), [
+          'recovery-stability-static',
+          'recovery-stability-dynamic',
+          'recovery-stability-coach',
+        ]);
+        expect(recoverySessionsOf(RecoveryKind.mobility).map((s) => s.id), [
+          'recovery-mobility',
+        ]);
+      },
+    );
 
     test('Stabi entspricht der Dosis der Langlaufstudie (etwa 15 min)', () {
       for (final s in recoverySessionsOf(RecoveryKind.stability)) {
@@ -212,7 +216,7 @@ void main() {
       for (var i = 1; i < days.length; i++) {
         expect(days[i] - days[i - 1], greaterThanOrEqualTo(2));
       }
-      // Abwechselnd statisch und dynamisch.
+      // Die drei Stabi-Einheiten der Reihe nach.
       final sessions = s
           .where((x) => x.kind == RecoveryKind.stability)
           .map((x) => x.session.id)
@@ -220,6 +224,7 @@ void main() {
       expect(sessions, {
         'recovery-stability-static',
         'recovery-stability-dynamic',
+        'recovery-stability-coach',
       });
     });
 

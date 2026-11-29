@@ -498,6 +498,138 @@ const _backExtension = RecoveryExercise(
   restSeconds: 20,
 );
 
+// --- Stabi nach Trainerprogramm ----------------------------------------------
+//
+// Übernommen aus dem Stabilisationsprogramm, das Jan von seinem früheren
+// Trainer bekommen hat (eine Serie ≈ 15 min). Anleitungen sinngemäss, Dosis
+// am unteren Ende der Vorgabe (30–40 s, 10–15 Wdh.).
+
+const _coachCrunch = RecoveryExercise(
+  id: 'coach-crunch',
+  name: 'Bauch gerade: Aufrollen',
+  focus: 'Gerade Bauchmuskeln',
+  instructions:
+      'Rückenlage, Beine 90° angewinkelt. Oberkörper aufrollen, bis die '
+      'Brustwirbelsäule abhebt, Spannung kurz halten, langsam ablegen. Die '
+      'Arme führen, den Kopf nicht hochreissen.',
+  holdSeconds: 30,
+);
+
+const _coachOblique = RecoveryExercise(
+  id: 'coach-oblique',
+  name: 'Bauch schräg: seitlich aufrollen',
+  focus: 'Schräge Bauchmuskeln',
+  instructions:
+      'Rückenlage, ein Bein aufgestellt, den anderen Fuss aufs Knie legen. '
+      'Oberkörper schräg aufrollen, ein Arm zieht seitlich am Körper vorbei, '
+      'der andere schiebt zwischen den Beinen zur selben Seite.',
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _coachReverseCrunch = RecoveryExercise(
+  id: 'coach-reverse-crunch',
+  name: 'Bauch tief: Beine zur Decke schieben',
+  focus: 'Tiefe Bauchmuskeln',
+  instructions:
+      'Rückenlage, Beine fast gestreckt anheben. Becken und unteren Rücken '
+      'abheben und die Beine Richtung Decke schieben, dann das Becken '
+      'langsam und kontrolliert senken. Variante: Füsse oben nach links bzw. '
+      'rechts drehen.',
+  holdSeconds: 30,
+);
+
+const _coachSidePlankDip = RecoveryExercise(
+  id: 'coach-side-plank-dip',
+  name: 'Rumpfheben seitlich',
+  focus: 'Seitliche Rumpfmuskeln',
+  instructions:
+      'Seitlicher Unterarmstütz, Füsse bis Kopf eine Linie. Becken senken, '
+      'ohne den Boden zu berühren, und wieder heben.',
+  holdSeconds: 30,
+  perSide: true,
+);
+
+const _coachBridge = RecoveryExercise(
+  id: 'coach-bridge',
+  name: 'Beckenheben in der Schulterbrücke',
+  focus: 'Gesäss, Hüftstrecker',
+  instructions:
+      'Schulterbrücke, ein Fuss auf der Ferse, Knie 90°, das andere Bein '
+      'gestreckt. Becken senken und heben, Oberkörper, Hüfte und Bein bleiben '
+      'eine Linie. Nicht bis zum Krampf gehen.',
+  reps: 12,
+  perSide: true,
+);
+
+const _coachBackRaise = RecoveryExercise(
+  id: 'coach-back-raise',
+  name: 'Rückenheben',
+  focus: 'Rückenstrecker, oberer Rücken, Schulterblätter',
+  instructions:
+      'Bauchlage, Beine bleiben am Boden. Den ganzen Oberkörper wenige '
+      'Zentimeter abheben, 5 s halten, nur etwas ablegen. Kopf in '
+      'Verlängerung der Wirbelsäule, nicht ins Hohlkreuz reissen.',
+  reps: 10,
+  secondsPerRep: 7,
+);
+
+const _coachBackRotation = RecoveryExercise(
+  id: 'coach-back-rotation',
+  name: 'Rückenheben mit Rotation',
+  focus: 'Unterer Rücken, Rotatoren der Wirbelsäule',
+  instructions:
+      'Bauchlage, Hände locker im Nacken. Oberkörper und Kopf gerade '
+      'abheben, zur Seite drehen, zurückdrehen und ablegen. Seiten '
+      'abwechseln.',
+  holdSeconds: 40,
+);
+
+const _coachSwimmer = RecoveryExercise(
+  id: 'coach-swimmer',
+  name: 'Schwimmer',
+  focus: 'Unterer Rücken, gesamte Rumpfstrecker',
+  instructions:
+      'Bauchlage, Arme und Beine gestreckt abheben, Kopf in Verlängerung der '
+      'Wirbelsäule. Unter Spannung Arme und Beine gegengleich zügig auf und '
+      'ab bewegen.',
+  holdSeconds: 30,
+);
+
+const _coachDiagonal = RecoveryExercise(
+  id: 'coach-diagonal',
+  name: 'Diagonale Koordination im Vierfüsslerstand',
+  focus: 'Rumpfstrecker, Koordination',
+  instructions:
+      'Vierfüsslerstand, rechten Arm und linkes Bein abheben. Knie und '
+      'Ellbogen unter dem Körper zusammenführen (Rücken rund), dann Arm und '
+      'Bein lang strecken. Kopf in Verlängerung der Wirbelsäule.',
+  reps: 20,
+  perSide: true,
+  secondsPerRep: 2,
+);
+
+const _coachReverseTable = RecoveryExercise(
+  id: 'coach-reverse-table',
+  name: 'Vierfüssler rücklings',
+  focus: 'Beckenstabilisation, Gesäss',
+  instructions:
+      'Rücklings auf Händen und Füssen, Schulter, Oberkörper, Becken und '
+      'Oberschenkel eine Linie. Etwa alle 10 s ein Bein für 3–5 s '
+      'ausstrecken und halten, dann wieder abstellen.',
+  holdSeconds: 60,
+);
+
+const _coachPlank = RecoveryExercise(
+  id: 'coach-plank',
+  name: 'Ganzkörperstabilisation',
+  focus: 'Gesamte Rumpfmuskulatur',
+  instructions:
+      'Unterarmstütz, Kopf, Oberkörper, Becken und Beine eine Linie. '
+      'Position ruhig halten und weiteratmen.',
+  holdSeconds: 60,
+);
+
 const _stabilityEvidence =
     'Krafttraining senkt in Metaanalysen das Verletzungsrisiko deutlich '
     '(RR 0,32–0,34). Im Langlauf unterschieden sich statisches und '
@@ -565,6 +697,41 @@ const List<RecoverySession> activeRecoveryCatalogue = [
       _pallof,
       _singleLegRdl,
       _backExtension,
+    ],
+  ),
+  RecoverySession(
+    id: 'recovery-stability-coach',
+    kind: RecoveryKind.stability,
+    name: 'Stabi Trainerprogramm',
+    purpose:
+        'Stabilisationsprogramm aus der Trainerpraxis (Jans früherer '
+        'Trainer): Bauch, '
+        'seitlicher Rumpf, unterer Rücken und Becken in elf Übungen.',
+    guidance:
+        'Eine Serie, etwa 15 Minuten, nicht am Tag einer intensiven Einheit. '
+        'Ruhig und exakt ausführen, weiteratmen. In den Pausen kannst du '
+        'Übungen der Mobilisation einbauen.',
+    evidence: _stabilityEvidence,
+    evidenceClaimIds: [
+      'C-RG01',
+      'C-RG02',
+      'C-RG03',
+      'C-RG08',
+      'C-RG09',
+      'C-XC14',
+    ],
+    exercises: [
+      _coachCrunch,
+      _coachOblique,
+      _coachReverseCrunch,
+      _coachSidePlankDip,
+      _coachBridge,
+      _coachBackRaise,
+      _coachBackRotation,
+      _coachSwimmer,
+      _coachDiagonal,
+      _coachReverseTable,
+      _coachPlank,
     ],
   ),
   RecoverySession(

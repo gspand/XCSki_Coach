@@ -182,11 +182,9 @@ class ActiveRecoveryPlanner {
     );
     var stabilityIndex = fixedStability.length;
     for (final d in stabilityDays) {
-      final session = recoverySessionById(
-        stabilityIndex.isEven
-            ? 'recovery-stability-static'
-            : 'recovery-stability-dynamic',
-      )!;
+      // Die Stabi-Einheiten des Katalogs kommen der Reihe nach dran.
+      final variants = recoverySessionsOf(RecoveryKind.stability);
+      final session = variants[stabilityIndex % variants.length];
       stabilityIndex++;
       take(
         d,
