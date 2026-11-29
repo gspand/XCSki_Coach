@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/diagnostics_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/lala/application/lala_controller.dart';
+import 'package:xc_coach/ui/lala/lala_area.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
 import 'package:xc_coach/ui/ercolina/training_goal_screen.dart';
 import 'package:xc_coach/ui/ercolina/training_goals_list_screen.dart';
@@ -15,6 +18,8 @@ import 'package:xc_ski_coach/data_status.dart';
 import 'package:xc_ski_coach/garmin_connect_screen.dart';
 import 'package:xc_ski_coach/garmin_personal.dart';
 import 'package:xc_ski_coach/main.dart';
+import 'package:xc_ski_coach/onboarding.dart';
+import 'package:xc_ski_coach/scout_screen.dart';
 import 'package:xc_ski_coach/schedule.dart';
 import 'package:xc_ski_coach/rules_page.dart';
 import 'package:xc_ski_coach/settings_page.dart';
@@ -34,7 +39,10 @@ void main() {
   testWidgets('screens preview', (tester) async {
     if (out == null) return;
     await loadAppFonts();
-    const size = Size(390, 2400);
+    // XC_SCREENS_WIDTH=1280: Mac/tablet layout instead of the phone.
+    final width =
+        double.tryParse(Platform.environment['XC_SCREENS_WIDTH'] ?? '') ?? 390;
+    final size = Size(width, 2400);
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = size * 2;
     addTearDown(tester.view.reset);
@@ -134,6 +142,25 @@ void main() {
           GarminConnectScreen(archive: GarminArchive(s, a.id), name: a.name),
       'einheit-planen': () => Schedule(store: s, athlete: a),
       'wissen': () => const Scaffold(body: AcademyHomeScreen()),
+      'onboarding': () => OnboardingScreen(store: s, onDone: (_) {}),
+      'diagnostik': () {
+        final controller = LalaController(
+          diagnostics: DiagnosticsRepository(s.db, platform: s.platform),
+          session: LalaSession(
+            userId: owner,
+            organizationId: organization,
+            roles: s.platform.rolesOf(
+              userId: owner,
+              organizationId: organization,
+            ),
+          ),
+        )..selectAthlete(a.id);
+        return Scaffold(
+          appBar: AppBar(title: const Text('Leistungsdiagnostik')),
+          body: LalaArea(controller: controller, showAthleteSelector: false),
+        );
+      },
+      'einzelproben': () => ScoutScreen(store: s, athlete: a),
     };
     for (final MapEntry(:key, :value) in screens.entries) {
       if (!wanted(key)) continue;

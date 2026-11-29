@@ -128,13 +128,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
   }
 
   Future<void> _editDay(WeekdayAvailability day) async {
-    final result = await showModalBottomSheet<WeekdayAvailability>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: XcColors.of(context).surface,
-      builder: (_) => _DaySheet(day: day),
-    );
+    final result = await editAvailabilityDay(context, day);
     if (result != null) _saveDay(result);
   }
 
@@ -291,7 +285,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
                 ),
               ),
             for (final d in availability.days)
-              _DayRow(
+              AvailabilityDayRow(
                 key: ValueKey('availability-${d.weekday}'),
                 day: d,
                 onTap: () => _editDay(d),
@@ -524,10 +518,24 @@ String _sports(Set<TrainingModality> m) {
       .join(' · ');
 }
 
-class _DayRow extends StatelessWidget {
-  const _DayRow({super.key, required this.day, required this.onTap});
+/// Bearbeitet einen Wochentag (Ruhetag, Zeit, Sportarten, langer Tag);
+/// null: abgebrochen.
+Future<WeekdayAvailability?> editAvailabilityDay(
+  BuildContext context,
+  WeekdayAvailability day,
+) => showModalBottomSheet<WeekdayAvailability>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  backgroundColor: XcColors.of(context).surface,
+  builder: (_) => _DaySheet(day: day),
+);
+
+/// Ein Wochentag der Verfügbarkeit: Zeit, Sportarten, langer Tag.
+class AvailabilityDayRow extends StatelessWidget {
+  const AvailabilityDayRow({super.key, required this.day, required this.onTap});
   final WeekdayAvailability day;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +573,7 @@ class _DayRow extends StatelessWidget {
             ),
             if (day.longDay && !rest) XcPill('langer Tag', color: c.power),
             const SizedBox(width: Gap.xs),
-            Icon(Icons.chevron_right, color: c.muted),
+            if (onTap != null) Icon(Icons.chevron_right, color: c.muted),
           ],
         ),
       ),

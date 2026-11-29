@@ -30,9 +30,13 @@ class LalaArea extends StatefulWidget {
     this.measuredTest,
     this.lactateImport,
     this.activityImport,
+    this.showAthleteSelector = true,
   });
 
   final LalaController controller;
+
+  /// False where the app already chose the athlete (one profile at a time).
+  final bool showAthleteSelector;
 
   /// Present when this installation can measure with a device. LaLa itself is
   /// unaffected by it: every screen below works identically without one.
@@ -93,11 +97,12 @@ class _LalaAreaState extends State<LalaArea> {
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _AthleteSelector(
-            athletes: athletes,
-            selected: controller.selectedAthleteId,
-            onSelect: controller.selectAthlete,
-          ),
+          if (widget.showAthleteSelector)
+            _AthleteSelector(
+              athletes: athletes,
+              selected: controller.selectedAthleteId,
+              onSelect: controller.selectAthlete,
+            ),
           if (widget.lactateImport case final access?) ...[
             const SizedBox(height: GiuliaTokens.spacingS),
             OutlinedButton.icon(
@@ -201,10 +206,10 @@ class _LalaScaffold extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
     children: [
-      Text(lalaModuleName, style: Theme.of(context).textTheme.headlineLarge),
+      Text('Laktattests', style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 6),
       Text(
-        'Laktatdiagnostik, Schwellen und Trainingszonen — geräteunabhängig.',
+        'Deine Schwellen und Pulsbereiche aus gemessenem Laktat.',
         style: Theme.of(context).textTheme.bodyLarge,
       ),
       if (header != null) ...[const SizedBox(height: 20), header!],
@@ -277,9 +282,10 @@ class _EmptyLalaState extends StatelessWidget {
         icon: Icons.biotech_outlined,
         title: 'Noch kein Laktattest für $athleteName',
         description:
-            'LaLa wertet Stufentests wissenschaftlich aus: LT1, LT2, die '
-            'tatsächlich verwendete Methode und daraus abgeleitete '
-            'Trainingszonen.',
+            'Ein Laktatstufentest zeigt, ab welcher Belastung dein Körper '
+            'mehr Laktat bildet, als er abbauen kann. Daraus berechnet der '
+            'Coach deine persönlichen Schwellen (LT1, LT2) und Pulsbereiche – '
+            'genauer als Faustformeln wie „220 minus Alter“.',
         action: FilledButton.icon(
           key: const Key('lala-empty-create'),
           onPressed: onCreate,
@@ -293,7 +299,7 @@ class _EmptyLalaState extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              Icons.sensors_off_outlined,
+              Icons.format_list_numbered,
               size: GiuliaTokens.iconM,
               color: GiuliaTokens.textMuted,
             ),
@@ -303,16 +309,20 @@ class _EmptyLalaState extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Kein Ercolina-Gerät notwendig',
+                    'So läuft ein Test',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'Ein Laktatstufentest lässt sich vollständig manuell '
-                    'erfassen: Belastung, Herzfrequenz, RPE und Laktat pro '
-                    'Stufe. Ein angeschlossenes Ergometer liefert die '
-                    'Leistung später automatisch, ändert an der Auswertung '
-                    'aber nichts.',
+                    'Mindestens 6 Stufen à 4 Minuten, jede etwas schneller, '
+                    'von sehr locker bis maximal. Nach jeder Stufe kurz '
+                    'stehen bleiben: ein Tropfen Blut aus Ohrläppchen oder '
+                    'Fingerbeere ins Laktatgerät (z. B. Lactate Scout), dazu '
+                    'Puls der letzten 30 Sekunden und dein Gefühl (1–10) '
+                    'notieren. Ohne eigenes Gerät macht das ein Labor oder '
+                    'Trainer; du trägst die Werte hier ein. Fehlt der Test, '
+                    'plant der Coach ihn als Einheit ein (Auswertung mit '
+                    'individuellen Schwellen nach Faude et al. 2009).',
                     style: TextStyle(color: GiuliaTokens.textSecondary),
                   ),
                 ],

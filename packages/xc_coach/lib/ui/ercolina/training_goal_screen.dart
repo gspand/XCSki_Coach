@@ -334,10 +334,14 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                 'Hauptziel: Aufbau, wettkampfspezifische Wochen und Taper '
                     'laufen auf dieses Rennen zu. Bei mehreren A-Zielen zählt '
                     'das nächste.',
-              GoalPriority.b || GoalPriority.c =>
-                'Zusätzliches Rennen: Der Plan richtet sich weiter nach dem '
-                    'Hauptziel. Plane am Renntag im Plan eine eigene Einheit '
-                    'ein, dann rechnet der Coach die Tage drumherum neu.',
+              GoalPriority.b =>
+                'Wichtiges Rennen: Der Coach plant es als harte Einheit der '
+                    'Woche, am Vortag nur eine kurze Aktivierung, am Tag danach '
+                    'locker. Die Saison richtet sich weiter nach dem Hauptziel.',
+              GoalPriority.c =>
+                'Trainingsrennen: aus dem Training heraus, ohne Pause davor. '
+                    'Es ersetzt die harte Einheit dieser Tage; davor und danach '
+                    'bleibt es locker.',
             },
             style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
           ),

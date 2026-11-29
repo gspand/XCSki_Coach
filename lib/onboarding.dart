@@ -12,12 +12,14 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
 
 import 'coach_store.dart';
+import 'settings_kit.dart';
+import 'training_week_page.dart';
+import 'xc_design.dart';
 
-const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const _minuteChoices = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 const _sports = [
   TrainingModality.skiSkating,
   TrainingModality.skiClassic,
+  TrainingModality.rollerSki,
   TrainingModality.ercolina,
   TrainingModality.running,
   TrainingModality.bikeOutdoor,
@@ -64,6 +66,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   };
   final List<int> _minutes = [60, 60, 60, 60, 60, 120, 120];
   final List<bool> _rest = [false, true, false, false, true, false, false];
+  late final List<Set<TrainingModality>> _daySports = [
+    for (var i = 0; i < 7; i++) {..._modalities},
+  ];
   int _longDay = 6; // Sonntag
 
   static const _titles = [
@@ -81,16 +86,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  WeeklyAvailability get _availability => WeeklyAvailability([
-    for (var i = 0; i < 7; i++)
-      WeekdayAvailability(
-        weekday: i + 1,
-        minutes: _rest[i] ? 0 : _minutes[i],
-        modalities: _rest[i] ? const {} : {..._modalities},
-        restDay: _rest[i],
-        longDay: !_rest[i] && i == _longDay,
-      ),
-  ]);
+  WeekdayAvailability _day(int i) => WeekdayAvailability(
+    weekday: i + 1,
+    minutes: _rest[i] ? 0 : _minutes[i],
+    modalities: _rest[i] ? const {} : {..._daySports[i]},
+    restDay: _rest[i],
+    longDay: !_rest[i] && i == _longDay,
+  );
+
+  WeeklyAvailability get _availability =>
+      WeeklyAvailability([for (var i = 0; i < 7; i++) _day(i)]);
+
+  Future<void> _editDay(int i) async {
+    final d = await editAvailabilityDay(context, _day(i));
+    if (d == null || !mounted) return;
+    setState(() {
+      _rest[i] = d.restDay || d.minutes == 0 || d.modalities.isEmpty;
+      if (!_rest[i]) {
+        _minutes[i] = d.minutes;
+        _daySports[i] = {...d.modalities};
+      }
+      if (d.longDay) {
+        _longDay = i;
+      } else if (_longDay == i) {
+        _longDay = -1;
+      }
+    });
+  }
 
   double get _weeklyHours => _availability.trainableMinutesPerWeek / 60;
 
@@ -169,14 +191,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final c = XcColors.of(context);
+    final last = _step == _titles.length - 1;
     return Scaffold(
+      backgroundColor: c.page,
       appBar: AppBar(
+        backgroundColor: c.page,
+        scrolledUnderElevation: 0,
         title: Text(_titles[_step]),
         leading: _step == 0
             ? null
             : IconButton(
                 key: const Key('onboarding-back'),
+                tooltip: 'Zurück',
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => setState(() {
                   _error = null;
@@ -185,232 +212,380 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(value: (_step + 1) / _titles.length),
+          child: LinearProgressIndicator(
+            value: (_step + 1) / _titles.length,
+            color: c.action,
+            backgroundColor: c.line,
+          ),
         ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            ...switch (_step) {
-              0 => _profileStep(text),
-              1 => _goalStep(text),
-              2 => _timesStep(text),
-              _ => _summaryStep(text),
-            },
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                key: const Key('onboarding-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 20),
-            FilledButton(
-              key: const Key('onboarding-next'),
-              onPressed: _next,
-              child: Text(
-                _step == _titles.length - 1 ? 'Los geht’s' : 'Weiter',
-              ),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final pad = box.maxWidth < 500 ? Gap.m : Gap.l;
+            return ListView(
+              padding: EdgeInsets.fromLTRB(pad, Gap.m, pad, Gap.xl),
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Schritt ${_step + 1} von ${_titles.length}',
+                          style: XcType.label(c),
+                        ),
+                        const SizedBox(height: Gap.s),
+                        ...switch (_step) {
+                          0 => _profileStep(c),
+                          1 => _goalStep(c),
+                          2 => _timesStep(c),
+                          _ => _summaryStep(c),
+                        },
+                        if (_error != null) ...[
+                          const SizedBox(height: Gap.s),
+                          Text(
+                            _error!,
+                            key: const Key('onboarding-error'),
+                            style: XcType.body(c).copyWith(color: c.alert),
+                          ),
+                        ],
+                        const SizedBox(height: Gap.m),
+                        FilledButton(
+                          key: const Key('onboarding-next'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: _next,
+                          child: Text(last ? 'Plan erstellen' : 'Weiter'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  List<Widget> _profileStep(TextTheme text) => [
-    Text(
-      'GIULIA plant dein Langlauftraining auf ein Ziel hin – aus deiner Form, '
-      'deinen Zeiten und wissenschaftlichen Regeln. Dafür braucht es ein paar '
-      'Angaben. Alles lässt sich später ändern.',
-      style: text.bodyLarge,
-    ),
-    const SizedBox(height: 20),
-    TextField(
-      key: const Key('onboarding-name'),
-      controller: _name,
-      textCapitalization: TextCapitalization.words,
-      decoration: const InputDecoration(labelText: 'Dein Name'),
-    ),
-  ];
-
-  List<Widget> _goalStep(TextTheme text) => [
-    SegmentedButton<GoalKind>(
-      segments: [
-        for (final kind in GoalKind.values)
-          ButtonSegment(value: kind, label: Text(kind.label)),
-      ],
-      selected: {_kind},
-      onSelectionChanged: (value) => setState(() => _kind = value.first),
-    ),
-    const SizedBox(height: 12),
-    TextField(
-      key: const Key('onboarding-goal-name'),
-      controller: _goalName,
-      decoration: InputDecoration(
-        labelText: _kind == GoalKind.race ? 'Rennen' : 'Ziel',
-        hintText: _kind == GoalKind.race
-            ? 'z. B. Engadin Skimarathon'
-            : 'z. B. Grundlagenausdauer verbessern',
-      ),
-    ),
-    DropdownButtonFormField<TrainingModality>(
-      initialValue: _goalModality,
-      decoration: const InputDecoration(labelText: 'Technik'),
-      items: [
-        for (final m in const [
-          TrainingModality.skiSkating,
-          TrainingModality.skiClassic,
-        ])
-          DropdownMenuItem(value: m, child: Text(m.label)),
-      ],
-      onChanged: (m) => setState(() => _goalModality = m ?? _goalModality),
-    ),
-    if (_kind == GoalKind.race) ...[
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        key: const Key('onboarding-goal-date'),
-        onPressed: () async {
-          final day = await _pick(
-            _goalDay ?? _today.addDays(90),
-            DateTime(_today.year, _today.month, _today.day),
-            DateTime(_today.year + 3),
-          );
-          if (day != null) setState(() => _goalDay = day);
-        },
-        icon: const Icon(Icons.event_outlined),
-        label: Text(
-          _goalDay == null
-              ? 'Datum wählen'
-              : '${_goalDay!.day}.${_goalDay!.month}.${_goalDay!.year}',
-        ),
-      ),
-      Row(
+  List<Widget> _profileStep(XcColors c) => [
+    XcHeroSurface(
+      padding: const EdgeInsets.all(Gap.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: TextField(
-              key: const Key('onboarding-goal-km'),
-              controller: _goalKm,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Distanz (km)'),
-            ),
+          Text(
+            'Dein Langlauf-Coach',
+            style: XcType.title(c).copyWith(color: c.onHero),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              key: const Key('onboarding-goal-time'),
-              controller: _goalTime,
-              decoration: const InputDecoration(
-                labelText: 'Zielzeit (optional)',
-                hintText: 'h:mm:ss',
-              ),
-            ),
+          const SizedBox(height: Gap.s),
+          Text(
+            'Er plant jede Einheit für dich – wie lang, wie hart, womit – '
+            'und erklärt sie Schritt für Schritt. Grundlage sind dein Ziel, '
+            'deine Zeit, deine Uhr und die Trainingswissenschaft.',
+            style: XcType.body(c).copyWith(color: c.onHeroMuted),
           ),
-        ],
-      ),
-    ],
-  ];
-
-  List<Widget> _timesStep(TextTheme text) => [
-    Text(
-      'Das sind Grenzen, keine Vorgaben: GIULIA wählt innerhalb dieser Zeiten, '
-      'was dir am meisten bringt. Ruhetage bleiben immer frei.',
-      style: text.bodyMedium,
-    ),
-    const SizedBox(height: 12),
-    Text('Womit trainierst du?', style: text.titleSmall),
-    Wrap(
-      spacing: 8,
-      children: [
-        for (final m in _sports)
-          FilterChip(
-            label: Text(m.label),
-            selected: _modalities.contains(m),
-            onSelected: (on) =>
-                setState(() => on ? _modalities.add(m) : _modalities.remove(m)),
-          ),
-      ],
-    ),
-    const SizedBox(height: 12),
-    for (var i = 0; i < 7; i++)
-      Row(
-        key: Key('onboarding-day-${i + 1}'),
-        children: [
-          SizedBox(
-            width: 32,
-            child: Text(_weekdays[i], style: text.titleSmall),
-          ),
-          Expanded(
-            child: _rest[i]
-                ? Text(
-                    'Ruhetag',
-                    style: text.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.outline,
+          const SizedBox(height: Gap.m),
+          for (final (n, t) in const [
+            ('1', 'Ziel festlegen: ein Rennen oder einfach fitter werden'),
+            ('2', 'Sagen, an welchen Tagen du wie lange Zeit hast'),
+            ('3', 'Der Coach plant die nächsten zwei Wochen'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gap.s),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 12,
+                    backgroundColor: c.action,
+                    child: Text(
+                      n,
+                      style: TextStyle(
+                        color: c.onAction,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
                     ),
-                  )
-                : DropdownButton<int>(
-                    value: _minutes[i],
-                    isExpanded: true,
-                    items: [
-                      for (final m in _minuteChoices)
-                        DropdownMenuItem(value: m, child: Text('bis $m min')),
-                    ],
-                    onChanged: (m) => setState(() => _minutes[i] = m ?? 60),
                   ),
-          ),
-          IconButton(
-            tooltip: 'Langer Tag',
-            onPressed: _rest[i] ? null : () => setState(() => _longDay = i),
-            icon: Icon(
-              i == _longDay && !_rest[i] ? Icons.star : Icons.star_border,
+                  const SizedBox(width: Gap.s),
+                  Expanded(
+                    child: Text(
+                      t,
+                      style: XcType.body(c).copyWith(color: c.onHero),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Switch(
-            key: Key('onboarding-rest-${i + 1}'),
-            value: !_rest[i],
-            onChanged: (train) => setState(() => _rest[i] = !train),
-          ),
         ],
       ),
-    const SizedBox(height: 8),
-    Text(
-      'Zusammen: bis zu ${formatWeeklyHours(_weeklyHours)} pro Woche · '
-      '${_rest.where((r) => r).length} Ruhetage',
-      key: const Key('onboarding-weekly-hours'),
-      style: text.titleSmall,
+    ),
+    const SizedBox(height: Gap.l),
+    XcSection(
+      title: 'Wie heißt du?',
+      footer: 'Alles lässt sich später in den Einstellungen ändern.',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Gap.m),
+          child: TextField(
+            key: const Key('onboarding-name'),
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Vorname'),
+          ),
+        ),
+      ],
     ),
   ];
 
-  List<Widget> _summaryStep(TextTheme text) {
-    final goal = _goal;
+  List<Widget> _goalStep(XcColors c) => [
+    XcSection(
+      title: 'Worauf trainierst du?',
+      footer: _kind == GoalKind.race
+          ? 'Der Plan baut auf dieses Rennen hin auf: erst Grundlage, dann '
+                'rennspezifisch, in den letzten 10 Tagen weniger Umfang '
+                '(Taper), damit du frisch am Start stehst.'
+          : 'Kein Rennen geplant? Dann baut der Coach deine Ausdauer '
+                'Schritt für Schritt auf. Ein Rennen kannst du jederzeit '
+                'ergänzen.',
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Gap.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<GoalKind>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final kind in GoalKind.values)
+                    ButtonSegment(value: kind, label: Text(kind.label)),
+                ],
+                selected: {_kind},
+                onSelectionChanged: (value) =>
+                    setState(() => _kind = value.first),
+              ),
+              const SizedBox(height: Gap.m),
+              TextField(
+                key: const Key('onboarding-goal-name'),
+                controller: _goalName,
+                decoration: InputDecoration(
+                  labelText: _kind == GoalKind.race ? 'Rennen' : 'Ziel',
+                  hintText: _kind == GoalKind.race
+                      ? 'z. B. Engadin Skimarathon'
+                      : 'z. B. Grundlagenausdauer verbessern',
+                ),
+              ),
+              const SizedBox(height: Gap.s),
+              DropdownButtonFormField<TrainingModality>(
+                initialValue: _goalModality,
+                decoration: const InputDecoration(labelText: 'Technik'),
+                items: [
+                  for (final m in const [
+                    TrainingModality.skiSkating,
+                    TrainingModality.skiClassic,
+                  ])
+                    DropdownMenuItem(value: m, child: Text(m.label)),
+                ],
+                onChanged: (m) =>
+                    setState(() => _goalModality = m ?? _goalModality),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+    if (_kind == GoalKind.race)
+      XcSection(
+        title: 'Das Rennen',
+        footer:
+            'Keine Zielzeit? Leer lassen. Sobald ein paar Skiläufe von deiner '
+            'Uhr da sind, rechnet der Coach aus, welche Zeit realistisch ist.',
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(Gap.m),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('onboarding-goal-date'),
+                  onPressed: () async {
+                    final day = await _pick(
+                      _goalDay ?? _today.addDays(90),
+                      DateTime(_today.year, _today.month, _today.day),
+                      DateTime(_today.year + 3),
+                    );
+                    if (day != null) setState(() => _goalDay = day);
+                  },
+                  icon: const Icon(Icons.event_outlined),
+                  label: Text(
+                    _goalDay == null
+                        ? 'Datum wählen'
+                        : '${_goalDay!.day}.${_goalDay!.month}.'
+                              '${_goalDay!.year} · in '
+                              '${_today.daysUntil(_goalDay!)} Tagen',
+                  ),
+                ),
+                const SizedBox(height: Gap.s),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('onboarding-goal-km'),
+                        controller: _goalKm,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Strecke (km)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Gap.s),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('onboarding-goal-time'),
+                        controller: _goalTime,
+                        decoration: const InputDecoration(
+                          labelText: 'Zielzeit',
+                          hintText: 'optional, h:mm:ss',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+  ];
+
+  List<Widget> _timesStep(XcColors c) {
+    final rest = _rest.where((r) => r).length;
     return [
-      Text('Hallo ${_name.text.trim()}!', style: text.headlineSmall),
-      const SizedBox(height: 8),
-      Text(
-        goal.day == null
-            ? 'Ziel: ${goal.name} (${goal.modality.label})'
-            : 'Ziel: ${goal.name}, ${goal.day!.day}.${goal.day!.month}.'
-                  '${goal.day!.year}, ${_km(goal.distanceKm!)} km '
-                  '${goal.modality.label}'
-                  '${goal.targetSeconds == null ? '' : ', Zielzeit ${_clock(goal.targetSeconds!)}'}',
+      XcSection(
+        title: 'Womit kannst du trainieren?',
+        footer:
+            'Je näher am Langlauf, desto mehr bringt es fürs Rennen: Schnee, '
+            'dann Rollski und Ercolina, dann Laufen und Rad.',
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(Gap.m),
+            child: Wrap(
+              spacing: Gap.s,
+              runSpacing: Gap.s,
+              children: [
+                for (final m in _sports)
+                  FilterChip(
+                    label: Text(m.label),
+                    selected: _modalities.contains(m),
+                    onSelected: (on) => setState(() {
+                      on ? _modalities.add(m) : _modalities.remove(m);
+                      for (var i = 0; i < 7; i++) {
+                        _daySports[i] = {..._modalities};
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      XcSection(
+        title: 'Wann hast du Zeit?',
+        footer:
+            'Das sind Obergrenzen, keine Pflicht: Der Coach plant innerhalb '
+            'dieser Zeiten, was dir am meisten bringt. Ruhetage bleiben frei. '
+            'Tippe auf einen Tag für Details; der Schalter macht ihn zum '
+            'Ruhetag.',
+        children: [
+          for (var i = 0; i < 7; i++)
+            Row(
+              key: Key('onboarding-day-${i + 1}'),
+              children: [
+                Expanded(
+                  child: AvailabilityDayRow(
+                    day: _day(i),
+                    onTap: _rest[i] ? null : () => _editDay(i),
+                  ),
+                ),
+                Switch(
+                  key: Key('onboarding-rest-${i + 1}'),
+                  value: !_rest[i],
+                  onChanged: (train) => setState(() => _rest[i] = !train),
+                ),
+                const SizedBox(width: Gap.s),
+              ],
+            ),
+        ],
       ),
       Text(
-        'Training: bis ${formatWeeklyHours(_weeklyHours)} pro Woche, '
-        '${_rest.where((r) => r).length} Ruhetage',
-      ),
-      const SizedBox(height: 12),
-      Text(
-        'Verbinde als Nächstes Garmin. Sobald ein rennähnlicher Skilauf '
-        'da ist, zeigt dein Ziel, welche Zeit am Renntag realistisch ist '
-        'und wie viele Stunden die Zielzeit braucht.',
-        style: text.bodyMedium,
+        'Zusammen: bis zu ${formatWeeklyHours(_weeklyHours)} pro Woche · '
+        '$rest ${rest == 1 ? 'Ruhetag' : 'Ruhetage'}',
+        key: const Key('onboarding-weekly-hours'),
+        style: XcType.section(c),
       ),
     ];
   }
+
+  List<Widget> _summaryStep(XcColors c) {
+    final goal = _goal;
+    final rest = _rest.where((r) => r).length;
+    return [
+      Text(
+        'Hallo ${_name.text.trim()}!',
+        style: XcType.title(c),
+      ),
+      const SizedBox(height: Gap.m),
+      XcSection(
+        title: 'Dein Plan richtet sich nach',
+        children: [
+          XcSettingTile(
+            icon: Icons.flag_outlined,
+            title: goal.name,
+            value: goal.day == null
+                ? '${goal.kind.label} · ${goal.modality.label}'
+                : '${goal.day!.day}.${goal.day!.month}.${goal.day!.year} · '
+                      '${_km(goal.distanceKm!)} km ${goal.modality.label}'
+                      '${goal.targetSeconds == null ? '' : ' · Zielzeit ${_clock(goal.targetSeconds!)}'}',
+          ),
+          XcSettingTile(
+            icon: Icons.date_range_outlined,
+            title: 'Bis zu ${formatWeeklyHours(_weeklyHours)} pro Woche',
+            value: '${7 - rest} Trainingstage · $rest '
+                '${rest == 1 ? 'Ruhetag' : 'Ruhetage'}',
+          ),
+        ],
+      ),
+      XcSection(
+        title: 'So geht es weiter',
+        children: [
+          XcSettingTile(
+            icon: Icons.watch_outlined,
+            title: 'Garmin verbinden',
+            value: 'Deine Einheiten, Schlaf und Ruhepuls fließen in den Plan.',
+          ),
+          XcSettingTile(
+            icon: Icons.today_outlined,
+            title: 'Heute öffnen',
+            value: 'Dort steht deine Einheit – mit Aufwärmen, Hauptteil, '
+                'Puls und Gefühl.',
+          ),
+          XcSettingTile(
+            icon: Icons.water_drop_outlined,
+            title: 'Später: Laktattest',
+            value: 'Macht deine Pulsbereiche persönlich. Der Coach plant ihn '
+                'ein, wenn er sinnvoll ist.',
+          ),
+        ],
+      ),
+    ];
+  }
+
 }
 
 String _km(double km) =>
