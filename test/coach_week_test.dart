@@ -222,6 +222,116 @@ void main() {
     nowUtcUs: now.microsecondsSinceEpoch,
   );
 
+  group('Ausschluss je Wochentag', () {
+    void snowEveryDay(CoachStore s) => s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: 120,
+            modalities: const {
+              TrainingModality.skiSkating,
+              TrainingModality.skiClassic,
+              TrainingModality.running,
+              TrainingModality.bikeIndoor,
+            },
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+
+    void noSkiWorkdays(CoachStore s) {
+      s.rules.save(
+        _jan,
+        const PersonalRuleSet([
+          PersonalTrainingRule(
+            id: 'no-ski',
+            kind: PersonalRuleKind.exclude,
+            sport: RuleSportScope.snowSkiing,
+            weekdays: {1, 2, 3, 4, 5},
+          ),
+        ]),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+    }
+
+    bool outdoorSki(CoachDay d) =>
+        d.prescription?.modality.isSnowSkiing ?? false;
+
+    test('Mo–Fr kein Ski draußen: Alternative, am Wochenende Ski', () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      snowEveryDay(s);
+      noSkiWorkdays(s);
+      final week = s.today.week(_jan, now: now, days: 14);
+      for (final d in week) {
+        final weekday = DateTime(d.day.year, d.day.month, d.day.day).weekday;
+        if (weekday <= 5) {
+          expect(outdoorSki(d), isFalse, reason: d.day.key);
+        }
+      }
+      expect(week.any(outdoorSki), isTrue, reason: 'Wochenende bleibt Ski');
+      final today0 = s.today.of(_jan, now: now);
+      expect(
+        today0.availability.allowedModalities.any((m) => m.isSnowSkiing),
+        isFalse,
+      );
+      expect(today0.dayNote, contains('Kein Skilanglauf draußen am Mo–Fr'));
+    });
+
+    test('eine Ausnahme für das Datum geht vor', () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      snowEveryDay(s);
+      noSkiWorkdays(s);
+      final tuesday = today.addDays(5); // Di 1.12.
+      s.setDayException(
+        _jan,
+        tuesday,
+        tuesday,
+        const DayException(
+          minutes: 180,
+          modalities: {XcModality.skiSkating},
+          note: 'Skitag',
+        ),
+      );
+      final week = s.today.week(_jan, now: now, days: 7);
+      final day = week.firstWhere((d) => d.day == tuesday);
+      if (day.prescription != null) {
+        expect(day.prescription!.modality, XcModality.skiSkating);
+      }
+    });
+
+    test('schließt die Regel alles aus, wird nie die ausgeschlossene '
+        'Sportart geplant', () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: 120,
+              modalities: const {TrainingModality.skiSkating},
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: _jan,
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      noSkiWorkdays(s);
+      final availability = s.today.of(_jan, now: now).availability;
+      expect(availability.allowedModalities, isNotEmpty);
+      expect(
+        availability.allowedModalities.any((m) => m.isSnowSkiing),
+        isFalse,
+      );
+    });
+  });
+
   test('two alternatives without skiing, and a chosen sport plans the day', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);

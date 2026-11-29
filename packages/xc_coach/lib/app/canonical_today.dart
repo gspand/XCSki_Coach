@@ -913,7 +913,13 @@ class CanonicalTodayService {
       ),
     };
     if (options.length < count) {
-      options.addAll(const {XcModality.cycling, XcModality.running});
+      final rules = personalRulesOf(athleteId);
+      options.addAll(
+        const {
+          XcModality.cycling,
+          XcModality.running,
+        }.where((m) => rules.exclusionsOf(m, day).isEmpty),
+      );
     }
     final result = <DailyCoachingDecision>[];
     while (result.length < count && options.isNotEmpty) {
@@ -1490,6 +1496,39 @@ class CanonicalTodayService {
       );
     }
     final exception = dayOverrideOf?.call(athleteId, day);
+    // XC-REGEL-2: personal exclusions (e.g. «Mo–Fr no outdoor skiing»)
+    // remove sports from the weekday. An exception or a choice for this
+    // date is explicit and wins. If nothing is left, the coach falls back
+    // to the profile sports, then running and cycling – never to an
+    // excluded sport.
+    String? exclusionNote;
+    if (exception == null || exception.modalities.isEmpty) {
+      final rules = personalRulesOf(athleteId);
+      final removed = {
+        for (final m in allowed)
+          if (rules.exclusionsOf(m, day).isNotEmpty) m,
+      };
+      if (removed.isNotEmpty) {
+        final applied = {
+          for (final m in removed) ...rules.exclusionsOf(m, day),
+        };
+        allowed.removeAll(removed);
+        if (allowed.isEmpty) {
+          for (final pool in [
+            profileModalitiesOf?.call(athleteId) ?? const <XcModality>{},
+            const {XcModality.running, XcModality.cycling},
+          ]) {
+            allowed.addAll(
+              pool.where((m) => rules.exclusionsOf(m, day).isEmpty),
+            );
+            if (allowed.isNotEmpty) break;
+          }
+        }
+        exclusionNote =
+            'Persönliche Regel: ${applied.map((r) => r.summary).join('; ')}. '
+            'Heute stattdessen ${allowed.map((m) => m.label).join(', ')}.';
+      }
+    }
     if (exception != null && exception.modalities.isNotEmpty) {
       allowed
         ..clear()
@@ -1533,15 +1572,18 @@ class CanonicalTodayService {
         : 60;
     // An exception for this date: the athlete has exactly this time.
     if (exception != null) target = exception.minutes;
+    final assumption = [
+      if (dayDef == null && exception == null)
+        fromProfile.isNotEmpty
+            ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
+            : 'Vorschlag für einen Tag mit Loipe und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.',
+      ?exclusionNote,
+    ];
     return DayAvailability(
       date: nowUtc,
       targetMinutes: target,
       availableMinutes: exception?.minutes ?? dayDef?.minutes ?? assumed,
-      assumption: dayDef == null && exception == null
-          ? (fromProfile.isNotEmpty
-                ? 'Vorschlag mit den Sportarten aus deinem Profil und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.'
-                : 'Vorschlag für einen Tag mit Loipe und bis zu $assumed Minuten Zeit. Deine Verfügbarkeit ist noch offen.')
-          : null,
+      assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
       minuteCaps: minuteCapsOf?.call(athleteId) ?? const {},
       environment: hasSnow

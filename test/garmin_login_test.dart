@@ -122,6 +122,7 @@ void main() {
     late List<Uri> calls;
     late int refreshes;
     var expired = false, fullPage = false;
+    var typeKey = 'road_biking';
     String? brokenHrvDay;
     setUp(() {
       store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
@@ -129,6 +130,7 @@ void main() {
       refreshes = 0;
       expired = false;
       fullPage = false;
+      typeKey = 'road_biking';
       brokenHrvDay = null;
     });
     tearDown(() => store.db.dispose());
@@ -190,7 +192,7 @@ void main() {
                 'ownerId': 77,
                 'activityId': 5,
                 'activityName': 'Graz Rennradfahren',
-                'activityType': {'typeKey': 'road_biking'},
+                'activityType': {'typeKey': typeKey},
                 'startTimeGMT': '2026-11-20 10:00:00',
                 'duration': 5400,
                 'averageHR': 140,
@@ -280,6 +282,41 @@ void main() {
         'Aus FIT-Datei',
       );
     });
+
+    test(
+      'a sport changed in Garmin Connect is taken over, the rest stays',
+      () async {
+        typeKey = 'other';
+        final g = connection();
+        await g.identifySession(day);
+        g.bind();
+        await g.sync(start: day, end: day, extended: false);
+        final before = store.storage.loadNormalizedSessions(athlete).single;
+        expect(before.modality.key, isIn(['other', 'unknown']));
+        store.db.raw.execute(
+          r"UPDATE normalized_session_record SET data_json = json_set(data_json, '$.rawMetadata.streams', json('[1,2,3]')) WHERE athlete_id = ?",
+          [athlete],
+        );
+        typeKey = 'cross_country_skiing';
+        final r = await g.sync(start: day, end: day, extended: false);
+        expect(r.changedSports, 1);
+        expect(r.activities, 0);
+        final after = store.storage.loadNormalizedSessions(athlete).single;
+        expect(after.modality.key, startsWith('ski'));
+        final row = store.db.raw.select(
+          r"SELECT modality, json_extract(data_json, '$.rawMetadata.streams') AS streams, json_extract(data_json, '$.rawMetadata.originalSportType') AS sport FROM normalized_session_record WHERE athlete_id = ?",
+          [athlete],
+        ).single;
+        expect(row['modality'], after.modality.key);
+        expect(row['streams'], '[1,2,3]');
+        expect(row['sport'], 'cross_country_skiing');
+        // Unchanged sport: nothing to take over.
+        expect(
+          (await g.sync(start: day, end: day, extended: false)).changedSports,
+          0,
+        );
+      },
+    );
 
     test(
       'a full last page and one failing day do not stop the history',

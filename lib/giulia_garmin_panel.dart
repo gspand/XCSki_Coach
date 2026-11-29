@@ -15,6 +15,7 @@ class GiuliaGarminPanel extends StatefulWidget {
     required this.name,
     required this.onBusy,
     required this.onConnected,
+    required this.onSynchronize,
     required this.onDisconnected,
     required this.footer,
   });
@@ -24,6 +25,9 @@ class GiuliaGarminPanel extends StatefulWidget {
 
   /// Step 2 of the connection: the history sign-in.
   final VoidCallback onConnected;
+
+  /// "Jetzt synchronisieren" also compares the history with Garmin Connect.
+  final VoidCallback onSynchronize;
   final Future<void> Function() onDisconnected;
 
   /// Status of the history below the connection, by connection state.
@@ -148,9 +152,11 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
                       ? null
                       : () => run(() async {
                           final n = await widget.service.synchronize();
-                          message = n == 0
-                              ? 'Auf dem aktuellen Stand. Noch keine neue Lieferung von Garmin.'
-                              : '$n Garmin-Datensätze übernommen.';
+                          widget.onSynchronize();
+                          message =
+                              '${n == 0 ? 'Keine neue Lieferung von Garmin.' : '$n Garmin-Datensätze übernommen.'} '
+                              'Die bisherigen Einheiten werden jetzt mit Garmin Connect abgeglichen, '
+                              'auch dort geänderte Sportarten.';
                         }),
                   child: const Text('Jetzt synchronisieren'),
                 ),
