@@ -325,7 +325,10 @@ class _SkiDashboardState extends State<SkiDashboard> {
           Row(
             children: [
               Expanded(
-                child: Text('Trainingswoche', style: _type(23, spacing: -.7)),
+                child: XcFitText(
+                  'Trainingswoche',
+                  style: _type(23, spacing: -.7),
+                ),
               ),
               IconButton(
                 tooltip: 'Vorherige Woche',

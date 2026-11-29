@@ -272,7 +272,7 @@ class _DayRowState extends State<_DayRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          XcFitText(
             isToday ? 'Heute' : weekdayOf(date).substring(0, 2),
             style: XcType.number(c).copyWith(
               fontWeight: FontWeight.w800,

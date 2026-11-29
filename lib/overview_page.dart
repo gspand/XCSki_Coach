@@ -1050,7 +1050,7 @@ class _TodayCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    XcFitText(
                       day.isRest ? 'Ruhetag' : day.title,
                       style: XcType.title(c).copyWith(
                         // Small phones: long German words must fit a line.
@@ -1490,7 +1490,7 @@ class _WeekStrip extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      XcFitText(
                         isToday
                             ? 'Heute'
                             : '${weekdayOf(d.day).substring(0, 2)} ${d.day.day}.${d.day.month}.',
@@ -1643,7 +1643,7 @@ class _CompareCard extends StatelessWidget {
       TextAlign? align,
     }) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-      child: Text(
+      child: XcFitText(
         text,
         textAlign: align ?? TextAlign.right,
         style: head

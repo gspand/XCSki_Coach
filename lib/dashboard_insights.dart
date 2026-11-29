@@ -874,7 +874,7 @@ class _Row extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Text(label, style: TextStyle(color: _muted)),
+            child: XcFitText(label, style: TextStyle(color: _muted)),
           ),
           const SizedBox(width: 12),
           ConstrainedBox(

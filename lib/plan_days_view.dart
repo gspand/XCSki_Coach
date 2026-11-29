@@ -510,11 +510,14 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 52,
+                    // "Heute" in large system text still fits on one line.
+                    width: MediaQuery.textScalerOf(
+                      context,
+                    ).scale(52).clamp(52.0, 70.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        XcFitText(
                           widget.isToday
                               ? 'Heute'
                               : weekdayOf(date).substring(0, 2),
@@ -548,7 +551,7 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        XcFitText(
                           d.title,
                           style: XcType.number(c).copyWith(
                             fontSize: 15.5,

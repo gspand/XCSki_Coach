@@ -235,6 +235,13 @@ class _GoalCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Badges wrap on narrow phones instead of pushing the
+                    // archive button off the card.
+                    Expanded(
+                      child: Wrap(
+                        spacing: GiuliaTokens.spacingS,
+                        runSpacing: 4,
+                        children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: GiuliaTokens.spacingS,
@@ -253,8 +260,7 @@ class _GoalCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (isPrimary) ...[
-                      const SizedBox(width: GiuliaTokens.spacingS),
+                    if (isPrimary)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: GiuliaTokens.spacingS,
@@ -272,8 +278,9 @@ class _GoalCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                    ],
-                    const Spacer(),
+                        ],
+                      ),
+                    ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, size: 20),
                       color: GiuliaTokens.textSecondary,
