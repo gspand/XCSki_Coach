@@ -30,6 +30,9 @@ enum PlanDayKind {
   final String label;
 }
 
+/// Intensity label of a day version written after the training was done.
+const doneIntensity = 'Absolviert';
+
 class PlanDay {
   const PlanDay({
     required this.day,
@@ -111,7 +114,7 @@ class PlanDay {
         PlanDayKind.rest => null,
         PlanDayKind.unplanned => null,
         PlanDayKind.race => 'Wettkampf',
-        PlanDayKind.training when d.doneMinutes != null => 'Absolviert',
+        PlanDayKind.training when d.doneMinutes != null => doneIntensity,
         PlanDayKind.training =>
           d.fixed?.intensity ??
               (d.special != null
@@ -249,9 +252,12 @@ class CoachPlan {
     }
     return store.db.raw
         .select(
+          // The prescription, not the «Absolviert» version written after
+          // the training: plan against done compares with what was asked.
           '''SELECT * FROM $_table WHERE athlete_id=? AND day=? AND computed_for<=?
+              AND COALESCE(intensity, '') <> ?
               ORDER BY revision DESC LIMIT 1''',
-          [athlete, day.key, day.key],
+          [athlete, day.key, day.key, doneIntensity],
         )
         .map(_row)
         .firstOrNull;

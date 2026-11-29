@@ -750,6 +750,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         day: day,
         today: today,
         onWorkout: () => setState(() => section = 5),
+        onOpenSession: openSession,
         onPlan: () => setState(() => section = 1),
         onDiary: () => setState(() => section = 6),
         onAnalysis: () => setState(() => section = 3),

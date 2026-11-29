@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -8,11 +9,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/provider_import.dart';
+import 'package:xc_ski_coach/scout_samples.dart';
 import 'package:xc_ski_coach/xc_design.dart';
 
 /// iPhone 12 / 13 / 14 (390×844 pt) and iPhone SE (375×667 pt), each with
@@ -253,4 +257,117 @@ Future<void> tapCentered(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
   await tester.tap(target.first);
   await tester.pumpAndSettle();
+}
+
+/// A finished skating session of today with second data (heart rate,
+/// speed, elevation, GPS), laps and one lactate sample, so the workout
+/// analysis has every card to lay out. With [streams] false only the
+/// summary exists, like on an old watch without detail data.
+NormalizedSession seedTodayWorkout(
+  CoachStore s,
+  String athlete, {
+  bool streams = true,
+  bool lactate = true,
+}) {
+  final now = DateTime.now();
+  if (streams) {
+    s.platform.recordAttribute(
+      id: 'maxhr-$athlete',
+      athleteId: athlete,
+      attribute: AthleteAttribute.maxHeartRateBpm,
+      value: 188,
+      unit: 'bpm',
+      effectiveFromUtcUs: 0,
+      recordedAtUtcUs: 0,
+    );
+  }
+  // The coach planned the day in the morning, before the training.
+  s.plan.days(athlete);
+
+  final start = DateTime(now.year, now.month, now.day, 9, 30);
+  const minutes = 82;
+  final samples = <Map<String, Object?>>[];
+  final laps = <Map<String, Object?>>[];
+  // 15 min warm-up, 4 × 8 min threshold with 3 min easy, rest easy.
+  double hrAt(double m) {
+    if (m < 15) return 118 + m * 1.6;
+    final i = m - 15;
+    if (i < 44) {
+      final inRep = i % 11;
+      return inRep < 8
+          ? 150 + math.min(inRep, 2.5) * 5 + inRep * .6
+          : 158 - (inRep - 8) * 9;
+    }
+    return 136 - math.min(10, (i - 44) * .5);
+  }
+
+  for (var sec = 0; sec <= minutes * 60; sec += 5) {
+    final m = sec / 60;
+    final hard = m >= 15 && m < 59 && (m - 15) % 11 < 8;
+    final wave = math.sin(m / 6);
+    samples.add({
+      'timestamp': start.toUtc().add(Duration(seconds: sec)).toIso8601String(),
+      'heartRate': (hrAt(m) + 2 * math.sin(sec / 37)).round(),
+      'speed': (hard ? 19.5 : 14.0) - 3.5 * math.cos(m / 6),
+      'elevation': 1180 + 45 * wave,
+      'latitude': 47.27 + .012 * math.sin(m / 13),
+      'longitude': 11.39 + .02 * math.cos(m / 13),
+      'cadence': hard ? 38 : 31,
+    });
+  }
+  for (final (from, len) in [
+    (0, 15),
+    (15, 8),
+    (23, 3),
+    (26, 8),
+    (34, 3),
+    (37, 8),
+    (45, 3),
+    (48, 8),
+    (56, 3),
+    (59, 23),
+  ]) {
+    laps.add({
+      'startTime': start.toUtc().add(Duration(minutes: from)).toIso8601String(),
+      'elapsedTime': len * 60,
+      'distance': len * (len == 8 ? .32 : .24),
+      'elevationGain': len * 2.4,
+    });
+  }
+  final session = garminSession({
+    'providerActivityId': '$athlete-today',
+    'title': streams ? 'Skating Schwelle 4 × 8 min' : 'Langlauf',
+    'activityType': 'skate_skiing_ws',
+    'startedAt': start.toUtc().toIso8601String(),
+    'elapsedTime': minutes * 60 + 140,
+    'movingTime': minutes * 60,
+    'distance': 21.4,
+    'elevationGain': 412,
+    'elevationLoss': 409,
+    'averageHr': 147,
+    'maxHr': 171,
+    'deviceName': 'Forerunner 965',
+    if (streams) 'samples': samples,
+    if (streams) 'laps': laps,
+    if (streams) 'hasGps': true,
+  }, athlete);
+  s.storage.saveNormalizedSession(
+    session,
+    nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+  );
+  if (lactate) {
+    ScoutSamples(s, athlete).save(
+      raw: '3.4',
+      sampledAt: start.add(const Duration(minutes: 49)),
+      timing: 'known',
+      occasion: 'Belastung',
+      context: {
+        'sessionId': session.id,
+        'sport': 'ski',
+        'minute': 49,
+        'heartRate': 166,
+      },
+    );
+  }
+  return session;
 }

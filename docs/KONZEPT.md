@@ -224,6 +224,12 @@ Umgesetzt (Stand 29.11.2026): Platzfarben aus den Zonenfarben (`lib/unit_kind.da
 
 **Trainingswoche:** oben dunkel „Diese Woche im Plan“ und „Nächste Woche“ mit einem Satz, welche Grenze greift; darunter Wochenumfang (Schritte zu 30 min, „Coach“ = kein eigener Wert, das Soll als Empfehlung), die Rechnung mit Pill „greift“, dann die sieben Tage (Tippen öffnet ein Blatt: Ruhetag, Zeit, Sportarten, langer Tag). Der Plan zeigt denselben Satz unter dem Titel und springt dorthin.
 
+### 6.5 Auswertung einer Einheit (Stand 29.11.2026, Abend)
+
+**Befund:** Nach dem Training führte „Training öffnen“ auf Heute zur Tagesentscheidung von vor dem Training; die vorhandene Detailansicht zeigte Rohwerte ohne Einordnung, Zonen nur in % HFmax, und „Plan und Durchführung“ verglich mit der Planversion „Heute trainiert“.
+
+**Jetzt:** Heute zeigt nach dem Training die Karte „Erledigt“ mit Dauer, Distanz, Ø-Puls, Anteil locker und dem Urteil des Coachs in einem Satz; „Auswertung öffnen“ führt in die Analyse. Die Analyse beginnt mit der **Auswertung des Coachs** (Urteil, ein Satz, jede Feststellung mit Grund), dann Plan gegen Durchführung neben **Woche und nächste Einheit** (sieben Säulen in Platzfarben, geplant als Rahmen, gemacht gefüllt, diese Einheit in Aktionsfarbe), Verlauf, **Intensität** an den eigenen Schwellen (drei Bereiche, darunter die fünf HFmax-Zonen), Strecke, Kennzahlen, Laktat, Runden. Regeln: XC-AUSWERTUNG-1.
+
 ## 7. Umsetzung
 
 In überprüfbaren Schritten auf `main`, jeder mit Tests und grüner Simulation:
