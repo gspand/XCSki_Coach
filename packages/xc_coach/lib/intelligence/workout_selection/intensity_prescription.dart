@@ -295,9 +295,11 @@ class IntensityResolver {
       );
     }
 
-    // 2. Skilanglauf Skating (Schnee)
+    // 2. Skilanglauf auf Schnee und Rollski (gleiche Technik, gleiche
+    // Pulsbereiche; Rollski-Diagnostik gibt es nicht, also Skating-HRmax).
     if (modality == XcModality.skiSkating ||
-        modality == XcModality.skiClassic) {
+        modality == XcModality.skiClassic ||
+        modality.isRollerSkiing) {
       final skateDiag = diagnostics.skating;
       final hrMax =
           (skateDiag?.maxHeartRateBpm ??
@@ -358,6 +360,36 @@ class IntensityResolver {
             maxRpe: 8.0,
             rationale:
                 'Kontrolliert zügig, Atmung tief aber gleichmäßig, Belastung stabil halten.',
+            isDiagnosticGrounded: skateDiag != null,
+          );
+        // Renntempo für lange Rennen: zwischen erster und zweiter Schwelle,
+        // also untere Z3 (Trainingspraxis; 50-km-Rennen laufen im Mittel
+        // bei etwa 80–85 % HFmax, Sandbakk & Holmberg 2017).
+        case StimulusType.raceSpecific:
+          return IntensityPrescription(
+            modality: modality,
+            targetType: hrMax != null
+                ? IntensityTargetType.percentHrMax
+                : IntensityTargetType.rpe,
+            zoneLabel: 'Z3 Renntempo (unterer EB)',
+            workoutIntent:
+                'Geplantes Wettkampftempo in der Renntechnik halten, mit Verpflegung',
+            talkTestBreathingCues:
+                'Kurze Sätze möglich; Atmung tief und rhythmisch, nicht hechelnd',
+            rpeTarget: 'RPE 5.5–6.5 (zügig, aber lange haltbar)',
+            terrainGuidance:
+                'Welliges Gelände wie im Rennen; an Anstiegen Tempo halten, nicht überziehen',
+            hrGuidance: hrMax != null
+                ? 'Sekundäre Orientierung: 78–85% HRmax (${(hrMax * 0.78).round()}–${(hrMax * 0.85).round()} bpm).'
+                : 'Pulsdaten sekundär; nach Sprechtest und RPE steuern.',
+            minPercentHrMax: hrMax != null ? 0.78 : null,
+            maxPercentHrMax: hrMax != null ? 0.85 : null,
+            minHrBpm: hrMax != null ? (hrMax * 0.78).round() : null,
+            maxHrBpm: hrMax != null ? (hrMax * 0.85).round() : null,
+            minRpe: 5.5,
+            maxRpe: 6.5,
+            rationale:
+                'Renntempo: unterhalb der Schwelle, damit es über die Renndauer haltbar bleibt.',
             isDiagnosticGrounded: skateDiag != null,
           );
         case StimulusType.fatigueResistance:

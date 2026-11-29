@@ -114,6 +114,7 @@ class GoalFeasibilityEngine {
 
       case TrainingModality.skiSkating:
       case TrainingModality.skiClassic:
+      case TrainingModality.rollerSki:
         return _evaluateSkiing(
           distanceKm: distanceKm,
           targetSeconds: targetSeconds,

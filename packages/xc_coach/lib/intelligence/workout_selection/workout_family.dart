@@ -17,6 +17,7 @@ import '../load/stimulus_models.dart';
 import '../training_need/need_types.dart';
 import '../xc_athlete_state/diagnostics_state.dart';
 import 'intensity_prescription.dart';
+import 'specific_families.dart';
 import 'workout_prescription.dart';
 
 /// Diskrete, sportwissenschaftlich definierte Ausführungsvariante innerhalb einer Familie.
@@ -1145,5 +1146,9 @@ class WorkoutFamily {
         ),
       ],
     ),
+    // Rollski, Skigang und Renntempo (specific_families.dart).
+    ...rollerSkiFamilies(),
+    skiWalkThresholdFamily(),
+    ...racePaceFamilies(),
   ];
 }

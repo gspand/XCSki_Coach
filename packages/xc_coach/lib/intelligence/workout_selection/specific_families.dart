@@ -1,0 +1,333 @@
+/// Skispezifische Familien ohne Schnee und für die Rennvorbereitung
+/// (Konzept, Abschnitt 4): Rollski in beiden Techniken, Skigang mit
+/// Stöcken bergauf und Renntempo-Blöcke.
+///
+/// Warum: Leistung im Langlauf hängt an der Arbeit in der Renntechnik –
+/// Ganzkörper, Doppelstock, Gleiten (Sandbakk & Holmberg 2017,
+/// doi:10.1123/ijspp.2016-0749). Ohne Schnee sind Rollski und Skigang die
+/// spezifischsten Formen; Laufen und Rad tragen Herz-Kreislauf, aber kaum
+/// Oberkörper und Technik. Dauern, Pausen und Gelände sind Trainingspraxis.
+library;
+
+import '../../domain/xc_modality.dart';
+import '../load/stimulus_models.dart';
+import '../training_need/need_types.dart';
+import 'workout_family.dart';
+import 'workout_prescription.dart';
+
+/// Sicherheit auf Rollski: in jede Beschreibung, weil Rollski keine
+/// Bremse haben.
+const rollerSkiSafety =
+    'Helm und Handschuhe; Strecke ohne steile Abfahrten und mit wenig '
+    'Verkehr wählen – Rollski haben keine Bremse.';
+
+List<WorkoutFamily> rollerSkiFamilies() => [
+  for (final classic in [false, true]) ..._rollerSki(classic),
+];
+
+List<WorkoutFamily> _rollerSki(bool classic) {
+  final modality = classic
+      ? XcModality.rollerSkiClassic
+      : XcModality.rollerSkiSkating;
+  final tech = classic ? 'Klassisch' : 'Skating';
+  final key = classic ? 'classic' : 'skate';
+  final technique = classic
+      ? 'Diagonalschritt am Anstieg, Doppelstock im Flachen'
+      : 'eins-eins am Anstieg, eins-zwei (Führarm) im Flachen';
+  return [
+    WorkoutFamily(
+      id: 'fam_roller_${key}_base',
+      name: 'Rollski $tech Grundlage',
+      type: WorkoutFamilyType.easyBase,
+      modality: modality,
+      primaryStimulus: StimulusType.aerobicBase,
+      primaryNeed: TrainingNeedType.aerobicBase,
+      minDurationMinutes: 45,
+      maxDurationMinutes: 90,
+      recoveryCost: RecoveryCost.moderate,
+      affectedSystems: {
+        TrainedSystem.systemic,
+        TrainedSystem.lowerBody,
+        TrainedSystem.upperBody,
+      },
+      secondaryStimuli: [StimulusType.technique],
+      description:
+          'Ruhige Grundlage in der Renntechnik ohne Schnee: trainiert Herz, '
+          'Beine und Oberkörper zusammen.',
+      allowedVariants: [
+        for (final m in [45, 60, 75, 90])
+          WorkoutVariant(
+            id: '${m}m',
+            name: 'Rollski $tech Grundlage ($m min)',
+            totalDurationMinutes: m,
+            warmupMinutes: 10,
+            workMinutes: m - 15,
+            cooldownMinutes: 5,
+            structureDescription:
+                '10 min ganz locker einrollen, dabei Technik sortieren '
+                '($technique). ${m - 15} min gleichmäßig in Zone 1–2: du '
+                'kannst in ganzen Sätzen sprechen; an Anstiegen kürzere '
+                'Schritte statt mehr Druck. 5 min locker ausrollen.'
+                '${m >= 75 ? ' Ab 60 min trinken.' : ''} $rollerSkiSafety',
+            terrainGuidance:
+                'Flach bis leicht wellig auf glattem Asphalt (Radweg, '
+                'Rollskibahn).',
+          ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_roller_${key}_long',
+      name: 'Rollski $tech lang',
+      type: WorkoutFamilyType.longEndurance,
+      modality: modality,
+      primaryStimulus: StimulusType.fatigueResistance,
+      primaryNeed: TrainingNeedType.longEndurance,
+      minDurationMinutes: 105,
+      maxDurationMinutes: 150,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {
+        TrainedSystem.systemic,
+        TrainedSystem.lowerBody,
+        TrainedSystem.upperBody,
+      },
+      secondaryStimuli: [StimulusType.aerobicBase, StimulusType.technique],
+      description:
+          'Lange Einheit in der Renntechnik: Ermüdungsresistenz für die '
+          'zweite Rennhälfte, Verpflegung üben.',
+      allowedVariants: [
+        for (final m in [105, 120, 150])
+          WorkoutVariant(
+            id: '${m}m',
+            name: 'Rollski $tech lang ($m min)',
+            totalDurationMinutes: m,
+            warmupMinutes: 10,
+            workMinutes: m - 20,
+            cooldownMinutes: 10,
+            structureDescription:
+                '10 min locker einrollen. ${m - 20} min ruhig in Zone 2, '
+                'alle 20–30 min trinken oder essen wie im Rennen; die letzte '
+                'halbe Stunde bewusst sauber in der Technik bleiben. 10 min '
+                'locker ausrollen. $rollerSkiSafety',
+            regressionVariant: m > 105 ? '${m - 15} min' : null,
+            progressionVariant: m < 150 ? '${m + 15} min' : null,
+            terrainGuidance:
+                'Rundkurs, damit Trinken und Essen erreichbar sind; wellig, '
+                'keine steilen Abfahrten.',
+          ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_roller_${key}_thresh',
+      name: 'Rollski $tech Schwelle',
+      type: WorkoutFamilyType.thresholdIntervals,
+      modality: modality,
+      primaryStimulus: StimulusType.threshold,
+      primaryNeed: TrainingNeedType.threshold,
+      minDurationMinutes: 60,
+      maxDurationMinutes: 75,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {
+        TrainedSystem.systemic,
+        TrainedSystem.lowerBody,
+        TrainedSystem.upperBody,
+      },
+      secondaryStimuli: [StimulusType.technique],
+      isLowerBodyDominant: !classic,
+      description:
+          'Schwellenintervalle in der Renntechnik: heben das Tempo, das du '
+          'über die Renndistanz halten kannst.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '4x8',
+          name: 'Rollski $tech Schwelle (4 × 8 min)',
+          totalDurationMinutes: 65,
+          warmupMinutes: 15,
+          workMinutes: 41,
+          cooldownMinutes: 9,
+          structureDescription:
+              '15 min einrollen in Zone 1–2 mit drei Steigerungen über 20 s. '
+              'Dann 4 × 8 min an der Schwelle (Zone 3, «kontrolliert hart»: '
+              'nur kurze Sätze möglich, der letzte Block so schnell wie der '
+              'erste), dazwischen je 3 min ganz locker rollen. 9 min locker '
+              'ausrollen. $rollerSkiSafety',
+          progressionVariant: '3 × 12 min',
+          regressionVariant: '4 × 6 min',
+          terrainGuidance:
+              'Langer, gleichmäßiger leichter Anstieg (2–4 %) oder welliger '
+              'Rundkurs; bergab locker zurück.',
+        ),
+        WorkoutVariant(
+          id: '3x12',
+          name: 'Rollski $tech Schwelle (3 × 12 min)',
+          totalDurationMinutes: 75,
+          warmupMinutes: 15,
+          workMinutes: 42,
+          cooldownMinutes: 18,
+          structureDescription:
+              '15 min einrollen in Zone 1–2 mit drei Steigerungen über 20 s. '
+              'Dann 3 × 12 min an der Schwelle (Zone 3, gleichmäßig, nur '
+              'kurze Sätze möglich), dazwischen je 3 min ganz locker rollen. '
+              '18 min locker ausrollen in Zone 1. $rollerSkiSafety',
+          progressionVariant: '3 × 15 min',
+          regressionVariant: '4 × 8 min',
+          terrainGuidance:
+              'Langer, gleichmäßiger leichter Anstieg (2–4 %) oder welliger '
+              'Rundkurs.',
+        ),
+      ],
+    ),
+    WorkoutFamily(
+      id: 'fam_roller_${key}_vo2',
+      name: 'Rollski $tech VO₂max',
+      type: WorkoutFamilyType.vo2maxIntervals,
+      modality: modality,
+      primaryStimulus: StimulusType.vo2max,
+      primaryNeed: TrainingNeedType.vo2max,
+      minDurationMinutes: 60,
+      maxDurationMinutes: 65,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {
+        TrainedSystem.systemic,
+        TrainedSystem.lowerBody,
+        TrainedSystem.upperBody,
+      },
+      secondaryStimuli: [StimulusType.technique],
+      description:
+          'Bergauf-Intervalle in der Renntechnik: hebt die aerobe Obergrenze '
+          'mit der Muskulatur, die im Rennen arbeitet.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: '5x4',
+          name: 'Rollski $tech VO₂max (5 × 4 min bergauf)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 20,
+          workMinutes: 32,
+          cooldownMinutes: 8,
+          structureDescription:
+              '20 min einrollen in Zone 1–2, darin drei Steigerungen über '
+              '20 s. Dann 5 × 4 min bergauf sehr hart (Zone 4: sprechen geht '
+              'nicht mehr, aber das Tempo bleibt über alle fünf gleich), '
+              'dazwischen je 4 min locker bergab oder flach zurück. 8 min '
+              'locker ausrollen. $rollerSkiSafety',
+          progressionVariant: '6 × 4 min',
+          regressionVariant: '4 × 4 min',
+          terrainGuidance:
+              'Gleichmäßiger Anstieg 4–7 %, 4 min am Stück; Rückweg ohne '
+              'steile Abfahrt (lieber auf einer Wendeschleife zurück).',
+        ),
+      ],
+    ),
+  ];
+}
+
+/// Skigang mit Stöcken bergauf (Imitation): der spezifischste Reiz zu Fuß.
+/// Arme und Rumpf arbeiten mit, die Belastung liegt nahe an der des
+/// Diagonalschritts (Trainingspraxis im Spitzenlanglauf; Sandbakk &
+/// Holmberg 2017).
+WorkoutFamily skiWalkThresholdFamily() => WorkoutFamily(
+  id: 'fam_run_skiwalk_thresh',
+  name: 'Skigang Schwelle bergauf',
+  type: WorkoutFamilyType.thresholdIntervals,
+  modality: XcModality.running,
+  primaryStimulus: StimulusType.threshold,
+  primaryNeed: TrainingNeedType.threshold,
+  minDurationMinutes: 55,
+  maxDurationMinutes: 65,
+  recoveryCost: RecoveryCost.moderate,
+  affectedSystems: {
+    TrainedSystem.systemic,
+    TrainedSystem.lowerBody,
+    TrainedSystem.upperBody,
+  },
+  secondaryStimuli: [StimulusType.technique],
+  description:
+      'Schwellenintervalle im Skigang mit Stöcken am Berg – Ganzkörper wie '
+      'beim Diagonalschritt, schonender als Laufen bergab.',
+  allowedVariants: [
+    WorkoutVariant(
+      id: '5x6',
+      name: 'Skigang Schwelle bergauf (5 × 6 min)',
+      totalDurationMinutes: 60,
+      warmupMinutes: 15,
+      workMinutes: 38,
+      cooldownMinutes: 7,
+      structureDescription:
+          '15 min locker einlaufen oder zügig gehen. Dann 5 × 6 min bergauf '
+          'im Skigang an der Schwelle (Zone 3, «kontrolliert hart»): '
+          'Stöcke wie beim Diagonalschritt diagonal einsetzen, aktiv vom '
+          'Fuß abdrücken, bei steilen Stücken in Sprüngen (Sprunggang). '
+          'Dazwischen je 2 min locker bergab gehen. 7 min locker auslaufen. '
+          'Stöcke: Langlauf-Classic-Stöcke oder Nordic-Walking-Stöcke mit '
+          'Gummipuffer auf Asphalt.',
+      progressionVariant: '6 × 6 min',
+      regressionVariant: '4 × 6 min',
+      terrainGuidance:
+          'Anstieg 8–15 % auf Waldweg oder Wiese, 6 min am Stück; bergab '
+          'gehen, nicht laufen.',
+    ),
+  ],
+);
+
+/// Renntempo: Blöcke im geplanten Wettkampftempo in der Renntechnik
+/// (wettkampfspezifische Phase). Ein 50-km-Rennen läuft zwischen erster
+/// und zweiter Schwelle; Renntempo üben heißt dieses Tempo, Technik und
+/// Verpflegung unter Belastung zu verbinden (Trainingspraxis; Spezifität
+/// nach Sandbakk & Holmberg 2017).
+List<WorkoutFamily> racePaceFamilies() => [
+  _racePace(XcModality.skiSkating, 'Skating', snow: true),
+  _racePace(XcModality.skiClassic, 'Klassisch', snow: true),
+  _racePace(XcModality.rollerSkiSkating, 'Rollski Skating', snow: false),
+  _racePace(XcModality.rollerSkiClassic, 'Rollski Klassisch', snow: false),
+];
+
+WorkoutFamily _racePace(
+  XcModality modality,
+  String label, {
+  required bool snow,
+}) {
+  final total = snow ? 90 : 75;
+  final warm = snow ? 20 : 15;
+  final cool = total - warm - 3 * 15 - 2 * 4;
+  return WorkoutFamily(
+    id: 'fam_racepace_${modality.key}',
+    name: '$label Renntempo',
+    type: WorkoutFamilyType.thresholdIntervals,
+    modality: modality,
+    primaryStimulus: StimulusType.raceSpecific,
+    primaryNeed: TrainingNeedType.threshold,
+    minDurationMinutes: total,
+    maxDurationMinutes: total,
+    recoveryCost: RecoveryCost.high,
+    affectedSystems: {
+      TrainedSystem.systemic,
+      TrainedSystem.lowerBody,
+      TrainedSystem.upperBody,
+    },
+    secondaryStimuli: [StimulusType.threshold, StimulusType.technique],
+    description:
+        'Blöcke im geplanten Renntempo: Tempo, Technik und Verpflegung '
+        'unter Wettkampfbelastung.',
+    allowedVariants: [
+      WorkoutVariant(
+        id: '3x15',
+        name: '$label Renntempo (3 × 15 min)',
+        totalDurationMinutes: total,
+        warmupMinutes: warm,
+        workMinutes: 3 * 15 + 2 * 4,
+        cooldownMinutes: cool,
+        structureDescription:
+            '$warm min einlaufen in Zone 1–2 mit zwei Steigerungen. Dann '
+            '3 × 15 min im geplanten Renntempo (untere Zone 3, «zügig, aber '
+            'stundenlang haltbar»: zwischen erster und zweiter Schwelle, '
+            'sprechen in kurzen Sätzen), dazwischen je 4 min locker. In '
+            'jedem Block einmal trinken wie im Rennen. $cool min locker '
+            'auslaufen.${snow ? '' : ' $rollerSkiSafety'}',
+        progressionVariant: '2 × 25 min',
+        regressionVariant: '3 × 10 min',
+        terrainGuidance:
+            'Gelände wie im Rennen (wellig); an Anstiegen das Tempo halten, '
+            'nicht überziehen.',
+      ),
+    ],
+  );
+}
