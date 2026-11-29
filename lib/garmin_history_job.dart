@@ -9,6 +9,7 @@ import 'garmin_login.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'keep_awake.dart';
+import 'ski_technique.dart';
 
 /// Loads the complete Garmin history of one profile in the background.
 ///
@@ -45,6 +46,17 @@ class GarminHistoryJob {
 
   bool get complete => archive.setting('historyComplete') == '1';
 
+  /// Sports can be changed in Garmin Connect at any time (e.g. an old
+  /// watch's "Sonstiges" set to cross-country skiing afterwards). The whole
+  /// activity list is cheap (99 per request), so it is compared once a day.
+  bool get compareDue {
+    final checked = DateTime.tryParse(
+      archive.setting('activitiesComparedAt') ?? '',
+    );
+    return checked == null ||
+        DateTime.now().toUtc().difference(checked) > const Duration(hours: 20);
+  }
+
   void stop() {
     _stop = true;
     _report('Wird beendet …');
@@ -61,6 +73,7 @@ class GarminHistoryJob {
     final last = DateTime.tryParse(a.setting('lastSync') ?? '');
     if (!now &&
         complete &&
+        !compareDue &&
         last != null &&
         DateTime.now().toUtc().difference(last) < const Duration(hours: 1)) {
       return;
@@ -101,7 +114,8 @@ class GarminHistoryJob {
       g.bind();
       // After the first full pass, only the last days can still change.
       final start = complete ? today.addDays(-6) : historyStart;
-      var activities = 0, records = 0, skipped = 0;
+      final compareAll = !complete || compareDue;
+      var activities = 0, records = 0, skipped = 0, changed = 0;
       final failed = <String, int>{};
       while (true) {
         try {
@@ -112,6 +126,7 @@ class GarminHistoryJob {
             // Only activities from [historyStart] on; older ones are of no
             // interest and would otherwise come back with every full pass.
             fullActivityHistory: false,
+            activitiesFrom: compareAll ? historyStart : start,
             checkpointActivities: !complete,
             skipLoadedDays: !complete,
             cancelled: () => _stop,
@@ -120,6 +135,7 @@ class GarminHistoryJob {
           activities += r.activities;
           records += r.records;
           skipped += r.skippedDays;
+          changed += r.changedSports;
           for (final f in r.failed.entries) {
             failed[f.key] = (failed[f.key] ?? 0) + f.value;
           }
@@ -141,8 +157,17 @@ class GarminHistoryJob {
       }
       if (!complete) archive.set('historyComplete', '1');
       archive.set('activityHistory', '1');
+      if (compareAll) {
+        archive.set(
+          'activitiesComparedAt',
+          DateTime.now().toUtc().toIso8601String(),
+        );
+      }
+      // Technique the athlete chose in the app stays hers.
+      if (changed > 0) SkiTechniqueBook(archive.store, archive.athlete).apply();
       _report(
         'Fertig: $activities neue Aktivitäten und $records Tageswerte abgerufen'
+        '${changed == 0 ? '' : ', bei $changed Einheiten die in Garmin geänderte Sportart übernommen'}'
         '${skipped == 0 ? '' : ', $skipped bereits geladene Tage übersprungen'}'
         '${failed.isEmpty ? '' : '; nicht lesbar: ${failed.entries.map((f) => f.key == 'activity' ? '${f.value} Aktivitäten ohne gültige Dauer' : '${garminSeries[f.key] ?? f.key} an ${f.value} Tagen').join(', ')}'}.',
       );

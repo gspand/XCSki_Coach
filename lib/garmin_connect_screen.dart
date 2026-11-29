@@ -280,6 +280,11 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                       unawaited(signInHistory(afterConnect: true));
                     }
                   },
+                  onSynchronize: () {
+                    // Compare the whole activity list now, not tomorrow.
+                    widget.archive.set('activitiesComparedAt', '');
+                    unawaited(job.resume(now: true));
+                  },
                   onDisconnected: signOut,
                   footer: (connected) => historySection(context, connected),
                 ),
