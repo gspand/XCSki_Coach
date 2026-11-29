@@ -141,8 +141,9 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                     Text('Deine Saisonziele', style: text.titleLarge),
                     const SizedBox(height: GiuliaTokens.spacingXs),
                     Text(
-                      'Der Coach periodisiert dein Training auf dein Hauptziel (A-Rennen) aus '
-                      'und berücksichtigt Zwischenwettkämpfe (B & C).',
+                      'Der Plan baut auf dein Hauptziel (A) hin auf: Grundlage, '
+                      'spezifische Wochen, Taper. Weitere Rennen (B, C) bleiben '
+                      'im Kalender; plane am Renntag eine eigene Einheit ein.',
                       style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
                   ],
