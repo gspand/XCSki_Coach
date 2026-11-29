@@ -37,6 +37,15 @@ void main() {
     return s;
   }
 
+  // These tests check other week rules; without history the progression
+  // cap would start them at 150 min (audit 29.11.2026: unknown history is
+  // not unlimited), so it is switched off here.
+  void noRamp(CoachStore s) => s.rules.save(
+    _jan,
+    s.rules.rulesOf(_jan).withVolume(const VolumeSettings(autoRampUp: false)),
+    nowUtcUs: now.microsecondsSinceEpoch,
+  );
+
   test('the coach always plans seven days with a polarized structure', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
@@ -133,6 +142,7 @@ void main() {
     () {
       final s = store(raceInDays: 65);
       addTearDown(s.db.dispose);
+    noRamp(s);
       s.goals.saveAvailability(
         WeeklyAvailability([
           for (var weekday = 1; weekday <= 7; weekday++)
@@ -266,6 +276,7 @@ void main() {
       addTearDown(s.db.dispose);
       snowEveryDay(s);
       noSkiWorkdays(s);
+      noRamp(s);
       final week = s.today.week(_jan, now: now, days: 14);
       for (final d in week) {
         final weekday = DateTime(d.day.year, d.day.month, d.day.day).weekday;
@@ -358,6 +369,7 @@ void main() {
   test('with a wish for classic, snow days are mostly classic', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
+    noRamp(s);
     snowWeekends(s);
     s.platform.setAppState(
       key: 'xc.pref.$_jan.classic',
@@ -794,6 +806,7 @@ void main() {
   test('real hard sessions count toward the seven-day limit', () {
     final s = withHistory();
     addTearDown(s.db.dispose);
+    noRamp(s);
     for (final day in [22, 25]) {
       s.storage.saveNormalizedSession(
         real('hard$day', DateTime(2026, 11, day, 7), 45, XcModality.running,
@@ -1026,22 +1039,35 @@ void main() {
     for (var i = 0; i + 7 <= week.length; i++) {
       expect(sevenDays(week, i), lessThanOrEqualTo(600), reason: week[i].day.key);
     }
-    // Erste Woche innerhalb der Grenze, zweite darf wachsen.
-    expect(sevenDays(week, 0), lessThanOrEqualTo(228));
-    expect(sevenDays(week, 7), greaterThanOrEqualTo(sevenDays(week, 0)));
+    // Erste Woche innerhalb der Grenze (heute eingeschlossen, 15 min
+    // Toleranz für die kürzeste Einheit); das Wachstum über Wochen prüft
+    // der geschlossene Kreislauf (test/audit).
+    expect(sevenDays(week, 0), lessThanOrEqualTo(228 + 15));
+    // Die Grenze verteilt sich über die Zieldauer der Tage (XC-UMFANG-1):
+    // lockere Einheiten werden kürzer, statt dass Ruhetage entstehen.
+    expect(sevenDays(week, 0), greaterThan(150));
     expect(
-      week.any((d) => d.reason.contains('Steigerungsgrenze')),
+      week.where((d) => d.prescription != null && !d.isIntense).every(
+        (d) => d.minutes <= 45,
+      ),
       isTrue,
-      reason: 'die Grenze, nicht das Budget, begrenzt',
     );
+    // Heute gilt dieselbe Regel wie für jeden geplanten Tag: nach 28 Tagen
+    // am Stück ist heute Ruhetag (vorher nur im Ausblick).
+    expect(week.first.title, 'Ruhetag');
+    expect(week.first.reason, contains('sechs Trainingstagen'));
   });
 
-  test('without history there is no progression cap: unknown is not zero', () {
+  test('without history the cap starts at 150 min: unknown is not unlimited',
+      () {
+    // Audit 29.11.2026: before, unknown history meant no cap at all – a
+    // beginner, old data or weeks without a watch got the full budget at
+    // once, more than someone with known low training.
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
     final status = s.today.volumeStatus(_jan, now: now);
     expect(status.historyKnown, isFalse);
-    expect(status.capMinutes, isNull);
+    expect(status.capMinutes, CanonicalTodayService.progressionFloorMinutes);
   });
 
   test('a lower own budget wins over the progression cap', () {
@@ -1127,6 +1153,7 @@ void main() {
   test('training recorded today replaces today\'s plan in the outlook', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
+    noRamp(s);
     s.platform.setAppState(
       key: 'xc.budget.$_jan.weeklyMinutes',
       value: '300',

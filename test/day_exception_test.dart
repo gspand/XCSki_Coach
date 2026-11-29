@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -128,6 +129,12 @@ void main() {
     );
 
     // A tight budget: earlier days leave the 90 minutes of the ski day free.
+    // (Without history the progression cap would bind first.)
+    s.rules.save(
+      _jan,
+      s.rules.rulesOf(_jan).withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
     s.setDayException(_jan, tuesday, thursday, null);
     s.platform.setAppState(
       key: 'xc.budget.$_jan.weeklyMinutes',

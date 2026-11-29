@@ -392,8 +392,10 @@ void main() {
       // Seit 28.11.2026 gibt es Lauf-Schwelle (50 min) und VO2max-
       // Bergintervalle (45/55 min); die Grundlage bleibt bei einer Stufe.
       expect(ModalityDoseModel.nextVariantAbove(XcModality.running, 45), 50);
+      // Seit dem Audit 29.11.2026: Grundlage 60 und 75 min.
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.running, 55), 60);
       expect(
-        ModalityDoseModel.nextVariantAbove(XcModality.running, 55),
+        ModalityDoseModel.nextVariantAbove(XcModality.running, 75),
         isNull,
       );
       // Rad hat seit dem 26.11.2026 lange Stufen (CONTENT_GAP_CYCLING).
@@ -416,7 +418,7 @@ void main() {
       );
       final workout = decide(state, 240).prescribedWorkout!;
       if (workout.modality == XcModality.running) {
-        expect(workout.totalDurationMinutes, lessThanOrEqualTo(55));
+        expect(workout.totalDurationMinutes, lessThanOrEqualTo(75));
       }
     });
 

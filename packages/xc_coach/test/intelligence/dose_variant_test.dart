@@ -189,18 +189,19 @@ void main() {
           for (final v in f.allowedVariants) v.totalDurationMinutes,
     ];
 
-    test('7./8. Laufen hat genau eine Stufe — CONTENT_GAP_RUNNING', () {
+    test('7./8. Laufen bietet Grundlage von 30 bis 75 min (Lücke geschlossen)',
+        () {
       expect(
         variantsOf(XcModality.running).toSet(),
-        // 45 Grundlage; 50 Schwelle; 45 und 55 VO2max (seit 28.11.2026).
-        {45, 50, 55},
+        // 30/45/60/75 Grundlage (Audit 29.11.2026); 50 Schwelle; 45 und 55
+        // VO2max (seit 28.11.2026).
+        {30, 45, 50, 55, 60, 75},
         reason:
-            'Ein etablierter Laeufer mit belegten 120 min kann deshalb nicht '
-            'mehr als 45 min bekommen. Das Dosismodell erlaubt mehr; die '
-            'Bibliothek bietet nichts. CONTENT_GAP_RUNNING.',
+            'Mit nur einer Grundlagenstufe (45 min) wuchs der Laufumfang im '
+            'geschlossenen Kreislauf nie. CONTENT_GAP_RUNNING geschlossen.',
       );
-      // Die Gegenrichtung stimmt dagegen schon: Ohne Exposition bleibt es
-      // bei der Einstiegsdosis, und die ist genau diese Stufe.
+      // Die Einstiegsdosis bleibt 45 min; 30 min ist eine kürzere Option
+      // für knappe Wochen und den Taper.
       expect(ModalityDoseModel.entryMinutesFor(XcModality.running), 45);
     });
 

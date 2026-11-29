@@ -3,6 +3,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_plan.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -60,6 +61,13 @@ void main() {
       id: 'goal',
       organizationId: organization,
       athleteId: _jan,
+      nowUtcUs: DateTime(2026, 11, 16).microsecondsSinceEpoch,
+    );
+    // Without history the progression cap starts at 150 min; this test is
+    // about day states, not volume.
+    s.rules.save(
+      _jan,
+      s.rules.rulesOf(_jan).withVolume(const VolumeSettings(autoRampUp: false)),
       nowUtcUs: DateTime(2026, 11, 16).microsecondsSinceEpoch,
     );
     final first = DateTime(2026, 11, 16, 8);

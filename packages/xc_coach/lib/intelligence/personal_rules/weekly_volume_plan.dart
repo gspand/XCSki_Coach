@@ -52,50 +52,99 @@ class VolumeSettings {
 }
 
 /// XC-UMFANG-3: Ist die Kalenderwoche von [day] eine Entlastungswoche?
+///
+/// Fällig nach drei Kalenderwochen in Folge mit jeweils mindestens 80 % des
+/// eigenen Budgets **oder** nach einem dreiwöchigen Aufbau: jede Woche
+/// mindestens 5 % über dem Schnitt der vier Wochen davor. Vorher zählte nur das
+/// Budget: Wer wegen der Steigerungsgrenze wochenlang unter 80 % des Budgets
+/// aufbaute, bekam nie eine Entlastung, und eine Entlastung mit 65 % des
+/// Budgets konnte über den Aufbauwochen liegen (Audit 29.11.2026). Die
+/// Entlastung hat 65 % des Schnitts der drei Aufbauwochen, höchstens 65 %
+/// des Budgets.
 class DeloadWeek {
-  const DeloadWeek._(this.weekStart, this.factor, this.reason);
+  const DeloadWeek._(this.weekStart, this.minutes, this.reason);
 
-  static const factorOfBudget = 0.65;
+  static const factor = 0.65;
   static const buildWeeks = 3;
   static const buildShare = 0.80;
+  static const buildGrowth = 1.05;
+
+  /// Kleinster Wochenumfang, ab dem eine Entlastung sinnvoll ist.
+  static const minimumWeekMinutes = 120;
 
   final CalendarDay weekStart;
-  final double factor;
+
+  /// Umfang der Entlastungswoche in Minuten.
+  final int minutes;
   final String reason;
 
   /// Montag der Woche von [day].
   static CalendarDay mondayOf(CalendarDay day) =>
       day.addDays(1 - DateTime(day.year, day.month, day.day).weekday);
 
-  /// [minutesByDay]: echte Trainingsminuten je Tag, mindestens die drei
+  /// [minutesByDay]: Trainingsminuten je Tag, mindestens die sieben
   /// Kalenderwochen vor der Woche von [day]. Null, wenn keine Entlastung
   /// fällig ist.
   static DeloadWeek? of({
     required CalendarDay day,
-    required int weeklyBudgetMinutes,
+    int? weeklyBudgetMinutes,
     required Map<CalendarDay, int> minutesByDay,
   }) {
-    if (weeklyBudgetMinutes <= 0) return null;
     final monday = mondayOf(day);
-    final threshold = buildShare * weeklyBudgetMinutes;
-    final totals = <int>[];
-    for (var w = 1; w <= buildWeeks; w++) {
-      final start = monday.addDays(-7 * w);
+    int weekSum(CalendarDay start) {
       var sum = 0;
       for (var i = 0; i < 7; i++) {
         sum += minutesByDay[start.addDays(i)] ?? 0;
       }
-      if (sum < threshold) return null;
-      totals.add(sum);
+      return sum;
     }
-    final budget = (weeklyBudgetMinutes * factorOfBudget).round();
+
+    final budget = weeklyBudgetMinutes != null && weeklyBudgetMinutes > 0
+        ? weeklyBudgetMinutes
+        : null;
+    final totals = [
+      for (var w = 1; w <= buildWeeks; w++) weekSum(monday.addDays(-7 * w)),
+    ];
+    if (totals.any((t) => t < minimumWeekMinutes)) return null;
+    final mean = totals.reduce((a, b) => a + b) / totals.length;
+    // Die vier Wochen vor dem Block.
+    final before =
+        [
+          for (var k = buildWeeks + 1; k <= buildWeeks + 4; k++)
+            weekSum(monday.addDays(-7 * k)),
+        ].reduce((a, b) => a + b) /
+        4;
+    final full =
+        budget != null && totals.every((t) => t >= buildShare * budget);
+    // Aufbau: jede der drei Wochen mindestens 5 % über dem Schnitt der vier
+    // Wochen davor. Ein Plateau oder eine einzelne höhere Woche ist kein
+    // Aufbau.
+    // Nur mit Daten aus diesen vier Wochen: Vor dem ersten Datentag ist
+    // unbekannt, nicht null – sonst wäre jeder Datenbeginn ein «Aufbau».
+    final beforeStart = monday.addDays(-7 * (buildWeeks + 4));
+    final earliest = minutesByDay.entries
+        .where((e) => e.value > 0)
+        .map((e) => e.key)
+        .fold<CalendarDay?>(
+          null,
+          (a, b) => a == null || b.isBefore(a) ? b : a,
+        );
+    final known =
+        earliest != null && earliest.isBefore(beforeStart.addDays(7));
+    final building =
+        known && before > 0 && totals.every((t) => t >= buildGrowth * before);
+    if (!full && !building) return null;
+    var minutes = (mean * factor).round();
+    if (budget != null && minutes > budget * factor) {
+      minutes = (budget * factor).round();
+    }
     return DeloadWeek._(
       monday,
-      factorOfBudget,
-      'Entlastungswoche: Nach drei Wochen mit ${totals.reversed.join(', ')} '
-      'min (Budget $weeklyBudgetMinutes min) sind diese Woche $budget min '
-      'vorgesehen. In der Entlastung wird die Arbeit der Aufbauwochen zu '
-      'Form.',
+      minutes,
+      'Entlastungswoche: Nach drei Aufbauwochen mit '
+      '${totals.reversed.join(', ')} min sind diese Woche $minutes min '
+      'vorgesehen (65 %). In der Entlastung wird die Arbeit der Aufbauwochen '
+      'zu Form.',
     );
   }
 }

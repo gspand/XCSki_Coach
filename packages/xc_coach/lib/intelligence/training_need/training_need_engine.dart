@@ -676,14 +676,23 @@ class TrainingNeedEngine {
             n.type == TrainingNeedType.threshold ||
             n.type == TrainingNeedType.vo2max,
       );
+      // Audit 29.11.2026: «every 6 days» gave exactly one hard session per
+      // week for months. Polarised programmes for endurance athletes use
+      // about two (Seiler & Kjerland 2006; Stöggl & Sperlich 2014; Sandbakk
+      // & Holmberg 2017). The need now returns after 4 days (base) or 3
+      // days (race-specific phase); the week rules still allow at most two
+      // hard days in seven with two easy days in between (XC-WOCHE-1).
+      // In the taper intensity is kept (Bosquet et al. 2007; Mujika &
+      // Padilla 2003); the last hard stimulus is 4 days before the race.
+      final hardEveryDays = daysUntilGoal <= 56 ? 3 : 4;
       if (!hardBlocked &&
           !alreadyHard &&
           recoveryScore < 3 &&
-          daysUntilGoal > 7 &&
+          daysUntilGoal >= 4 &&
           // Unknown history is no reason for a hard session.
           (lastHard == null
               ? !isCoverageSparse
-              : asOf.difference(lastHard).inDays >= 6)) {
+              : asOf.difference(lastHard).inDays >= hardEveryDays)) {
         final threshold =
             recentHit?.lastObservedAt != null &&
             (recentThresh?.lastObservedAt == null ||
