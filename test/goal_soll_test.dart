@@ -16,7 +16,13 @@ void main() {
   final today = CalendarDay.ofLocal(now);
   late CoachStore s;
   var n = 0;
-  void session(DateTime start, {required int seconds, double? km, double? hr}) {
+  void session(
+    DateTime start, {
+    required int seconds,
+    int? moving,
+    double? km,
+    double? hr,
+  }) {
     n++;
     s.storage.saveNormalizedSession(
       NormalizedSession(
@@ -26,7 +32,7 @@ void main() {
         sourceId: 's$n',
         startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
         durationSeconds: seconds,
-        movingTimeSeconds: seconds,
+        movingTimeSeconds: moving ?? seconds,
         modality: km == null ? XcModality.running : XcModality.skiSkating,
         isIndoor: false,
         title: 'E $n',
@@ -74,7 +80,12 @@ void main() {
         session(now.subtract(Duration(days: d)), seconds: 3600);
       }
     }
-    session(now.subtract(const Duration(days: 21)), seconds: 5837, km: 32.4, hr: 172);
+    session(
+      now.subtract(const Duration(days: 21)),
+      seconds: 5837,
+      km: 32.4,
+      hr: 172,
+    );
   });
   tearDown(() => s.db.dispose());
 
@@ -110,5 +121,25 @@ void main() {
     goal(3600);
     expect(s.goalWeeklyMinutes(athlete), isNull);
     expect(budget(), 600);
+  });
+
+  test('the Ist is moving time: a watch left running does not count', () {
+    // Replay 29.11.2026: a Garmin ride of 25.10. with 280 h elapsed, 0 moving
+    // and 0 km put Jan's Ist at 26 h/week (planner: about 3 h); above 20 h no
+    // volume reaches any target, so the Soll fell away.
+    session(
+      now.subtract(const Duration(days: 30)),
+      seconds: 16820 * 60,
+      moving: 0,
+    );
+    session(
+      now.subtract(const Duration(days: 31)),
+      seconds: 145 * 60,
+      moving: 77 * 60,
+    );
+    goal(8700);
+    final soll = s.goalWeeklyMinutes(athlete)!;
+    expect(soll.currentHours, closeTo(4.2, .2));
+    expect(soll.requiredHours, greaterThan(soll.currentHours));
   });
 }

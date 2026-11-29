@@ -238,7 +238,7 @@ String _reasoning(
     'Bezugseinheit ${b.day.key}: ${b.distanceKm.toStringAsFixed(1)} km in ${b.seconds} s, '
         'nach Riegel (Exponent ${ForecastRules.exponent}) auf '
         '${input.targetDistanceKm.toStringAsFixed(1)} km, '
-        'VO₂-Faktor ${input.formFactor.toStringAsFixed(4)}.',
+        'Formfaktor ${input.formFactor.toStringAsFixed(4)}.',
     unchanged
         ? 'Keine neuen Eingaben seit ${previous.day.key}: Zeit unverändert.'
         : 'Neue Eingaben: Zeit neu berechnet.',
