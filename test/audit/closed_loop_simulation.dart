@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/intelligence/planning/week_quality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/platform.dart';
@@ -40,8 +41,23 @@ class SimDay {
 }
 
 class SimResult {
-  SimResult(this.days);
+  SimResult(this.days, [this.quality = const {}]);
   final List<SimDay> days;
+
+  /// XC-WOCHE-12: the quality check of each calendar week as the coach
+  /// planned it on its Monday morning.
+  final Map<CalendarDay, WeekQuality> quality;
+
+  /// Mean quality score of the planned weeks (100 with none).
+  double get meanQuality => quality.isEmpty
+      ? 100
+      : quality.values.fold(0, (a, q) => a + q.score) / quality.length;
+
+  /// Planner faults (not forced by availability) per week.
+  Map<CalendarDay, List<WeekViolation>> get plannerFaults => {
+    for (final e in quality.entries)
+      if (e.value.plannerFaults.isNotEmpty) e.key: e.value.plannerFaults,
+  };
 
   List<List<SimDay>> get weeks => [
     for (var i = 0; i + 7 <= days.length; i += 7) days.sublist(i, i + 7),
@@ -77,7 +93,8 @@ class SimResult {
   Map<XcModality, int> get minutesBySport {
     final m = <XcModality, int>{};
     for (final d in days) {
-      if (d.modality != null) m[d.modality!] = (m[d.modality!] ?? 0) + d.minutes;
+      if (d.modality != null)
+        m[d.modality!] = (m[d.modality!] ?? 0) + d.minutes;
     }
     return m;
   }
@@ -157,9 +174,14 @@ class SimResult {
         '${minutesOf(w).toString().padLeft(4)} min  hard $hard  '
         'monotony ${monotony(w).toStringAsFixed(2)}  '
         '${w.map((d) => '${d.intense ? 'H' : ''}${d.minutes}${_letter(d.modality)}').join(' ')}'
-        '  [${w.first.phase.name}]',
+        '  [${w.first.phase.name}]'
+        '${quality[w.first.day.weekStart] == null ? '' : '  q${quality[w.first.day.weekStart]!.score}'}',
       );
     }
+    b.writeln(
+      'quality: mean ${meanQuality.toStringAsFixed(1)}, planner faults: '
+      '${plannerFaults.entries.map((e) => '${e.key.key} ${e.value.map((v) => v.rule).join('+')}').join(', ')}',
+    );
     b.writeln(
       'min hard gap: $minHardGap, longest streak: $longestStreak, '
       'longest rest run: $longestRestRun, '
@@ -320,12 +342,18 @@ SimResult runClosedLoop(
   double? Function(int i, List<SimDay> done)? hrv,
 }) {
   final out = <SimDay>[];
+  final quality = <CalendarDay, WeekQuality>{};
   for (var i = 0; i < days; i++) {
     final morning = DateTime(start.year, start.month, start.day + i, 7, 30);
     final night = hrv?.call(i, out);
     if (night != null) recordHrv(s, morning, night, morning);
     s.today.invalidate(simAthlete);
     final d = s.today.week(simAthlete, now: morning, days: 1).first;
+    if (morning.weekday == DateTime.monday) {
+      for (final q in s.today.planQuality(simAthlete, now: morning)) {
+        if (q.monday == d.day) quality[q.monday] = q.quality;
+      }
+    }
     final p = d.prescription;
     final minutes = d.minutes;
     final intense = d.isIntense;
@@ -354,7 +382,7 @@ SimResult runClosedLoop(
       ),
     );
   }
-  return SimResult(out);
+  return SimResult(out, quality);
 }
 
 /// Mo–Fr [weekday] min, Sa/So [weekend] min; snow on weekends.

@@ -25,6 +25,7 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/planning/week_quality.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
@@ -54,6 +55,7 @@ class _Day {
   int traceWanted = 0;
   String? traceReason;
   String? entryReason;
+  WeekQuality? weekQuality;
   bool oldEntry = false;
   bool get actualIntense => actualHardSeconds >= 600;
   bool get actualTrained => actualMinutes >= 20;
@@ -254,6 +256,9 @@ List<_Day> _replay({
         ..entryReason = CanonicalTodayService.entryReason(d, done)?.label
         ..oldEntry =
             trainedIn(14) > 0 && trainedIn(28) < 6 && trainedIn(91) < 12;
+      for (final q in s.today.planQuality(athlete, now: morning)) {
+        if (q.monday == d) r.weekQuality = q.quality;
+      }
       final v = s.today.weekVolume(athlete, d, now: morning);
       r
         ..weekLabel = v.label
@@ -379,6 +384,32 @@ String _report(
     '${entry.entries.map((e) => '${e.key} ${e.value}').join(', ')}; '
     'die alte 28/91-Tage-Regel traf ohne Pause $oldRule Wochen',
   );
+  // XC-WOCHE-12: the quality check of each week as planned on its Monday.
+  final qs = [
+    for (final w in weeks)
+      if (w.first.weekQuality case final q?) q,
+  ];
+  if (qs.isNotEmpty) {
+    final faults = <String, int>{};
+    final own = <String, int>{};
+    for (final q in qs) {
+      for (final v in q.violations) {
+        final m = v.byAvailability ? own : faults;
+        m[v.rule] = (m[v.rule] ?? 0) + 1;
+      }
+    }
+    String list(Map<String, int> m) => m.isEmpty
+        ? 'keine'
+        : (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+              .map((e) => '${e.key} ${e.value}')
+              .join(', ');
+    b.writeln(
+      '- Qualitätszahl der Wochenpläne (Montag): Ø '
+      '${mean([for (final q in qs) q.score]).toStringAsFixed(1)}, min '
+      '${qs.map((q) => q.score).reduce(math.min)}, ${qs.length} Wochen; '
+      'Planerfehler: ${list(faults)}; durch Verfügbarkeit: ${list(own)}',
+    );
+  }
   // Where the prescribed hard sessions of each week went: proposed, or
   // lost – by recovery values, by a changed prescription, or by the
   // composer's reason on the mornings that planned fewer. The sum adds up

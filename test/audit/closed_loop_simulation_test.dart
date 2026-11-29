@@ -40,6 +40,15 @@ void main() {
     // XC-WOCHE-10: the limits never force three rest days in a row (fixed
     // rest days of the availability included, taper excluded).
     expect(r.longestRestRun, lessThanOrEqualTo(2), reason: r.report('rest'));
+    // XC-WOCHE-12: every week as planned on its Monday passes the build
+    // rules; what the availability forces counts half and is no fault.
+    expect(r.quality, isNotEmpty);
+    expect(r.plannerFaults, isEmpty, reason: r.report('quality'));
+    expect(
+      r.meanQuality,
+      greaterThanOrEqualTo(95),
+      reason: r.report('quality'),
+    );
   }
 
   test('Jan-like: 4.2 h/week, budget 10 h, 50 km race in 16 weeks', () {
