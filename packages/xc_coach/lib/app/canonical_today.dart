@@ -29,11 +29,13 @@
 library;
 
 import '../database/coach_storage_repository.dart';
+import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
 import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
+import '../intelligence/personal_rules/personal_training_rules.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
@@ -138,6 +140,7 @@ class CanonicalTodayService {
     required this.goalRepository,
     required this.planRepository,
     this.storage,
+    this.ruleRepository,
     this.persistDecisions = true,
     this.engine = const DailyDecisionEngine(),
     this.needEngine = const TrainingNeedEngine(),
@@ -147,6 +150,10 @@ class CanonicalTodayService {
   final SqliteTrainingGoalRepository goalRepository;
   final SqliteTrainingPlanRepository planRepository;
   final SqliteCoachStorageRepository? storage;
+
+  /// Persönliche Regeln des Athleten. Ohne Repository oder ohne Regeln gilt
+  /// die Vorgabe unverändert.
+  final PersonalTrainingRuleRepository? ruleRepository;
   final bool persistDecisions;
   final DailyDecisionEngine engine;
   final TrainingNeedEngine needEngine;
@@ -168,6 +175,11 @@ class CanonicalTodayService {
     _memo[key] = built;
     return built;
   }
+
+  /// Die aktiven Regeln, wie sie in die Entscheidung eingehen — auch für
+  /// HEUTE, wenn es nach einer Eingabe mit derselben Engine neu rechnet.
+  PersonalRuleSet personalRulesOf(String athleteId) =>
+      ruleRepository?.rulesOf(athleteId) ?? PersonalRuleSet.empty;
 
   void invalidate(String athleteId) =>
       _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -195,6 +207,7 @@ class CanonicalTodayService {
       userOverride: storage?.latestUserOverride(athleteId, onDay:moment),
       femaleContext: femaleContext,
       plannedWorkout: planned,
+      personalRules: personalRulesOf(athleteId),
     );
     return CanonicalToday(
       state: state,

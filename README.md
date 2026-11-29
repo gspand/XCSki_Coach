@@ -12,6 +12,8 @@ Beim ersten Start ein vollständiges GIULIA-SQLite-Archiv auswählen oder mit zw
 
 Heute, Plan und die Coach-Antwort auf die heutige Einheit lesen dieselbe Tagesentscheidung. Training, Wettkampfziele, Verfügbarkeit, Diagnostik und Check-ins fließen in den Langlauf-Coach ein. Über das Profilmenü lassen sich Einheiten planen, Leistungsdiagnostik öffnen und FIT-Dateien importieren. Die Rohdatei bleibt beim FIT-Import erhalten.
 
+Unter **Profilmenü → Persönliche Trainingsregeln** legt jedes Profil eigene Regeln fest, etwa «Skilanglauf draußen: mindestens 1,5 h» oder eine Einstiegsphase, die in den ersten Wochen kürzer trainiert. Ohne Regel gilt der Plan unverändert. Regeln ändern nur die Dauer der gewählten Einheit. Schutz bei Krankheit oder Schmerz und das verfügbare Zeitfenster gehen immer vor.
+
 Unter **Plan → Monatskalender** stehen Wettkämpfe, geplante und absolvierte Einheiten je Tag. **Leistungsdiagnostik → Einzelproben** erfasst die Anzeige eines Laktatmessgeräts mit Probezeit und Stufe. **Trainingswissen → Quellen suchen** öffnet die Offline-Forschungsbibliothek.
 
 Die Trainingsübersicht zeigt die heutige Coach-Empfehlung, die geplanten und absolvierten Minuten je Wochentag sowie das wichtigste kommende Saisonziel. Garmin-Messwerte sind nach Profil und Messtag abrufbar.

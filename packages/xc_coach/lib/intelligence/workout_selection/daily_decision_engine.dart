@@ -32,6 +32,8 @@ import 'intensity_prescription.dart';
 import 'user_override_context.dart';
 import '../training_need/transfer_model.dart';
 import 'modality_dose.dart';
+import 'personal_rule_adjuster.dart';
+import '../personal_rules/personal_training_rules.dart';
 import 'workout_candidate.dart';
 import 'workout_family.dart';
 import 'workout_prescription.dart';
@@ -140,6 +142,7 @@ class DailyDecisionEngine {
     UserOverrideContext? userOverride,
     FemaleAthleteContext? femaleContext,
     PlannedWorkout? plannedWorkout,
+    PersonalRuleSet personalRules = PersonalRuleSet.empty,
   }) {
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -906,12 +909,57 @@ class DailyDecisionEngine {
             .where((n) => n.type == winner.prescription.primaryNeedAddressed)
             .firstOrNull;
 
-    final coachingReason = winner.matchReasons.isNotEmpty
+    var coachingReason = winner.matchReasons.isNotEmpty
         ? winner.matchReasons.join('. ')
         : 'Optimale Passung zu den aktuellen Trainingsbedarfen und Rahmenbedingungen.';
 
+    // -------------------------------------------------------------------------
+    // 11. PERSÖNLICHE REGELN DES ATHLETEN
+    //     Nur die Dauer der gewählten Einheit; Schutz und Zeitfenster gehen vor.
+    //     Ohne Regeln bleibt die Vorgabe unverändert.
+    // -------------------------------------------------------------------------
+    var prescribed = winner.prescription;
+    if (!personalRules.isEmpty) {
+      final outcome = PersonalRuleAdjuster(
+        intensityResolver: intensityResolver,
+      ).apply(
+        rules: personalRules,
+        prescription: prescribed,
+        day: CalendarDay.ofLocal(availability.date.toLocal()),
+        availableMinutes: effectiveAvailableMinutes,
+        diagnostics: state.diagnostics,
+        doseCeilingMinutes: doseModel
+            .doseFor(
+              modality: prescribed.modality,
+              exposure: state.skiExposure.exposureOf(prescribed.modality),
+              coverage: state.dataCoverage,
+            )
+            .ceilingMinutes,
+        allowIncrease: !safetyConstraints.any(
+          (c) => c.severity >= SafetyConstraintSeverity.moderate,
+        ),
+        family: WorkoutFamily.standardFamilies
+            .where(
+              (f) => f.type == prescribed.family && f.modality == prescribed.modality,
+            )
+            .firstOrNull,
+      );
+      prescribed = outcome.prescription;
+      dataLimitations.addAll(outcome.limitations);
+      if (outcome.evaluation.applied.isNotEmpty) {
+        backwardTrace['Persönliche Regeln'] =
+            '${outcome.evaluation.applied.map((r) => r.summary).join('; ')} '
+            '-> ${outcome.evaluation.baseMinutes} min Vorgabe, '
+            '${prescribed.totalDurationMinutes} min verschrieben';
+      }
+      if (outcome.reason case final reason?) {
+        coachingReason =
+            '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} $reason';
+      }
+    }
+
     backwardTrace['decision'] =
-        '${winner.prescription.title} (${winner.prescription.modality.label})';
+        '${prescribed.title} (${prescribed.modality.label})';
     if (primaryNeed != null) {
       backwardTrace['need'] =
           '${primaryNeed.type.label} (${primaryNeed.priority.label}) -> ${primaryNeed.reasons.firstOrNull ?? ""}';
@@ -924,7 +972,7 @@ class DailyDecisionEngine {
       decisionDate: asOf,
       athleteId: athleteId,
       actionType: CoachingActionType.prescribedWorkout,
-      prescribedWorkout: winner.prescription,
+      prescribedWorkout: prescribed,
       primaryNeed: primaryNeed,
       secondaryNeeds: needResult.developmentNeeds
           .where((n) => n != primaryNeed)

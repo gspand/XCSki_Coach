@@ -4,6 +4,7 @@ import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/standalone_archive.dart';
+import 'package:xc_coach/database/personal_training_rule_repository.dart';
 import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/database/training_goal_repository.dart';
 import 'package:xc_coach/database/training_plan_repository.dart';
@@ -23,6 +24,7 @@ class CoachStore {
   late final storage = SqliteCoachStorageRepository(db);
   late final goals = SqliteTrainingGoalRepository(db);
   late final plans = SqliteTrainingPlanRepository(db);
+  late final rules = PersonalTrainingRuleRepository(db);
   late final state = AthleteStateService(
     database: db,
     storage: storage,
@@ -33,6 +35,7 @@ class CoachStore {
     goalRepository: goals,
     planRepository: plans,
     storage: storage,
+    ruleRepository: rules,
   );
 
   List<AthleteSummary> get athletes => platform

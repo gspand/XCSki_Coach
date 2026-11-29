@@ -40,6 +40,7 @@ import '../female_athlete/daily_cycle_symptom_sheet.dart';
 import '../athlete/athlete_load_snapshot.dart';
 import 'safe_alternatives_sheet.dart';
 import 'today_view_model.dart';
+import '../../intelligence/personal_rules/personal_training_rules.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
@@ -60,6 +61,7 @@ class TodayScreen extends StatefulWidget {
     this.onSelectAthlete,
     this.onAddAthlete,
     this.decisionEngine = const DailyDecisionEngine(),
+    this.personalRules = PersonalRuleSet.empty,
     this.storage,
     this.stateService,
     this.syncService,
@@ -85,6 +87,10 @@ class TodayScreen extends StatefulWidget {
   final ValueChanged<String>? onSelectAthlete;
   final VoidCallback? onAddAthlete;
   final DailyDecisionEngine decisionEngine;
+
+  /// Persönliche Regeln, mit denen eine lokale Neuberechnung rechnet —
+  /// dieselben wie in der kanonischen Entscheidung.
+  final PersonalRuleSet personalRules;
 
   /// Die kanonische heutige Entscheidung, bereits gerechnet und persistiert.
   ///
@@ -192,6 +198,7 @@ class _TodayScreenState extends State<TodayScreen> {
         userOverride: _userOverride,
         femaleContext: _femaleContext,
         plannedWorkout: widget.plannedWorkout,
+        personalRules: widget.personalRules,
       );
 
       final vm = TodayViewModel.fromDecision(

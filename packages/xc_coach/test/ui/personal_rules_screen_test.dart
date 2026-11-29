@@ -1,0 +1,103 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/database/personal_training_rule_repository.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
+import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
+
+void main() {
+  testWidgets('Regel anlegen, bearbeiten, pausieren und löschen', (
+    tester,
+  ) async {
+    final db = GiuliaDatabase.inMemory();
+    addTearDown(db.dispose);
+    final repo = PersonalTrainingRuleRepository(db);
+    var changes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalRulesScreen(
+          athleteId: 'jan',
+          athleteName: 'Jan',
+          repository: repo,
+          today: const CalendarDay(2026, 11, 30),
+          onChanged: () => changes++,
+        ),
+      ),
+    );
+    expect(find.textContaining('Noch keine Regeln'), findsOneWidget);
+
+    // Anlegen: Standard ist «Skilanglauf draußen, mindestens 90 min».
+    await tester.tap(find.byKey(const ValueKey('add-personal-rule')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-personal-rule')));
+    await tester.pumpAndSettle();
+    final saved = repo.rulesOf('jan').rules.single;
+    expect(saved.kind, PersonalRuleKind.minDuration);
+    expect(saved.sport, RuleSportScope.snowSkiing);
+    expect(saved.minutes, 90);
+    expect(find.textContaining('mindestens 1,5 h'), findsOneWidget);
+    expect(changes, 1);
+
+    // Bearbeiten.
+    await tester.tap(find.textContaining('mindestens 1,5 h'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('rule-minutes')), '120');
+    await tester.tap(find.byKey(const ValueKey('save-personal-rule')));
+    await tester.pumpAndSettle();
+    expect(repo.rulesOf('jan').rules.single.minutes, 120);
+    expect(find.textContaining('mindestens 2 h'), findsOneWidget);
+
+    // Ungültige Eingabe wird nicht gespeichert.
+    await tester.tap(find.textContaining('mindestens 2 h'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('rule-minutes')), '0');
+    await tester.tap(find.byKey(const ValueKey('save-personal-rule')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('zwischen 5 und 600'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(repo.rulesOf('jan').rules.single.minutes, 120);
+
+    // Pausieren.
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(repo.rulesOf('jan').rules.single.enabled, isFalse);
+    expect(repo.rulesOf('jan').isEmpty, isTrue);
+
+    // Löschen.
+    await tester.tap(find.byTooltip('Löschen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
+    await tester.pumpAndSettle();
+    expect(repo.rulesOf('jan').rules, isEmpty);
+    expect(find.textContaining('Noch keine Regeln'), findsOneWidget);
+  });
+
+  testWidgets('Einstiegsphase anlegen', (tester) async {
+    final db = GiuliaDatabase.inMemory();
+    addTearDown(db.dispose);
+    final repo = PersonalTrainingRuleRepository(db);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PersonalRulesScreen(
+          athleteId: 'jan',
+          repository: repo,
+          today: const CalendarDay(2026, 11, 30),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('add-personal-rule')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Einstiegsphase'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-personal-rule')));
+    await tester.pumpAndSettle();
+    final rule = repo.rulesOf('jan').rules.single;
+    expect(rule.kind, PersonalRuleKind.rampUp);
+    expect(rule.rampStart, const CalendarDay(2026, 11, 30));
+    expect(rule.rampWeeks, 2);
+    expect(rule.rampStartPercent, 70);
+    expect(find.textContaining('Heute: 70 %'), findsOneWidget);
+  });
+}

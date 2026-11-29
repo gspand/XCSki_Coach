@@ -12,6 +12,7 @@ import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/database/session_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
 import 'package:xc_coach/ui/analysis/unified_analysis_screen.dart';
 import 'package:xc_coach/ui/athlete/athlete_management_dialog.dart';
 import 'package:xc_coach/ui/athlete/athlete_state_view_screen.dart';
@@ -509,6 +510,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         initialFemaleContext: today.femaleContext,
         femaleRepository: s.state.femaleRepository,
         plannedWorkout: today.plannedWorkout,
+        personalRules: s.today.personalRulesOf(id),
         athleteName: a.name,
         athleteId: id,
         storage: s.storage,
@@ -623,6 +625,15 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               switch (v) {
                 case 'goals':
                   goals();
+                case 'rules':
+                  visit(
+                    PersonalRulesScreen(
+                      athleteId: id,
+                      athleteName: a.name,
+                      repository: s.rules,
+                    ),
+                    refresh: true,
+                  );
                 case 'profile':
                   edit();
                 case 'chat':
@@ -699,6 +710,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                 child: Text('Datenquellen & Import'),
               ),
               PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
+              PopupMenuItem(
+                value: 'rules',
+                child: Text('Persönliche Trainingsregeln'),
+              ),
               PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
               PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
               PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
