@@ -60,6 +60,7 @@ import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/response/aerobic_adaptation.dart';
 import '../intelligence/response/training_response.dart';
 import '../intelligence/xc_athlete_state/xc_athlete_state.dart';
+import '../training/active_recovery.dart';
 import 'athlete_state_service.dart';
 
 /// Die heutige Entscheidung samt der Eingaben, aus denen sie entstand.
@@ -1449,7 +1450,9 @@ class CanonicalTodayService {
     final planned = planRepository
         .planOf(athleteId, from: day, to: day)
         .workouts
-        .where((w) => w.isOpen)
+        // Aktive Regeneration steht neben der Einheit des Tages, nie an
+        // ihrer Stelle.
+        .where((w) => w.isOpen && !w.isActiveRecovery)
         .firstOrNull;
     final femaleContext = stateService.buildFemaleAthleteContext(
       athleteId: athleteId,

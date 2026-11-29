@@ -17,6 +17,9 @@ enum CoachDecisionType {
 
   /// Die aus der Einheit gestartete Session wurde abgeschlossen.
   sessionCompleted,
+
+  /// Ohne Aufzeichnung als erledigt bestätigt, z. B. Stabi oder Mobilisation.
+  markedDone,
 }
 
 enum CoachDecisionAuthor { user, giulia }

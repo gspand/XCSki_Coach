@@ -20,6 +20,8 @@ import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/training_need_result.dart';
 import '../../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../../intelligence/xc_athlete_state/xc_athlete_state.dart';
+import '../../training/active_recovery.dart';
+import '../../training/active_recovery_planner.dart';
 
 /// Status eines einzelnen Tags in der Wochenansicht.
 enum DayPlanStatus {
@@ -124,6 +126,7 @@ class DayPlanItem {
     this.plannedWorkoutId,
     this.decisionId,
     this.decisionVersion,
+    this.recovery = const [],
   });
 
   final CalendarDay day;
@@ -141,7 +144,56 @@ class DayPlanItem {
   final String? plannedWorkoutId;
   final String? decisionId;
   final String? decisionVersion;
+
+  /// Stabi und Mobilisation an diesem Tag, geplante zuerst.
+  final List<RecoveryUnitView> recovery;
 }
+
+/// Eine Einheit aktiver Regeneration an einem Tag: geplant oder vorgeschlagen.
+class RecoveryUnitView {
+  const RecoveryUnitView({
+    required this.session,
+    this.plannedWorkoutId,
+    this.status,
+    this.reason,
+  });
+
+  final RecoverySession session;
+
+  /// Null für einen Vorschlag, der noch nicht im Plan steht.
+  final String? plannedWorkoutId;
+  final PlannedWorkoutStatus? status;
+
+  /// Warum der Planer diesen Tag vorschlägt.
+  final String? reason;
+
+  RecoveryKind get kind => session.kind;
+  bool get isSuggestion => plannedWorkoutId == null;
+  bool get isDone => status == PlannedWorkoutStatus.completed;
+  bool get isSkipped => status == PlannedWorkoutStatus.skipped;
+  bool get isOpen => status == PlannedWorkoutStatus.planned;
+
+  String get title => '${kind.label} · ${session.name}';
+}
+
+/// Stabi und Mobilisation eines Tages: geplante Einheiten, dann Vorschläge.
+List<RecoveryUnitView> recoveryUnitsOn(
+  CalendarDay day, {
+  required List<PlannedWorkout> weekWorkouts,
+  List<RecoverySuggestion> suggestions = const [],
+}) => [
+  for (final w in weekWorkouts)
+    if (w.day == day)
+      if (w.recoverySession case final session?)
+        RecoveryUnitView(
+          session: session,
+          plannedWorkoutId: w.id,
+          status: w.status,
+        ),
+  for (final suggestion in suggestions)
+    if (suggestion.day == day)
+      RecoveryUnitView(session: suggestion.session, reason: suggestion.reason),
+];
 
 /// Wochenschwerpunkt & sportwissenschaftliche Begründung.
 class WeekFocusView {
@@ -191,6 +243,7 @@ class PlanViewModel {
     TrainingNeedResult? needs,
     List<String> recentAdaptationReasons = const [],
     List<String> missedWorkoutNotes = const [],
+    List<RecoverySuggestion> recoverySuggestions = const [],
     Map<CalendarDay, CoachPlanEntry> coachPlan = const {},
   }) {
     final goalView = PlanGoalView.fromGoal(primaryGoal, today);
@@ -213,7 +266,15 @@ class PlanViewModel {
 
       // Vorhandene Workouts für diesen Tag
       final plannedForDay = weekWorkouts.where((w) => w.day == day).toList();
-      final workout = plannedForDay.firstOrNull;
+      // Aktive Regeneration ist nie die Einheit des Tages.
+      final workout = plannedForDay
+          .where((w) => !w.isActiveRecovery)
+          .firstOrNull;
+      final recovery = recoveryUnitsOn(
+        day,
+        weekWorkouts: weekWorkouts,
+        suggestions: recoverySuggestions,
+      );
 
       final DayPlanStatus status;
       final String title;
@@ -348,6 +409,7 @@ class PlanViewModel {
           plannedWorkoutId: workout?.id,
           decisionId: isToday ? todayDecision?.decisionId : null,
           decisionVersion: isToday ? todayDecision?.decisionVersion : null,
+          recovery: recovery,
         ),
       );
     }

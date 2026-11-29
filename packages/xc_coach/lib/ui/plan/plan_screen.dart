@@ -14,7 +14,9 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../domain/training_plan.dart';
 import '../design_system.dart';
+import '../recovery/recovery_unit_tile.dart';
 import 'plan_view_model.dart';
 
 class PlanScreen extends StatefulWidget {
@@ -24,6 +26,8 @@ class PlanScreen extends StatefulWidget {
     this.onSelectDay,
     this.onEditGoal,
     this.onStartWorkout,
+    this.onPlanRecovery,
+    this.onCompleteRecovery,
     this.showAppBar = true,
   });
 
@@ -31,6 +35,12 @@ class PlanScreen extends StatefulWidget {
   final ValueChanged<DayPlanItem>? onSelectDay;
   final VoidCallback? onEditGoal;
   final ValueChanged<String>? onStartWorkout;
+
+  /// Übernimmt einen Vorschlag für Stabi oder Mobilisation in den Plan.
+  final void Function(CalendarDay day, RecoveryUnitView unit)? onPlanRecovery;
+
+  /// Bestätigt eine geplante Regenerationseinheit als erledigt.
+  final ValueChanged<String>? onCompleteRecovery;
   final bool showAppBar;
 
   @override
@@ -147,7 +157,13 @@ class _PlanScreenState extends State<PlanScreen> {
           Expanded(
             flex: 5,
             child: selectedDay != null
-                ? _buildSelectedDayDetail(context, selectedDay, elevated: true)
+                ? SingleChildScrollView(
+                    child: _buildSelectedDayDetail(
+                      context,
+                      selectedDay,
+                      elevated: true,
+                    ),
+                  )
                 : const SizedBox.shrink(),
           ),
         ],
@@ -454,6 +470,18 @@ class _PlanScreenState extends State<PlanScreen> {
                 color: GiuliaTokens.textSecondary,
               ),
             ),
+            if (item.recovery.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                '+ ${item.recovery.map((r) => r.isSuggestion ? '${r.kind.label}?' : r.kind.label).join(' · ')}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(
+                  color: GiuliaTokens.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -616,6 +644,20 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
             ),
           ],
+          if (item.recovery.isNotEmpty) ...[
+            const SizedBox(height: GiuliaTokens.spacingL),
+            Text(
+              'AKTIVE REGENERATION',
+              style: text.labelSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: GiuliaTokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: GiuliaTokens.spacingS),
+            for (final unit in item.recovery)
+              _buildRecoveryRow(context, item, unit),
+          ],
           if (item.isTentative) ...[
             const SizedBox(height: GiuliaTokens.spacingM),
             Text(
@@ -630,6 +672,21 @@ class _PlanScreenState extends State<PlanScreen> {
       ),
     );
   }
+
+  Widget _buildRecoveryRow(
+    BuildContext context,
+    DayPlanItem item,
+    RecoveryUnitView unit,
+  ) => RecoveryUnitTile(
+    key: ValueKey('recovery-${item.day.key}-${unit.session.id}'),
+    unit: unit,
+    onPlan: widget.onPlanRecovery == null
+        ? null
+        : () => widget.onPlanRecovery!(item.day, unit),
+    onComplete: widget.onCompleteRecovery == null
+        ? null
+        : () => widget.onCompleteRecovery!(unit.plannedWorkoutId!),
+  );
 
   // --- WOCHENSCHWERPUNKT (WARUM) ---
   Widget _buildWeekFocusCard(BuildContext context, WeekFocusView focus) {

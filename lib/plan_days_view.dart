@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/ui/plan/plan_view_model.dart' show RecoveryUnitView;
+import 'package:xc_coach/ui/recovery/recovery_unit_tile.dart';
 
 import 'alternatives_sheet.dart';
 import 'coach_plan.dart';
@@ -36,6 +38,9 @@ class CoachPlanView extends StatelessWidget {
     required this.onSchedule,
     required this.onCalendar,
     this.onWeekDetail,
+    this.recovery = const {},
+    this.onPlanRecovery,
+    this.onCompleteRecovery,
   });
 
   final CoachStore store;
@@ -44,6 +49,12 @@ class CoachPlanView extends StatelessWidget {
   final ValueChanged<CalendarDay> onSchedule;
   final VoidCallback onCalendar;
   final VoidCallback? onWeekDetail;
+
+  /// Stabi und Mobilisation je Tag, geplant oder vorgeschlagen. Sie stehen
+  /// als eigene Einheiten unter dem Training des Tages.
+  final Map<CalendarDay, List<RecoveryUnitView>> recovery;
+  final void Function(CalendarDay, RecoveryUnitView)? onPlanRecovery;
+  final ValueChanged<String>? onCompleteRecovery;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +235,9 @@ class CoachPlanView extends StatelessWidget {
                             null => null,
                           },
                           onSchedule: onSchedule,
+                          recovery: (d) => recovery[d] ?? const [],
+                          onPlanRecovery: onPlanRecovery,
+                          onCompleteRecovery: onCompleteRecovery,
                           onAlternative: (d) async {
                             if (await showAlternatives(
                               context,
@@ -286,7 +300,14 @@ class _WeekCard extends StatelessWidget {
     required this.onAlternative,
     this.cycle,
     this.exception,
+    this.recovery,
+    this.onPlanRecovery,
+    this.onCompleteRecovery,
   });
+
+  final List<RecoveryUnitView> Function(CalendarDay)? recovery;
+  final void Function(CalendarDay, RecoveryUnitView)? onPlanRecovery;
+  final ValueChanged<String>? onCompleteRecovery;
 
   /// XC-TAG-1: the exception of a day, if any («Urlaub · Loipe 2 h 30»).
   final String? Function(CalendarDay)? exception;
@@ -414,6 +435,23 @@ class _WeekCard extends StatelessWidget {
               cycle: cycle?.call(d.day),
               exception: exception?.call(d.day),
             ),
+            for (final unit
+                in recovery?.call(d.day) ?? const <RecoveryUnitView>[])
+              Padding(
+                padding: const EdgeInsets.only(left: 56, right: 4),
+                child: RecoveryUnitTile(
+                  key: ValueKey(
+                    'plan-recovery-${d.day.key}-${unit.session.id}',
+                  ),
+                  unit: unit,
+                  onPlan: onPlanRecovery == null || d.day.isBefore(today)
+                      ? null
+                      : () => onPlanRecovery!(d.day, unit),
+                  onComplete: onCompleteRecovery == null
+                      ? null
+                      : () => onCompleteRecovery!(unit.plannedWorkoutId!),
+                ),
+              ),
           ],
         ],
       ),

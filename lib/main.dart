@@ -5,6 +5,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:xc_coach/app/active_recovery_service.dart';
+import 'package:xc_coach/app/coach_plan_service.dart';
 import 'package:xc_coach/app/ercolina_normalization.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -704,6 +706,37 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       }
     }
     final sessions = SessionRepository(s.db);
+    final weekWorkouts = s.plans
+        .planOf(id, from: day.weekStart, to: day.weekStart.addDays(6))
+        .workouts;
+    final plans = CoachPlanService(
+      repository: s.plans,
+      organizationId: organization,
+      userId: owner,
+    );
+    final recoverySuggestions = weekRecoverySuggestions(
+      today: day,
+      weekWorkouts: weekWorkouts,
+      availability: s.goals.availabilityOf(id),
+      goals: s.goals.goalsOf(id),
+      todayDecision: today.decision,
+    );
+    void planRecovery(CalendarDay planDay, RecoveryUnitView unit) {
+      plans.planRecovery(
+        athleteId: id,
+        day: planDay,
+        session: unit.session,
+        reason: unit.reason,
+      );
+      changed();
+    }
+
+    void completeRecovery(String workoutId) {
+      final workout = s.plans.byId(workoutId);
+      if (workout != null && workout.isOpen) plans.markDone(workout);
+      changed();
+    }
+
     void status() => visit(
       DataStatusScreen(
         store: s,
@@ -835,6 +868,16 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         athlete: id,
         name: a.name,
         day: day,
+        recovery: {
+          for (var i = 0; i < 7; i++)
+            day.weekStart.addDays(i): recoveryUnitsOn(
+              day.weekStart.addDays(i),
+              weekWorkouts: weekWorkouts,
+              suggestions: recoverySuggestions,
+            ),
+        },
+        onPlanRecovery: planRecovery,
+        onCompleteRecovery: completeRecovery,
         onSchedule: (date) => visit(
           Schedule(store: s, athlete: a, initialDay: date),
           refresh: true,
@@ -848,14 +891,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               viewModel: PlanViewModel.build(
                 today: day,
                 primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
-                weekWorkouts: s.plans
-                    .planOf(
-                      id,
-                      from: day.weekStart,
-                      to: day.weekStart.addDays(6),
-                    )
-                    .workouts,
+                weekWorkouts: weekWorkouts,
                 availability: s.goals.availabilityOf(id),
+                recoverySuggestions: recoverySuggestions,
                 observed: trainingSessions(
                   s.storage.loadNormalizedSessions(
                     id,
@@ -886,6 +924,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                 },
               ),
               onEditGoal: goals,
+              onPlanRecovery: planRecovery,
+              onCompleteRecovery: completeRecovery,
               showAppBar: false,
             ),
           ),
