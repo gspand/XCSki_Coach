@@ -420,10 +420,10 @@ class TechniqueChooser extends StatelessWidget {
           padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
           textStyle: WidgetStatePropertyAll(
             TextStyle(
-              fontFamily: xcFont,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
+            fontFamily: xcFont,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
           ),
         ),
         segments: [

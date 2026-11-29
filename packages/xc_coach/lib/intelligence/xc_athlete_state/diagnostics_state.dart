@@ -76,10 +76,12 @@ class DiagnosticReference {
     'protocol': protocol,
     if (lt1Ltp1Bpm != null) 'lt1Ltp1Bpm': lt1Ltp1Bpm,
     if (lt1Ltp1Watt != null) 'lt1Ltp1Watt': lt1Ltp1Watt,
-    if (lt1Ltp1PaceSecPerKm != null) 'lt1Ltp1PaceSecPerKm': lt1Ltp1PaceSecPerKm,
+    if (lt1Ltp1PaceSecPerKm != null)
+      'lt1Ltp1PaceSecPerKm': lt1Ltp1PaceSecPerKm,
     if (lt2Ltp2Bpm != null) 'lt2Ltp2Bpm': lt2Ltp2Bpm,
     if (lt2Ltp2Watt != null) 'lt2Ltp2Watt': lt2Ltp2Watt,
-    if (lt2Ltp2PaceSecPerKm != null) 'lt2Ltp2PaceSecPerKm': lt2Ltp2PaceSecPerKm,
+    if (lt2Ltp2PaceSecPerKm != null)
+      'lt2Ltp2PaceSecPerKm': lt2Ltp2PaceSecPerKm,
     if (vo2maxMlPerKgMin != null) 'vo2maxMlPerKgMin': vo2maxMlPerKgMin,
     if (maxHeartRateBpm != null) 'maxHeartRateBpm': maxHeartRateBpm,
     'source': source,
@@ -99,10 +101,12 @@ class DiagnosticReference {
         protocol: (json['protocol'] ?? 'unspecified').toString(),
         lt1Ltp1Bpm: (json['lt1Ltp1Bpm'] as num?)?.toDouble(),
         lt1Ltp1Watt: (json['lt1Ltp1Watt'] as num?)?.toDouble(),
-        lt1Ltp1PaceSecPerKm: (json['lt1Ltp1PaceSecPerKm'] as num?)?.toDouble(),
+        lt1Ltp1PaceSecPerKm:
+            (json['lt1Ltp1PaceSecPerKm'] as num?)?.toDouble(),
         lt2Ltp2Bpm: (json['lt2Ltp2Bpm'] as num?)?.toDouble(),
         lt2Ltp2Watt: (json['lt2Ltp2Watt'] as num?)?.toDouble(),
-        lt2Ltp2PaceSecPerKm: (json['lt2Ltp2PaceSecPerKm'] as num?)?.toDouble(),
+        lt2Ltp2PaceSecPerKm:
+            (json['lt2Ltp2PaceSecPerKm'] as num?)?.toDouble(),
         vo2maxMlPerKgMin: (json['vo2maxMlPerKgMin'] as num?)?.toDouble(),
         maxHeartRateBpm: (json['maxHeartRateBpm'] as num?)?.toDouble(),
         source: (json['source'] ?? 'unknown').toString(),
@@ -118,12 +122,15 @@ class DiagnosticReference {
 
 /// Diagnostischer Gesamtzustand des Athleten nach Sportarten getrennt.
 class DiagnosticsState {
-  const DiagnosticsState({this.references = const {}});
+  const DiagnosticsState({
+    this.references = const {},
+  });
 
   /// Referenzen je Sportart (Schlüssel: XcModality).
   final Map<XcModality, DiagnosticReference> references;
 
-  bool hasReferenceFor(XcModality modality) => references.containsKey(modality);
+  bool hasReferenceFor(XcModality modality) =>
+      references.containsKey(modality);
 
   DiagnosticReference? getReference(XcModality modality) =>
       references[modality];

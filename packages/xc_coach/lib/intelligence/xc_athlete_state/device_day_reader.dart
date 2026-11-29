@@ -25,11 +25,8 @@ Set<DateTime> readDeviceObservedRestDays(
 }) {
   final prefix = 'xc.personal.$athleteId.day.';
   final local = asOf.toLocal();
-  final from = DateTime(
-    local.year,
-    local.month,
-    local.day,
-  ).subtract(Duration(days: lookbackDays));
+  final from = DateTime(local.year, local.month, local.day)
+      .subtract(Duration(days: lookbackDays));
   String key(DateTime d) =>
       '$prefix${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   final rows = db.raw.select(

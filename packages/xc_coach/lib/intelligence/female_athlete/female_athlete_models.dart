@@ -36,12 +36,8 @@ enum FemaleCycleTrackingOptIn {
 /// Natürlicher Zyklus wird strikt von hormoneller Kontrazeption getrennt.
 enum HormonalStatus {
   naturalCycle('Natürlicher Menstruationszyklus'),
-  combinedHormonalContraceptive(
-    'Kombinierte hormonelle Kontrazeption (Pille/Pflaster/Ring)',
-  ),
-  progestinOnlyContraceptive(
-    'Reine Gestagen-Kontrazeption (Minipille/Implantat/Depot)',
-  ),
+  combinedHormonalContraceptive('Kombinierte hormonelle Kontrazeption (Pille/Pflaster/Ring)'),
+  progestinOnlyContraceptive('Reine Gestagen-Kontrazeption (Minipille/Implantat/Depot)'),
   hormonalIUD('Hormonspirale (LNG-IUS)'),
   copperIUD('Kupferspirale (hormonfrei)'),
   otherHormonalContraception('Sonstige hormonelle Kontrazeption'),
@@ -56,8 +52,7 @@ enum HormonalStatus {
   const HormonalStatus(this.label);
   final String label;
 
-  bool get isNatural =>
-      this == HormonalStatus.naturalCycle || this == HormonalStatus.copperIUD;
+  bool get isNatural => this == HormonalStatus.naturalCycle || this == HormonalStatus.copperIUD;
   bool get isHormonalContraceptive =>
       this == HormonalStatus.combinedHormonalContraceptive ||
       this == HormonalStatus.progestinOnlyContraceptive ||
@@ -184,19 +179,13 @@ class DailyCycleSymptomReport {
 
   List<String> describeActiveSymptoms() {
     final list = <String>[];
-    if (bleeding != BleedingIntensity.none)
-      list.add('Blutung (${bleeding.label})');
+    if (bleeding != BleedingIntensity.none) list.add('Blutung (${bleeding.label})');
     if (cramps != SymptomSeverity.none) list.add('Krämpfe (${cramps.label})');
-    if (unusualFatigue != SymptomSeverity.none)
-      list.add('Müdigkeit (${unusualFatigue.label})');
-    if (headache != SymptomSeverity.none)
-      list.add('Kopfschmerzen (${headache.label})');
-    if (giSymptoms != SymptomSeverity.none)
-      list.add('Magen-Darm (${giSymptoms.label})');
-    if (breastTenderness != SymptomSeverity.none)
-      list.add('Brustspannen (${breastTenderness.label})');
-    if (moodChanges != SymptomSeverity.none)
-      list.add('Stimmungsschwankungen (${moodChanges.label})');
+    if (unusualFatigue != SymptomSeverity.none) list.add('Müdigkeit (${unusualFatigue.label})');
+    if (headache != SymptomSeverity.none) list.add('Kopfschmerzen (${headache.label})');
+    if (giSymptoms != SymptomSeverity.none) list.add('Magen-Darm (${giSymptoms.label})');
+    if (breastTenderness != SymptomSeverity.none) list.add('Brustspannen (${breastTenderness.label})');
+    if (moodChanges != SymptomSeverity.none) list.add('Stimmungsschwankungen (${moodChanges.label})');
     return list;
   }
 
@@ -216,38 +205,21 @@ class DailyCycleSymptomReport {
     if (recordedAtUtcUs != null) 'recordedAtUtcUs': recordedAtUtcUs,
   };
 
-  factory DailyCycleSymptomReport.fromJson(Map<String, dynamic> json) =>
-      DailyCycleSymptomReport(
-        date: DateTime.parse(json['date'] as String),
-        bleeding: BleedingIntensity.values.byName(
-          json['bleeding'] as String? ?? 'none',
-        ),
-        cramps: SymptomSeverity.values.byName(
-          json['cramps'] as String? ?? 'none',
-        ),
-        unusualFatigue: SymptomSeverity.values.byName(
-          json['unusualFatigue'] as String? ?? 'none',
-        ),
-        energyLevel: (json['energyLevel'] as num?)?.toDouble(),
-        sleepDisturbance: SymptomSeverity.values.byName(
-          json['sleepDisturbance'] as String? ?? 'none',
-        ),
-        moodChanges: SymptomSeverity.values.byName(
-          json['moodChanges'] as String? ?? 'none',
-        ),
-        headache: SymptomSeverity.values.byName(
-          json['headache'] as String? ?? 'none',
-        ),
-        giSymptoms: SymptomSeverity.values.byName(
-          json['giSymptoms'] as String? ?? 'none',
-        ),
-        breastTenderness: SymptomSeverity.values.byName(
-          json['breastTenderness'] as String? ?? 'none',
-        ),
-        perceivedReadiness: (json['perceivedReadiness'] as num?)?.toDouble(),
-        notes: json['notes'] as String?,
-        recordedAtUtcUs: json['recordedAtUtcUs'] as int?,
-      );
+  factory DailyCycleSymptomReport.fromJson(Map<String, dynamic> json) => DailyCycleSymptomReport(
+    date: DateTime.parse(json['date'] as String),
+    bleeding: BleedingIntensity.values.byName(json['bleeding'] as String? ?? 'none'),
+    cramps: SymptomSeverity.values.byName(json['cramps'] as String? ?? 'none'),
+    unusualFatigue: SymptomSeverity.values.byName(json['unusualFatigue'] as String? ?? 'none'),
+    energyLevel: (json['energyLevel'] as num?)?.toDouble(),
+    sleepDisturbance: SymptomSeverity.values.byName(json['sleepDisturbance'] as String? ?? 'none'),
+    moodChanges: SymptomSeverity.values.byName(json['moodChanges'] as String? ?? 'none'),
+    headache: SymptomSeverity.values.byName(json['headache'] as String? ?? 'none'),
+    giSymptoms: SymptomSeverity.values.byName(json['giSymptoms'] as String? ?? 'none'),
+    breastTenderness: SymptomSeverity.values.byName(json['breastTenderness'] as String? ?? 'none'),
+    perceivedReadiness: (json['perceivedReadiness'] as num?)?.toDouble(),
+    notes: json['notes'] as String?,
+    recordedAtUtcUs: json['recordedAtUtcUs'] as int?,
+  );
 }
 
 /// Einzelne dokumentierte Zyklusepisode / Periode.
@@ -286,24 +258,17 @@ class RecordedCyclePeriod {
     'provenance': provenance.name,
   };
 
-  factory RecordedCyclePeriod.fromJson(Map<String, dynamic> json) =>
-      RecordedCyclePeriod(
-        id: json['id'] as String,
-        startDate: DateTime.parse(json['startDate'] as String),
-        endDate: json['endDate'] != null
-            ? DateTime.parse(json['endDate'] as String)
-            : null,
-        averageBleeding: BleedingIntensity.values.byName(
-          json['averageBleeding'] as String? ?? 'medium',
-        ),
-        cycleLengthDays: json['cycleLengthDays'] as int?,
-        isSpottingOnly: json['isSpottingOnly'] as bool? ?? false,
-        hasPerceivedOvulation: json['hasPerceivedOvulation'] as bool? ?? false,
-        hasObjectiveOvulation: json['hasObjectiveOvulation'] as bool? ?? false,
-        provenance: CycleDataProvenance.values.byName(
-          json['provenance'] as String? ?? 'userReported',
-        ),
-      );
+  factory RecordedCyclePeriod.fromJson(Map<String, dynamic> json) => RecordedCyclePeriod(
+    id: json['id'] as String,
+    startDate: DateTime.parse(json['startDate'] as String),
+    endDate: json['endDate'] != null ? DateTime.parse(json['endDate'] as String) : null,
+    averageBleeding: BleedingIntensity.values.byName(json['averageBleeding'] as String? ?? 'medium'),
+    cycleLengthDays: json['cycleLengthDays'] as int?,
+    isSpottingOnly: json['isSpottingOnly'] as bool? ?? false,
+    hasPerceivedOvulation: json['hasPerceivedOvulation'] as bool? ?? false,
+    hasObjectiveOvulation: json['hasObjectiveOvulation'] as bool? ?? false,
+    provenance: CycleDataProvenance.values.byName(json['provenance'] as String? ?? 'userReported'),
+  );
 }
 
 /// EBENE A: Reproduktiver / hormoneller Kontext zum Zeitpunkt der Betrachtung.
@@ -340,8 +305,7 @@ class CycleContext {
   final DateTime? asOf;
   final String cycleInferenceVersion;
 
-  bool get isTrackingActive =>
-      optIn.isEnabled && hormonalStatus != HormonalStatus.preferNotToSay;
+  bool get isTrackingActive => optIn.isEnabled && hormonalStatus != HormonalStatus.preferNotToSay;
   bool get hasSufficientHistory => observedCyclesCount >= 3;
 
   Map<String, dynamic> toJson() => {
@@ -351,51 +315,30 @@ class CycleContext {
     'estimatedPhase': estimatedPhase.name,
     'phaseConfidence': phaseConfidence,
     'inferenceMethod': inferenceMethod.name,
-    if (lastBleedingStart != null)
-      'lastBleedingStart': lastBleedingStart!
-          .toIso8601String()
-          .split('T')
-          .first,
-    if (averageCycleLengthDays != null)
-      'averageCycleLengthDays': averageCycleLengthDays,
+    if (lastBleedingStart != null) 'lastBleedingStart': lastBleedingStart!.toIso8601String().split('T').first,
+    if (averageCycleLengthDays != null) 'averageCycleLengthDays': averageCycleLengthDays,
     'observedCyclesCount': observedCyclesCount,
     if (isRegularCycle != null) 'isRegularCycle': isRegularCycle,
-    if (contraceptiveMethodDetails != null)
-      'contraceptiveMethodDetails': contraceptiveMethodDetails,
+    if (contraceptiveMethodDetails != null) 'contraceptiveMethodDetails': contraceptiveMethodDetails,
     if (contraceptiveStartOrChangeDate != null)
-      'contraceptiveStartOrChangeDate': contraceptiveStartOrChangeDate!
-          .toIso8601String()
-          .split('T')
-          .first,
+      'contraceptiveStartOrChangeDate': contraceptiveStartOrChangeDate!.toIso8601String().split('T').first,
     if (asOf != null) 'asOf': asOf!.toIso8601String(),
     'cycleInferenceVersion': cycleInferenceVersion,
   };
 
   factory CycleContext.fromJson(Map<String, dynamic> json) => CycleContext(
-    optIn: FemaleCycleTrackingOptIn.values.byName(
-      json['optIn'] as String? ?? 'undecided',
-    ),
-    hormonalStatus: HormonalStatus.values.byName(
-      json['hormonalStatus'] as String? ?? 'unknown',
-    ),
+    optIn: FemaleCycleTrackingOptIn.values.byName(json['optIn'] as String? ?? 'undecided'),
+    hormonalStatus: HormonalStatus.values.byName(json['hormonalStatus'] as String? ?? 'unknown'),
     currentCycleDay: json['currentCycleDay'] as int?,
-    estimatedPhase: CyclePhaseEstimate.values.byName(
-      json['estimatedPhase'] as String? ?? 'uncertainOrUnknown',
-    ),
+    estimatedPhase: CyclePhaseEstimate.values.byName(json['estimatedPhase'] as String? ?? 'uncertainOrUnknown'),
     phaseConfidence: (json['phaseConfidence'] as num?)?.toDouble() ?? 0.0,
-    inferenceMethod: CycleInferenceMethod.values.byName(
-      json['inferenceMethod'] as String? ?? 'calendarEstimate',
-    ),
-    lastBleedingStart: json['lastBleedingStart'] != null
-        ? DateTime.parse(json['lastBleedingStart'] as String)
-        : null,
-    averageCycleLengthDays: (json['averageCycleLengthDays'] as num?)
-        ?.toDouble(),
+    inferenceMethod: CycleInferenceMethod.values.byName(json['inferenceMethod'] as String? ?? 'calendarEstimate'),
+    lastBleedingStart: json['lastBleedingStart'] != null ? DateTime.parse(json['lastBleedingStart'] as String) : null,
+    averageCycleLengthDays: (json['averageCycleLengthDays'] as num?)?.toDouble(),
     observedCyclesCount: json['observedCyclesCount'] as int? ?? 0,
     isRegularCycle: json['isRegularCycle'] as bool?,
     contraceptiveMethodDetails: json['contraceptiveMethodDetails'] as String?,
-    contraceptiveStartOrChangeDate:
-        json['contraceptiveStartOrChangeDate'] != null
+    contraceptiveStartOrChangeDate: json['contraceptiveStartOrChangeDate'] != null
         ? DateTime.parse(json['contraceptiveStartOrChangeDate'] as String)
         : null,
     asOf: json['asOf'] != null ? DateTime.parse(json['asOf'] as String) : null,
@@ -408,16 +351,13 @@ enum PatternConfidence {
   insufficient('Zu wenig Daten (< 3 Zyklen oder uneinheitlich)'),
   emerging('Möglicherweise vorhanden (frühe Beobachtung)'),
   repeated('Mehrfach beobachtet (über Zyklen hinweg)'),
-  strongPersonalEvidence(
-    'Starke persönliche Evidenz (wiederholt, konsistent, ohne Confounder)',
-  );
+  strongPersonalEvidence('Starke persönliche Evidenz (wiederholt, konsistent, ohne Confounder)');
 
   const PatternConfidence(this.label);
   final String label;
 
   bool get isActionable =>
-      this == PatternConfidence.repeated ||
-      this == PatternConfidence.strongPersonalEvidence;
+      this == PatternConfidence.repeated || this == PatternConfidence.strongPersonalEvidence;
 }
 
 /// Relevantes Leistungs- oder Erholungs-Outcome für persönliche Muster.
@@ -456,14 +396,12 @@ class PersonalCyclePattern {
   final PatternOutcome outcome;
   final String contextDescription;
   final String symptomOrPhaseTrigger;
-  final String
-  magnitudeDescriptor; // z. B. "+1.5 RPE-Punkte", "-8 W Dauerleistung"
+  final String magnitudeDescriptor; // z. B. "+1.5 RPE-Punkte", "-8 W Dauerleistung"
   final int observationsCount;
   final int cyclesObservedCount;
   final double consistencyScore;
   final PatternConfidence confidence;
-  final List<String>
-  confoundersConsidered; // z. B. "AcuteLoad < 1.3", "Schlaf kontrolliert"
+  final List<String> confoundersConsidered; // z. B. "AcuteLoad < 1.3", "Schlaf kontrolliert"
   final List<String> evidenceIds;
   final DateTime firstObserved;
   final DateTime lastObserved;
@@ -486,33 +424,25 @@ class PersonalCyclePattern {
     'modelVersion': modelVersion,
   };
 
-  factory PersonalCyclePattern.fromJson(Map<String, dynamic> json) =>
-      PersonalCyclePattern(
-        id: json['id'] as String,
-        outcome: PatternOutcome.values.byName(json['outcome'] as String),
-        contextDescription: json['contextDescription'] as String,
-        symptomOrPhaseTrigger: json['symptomOrPhaseTrigger'] as String,
-        magnitudeDescriptor: json['magnitudeDescriptor'] as String,
-        observationsCount: json['observationsCount'] as int,
-        cyclesObservedCount: json['cyclesObservedCount'] as int,
-        consistencyScore: (json['consistencyScore'] as num).toDouble(),
-        confidence: PatternConfidence.values.byName(
-          json['confidence'] as String,
-        ),
-        confoundersConsidered:
-            (json['confoundersConsidered'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const [],
-        evidenceIds:
-            (json['evidenceIds'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const [],
-        firstObserved: DateTime.parse(json['firstObserved'] as String),
-        lastObserved: DateTime.parse(json['lastObserved'] as String),
-        modelVersion: json['modelVersion'] as String? ?? 'v1.0.0',
-      );
+  factory PersonalCyclePattern.fromJson(Map<String, dynamic> json) => PersonalCyclePattern(
+    id: json['id'] as String,
+    outcome: PatternOutcome.values.byName(json['outcome'] as String),
+    contextDescription: json['contextDescription'] as String,
+    symptomOrPhaseTrigger: json['symptomOrPhaseTrigger'] as String,
+    magnitudeDescriptor: json['magnitudeDescriptor'] as String,
+    observationsCount: json['observationsCount'] as int,
+    cyclesObservedCount: json['cyclesObservedCount'] as int,
+    consistencyScore: (json['consistencyScore'] as num).toDouble(),
+    confidence: PatternConfidence.values.byName(json['confidence'] as String),
+    confoundersConsidered: (json['confoundersConsidered'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const [],
+    evidenceIds: (json['evidenceIds'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
+    firstObserved: DateTime.parse(json['firstObserved'] as String),
+    lastObserved: DateTime.parse(json['lastObserved'] as String),
+    modelVersion: json['modelVersion'] as String? ?? 'v1.0.0',
+  );
 }
 
 /// EBENE B: Gesamtheit der longitudinalen individuellen Evidenz.
@@ -539,42 +469,25 @@ class CycleResponseEvidence {
     'dataLimitations': dataLimitations,
   };
 
-  factory CycleResponseEvidence.fromJson(Map<String, dynamic> json) =>
-      CycleResponseEvidence(
-        patterns:
-            (json['patterns'] as List<dynamic>?)
-                ?.map(
-                  (e) =>
-                      PersonalCyclePattern.fromJson(e as Map<String, dynamic>),
-                )
-                .toList() ??
-            const [],
-        comparedSessionsCount: json['comparedSessionsCount'] as int? ?? 0,
-        insufficientHistory: json['insufficientHistory'] as bool? ?? true,
-        dataLimitations:
-            (json['dataLimitations'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const [],
-      );
+  factory CycleResponseEvidence.fromJson(Map<String, dynamic> json) => CycleResponseEvidence(
+    patterns: (json['patterns'] as List<dynamic>?)
+            ?.map((e) => PersonalCyclePattern.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    comparedSessionsCount: json['comparedSessionsCount'] as int? ?? 0,
+    insufficientHistory: json['insufficientHistory'] as bool? ?? true,
+    dataLimitations: (json['dataLimitations'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
+  );
 }
 
 /// Relevante Typen von Gesundheitssignalen.
 enum HealthSignalType {
-  prolongedAbsence(
-    'Längeres Ausbleiben der Menstruation / sekundäre Amenorrhoe',
-  ),
+  prolongedAbsence('Längeres Ausbleiben der Menstruation / sekundäre Amenorrhoe'),
   markedIrregularity('Ausgeprägte Zyklusunregelmäßigkeit / Variabilität'),
   heavyBleeding('Ungewöhnlich starke oder belastende Blutungen'),
-  severePainOrSymptoms(
-    'Starke, den Alltag beeinträchtigende Schmerzen / Dysmenorrhoe',
-  ),
-  lowEnergyAvailabilitySuspected(
-    'Mögliche unzureichende Energieverfügbarkeit (LEA / RED-S Verdachtsmuster)',
-  ),
-  ironMarkersInvestigationSuggested(
-    'Empfehlung zur labordiagnostischen Abklärung des Eisenstatus',
-  );
+  severePainOrSymptoms('Starke, den Alltag beeinträchtigende Schmerzen / Dysmenorrhoe'),
+  lowEnergyAvailabilitySuspected('Mögliche unzureichende Energieverfügbarkeit (LEA / RED-S Verdachtsmuster)'),
+  ironMarkersInvestigationSuggested('Empfehlung zur labordiagnostischen Abklärung des Eisenstatus');
 
   const HealthSignalType(this.label);
   final String label;
@@ -589,8 +502,7 @@ class FemaleAthleteHealthSignal {
     required this.description,
     required this.medicalDisclaimer,
     required this.detectedAt,
-    this.recommendationAction =
-        'Ärztliche bzw. gynäkologische Abklärung empfohlen',
+    this.recommendationAction = 'Ärztliche bzw. gynäkologische Abklärung empfohlen',
   });
 
   final String id;
@@ -611,18 +523,16 @@ class FemaleAthleteHealthSignal {
     'recommendationAction': recommendationAction,
   };
 
-  factory FemaleAthleteHealthSignal.fromJson(Map<String, dynamic> json) =>
-      FemaleAthleteHealthSignal(
-        id: json['id'] as String,
-        type: HealthSignalType.values.byName(json['type'] as String),
-        title: json['title'] as String,
-        description: json['description'] as String,
-        medicalDisclaimer: json['medicalDisclaimer'] as String,
-        detectedAt: DateTime.parse(json['detectedAt'] as String),
-        recommendationAction:
-            json['recommendationAction'] as String? ??
-            'Ärztliche bzw. gynäkologische Abklärung empfohlen',
-      );
+  factory FemaleAthleteHealthSignal.fromJson(Map<String, dynamic> json) => FemaleAthleteHealthSignal(
+    id: json['id'] as String,
+    type: HealthSignalType.values.byName(json['type'] as String),
+    title: json['title'] as String,
+    description: json['description'] as String,
+    medicalDisclaimer: json['medicalDisclaimer'] as String,
+    detectedAt: DateTime.parse(json['detectedAt'] as String),
+    recommendationAction: json['recommendationAction'] as String? ??
+        'Ärztliche bzw. gynäkologische Abklärung empfohlen',
+  );
 }
 
 /// Labor-Eisendaten (nur wenn echt gemessen!).
@@ -664,8 +574,7 @@ class IronLabRecord {
     measuredAt: DateTime.parse(json['measuredAt'] as String),
     ferritinUgL: (json['ferritinUgL'] as num?)?.toDouble(),
     hemoglobinGDl: (json['hemoglobinGDl'] as num?)?.toDouble(),
-    transferrinSaturationPercent: (json['transferrinSaturationPercent'] as num?)
-        ?.toDouble(),
+    transferrinSaturationPercent: (json['transferrinSaturationPercent'] as num?)?.toDouble(),
     referenceRange: json['referenceRange'] as String?,
     source: json['source'] as String? ?? 'Labordiagnostik',
     confidence: (json['confidence'] as num?)?.toDouble() ?? 1.0,
@@ -691,30 +600,23 @@ class FemaleAthleteHealthContext {
   Map<String, dynamic> toJson() => {
     'activeSignals': [for (final s in activeSignals) s.toJson()],
     'ironRecords': [for (final r in ironRecords) r.toJson()],
-    if (energyAvailabilityNotes != null)
-      'energyAvailabilityNotes': energyAvailabilityNotes,
+    if (energyAvailabilityNotes != null) 'energyAvailabilityNotes': energyAvailabilityNotes,
     if (asOf != null) 'asOf': asOf!.toIso8601String(),
   };
 
-  factory FemaleAthleteHealthContext.fromJson(
-    Map<String, dynamic> json,
-  ) => FemaleAthleteHealthContext(
-    activeSignals:
-        (json['activeSignals'] as List<dynamic>?)
-            ?.map(
-              (e) =>
-                  FemaleAthleteHealthSignal.fromJson(e as Map<String, dynamic>),
-            )
-            .toList() ??
-        const [],
-    ironRecords:
-        (json['ironRecords'] as List<dynamic>?)
-            ?.map((e) => IronLabRecord.fromJson(e as Map<String, dynamic>))
-            .toList() ??
-        const [],
-    energyAvailabilityNotes: json['energyAvailabilityNotes'] as String?,
-    asOf: json['asOf'] != null ? DateTime.parse(json['asOf'] as String) : null,
-  );
+  factory FemaleAthleteHealthContext.fromJson(Map<String, dynamic> json) =>
+      FemaleAthleteHealthContext(
+        activeSignals: (json['activeSignals'] as List<dynamic>?)
+                ?.map((e) => FemaleAthleteHealthSignal.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            const [],
+        ironRecords: (json['ironRecords'] as List<dynamic>?)
+                ?.map((e) => IronLabRecord.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            const [],
+        energyAvailabilityNotes: json['energyAvailabilityNotes'] as String?,
+        asOf: json['asOf'] != null ? DateTime.parse(json['asOf'] as String) : null,
+      );
 }
 
 /// Gesamter weiblicher Athletenkontext zur Weitergabe an den Coach.
@@ -740,21 +642,12 @@ class FemaleAthleteContext {
     if (todaysSymptoms != null) 'todaysSymptoms': todaysSymptoms!.toJson(),
   };
 
-  factory FemaleAthleteContext.fromJson(Map<String, dynamic> json) =>
-      FemaleAthleteContext(
-        cycleContext: CycleContext.fromJson(
-          json['cycleContext'] as Map<String, dynamic>,
-        ),
-        evidence: CycleResponseEvidence.fromJson(
-          json['evidence'] as Map<String, dynamic>,
-        ),
-        healthContext: FemaleAthleteHealthContext.fromJson(
-          json['healthContext'] as Map<String, dynamic>,
-        ),
-        todaysSymptoms: json['todaysSymptoms'] != null
-            ? DailyCycleSymptomReport.fromJson(
-                json['todaysSymptoms'] as Map<String, dynamic>,
-              )
-            : null,
-      );
+  factory FemaleAthleteContext.fromJson(Map<String, dynamic> json) => FemaleAthleteContext(
+    cycleContext: CycleContext.fromJson(json['cycleContext'] as Map<String, dynamic>),
+    evidence: CycleResponseEvidence.fromJson(json['evidence'] as Map<String, dynamic>),
+    healthContext: FemaleAthleteHealthContext.fromJson(json['healthContext'] as Map<String, dynamic>),
+    todaysSymptoms: json['todaysSymptoms'] != null
+        ? DailyCycleSymptomReport.fromJson(json['todaysSymptoms'] as Map<String, dynamic>)
+        : null,
+  );
 }

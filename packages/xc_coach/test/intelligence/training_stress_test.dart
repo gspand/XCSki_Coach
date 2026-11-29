@@ -28,24 +28,16 @@ void main() {
       expect(result.intensityFactor, closeTo(1.0, 0.05));
     });
 
-    test(
-      'berechnet die Herzfrequenzlast für eine gemessene Skatingeinheit',
-      () {
-        const activity = TrainingStressActivity(
-          id: 'measured',
-          title: 'Skating',
-          day: CalendarDay(2026, 10, 2),
-          durationSeconds: 7200,
-          averageHeartRateBpm: 145,
-        );
-        final result = calc.calculateSessionTss(activity);
+    test('berechnet die Herzfrequenzlast für eine gemessene Skatingeinheit', () {
+      const activity = TrainingStressActivity(id: 'measured', title: 'Skating',
+          day: CalendarDay(2026, 10, 2), durationSeconds: 7200, averageHeartRateBpm: 145);
+      final result = calc.calculateSessionTss(activity);
 
-        expect(result.method, TssMethod.heartRate);
-        // hrTSS ca. 2h * (145/170)^2.1 * 100 ≈ 140 TSS
-        expect(result.tss, greaterThan(120));
-        expect(result.tss, lessThan(160));
-      },
-    );
+      expect(result.method, TssMethod.heartRate);
+      // hrTSS ca. 2h * (145/170)^2.1 * 100 ≈ 140 TSS
+      expect(result.tss, greaterThan(120));
+      expect(result.tss, lessThan(160));
+    });
 
     test('berechnet ATL, CTL, TSB und Formzone über die Zeit', () {
       const today = CalendarDay(2026, 10, 15);
@@ -79,10 +71,7 @@ void main() {
       );
 
       expect(pmc.ctl, greaterThan(15));
-      expect(
-        pmc.atl,
-        greaterThan(pmc.ctl),
-      ); // Nach 14 Tagen harter Reize ist ATL > CTL
+      expect(pmc.atl, greaterThan(pmc.ctl)); // Nach 14 Tagen harter Reize ist ATL > CTL
       expect(pmc.tsb, lessThan(0)); // TSB negativ = akute Ermüdung
       expect(pmc.projections, isNotEmpty);
       expect(pmc.projections.last.day, goal.day);

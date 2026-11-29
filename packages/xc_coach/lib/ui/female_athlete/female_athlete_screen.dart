@@ -56,7 +56,9 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
 
     return Scaffold(
       backgroundColor: GiuliaTokens.surface0,
-      appBar: AppBar(title: const Text('Zyklus & Weibliche Gesundheit')),
+      appBar: AppBar(
+        title: const Text('Zyklus & Weibliche Gesundheit'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -69,9 +71,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                 _optIn = opt;
                 _hormonalStatus = status;
               });
-              final profile = widget.femaleRepository.getProfile(
-                widget.athleteId,
-              );
+              final profile = widget.femaleRepository.getProfile(widget.athleteId);
               widget.femaleRepository.saveProfile(
                 FemaleAthleteProfileData(
                   athleteId: widget.athleteId,
@@ -80,8 +80,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                   isRegularCycle: profile?.isRegularCycle,
                   typicalCycleLengthDays: profile?.typicalCycleLengthDays,
                   contraceptiveDetails: profile?.contraceptiveDetails,
-                  contraceptiveStartedAtUtcUs:
-                      profile?.contraceptiveStartedAtUtcUs,
+                  contraceptiveStartedAtUtcUs: profile?.contraceptiveStartedAtUtcUs,
                   updatedAtUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
                 ),
               );
@@ -98,60 +97,49 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Aktueller Zykluskontext',
-                          style: text.titleMedium,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Aktueller Zykluskontext', style: text.titleMedium),
+                      if (cycle.currentCycleDay != null)
+                        Chip(
+                          label: Text('Tag ${cycle.currentCycleDay}'),
+                          backgroundColor: GiuliaTokens.accent.withValues(alpha: 0.15),
                         ),
-                        if (cycle.currentCycleDay != null)
-                          Chip(
-                            label: Text('Tag ${cycle.currentCycleDay}'),
-                            backgroundColor: GiuliaTokens.accent.withValues(
-                              alpha: 0.15,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text('Geschätzte Phase', style: text.labelSmall),
-                    Text(
-                      cycle.estimatedPhase.label,
-                      style: text.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Geschätzte Phase', style: text.labelSmall),
+                  Text(
+                    cycle.estimatedPhase.label,
+                    style: text.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        cycle.phaseConfidence >= 0.7 ? Icons.check_circle_outline : Icons.info_outline,
+                        size: 16,
+                        color: GiuliaTokens.textMuted,
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(
-                          cycle.phaseConfidence >= 0.7
-                              ? Icons.check_circle_outline
-                              : Icons.info_outline,
-                          size: 16,
-                          color: GiuliaTokens.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Verlässlichkeit: ${(cycle.phaseConfidence * 100).round()}% (${cycle.inferenceMethod.label})',
-                          style: text.bodySmall?.copyWith(
-                            color: GiuliaTokens.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => _openRecordPeriodDialog(context),
-                      icon: const Icon(Icons.water_drop_outlined),
-                      label: const Text('Periode / Blutung eintragen'),
-                    ),
-                  ],
-                ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Verlässlichkeit: ${(cycle.phaseConfidence * 100).round()}% (${cycle.inferenceMethod.label})',
+                        style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () => _openRecordPeriodDialog(context),
+                    icon: const Icon(Icons.water_drop_outlined),
+                    label: const Text('Periode / Blutung eintragen'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
             // 3. Tägliche Symptome Button
             Card(
@@ -160,59 +148,49 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.favorite_outline,
-                          color: GiuliaTokens.accent,
+                  Row(
+                    children: [
+                      const Icon(Icons.favorite_outline, color: GiuliaTokens.accent),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Heutige Symptome & Befinden', style: text.titleMedium),
+                            Text(
+                              ctx.todaysSymptoms != null
+                                  ? 'Heute eingetragen: ${ctx.todaysSymptoms!.describeActiveSymptoms().join(", ")}'
+                                  : 'Für heute noch keine Symptome erfasst.',
+                              style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Heutige Symptome & Befinden',
-                                style: text.titleMedium,
-                              ),
-                              Text(
-                                ctx.todaysSymptoms != null
-                                    ? 'Heute eingetragen: ${ctx.todaysSymptoms!.describeActiveSymptoms().join(", ")}'
-                                    : 'Für heute noch keine Symptome erfasst.',
-                                style: text.bodySmall?.copyWith(
-                                  color: GiuliaTokens.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      onPressed: () {
-                        DailyCycleSymptomSheet.show(
-                          context: context,
-                          initialReport: ctx.todaysSymptoms,
-                          onSave: (report) {
-                            widget.femaleRepository.saveSymptomReport(
-                              widget.athleteId,
-                              report,
-                              nowUtcUs: DateTime.now()
-                                  .toUtc()
-                                  .microsecondsSinceEpoch,
-                            );
-                            widget.onChanged();
-                          },
-                        );
-                      },
-                      child: const Text('Symptome aktualisieren'),
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      DailyCycleSymptomSheet.show(
+                        context: context,
+                        initialReport: ctx.todaysSymptoms,
+                        onSave: (report) {
+                          widget.femaleRepository.saveSymptomReport(
+                            widget.athleteId,
+                            report,
+                            nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+                          );
+                          widget.onChanged();
+                        },
+                      );
+                    },
+                    child: const Text('Symptome aktualisieren'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
             // 4. Persönliche Muster (Within-Athlete Evidence)
             Card(
@@ -221,27 +199,18 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Beobachtete persönliche Muster',
-                      style: text.titleMedium,
-                    ),
+                    Text('Beobachtete persönliche Muster', style: text.titleMedium),
                     const SizedBox(height: 8),
-                    if (evidence.insufficientHistory ||
-                        evidence.patterns.isEmpty) ...[
+                    if (evidence.insufficientHistory || evidence.patterns.isEmpty) ...[
                       Text(
                         'Noch keine belastbaren Muster. GIULIA leitet persönliche Zusammenhänge erst nach mindestens 3 beobachteten Zyklen und wiederholten Einheiten ab.',
-                        style: text.bodySmall?.copyWith(
-                          color: GiuliaTokens.textSecondary,
-                        ),
+                        style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                       ),
                     ] else ...[
                       for (final p in evidence.patterns) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
-                            Icons.insights,
-                            color: GiuliaTokens.accent,
-                          ),
+                          leading: const Icon(Icons.insights, color: GiuliaTokens.accent),
                           title: Text(p.outcome.label),
                           subtitle: Text(
                             '${p.contextDescription} · ${p.magnitudeDescriptor}\n'
@@ -268,31 +237,18 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(
-                            Icons.warning_amber_rounded,
-                            color: GiuliaTokens.warning,
-                          ),
+                          const Icon(Icons.warning_amber_rounded, color: GiuliaTokens.warning),
                           const SizedBox(width: 8),
                           Text('Gesundheitssignale', style: text.titleMedium),
                         ],
                       ),
                       const SizedBox(height: 8),
                       for (final s in health.activeSignals) ...[
-                        Text(
-                          s.title,
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        Text(s.title, style: text.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 4),
                         Text(s.description, style: text.bodySmall),
                         const SizedBox(height: 4),
-                        Text(
-                          s.medicalDisclaimer,
-                          style: text.labelSmall?.copyWith(
-                            color: GiuliaTokens.textMuted,
-                          ),
-                        ),
+                        Text(s.medicalDisclaimer, style: text.labelSmall?.copyWith(color: GiuliaTokens.textMuted)),
                         const SizedBox(height: 8),
                       ],
                     ],
@@ -306,10 +262,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
             OutlinedButton.icon(
               onPressed: () => _confirmDeleteData(context),
               icon: const Icon(Icons.delete_outline, color: GiuliaTokens.error),
-              label: const Text(
-                'Alle Zyklusdaten unwiderruflich löschen',
-                style: TextStyle(color: GiuliaTokens.error),
-              ),
+              label: const Text('Alle Zyklusdaten unwiderruflich löschen', style: TextStyle(color: GiuliaTokens.error)),
             ),
           ],
         ],
@@ -330,23 +283,16 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Erster Tag der Blutung (Tag 1):',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text('Erster Tag der Blutung (Tag 1):', style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 8),
               ListTile(
-                title: Text(
-                  '${startDate.day}.${startDate.month}.${startDate.year}',
-                ),
+                title: Text('${startDate.day}.${startDate.month}.${startDate.year}'),
                 trailing: const Icon(Icons.calendar_today),
                 onTap: () async {
                   final picked = await showDatePicker(
                     context: context,
                     initialDate: startDate,
-                    firstDate: DateTime.now().subtract(
-                      const Duration(days: 365),
-                    ),
+                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
                     lastDate: DateTime.now().add(const Duration(days: 1)),
                   );
                   if (picked != null) {
@@ -355,17 +301,12 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              Text(
-                'Blutungsstärke:',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text('Blutungsstärke:', style: Theme.of(context).textTheme.bodySmall),
               DropdownButton<BleedingIntensity>(
                 value: intensity,
                 isExpanded: true,
                 items: [
-                  for (final b in BleedingIntensity.values.where(
-                    (v) => v != BleedingIntensity.none,
-                  ))
+                  for (final b in BleedingIntensity.values.where((v) => v != BleedingIntensity.none))
                     DropdownMenuItem(value: b, child: Text(b.label)),
                 ],
                 onChanged: (v) {
@@ -443,8 +384,7 @@ class _OptInCard extends StatelessWidget {
 
   final FemaleCycleTrackingOptIn optIn;
   final HormonalStatus hormonalStatus;
-  final void Function(FemaleCycleTrackingOptIn opt, HormonalStatus status)
-  onChanged;
+  final void Function(FemaleCycleTrackingOptIn opt, HormonalStatus status) onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -467,9 +407,7 @@ class _OptInCard extends StatelessWidget {
             Text(
               'Freiwillig und evidenzbasiert. GIULIA nutzt keine pauschalen Phasenregeln, '
               'sondern beobachtet vorsichtig, ob bei dir persönlich wiederkehrende Muster existieren.',
-              style: text.bodySmall?.copyWith(
-                color: GiuliaTokens.textSecondary,
-              ),
+              style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
             ),
             const SizedBox(height: 16),
             SwitchListTile(
@@ -480,9 +418,7 @@ class _OptInCard extends StatelessWidget {
               activeThumbColor: GiuliaTokens.accent,
               onChanged: (val) {
                 onChanged(
-                  val
-                      ? FemaleCycleTrackingOptIn.enabled
-                      : FemaleCycleTrackingOptIn.disabled,
+                  val ? FemaleCycleTrackingOptIn.enabled : FemaleCycleTrackingOptIn.disabled,
                   hormonalStatus,
                 );
               },

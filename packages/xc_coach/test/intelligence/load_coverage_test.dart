@@ -19,29 +19,26 @@ const _physiology = AthletePhysiologyState(
   restingHeartRateBpm: 50,
 );
 
-NormalizedSession _ercolina(
-  String id,
-  DateTime at,
-  int minutes, {
-  double? hr,
-}) => NormalizedSession(
-  id: id,
-  athleteId: _athlete,
-  source: NormalizedSessionSource.ercolina,
-  sourceId: id,
-  startedAtUtcUs: at.microsecondsSinceEpoch,
-  durationSeconds: minutes * 60,
-  movingTimeSeconds: minutes * 60,
-  modality: XcModality.ercolinaDoublePoling,
-  isIndoor: true,
-  title: 'Ercolina $id',
-  internalMetrics: SessionInternalMetrics(averageHeartRateBpm: hr),
-);
+NormalizedSession _ercolina(String id, DateTime at, int minutes, {double? hr}) =>
+    NormalizedSession(
+      id: id,
+      athleteId: _athlete,
+      source: NormalizedSessionSource.ercolina,
+      sourceId: id,
+      startedAtUtcUs: at.microsecondsSinceEpoch,
+      durationSeconds: minutes * 60,
+      movingTimeSeconds: minutes * 60,
+      modality: XcModality.ercolinaDoublePoling,
+      isIndoor: true,
+      title: 'Ercolina $id',
+      internalMetrics: SessionInternalMetrics(averageHeartRateBpm: hr),
+    );
 
 void main() {
   const builder = XCAthleteStateBuilder();
   final asOf = DateTime(2026, 11, 28, 12).toUtc();
-  DateTime daysAgo(int d) => DateTime(2026, 11, 28 - d, 9).toUtc();
+  DateTime daysAgo(int d) =>
+      DateTime(2026, 11, 28 - d, 9).toUtc();
 
   group('Sensorlücke statt Trainingslücke', () {
     test('HF-lose Einheit wird aus persönlicher Referenz geschätzt', () {
@@ -73,7 +70,8 @@ void main() {
       );
       expect(state.dataCoverage.imputedLoadDays28d, 1);
       final day = load.banisterTrimpSeries!.states.firstWhere(
-        (s) => s.date.year == 2026 && s.date.month == 11 && s.date.day == 26,
+        (s) =>
+            s.date.year == 2026 && s.date.month == 11 && s.date.day == 26,
       );
       expect(day.dailyLoad, greaterThan(0));
     });
@@ -153,30 +151,18 @@ void main() {
     );
 
     test('liest nur ruhige getragene Tage des angefragten Athleten', () {
-      put(
-        _athlete,
-        '2026-11-24',
-        '{"includesWellnessData":true,"includesActivityData":false,'
-            '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}',
-      );
-      put(
-        _athlete,
-        '2026-11-25',
-        '{"includesWellnessData":true,"includesActivityData":false,'
-            '"moderateIntensityMinutes":30,"vigorousIntensityMinutes":20}',
-      );
-      put(
-        _athlete,
-        '2026-11-26',
-        '{"includesWellnessData":true,"includesActivityData":true,'
-            '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}',
-      );
-      put(
-        'other',
-        '2026-11-27',
-        '{"includesWellnessData":true,"includesActivityData":false,'
-            '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}',
-      );
+      put(_athlete, '2026-11-24',
+          '{"includesWellnessData":true,"includesActivityData":false,'
+          '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}');
+      put(_athlete, '2026-11-25',
+          '{"includesWellnessData":true,"includesActivityData":false,'
+          '"moderateIntensityMinutes":30,"vigorousIntensityMinutes":20}');
+      put(_athlete, '2026-11-26',
+          '{"includesWellnessData":true,"includesActivityData":true,'
+          '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}');
+      put('other', '2026-11-27',
+          '{"includesWellnessData":true,"includesActivityData":false,'
+          '"moderateIntensityMinutes":0,"vigorousIntensityMinutes":0}');
       final days = readDeviceObservedRestDays(
         db,
         athleteId: _athlete,
@@ -218,9 +204,7 @@ void main() {
     );
     expect(state.trainingLoad.measuredCoverageRatio28d, lessThan(0.5));
     expect(
-      state.trainingLoad.hrMissingDaysByModality28d[XcModality
-          .ercolinaDoublePoling
-          .label],
+      state.trainingLoad.hrMissingDaysByModality28d[XcModality.ercolinaDoublePoling.label],
       18,
     );
     final need = const TrainingNeedEngine()

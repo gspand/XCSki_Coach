@@ -111,26 +111,27 @@ class Evidence<T> {
   factory Evidence.fromJson(
     Map<String, dynamic> json,
     T Function(dynamic raw) valueParser,
-  ) => Evidence<T>(
-    id: (json['id'] ?? '').toString(),
-    value: valueParser(json['value']),
-    measuredAtUtcUs: (json['measuredAtUtcUs'] as num?)?.toInt() ?? 0,
-    source: (json['source'] ?? 'unknown').toString(),
-    sourceId: json['sourceId']?.toString(),
-    modality: XcModality.values.firstWhere(
-      (m) => m.key == json['modality'],
-      orElse: () => XcModality.unknown,
-    ),
-    method: (json['method'] ?? 'unspecified').toString(),
-    confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
-    freshness: FreshnessLevel.values.firstWhere(
-      (f) => f.key == json['freshness'],
-      orElse: () => FreshnessLevel.maturing,
-    ),
-    provenance: (json['provenance'] ?? 'unknown').toString(),
-    conditions: json['conditions']?.toString(),
-    unit: json['unit']?.toString(),
-  );
+  ) =>
+      Evidence<T>(
+        id: (json['id'] ?? '').toString(),
+        value: valueParser(json['value']),
+        measuredAtUtcUs: (json['measuredAtUtcUs'] as num?)?.toInt() ?? 0,
+        source: (json['source'] ?? 'unknown').toString(),
+        sourceId: json['sourceId']?.toString(),
+        modality: XcModality.values.firstWhere(
+          (m) => m.key == json['modality'],
+          orElse: () => XcModality.unknown,
+        ),
+        method: (json['method'] ?? 'unspecified').toString(),
+        confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
+        freshness: FreshnessLevel.values.firstWhere(
+          (f) => f.key == json['freshness'],
+          orElse: () => FreshnessLevel.maturing,
+        ),
+        provenance: (json['provenance'] ?? 'unknown').toString(),
+        conditions: json['conditions']?.toString(),
+        unit: json['unit']?.toString(),
+      );
 }
 
 /// Bewertet die Frische einer Messung relativ zum Berechnungsstichtag.

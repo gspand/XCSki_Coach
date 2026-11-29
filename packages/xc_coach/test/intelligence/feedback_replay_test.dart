@@ -16,7 +16,9 @@ import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_stat
 /// Isolierter Replay-Test: Test-Athlet, In-Memory-Datenbank, keine Schreibzugriffe
 /// auf die produktive Datenbank. Prüft, ob eine Trainingsrückmeldung (Check-in)
 /// über den echten Pfad Zustand → Bedarf → Entscheidung die nächste Empfehlung ändert.
-DailyCoachingDecision _decideWithCheckIn({required double? perceivedRecovery}) {
+DailyCoachingDecision _decideWithCheckIn({
+  required double? perceivedRecovery,
+}) {
   final nowUtc = DateTime.utc(2026, 11, 28, 8);
   final nowUs = nowUtc.microsecondsSinceEpoch;
 
@@ -85,17 +87,14 @@ DailyCoachingDecision _decideWithCheckIn({required double? perceivedRecovery}) {
 }
 
 void main() {
-  test(
-    'Replay: gute Rückmeldung und niedrige Erholung führen zu unterschiedlichen Entscheidungen',
-    () {
-      final good = _decideWithCheckIn(perceivedRecovery: 8.0);
-      final poor = _decideWithCheckIn(perceivedRecovery: 2.0);
+  test('Replay: gute Rückmeldung und niedrige Erholung führen zu unterschiedlichen Entscheidungen', () {
+    final good = _decideWithCheckIn(perceivedRecovery: 8.0);
+    final poor = _decideWithCheckIn(perceivedRecovery: 2.0);
 
-      expect(good.actionType, CoachingActionType.prescribedWorkout);
-      expect(good.prescribedWorkout?.family, WorkoutFamilyType.easyBase);
-      expect(poor.actionType, CoachingActionType.activeRecovery);
-      expect(poor.prescribedWorkout?.family, WorkoutFamilyType.activeRecovery);
-      expect(poor.coachingReason, contains('verminderte Erholung'));
-    },
-  );
+    expect(good.actionType, CoachingActionType.prescribedWorkout);
+    expect(good.prescribedWorkout?.family, WorkoutFamilyType.easyBase);
+    expect(poor.actionType, CoachingActionType.activeRecovery);
+    expect(poor.prescribedWorkout?.family, WorkoutFamilyType.activeRecovery);
+    expect(poor.coachingReason, contains('verminderte Erholung'));
+  });
 }

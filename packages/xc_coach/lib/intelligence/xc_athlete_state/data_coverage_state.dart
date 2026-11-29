@@ -116,35 +116,39 @@ class DataCoverageState {
     'measuredLoadDays28d': measuredLoadDays28d,
   };
 
-  factory DataCoverageState.fromJson(
-    Map<String, dynamic> json,
-  ) => DataCoverageState(
-    lastStravaSync: json['lastStravaSync'] != null
-        ? DateTime.parse(json['lastStravaSync'].toString())
-        : null,
-    lastGarminSync: json['lastGarminSync'] != null
-        ? DateTime.parse(json['lastGarminSync'].toString())
-        : null,
-    lastErcolinaSession: json['lastErcolinaSession'] != null
-        ? DateTime.parse(json['lastErcolinaSession'].toString())
-        : null,
-    externalActivityCoverage:
-        (json['externalActivityCoverage'] as num?)?.toDouble() ?? 1.0,
-    ercolinaCoverage: (json['ercolinaCoverage'] as num?)?.toDouble() ?? 1.0,
-    hrCoverage: (json['hrCoverage'] as num?)?.toDouble() ?? 1.0,
-    powerCoverage: (json['powerCoverage'] as num?)?.toDouble() ?? 1.0,
-    subjectiveCoverage: (json['subjectiveCoverage'] as num?)?.toDouble() ?? 0.5,
-    diagnosticsCoverage:
-        (json['diagnosticsCoverage'] as num?)?.toDouble() ?? 0.5,
-    unknownDays28d: (json['unknownDays28d'] as num?)?.toInt() ?? 0,
-    confirmedRestDays28d: (json['confirmedRestDays28d'] as num?)?.toInt() ?? 0,
-    observedTrainingDays28d:
-        (json['observedTrainingDays28d'] as num?)?.toInt() ?? 0,
-    deviceObservedRestDays28d:
-        (json['deviceObservedRestDays28d'] as num?)?.toInt() ?? 0,
-    imputedLoadDays28d: (json['imputedLoadDays28d'] as num?)?.toInt() ?? 0,
-    unmeasuredTrainingDays28d:
-        (json['unmeasuredTrainingDays28d'] as num?)?.toInt() ?? 0,
-    measuredLoadDays28d: (json['measuredLoadDays28d'] as num?)?.toInt() ?? 0,
-  );
+  factory DataCoverageState.fromJson(Map<String, dynamic> json) =>
+      DataCoverageState(
+        lastStravaSync: json['lastStravaSync'] != null
+            ? DateTime.parse(json['lastStravaSync'].toString())
+            : null,
+        lastGarminSync: json['lastGarminSync'] != null
+            ? DateTime.parse(json['lastGarminSync'].toString())
+            : null,
+        lastErcolinaSession: json['lastErcolinaSession'] != null
+            ? DateTime.parse(json['lastErcolinaSession'].toString())
+            : null,
+        externalActivityCoverage:
+            (json['externalActivityCoverage'] as num?)?.toDouble() ?? 1.0,
+        ercolinaCoverage:
+            (json['ercolinaCoverage'] as num?)?.toDouble() ?? 1.0,
+        hrCoverage: (json['hrCoverage'] as num?)?.toDouble() ?? 1.0,
+        powerCoverage: (json['powerCoverage'] as num?)?.toDouble() ?? 1.0,
+        subjectiveCoverage:
+            (json['subjectiveCoverage'] as num?)?.toDouble() ?? 0.5,
+        diagnosticsCoverage:
+            (json['diagnosticsCoverage'] as num?)?.toDouble() ?? 0.5,
+        unknownDays28d: (json['unknownDays28d'] as num?)?.toInt() ?? 0,
+        confirmedRestDays28d:
+            (json['confirmedRestDays28d'] as num?)?.toInt() ?? 0,
+        observedTrainingDays28d:
+            (json['observedTrainingDays28d'] as num?)?.toInt() ?? 0,
+        deviceObservedRestDays28d:
+            (json['deviceObservedRestDays28d'] as num?)?.toInt() ?? 0,
+        imputedLoadDays28d:
+            (json['imputedLoadDays28d'] as num?)?.toInt() ?? 0,
+        unmeasuredTrainingDays28d:
+            (json['unmeasuredTrainingDays28d'] as num?)?.toInt() ?? 0,
+        measuredLoadDays28d:
+            (json['measuredLoadDays28d'] as num?)?.toInt() ?? 0,
+      );
 }

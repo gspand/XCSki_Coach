@@ -49,21 +49,18 @@ void main() {
     expect(vo2.reason, contains('kein Labortest'));
   });
 
-  test(
-    'Belastungsverhältnis wird bei geringer Datenabdeckung nicht bewertet',
-    () {
-      final state = builder.buildState(athleteId: athleteId, asOf: asOf);
-      expect(
-        AthleteCapacityState.minCoverageForLoad,
-        greaterThan(0.5),
-        reason: 'Schwelle muss eine echte Mindestabdeckung sein',
-      );
-      final capacity = AthleteCapacityState.from(state);
-      final ratio = capacity['acuteChronicRatio']!;
-      expect(ratio.value, isNull);
-      expect(ratio.kind, CapacityKind.unknown);
-    },
-  );
+  test('Belastungsverhältnis wird bei geringer Datenabdeckung nicht bewertet', () {
+    final state = builder.buildState(athleteId: athleteId, asOf: asOf);
+    expect(
+      AthleteCapacityState.minCoverageForLoad,
+      greaterThan(0.5),
+      reason: 'Schwelle muss eine echte Mindestabdeckung sein',
+    );
+    final capacity = AthleteCapacityState.from(state);
+    final ratio = capacity['acuteChronicRatio']!;
+    expect(ratio.value, isNull);
+    expect(ratio.kind, CapacityKind.unknown);
+  });
 
   // Generisches Testziel, keine persönlichen Werte.
   const skatingGoal = GoalContext(
@@ -86,31 +83,28 @@ void main() {
     expect(gap.first.isDataGap, isTrue);
   });
 
-  test(
-    'Ercolina-Ermüdung ohne Kalibrierung ist Schätzung, kein Limiter mit hoher Sicherheit',
-    () {
-      final state = XCAthleteState(
-        athleteId: athleteId,
-        asOf: asOf,
-        doublePoling: const DoublePolingState(
-          workPhaseAveragePowerWatt: 180,
-          powerDegradationPercent: 12,
-          calibrationConfidence: 0.4,
-        ),
-      );
-      final capacity = AthleteCapacityState.from(state);
-      final fatigue = capacity['ercolinaFatigue']!;
-      expect(fatigue.kind, CapacityKind.estimated);
-      expect(fatigue.value, 12);
+  test('Ercolina-Ermüdung ohne Kalibrierung ist Schätzung, kein Limiter mit hoher Sicherheit', () {
+    final state = XCAthleteState(
+      athleteId: athleteId,
+      asOf: asOf,
+      doublePoling: const DoublePolingState(
+        workPhaseAveragePowerWatt: 180,
+        powerDegradationPercent: 12,
+        calibrationConfidence: 0.4,
+      ),
+    );
+    final capacity = AthleteCapacityState.from(state);
+    final fatigue = capacity['ercolinaFatigue']!;
+    expect(fatigue.kind, CapacityKind.estimated);
+    expect(fatigue.value, 12);
 
-      final limiter = capacity
-          .limiters()
-          .where((l) => l.key == 'upperBodyEndurance')
-          .toList();
-      expect(limiter, hasLength(1));
-      expect(limiter.first.confidence, LimiterConfidence.low);
-    },
-  );
+    final limiter = capacity
+        .limiters()
+        .where((l) => l.key == 'upperBodyEndurance')
+        .toList();
+    expect(limiter, hasLength(1));
+    expect(limiter.first.confidence, LimiterConfidence.low);
+  });
 
   test('Kalibrierte Ercolina-Ermüdung wird als abgeleitet geführt', () {
     final state = XCAthleteState(
@@ -157,18 +151,16 @@ void main() {
   });
 
   group('Technik und Langzeitausdauer', () {
-    TechniqueAssessment rate(
-      TechniqueSkill skill,
-      int rating,
-      TechniqueSource source,
-    ) => TechniqueAssessment(
-      id: '${skill.key}-${source.key}',
-      athleteId: athleteId,
-      skill: skill,
-      rating: rating,
-      source: source,
-      assessedAt: DateTime.utc(2026, 8, 1),
-    );
+    TechniqueAssessment rate(TechniqueSkill skill, int rating,
+            TechniqueSource source) =>
+        TechniqueAssessment(
+          id: '${skill.key}-${source.key}',
+          athleteId: athleteId,
+          skill: skill,
+          rating: rating,
+          source: source,
+          assessedAt: DateTime.utc(2026, 8, 1),
+        );
 
     test('ohne Bewertung ist Technik eine Datenlücke, kein Befund', () {
       final state = builder.buildState(
@@ -257,9 +249,7 @@ void main() {
       );
       final capacity = AthleteCapacityState.from(state);
       expect(capacity['longEndurance']!.value, 60);
-      final l = capacity.limiters().singleWhere(
-        (l) => l.key == 'longEndurance',
-      );
+      final l = capacity.limiters().singleWhere((l) => l.key == 'longEndurance');
       expect(l.reason, contains('33 %'));
     });
   });

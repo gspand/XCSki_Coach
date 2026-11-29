@@ -77,9 +77,7 @@ class LoadCalculator {
     bool allowGenericHeartRateReference = true,
   }) {
     if (!session.eligibleForCoach) {
-      throw UnsupportedError(
-        'Die Datenquelle ist für den XC Ski Coach gesperrt.',
-      );
+      throw UnsupportedError('Die Datenquelle ist für den XC Ski Coach gesperrt.');
     }
     final external = _calculateExternalLoad(session);
     final internal = _calculateInternalLoad(
@@ -123,9 +121,7 @@ class LoadCalculator {
     List<TrainingStimulus>? plannedStimuli,
   }) {
     if (!session.eligibleForCoach) {
-      throw UnsupportedError(
-        'Die Datenquelle ist für den XC Ski Coach gesperrt.',
-      );
+      throw UnsupportedError('Die Datenquelle ist für den XC Ski Coach gesperrt.');
     }
     final stimuli = <TrainingStimulus>[];
     final durationMin = session.movingTimeSeconds / 60.0;

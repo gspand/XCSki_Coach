@@ -65,7 +65,9 @@ class TodayPresentationModel {
     final isRest = decision.actionType == CoachingActionType.restDay;
     final isRec = decision.actionType == CoachingActionType.activeRecovery;
 
-    final actionTitle = isRest ? 'Ruhetag' : (workout?.title ?? 'Training');
+    final actionTitle = isRest
+        ? 'Ruhetag'
+        : (workout?.title ?? 'Training');
 
     final actionSubtitle = isRest
         ? 'Regeneration und Anpassung'
@@ -80,43 +82,34 @@ class TodayPresentationModel {
       recovery: isRest || isRec,
     );
 
-    final structure =
-        workout?.structureDescription ??
-        (isRest
-            ? 'Keine Trainingsbelastung vorgesehen.'
-            : 'Gleichmäßiges Tempo');
+    final structure = workout?.structureDescription ??
+        (isRest ? 'Keine Trainingsbelastung vorgesehen.' : 'Gleichmäßiges Tempo');
 
     final isErcolina = modality == XcModality.ercolinaDoublePoling;
 
     // Warum heute? Aufbereitet in max 3–4 Gründe mit Verweisen
     final reasons = <DecisionWhyReason>[];
-    reasons.add(
-      DecisionWhyReason(
-        text: decision.coachingReason,
-        targetSectionAnchor: 'load_and_recovery',
-      ),
-    );
+    reasons.add(DecisionWhyReason(
+      text: decision.coachingReason,
+      targetSectionAnchor: 'load_and_recovery',
+    ));
 
     if (decision.primaryNeed != null) {
       final needDesc = decision.primaryNeed!.reasons.isNotEmpty
           ? decision.primaryNeed!.reasons.first
           : decision.primaryNeed!.type.label;
-      reasons.add(
-        DecisionWhyReason(
-          text: 'Bedarf: $needDesc',
-          targetSectionAnchor: 'performance',
-        ),
-      );
+      reasons.add(DecisionWhyReason(
+        text: 'Bedarf: $needDesc',
+        targetSectionAnchor: 'performance',
+      ));
     }
 
     if (decision.safetyConstraintsApplied.isNotEmpty) {
       final sc = decision.safetyConstraintsApplied.first;
-      reasons.add(
-        DecisionWhyReason(
-          text: 'Schutzregel: ${sc.reason}',
-          targetSectionAnchor: 'load_and_recovery',
-        ),
-      );
+      reasons.add(DecisionWhyReason(
+        text: 'Schutzregel: ${sc.reason}',
+        targetSectionAnchor: 'load_and_recovery',
+      ));
     }
 
     final safety = [

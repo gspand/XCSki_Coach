@@ -1,6 +1,7 @@
 import 'package:xc_coach/intelligence/xc_athlete_state/elite_analysis_state.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xc_coach/app/coach_plan_service.dart' show blueprintById;
+import 'package:xc_coach/app/coach_plan_service.dart'
+    show blueprintById;
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
@@ -107,35 +108,15 @@ void main() {
     );
 
     test('Kritische Einschränkung schützt auch bei guter Tagesform', () {
-      final state = builder.buildState(
-        athleteId: athleteId,
-        asOf: asOf,
-        goal: goal50k,
-        subjectiveReadiness: SubjectiveReadinessState(
-          perceivedRecovery: 10,
-          recordedAt: asOf,
-        ),
-      );
-      final needs = TrainingNeedResult(
-        athleteId: athleteId,
-        asOf: asOf,
-        safetyConstraints: const [
-          SafetyConstraint(
-            id: 'clinical_hold',
-            severity: SafetyConstraintSeverity.critical,
-            reason: 'Trainingspause gemeldet',
-            evidence: 'Athletenmeldung',
-          ),
-        ],
-      );
-      final decision = decisionEngine.decide(
-        state: state,
-        needResult: needs,
-        availability: standardAvailability,
-      );
-      expect(decision.actionType, CoachingActionType.restDay);
-      expect(decision.prescribedWorkout, isNull);
-      expect(decision.safetyConstraintsApplied.single.id, 'clinical_hold');
+      final state = builder.buildState(athleteId: athleteId, asOf: asOf, goal: goal50k,
+        subjectiveReadiness: SubjectiveReadinessState(perceivedRecovery: 10, recordedAt: asOf));
+      final needs = TrainingNeedResult(athleteId: athleteId, asOf: asOf,
+        safetyConstraints: const [SafetyConstraint(id:'clinical_hold', severity:SafetyConstraintSeverity.critical,
+          reason:'Trainingspause gemeldet',evidence:'Athletenmeldung')]);
+      final decision = decisionEngine.decide(state:state,needResult:needs,availability:standardAvailability);
+      expect(decision.actionType,CoachingActionType.restDay);
+      expect(decision.prescribedWorkout,isNull);
+      expect(decision.safetyConstraintsApplied.single.id,'clinical_hold');
     });
 
     test(

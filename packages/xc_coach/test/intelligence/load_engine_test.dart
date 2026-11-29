@@ -194,125 +194,109 @@ void main() {
       expect(load.perceived.srpeLoad, 480.0); // 8 * 60
     });
 
-    test(
-      '6. Fehlende sportartspezifische Schwelle erzeugt keine scheinpräzise Schwellenlast',
-      () {
-        const physiology = AthletePhysiology(
-          maxHeartRateBpm: 192.0,
-          restingHeartRateBpm: 48.0,
-          sportSpecificLthrBpm: {
-            // Keine Schwelle für skiSkating eingetragen!
-          },
-        );
+    test('6. Fehlende sportartspezifische Schwelle erzeugt keine scheinpräzise Schwellenlast', () {
+      const physiology = AthletePhysiology(
+        maxHeartRateBpm: 192.0,
+        restingHeartRateBpm: 48.0,
+        sportSpecificLthrBpm: {
+          // Keine Schwelle für skiSkating eingetragen!
+        },
+      );
 
-        expect(physiology.hasSpecificLthr(XcModality.skiSkating), isFalse);
-        expect(
-          physiology.hasSpecificThresholdPower(XcModality.skiSkating),
-          isFalse,
-        );
-      },
-    );
+      expect(physiology.hasSpecificLthr(XcModality.skiSkating), isFalse);
+      expect(physiology.hasSpecificThresholdPower(XcModality.skiSkating), isFalse);
+    });
 
-    test(
-      '7. Historische/fremdsportliche Schwelle wird nicht als aktuelle XC-Schwelle benutzt',
-      () {
-        const physiology = AthletePhysiology(
-          maxHeartRateBpm: 192.0,
-          restingHeartRateBpm: 48.0,
-          sportSpecificLthrBpm: {
-            XcModality.cycling: 168.0, // Historische Rad-Schwelle
-            XcModality.running: 174.0, // Historische Lauf-Schwelle
-          },
-          sportSpecificThresholdPowerWatt: {XcModality.cycling: 280.0},
-        );
+    test('7. Historische/fremdsportliche Schwelle wird nicht als aktuelle XC-Schwelle benutzt', () {
+      const physiology = AthletePhysiology(
+        maxHeartRateBpm: 192.0,
+        restingHeartRateBpm: 48.0,
+        sportSpecificLthrBpm: {
+          XcModality.cycling: 168.0, // Historische Rad-Schwelle
+          XcModality.running: 174.0, // Historische Lauf-Schwelle
+        },
+        sportSpecificThresholdPowerWatt: {
+          XcModality.cycling: 280.0,
+        },
+      );
 
-        // Rad-Schwelle darf NIEMALS auf Skating übertragen werden
-        expect(physiology.hasSpecificLthr(XcModality.skiSkating), isFalse);
-        expect(
-          physiology.hasSpecificThresholdPower(XcModality.skiSkating),
-          isFalse,
-        );
-        expect(
-          physiology.hasSpecificThresholdPower(XcModality.ercolinaDoublePoling),
-          isFalse,
-        );
-      },
-    );
+      // Rad-Schwelle darf NIEMALS auf Skating übertragen werden
+      expect(physiology.hasSpecificLthr(XcModality.skiSkating), isFalse);
+      expect(physiology.hasSpecificThresholdPower(XcModality.skiSkating), isFalse);
+      expect(physiology.hasSpecificThresholdPower(XcModality.ercolinaDoublePoling), isFalse);
+    });
 
-    test(
-      '8. Lange lockere Einheit != kurze VO2-Einheit trotz ähnlicher Load-Grössen',
-      () {
-        // Einheit A: 3h lockeres Skating
-        final sessionLong = NormalizedSession(
-          id: 'session_long_skating',
-          athleteId: athleteId,
-          source: NormalizedSessionSource.garmin,
-          sourceId: 'long_1',
-          startedAtUtcUs: 1772532000000000,
-          durationSeconds: 10800, // 180 min (3h)
-          movingTimeSeconds: 10800,
-          modality: XcModality.skiSkating,
-          technique: XcTechnique.skatingG3,
-          isIndoor: false,
-          title: '3h Langlauf Grundlagenausdauer',
-          distanceMetres: 48000.0,
-          internalMetrics: const SessionInternalMetrics(
-            averageHeartRateBpm: 135.0, // ~71% HRmax
-            rpe: 4.0,
-          ),
-        );
+    test('8. Lange lockere Einheit != kurze VO2-Einheit trotz ähnlicher Load-Grössen', () {
+      // Einheit A: 3h lockeres Skating
+      final sessionLong = NormalizedSession(
+        id: 'session_long_skating',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 'long_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 10800, // 180 min (3h)
+        movingTimeSeconds: 10800,
+        modality: XcModality.skiSkating,
+        technique: XcTechnique.skatingG3,
+        isIndoor: false,
+        title: '3h Langlauf Grundlagenausdauer',
+        distanceMetres: 48000.0,
+        internalMetrics: const SessionInternalMetrics(
+          averageHeartRateBpm: 135.0, // ~71% HRmax
+          rpe: 4.0,
+        ),
+      );
 
-        // Einheit B: 45 min Ercolina VO2 HIT
-        final sessionVo2 = NormalizedSession(
-          id: 'session_ercolina_vo2',
-          athleteId: athleteId,
-          source: NormalizedSessionSource.ercolina,
-          sourceId: 'ercolina_vo2',
-          startedAtUtcUs: 1772618400000000,
-          durationSeconds: 2700, // 45 min
-          movingTimeSeconds: 2700,
-          modality: XcModality.ercolinaDoublePoling,
-          technique: XcTechnique.doublePoling,
-          isIndoor: true,
-          title: 'Ercolina 4x4 HIT',
-          externalMetrics: const SessionExternalMetrics(
-            averagePowerWatt: 225.0,
-            workJoule: 607500.0,
-          ),
-          internalMetrics: const SessionInternalMetrics(
-            averageHeartRateBpm: 172.0, // ~90% HRmax
-            rpe: 9.0,
-          ),
-        );
+      // Einheit B: 45 min Ercolina VO2 HIT
+      final sessionVo2 = NormalizedSession(
+        id: 'session_ercolina_vo2',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.ercolina,
+        sourceId: 'ercolina_vo2',
+        startedAtUtcUs: 1772618400000000,
+        durationSeconds: 2700, // 45 min
+        movingTimeSeconds: 2700,
+        modality: XcModality.ercolinaDoublePoling,
+        technique: XcTechnique.doublePoling,
+        isIndoor: true,
+        title: 'Ercolina 4x4 HIT',
+        externalMetrics: const SessionExternalMetrics(
+          averagePowerWatt: 225.0,
+          workJoule: 607500.0,
+        ),
+        internalMetrics: const SessionInternalMetrics(
+          averageHeartRateBpm: 172.0, // ~90% HRmax
+          rpe: 9.0,
+        ),
+      );
 
-        final stimuliLong = calculator.calculateStimuli(sessionLong);
-        const vo2Physiology = AthletePhysiology(
-          maxHeartRateBpm: 190.0,
-          restingHeartRateBpm: 50.0,
-          sportSpecificThresholdPowerWatt: {
-            XcModality.ercolinaDoublePoling: 200.0,
-          },
-        );
-        final stimuliVo2 = calculator.calculateStimuli(
-          sessionVo2,
-          physiology: vo2Physiology,
-          plannedStimulusType: StimulusType.vo2max,
-        );
+      final stimuliLong = calculator.calculateStimuli(sessionLong);
+      const vo2Physiology = AthletePhysiology(
+        maxHeartRateBpm: 190.0,
+        restingHeartRateBpm: 50.0,
+        sportSpecificThresholdPowerWatt: {
+          XcModality.ercolinaDoublePoling: 200.0,
+        },
+      );
+      final stimuliVo2 = calculator.calculateStimuli(
+        sessionVo2,
+        physiology: vo2Physiology,
+        plannedStimulusType: StimulusType.vo2max,
+      );
 
-        // Einheit A stimuli
-        expect(stimuliLong.hasStimulus(StimulusType.aerobicBase), isTrue);
-        expect(stimuliLong.hasStimulus(StimulusType.longEndurance), isTrue);
-        expect(stimuliLong.hasStimulus(StimulusType.fatigueResistance), isTrue);
-        expect(stimuliLong.hasStimulus(StimulusType.vo2max), isFalse);
+      // Einheit A stimuli
+      expect(stimuliLong.hasStimulus(StimulusType.aerobicBase), isTrue);
+      expect(stimuliLong.hasStimulus(StimulusType.longEndurance), isTrue);
+      expect(stimuliLong.hasStimulus(StimulusType.fatigueResistance), isTrue);
+      expect(stimuliLong.hasStimulus(StimulusType.vo2max), isFalse);
 
-        // Einheit B stimuli
-        expect(stimuliVo2.hasStimulus(StimulusType.vo2max), isTrue);
-        expect(stimuliVo2.hasStimulus(StimulusType.doublePolingPower), isTrue);
-        expect(stimuliVo2.hasStimulus(StimulusType.muscularEndurance), isTrue);
-        expect(stimuliVo2.hasStimulus(StimulusType.longEndurance), isFalse);
-        expect(stimuliVo2.hasStimulus(StimulusType.fatigueResistance), isFalse);
-      },
-    );
+      // Einheit B stimuli
+      expect(stimuliVo2.hasStimulus(StimulusType.vo2max), isTrue);
+      expect(stimuliVo2.hasStimulus(StimulusType.doublePolingPower), isTrue);
+      expect(stimuliVo2.hasStimulus(StimulusType.muscularEndurance), isTrue);
+      expect(stimuliVo2.hasStimulus(StimulusType.longEndurance), isFalse);
+      expect(stimuliVo2.hasStimulus(StimulusType.fatigueResistance), isFalse);
+    });
 
     test('9. EWMA mit bekannten synthetischen Werten mathematisch exakt', () {
       const tracker = EwmaLoadTracker(
@@ -351,30 +335,27 @@ void main() {
       expect(trajectory[1].acuteLoad, closeTo(day2ExpectedAcute, 0.0001));
     });
 
-    test(
-      '10. Fehlender Trainingstag = korrektes Decay, nicht fehlende Daten',
-      () {
-        const tracker = EwmaLoadTracker();
-        final alphaA = tracker.config.alphaAcute;
+    test('10. Fehlender Trainingstag = korrektes Decay, nicht fehlende Daten', () {
+      const tracker = EwmaLoadTracker();
+      final alphaA = tracker.config.alphaAcute;
 
-        final startDate = DateTime.utc(2026, 10, 1);
-        // Tag 1: 100, Tag 2: Ruhetag (0.0), Tag 3: Ruhetag (0.0)
-        final trajectory = tracker.computeTrajectory(
-          startDate: startDate,
-          dailyLoads: [100.0, 0.0, 0.0],
-        );
+      final startDate = DateTime.utc(2026, 10, 1);
+      // Tag 1: 100, Tag 2: Ruhetag (0.0), Tag 3: Ruhetag (0.0)
+      final trajectory = tracker.computeTrajectory(
+        startDate: startDate,
+        dailyLoads: [100.0, 0.0, 0.0],
+      );
 
-        final day1Acute = trajectory[0].acuteLoad;
-        final day2Acute = trajectory[1].acuteLoad;
-        final day3Acute = trajectory[2].acuteLoad;
+      final day1Acute = trajectory[0].acuteLoad;
+      final day2Acute = trajectory[1].acuteLoad;
+      final day3Acute = trajectory[2].acuteLoad;
 
-        // Am Ruhetag klingt die akute Last exakt mit (1 - alpha) ab:
-        expect(day2Acute, closeTo(day1Acute * (1.0 - alphaA), 0.0001));
-        expect(day3Acute, closeTo(day2Acute * (1.0 - alphaA), 0.0001));
-        expect(trajectory[1].date, DateTime.utc(2026, 10, 2));
-        expect(trajectory[2].date, DateTime.utc(2026, 10, 3));
-      },
-    );
+      // Am Ruhetag klingt die akute Last exakt mit (1 - alpha) ab:
+      expect(day2Acute, closeTo(day1Acute * (1.0 - alphaA), 0.0001));
+      expect(day3Acute, closeTo(day2Acute * (1.0 - alphaA), 0.0001));
+      expect(trajectory[1].date, DateTime.utc(2026, 10, 2));
+      expect(trajectory[2].date, DateTime.utc(2026, 10, 3));
+    });
 
     test('11. Fehlende Sessiondaten erzeugen keine erfundenen Werte', () {
       final bareSession = NormalizedSession(
@@ -412,7 +393,10 @@ void main() {
         modality: XcModality.skiSkating,
         isIndoor: false,
         title: 'Saubere Messung',
-        dataQuality: const SessionDataQuality(confidence: 0.90, warnings: []),
+        dataQuality: const SessionDataQuality(
+          confidence: 0.90,
+          warnings: [],
+        ),
       );
 
       final badSession = NormalizedSession(
@@ -452,9 +436,7 @@ void main() {
         isIndoor: true,
         title: 'Ercolina 180W',
         externalMetrics: const SessionExternalMetrics(averagePowerWatt: 180.0),
-        internalMetrics: const SessionInternalMetrics(
-          averageHeartRateBpm: 140.0,
-        ),
+        internalMetrics: const SessionInternalMetrics(averageHeartRateBpm: 140.0),
       );
 
       final sessionHigherPower = NormalizedSession(
@@ -469,9 +451,7 @@ void main() {
         isIndoor: true,
         title: 'Ercolina 250W',
         externalMetrics: const SessionExternalMetrics(averagePowerWatt: 250.0),
-        internalMetrics: const SessionInternalMetrics(
-          averageHeartRateBpm: 140.0,
-        ),
+        internalMetrics: const SessionInternalMetrics(averageHeartRateBpm: 140.0),
       );
 
       final load1 = calculator.calculateLoad(sessionPower);
@@ -502,480 +482,394 @@ void main() {
       expect(state.loadBalance, lessThan(0));
     });
 
-    test(
-      '15. Mehrere Stimuli pro Session möglich mit transparenter Evidenz',
-      () {
-        final sessionMulti = NormalizedSession(
-          id: 'multi_stim_sess',
-          athleteId: athleteId,
-          source: NormalizedSessionSource.garmin,
-          sourceId: 'multi_1',
-          startedAtUtcUs: 1772532000000000,
-          durationSeconds: 10800, // 3h
-          movingTimeSeconds: 10800,
-          modality: XcModality.skiSkating,
-          technique: XcTechnique.skatingG3,
-          isIndoor: false,
-          title: 'Lange Skating-Runde Engadin',
-          distanceMetres: 45000.0,
-          internalMetrics: const SessionInternalMetrics(
-            averageHeartRateBpm: 138.0,
-            rpe: 5.0,
-          ),
-        );
+    test('15. Mehrere Stimuli pro Session möglich mit transparenter Evidenz', () {
+      final sessionMulti = NormalizedSession(
+        id: 'multi_stim_sess',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 'multi_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 10800, // 3h
+        movingTimeSeconds: 10800,
+        modality: XcModality.skiSkating,
+        technique: XcTechnique.skatingG3,
+        isIndoor: false,
+        title: 'Lange Skating-Runde Engadin',
+        distanceMetres: 45000.0,
+        internalMetrics: const SessionInternalMetrics(
+          averageHeartRateBpm: 138.0,
+          rpe: 5.0,
+        ),
+      );
 
-        final ledger = calculator.calculateStimuli(sessionMulti);
+      final ledger = calculator.calculateStimuli(sessionMulti);
 
-        expect(ledger.stimuli.length, greaterThanOrEqualTo(3));
-        expect(ledger.hasStimulus(StimulusType.aerobicBase), isTrue);
-        expect(ledger.hasStimulus(StimulusType.longEndurance), isTrue);
-        expect(ledger.hasStimulus(StimulusType.fatigueResistance), isTrue);
+      expect(ledger.stimuli.length, greaterThanOrEqualTo(3));
+      expect(ledger.hasStimulus(StimulusType.aerobicBase), isTrue);
+      expect(ledger.hasStimulus(StimulusType.longEndurance), isTrue);
+      expect(ledger.hasStimulus(StimulusType.fatigueResistance), isTrue);
 
-        for (final s in ledger.stimuli) {
-          expect(s.evidence, isNotEmpty);
-          expect(s.confidence, greaterThan(0.0));
-        }
-      },
-    );
+      for (final s in ledger.stimuli) {
+        expect(s.evidence, isNotEmpty);
+        expect(s.confidence, greaterThan(0.0));
+      }
+    });
 
-    test(
-      '16. Bestehende Planning- und Intelligence-Tests bleiben kompatibel',
-      () {
-        // Stellt sicher, dass die Modelle einwandfrei nach JSON und zurück konvertieren
-        final testLoad = SessionLoad(
-          sessionId: 'test_sess',
-          athleteId: athleteId,
-          modality: XcModality.skiSkating,
-          technique: XcTechnique.skatingG3,
-          startedAtUtcUs: 1772532000000000,
-          durationSeconds: 3600,
-          external: const ExternalLoad(
-            durationSeconds: 3600,
-            averagePowerWatt: 195.0,
-          ),
-          internal: const InternalLoad(
-            averageHeartRateBpm: 150.0,
-            trimpBanister: 75.4,
-          ),
-          perceived: const PerceivedLoad(rpe: 6.0, srpeLoad: 360.0),
-          confidence: 0.90,
-          provenance: 'strava',
-        );
+    test('16. Bestehende Planning- und Intelligence-Tests bleiben kompatibel', () {
+      // Stellt sicher, dass die Modelle einwandfrei nach JSON und zurück konvertieren
+      final testLoad = SessionLoad(
+        sessionId: 'test_sess',
+        athleteId: athleteId,
+        modality: XcModality.skiSkating,
+        technique: XcTechnique.skatingG3,
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 3600,
+        external: const ExternalLoad(durationSeconds: 3600, averagePowerWatt: 195.0),
+        internal: const InternalLoad(averageHeartRateBpm: 150.0, trimpBanister: 75.4),
+        perceived: const PerceivedLoad(rpe: 6.0, srpeLoad: 360.0),
+        confidence: 0.90,
+        provenance: 'strava',
+      );
 
-        final json = testLoad.toJson();
-        final restored = SessionLoad.fromJson(json);
+      final json = testLoad.toJson();
+      final restored = SessionLoad.fromJson(json);
 
-        expect(restored.sessionId, 'test_sess');
-        expect(restored.external.averagePowerWatt, 195.0);
-        expect(restored.internal.trimpBanister, 75.4);
-        expect(restored.perceived.srpeLoad, 360.0);
-      },
-    );
+      expect(restored.sessionId, 'test_sess');
+      expect(restored.external.averagePowerWatt, 195.0);
+      expect(restored.internal.trimpBanister, 75.4);
+      expect(restored.perceived.srpeLoad, 360.0);
+    });
   });
 
-  group(
-    'Wissenschaftliche Schärfung Schritt 2 – 11 sportwissenschaftliche Leitplanken',
-    () {
-      const calculator = LoadCalculator();
-      const athleteId = 'science_audit_athlete';
+  group('Wissenschaftliche Schärfung Schritt 2 – 11 sportwissenschaftliche Leitplanken', () {
+    const calculator = LoadCalculator();
+    const athleteId = 'science_audit_athlete';
 
-      test(
-        '1. Absolute 150 W ohne Referenzwert erzeugt KEINEN doublePolingPower Reiz',
-        () {
-          // 150 W oder 225 W ohne individuelle Schwelle ist ohne biologische Bedeutung
-          final session = NormalizedSession(
-            id: 'no_ref_dp',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.ercolina,
-            sourceId: 'dp_raw',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 1800, // 30 min
-            movingTimeSeconds: 1800,
-            modality: XcModality.ercolinaDoublePoling,
-            isIndoor: true,
-            title: 'Ercolina ohne Diagnostik',
-            externalMetrics: const SessionExternalMetrics(
-              sessionAveragePowerWatt: 165.0,
-            ),
-          );
-
-          // Keine Schwelle im Athletenprofil!
-          const physiology = AthletePhysiology(
-            sportSpecificThresholdPowerWatt: {},
-          );
-          final ledger = calculator.calculateStimuli(
-            session,
-            physiology: physiology,
-          );
-
-          // Darf KEINEN doublePolingPower Reiz behaupten!
-          expect(ledger.hasStimulus(StimulusType.doublePolingPower), isFalse);
-          // Aber Kraftausdauer über Dauer ist legitim
-          expect(ledger.hasStimulus(StimulusType.muscularEndurance), isTrue);
-        },
+    test('1. Absolute 150 W ohne Referenzwert erzeugt KEINEN doublePolingPower Reiz', () {
+      // 150 W oder 225 W ohne individuelle Schwelle ist ohne biologische Bedeutung
+      final session = NormalizedSession(
+        id: 'no_ref_dp',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.ercolina,
+        sourceId: 'dp_raw',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 1800, // 30 min
+        movingTimeSeconds: 1800,
+        modality: XcModality.ercolinaDoublePoling,
+        isIndoor: true,
+        title: 'Ercolina ohne Diagnostik',
+        externalMetrics: const SessionExternalMetrics(sessionAveragePowerWatt: 165.0),
       );
 
-      test(
-        '2. Relative Leistung (> 105% Threshold Power) weist doublePolingPower valide nach',
-        () {
-          final session = NormalizedSession(
-            id: 'relative_dp',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.ercolina,
-            sourceId: 'dp_rel',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 1800,
-            movingTimeSeconds: 1800,
-            modality: XcModality.ercolinaDoublePoling,
-            isIndoor: true,
-            title: 'Ercolina Schwellenüberschreitung',
-            externalMetrics: const SessionExternalMetrics(
-              sessionAveragePowerWatt: 220.0,
-            ),
-          );
+      // Keine Schwelle im Athletenprofil!
+      const physiology = AthletePhysiology(sportSpecificThresholdPowerWatt: {});
+      final ledger = calculator.calculateStimuli(session, physiology: physiology);
 
-          // Individuelle DP-Schwelle ist 200 W (220 W = 110%)
-          const physiology = AthletePhysiology(
-            sportSpecificThresholdPowerWatt: {
-              XcModality.ercolinaDoublePoling: 200.0,
-            },
-          );
-          final ledger = calculator.calculateStimuli(
-            session,
-            physiology: physiology,
-          );
+      // Darf KEINEN doublePolingPower Reiz behaupten!
+      expect(ledger.hasStimulus(StimulusType.doublePolingPower), isFalse);
+      // Aber Kraftausdauer über Dauer ist legitim
+      expect(ledger.hasStimulus(StimulusType.muscularEndurance), isTrue);
+    });
 
-          expect(ledger.hasStimulus(StimulusType.doublePolingPower), isTrue);
-          final stim = ledger
-              .stimuliOfType(StimulusType.doublePolingPower)
-              .first;
-          expect(stim.evidence, contains('110% der individuellen DP-Schwelle'));
-          expect(stim.confidence, 0.95);
-        },
+    test('2. Relative Leistung (> 105% Threshold Power) weist doublePolingPower valide nach', () {
+      final session = NormalizedSession(
+        id: 'relative_dp',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.ercolina,
+        sourceId: 'dp_rel',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 1800,
+        movingTimeSeconds: 1800,
+        modality: XcModality.ercolinaDoublePoling,
+        isIndoor: true,
+        title: 'Ercolina Schwellenüberschreitung',
+        externalMetrics: const SessionExternalMetrics(sessionAveragePowerWatt: 220.0),
       );
 
-      test(
-        '3. Planned Stimulus vs Observed Stimulus Abgleich mit Compliance',
-        () {
-          final session = NormalizedSession(
-            id: 'planned_vo2_session',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.ercolina,
-            sourceId: 'plan_1',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 2400,
-            movingTimeSeconds: 2400,
-            modality: XcModality.ercolinaDoublePoling,
-            isIndoor: true,
-            title: 'Ercolina 4x4 HIT',
-            internalMetrics: const SessionInternalMetrics(
-              averageHeartRateBpm: 170.0,
-              rpe: 9.0,
-              timeInHrZonesSeconds: {'z5': 480}, // 8 min in Z5
-            ),
-          );
-
-          final ledger = calculator.calculateStimuli(
-            session,
-            plannedStimulusType: StimulusType.vo2max,
-          );
-
-          expect(ledger.hasObservedStimulus(StimulusType.vo2max), isTrue);
-          expect(ledger.hasPlannedStimulus(StimulusType.vo2max), isTrue);
-
-          final vo2Stim = ledger.stimuliOfType(StimulusType.vo2max).first;
-          expect(vo2Stim.origin, StimulusOrigin.verified);
-          expect(vo2Stim.complianceRate, 1.0);
+      // Individuelle DP-Schwelle ist 200 W (220 W = 110%)
+      const physiology = AthletePhysiology(
+        sportSpecificThresholdPowerWatt: {
+          XcModality.ercolinaDoublePoling: 200.0,
         },
       );
+      final ledger = calculator.calculateStimuli(session, physiology: physiology);
 
-      test(
-        '4. Hohe Durchschnitts-HF allein löst KEINEN VO2max-Reiz aus (sondern Schwellenlast)',
-        () {
-          // Kontinuierliche Einheit mit HF 168 (88% HRmax), aber ohne Z5-Akkumulation oder Intervalle
-          final sessionContinuous = NormalizedSession(
-            id: 'continuous_tempo',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.garmin,
-            sourceId: 'tempo_1',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 3600, // 60 min
-            movingTimeSeconds: 3600,
-            modality: XcModality.skiSkating,
-            technique: XcTechnique.skatingG3,
-            isIndoor: false,
-            title: '60 min zügiges Skating',
-            internalMetrics: const SessionInternalMetrics(
-              averageHeartRateBpm: 168.0, // 88.4% HRmax
-              rpe: 6.5,
-              timeInHrZonesSeconds: {
-                'z3': 1200,
-                'z4': 2400,
-                'z5': 0, // Keine Z5-Zeit!
-              },
-            ),
-          );
+      expect(ledger.hasStimulus(StimulusType.doublePolingPower), isTrue);
+      final stim = ledger.stimuliOfType(StimulusType.doublePolingPower).first;
+      expect(stim.evidence, contains('110% der individuellen DP-Schwelle'));
+      expect(stim.confidence, 0.95);
+    });
 
-          const physiology = AthletePhysiology(maxHeartRateBpm: 190.0);
-          final ledger = calculator.calculateStimuli(
-            sessionContinuous,
-            physiology: physiology,
-          );
-
-          // Durchschnitts-HF allein darf KEIN VO2max behaupten!
-          expect(ledger.hasStimulus(StimulusType.vo2max), isFalse);
-          // Aber Schwellenbelastung/Tempo
-          expect(ledger.hasStimulus(StimulusType.threshold), isTrue);
-          final stim = ledger.stimuliOfType(StimulusType.threshold).first;
-          expect(stim.evidence, contains('ohne Z5-Intervallnachweis'));
-        },
+    test('3. Planned Stimulus vs Observed Stimulus Abgleich mit Compliance', () {
+      final session = NormalizedSession(
+        id: 'planned_vo2_session',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.ercolina,
+        sourceId: 'plan_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 2400,
+        movingTimeSeconds: 2400,
+        modality: XcModality.ercolinaDoublePoling,
+        isIndoor: true,
+        title: 'Ercolina 4x4 HIT',
+        internalMetrics: const SessionInternalMetrics(
+          averageHeartRateBpm: 170.0,
+          rpe: 9.0,
+          timeInHrZonesSeconds: {'z5': 480}, // 8 min in Z5
+        ),
       );
 
-      test(
-        '5. 180 min Skating ist Exposure (longEndurance), keine automatische DurabilityObservation',
-        () {
-          final sessionLong = NormalizedSession(
-            id: 'exposure_only',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.garmin,
-            sourceId: 'exp_1',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 10800, // 180 min
-            movingTimeSeconds: 10800,
-            modality: XcModality.skiSkating,
-            technique: XcTechnique.skatingG3,
-            isIndoor: false,
-            title: '3h Skating Grundlagenausdauer',
-            distanceMetres: 45000.0,
-          );
-
-          final ledger = calculator.calculateStimuli(sessionLong);
-
-          // StimulusType longEndurance = reine Exposition
-          expect(ledger.hasStimulus(StimulusType.longEndurance), isTrue);
-          final longStim = ledger
-              .stimuliOfType(StimulusType.longEndurance)
-              .first;
-          expect(longStim.evidence, contains('Expositionszeit'));
-
-          // Anpassungsziel fatigueResistance ist als Trainingsreiz vermerkt
-          expect(ledger.hasStimulus(StimulusType.fatigueResistance), isTrue);
-          final fatStim = ledger
-              .stimuliOfType(StimulusType.fatigueResistance)
-              .first;
-          expect(
-            fatStim.evidence,
-            contains('keine gemessene Durability-Degradation'),
-          );
-        },
+      final ledger = calculator.calculateStimuli(
+        session,
+        plannedStimulusType: StimulusType.vo2max,
       );
 
-      test(
-        '6. Externe Leistung differenziert: Intervallpower vs Session-Mittelwert, Total Work nie extrapoliert',
-        () {
-          const metrics = SessionExternalMetrics(
-            sessionAveragePowerWatt: 150.0,
-            intervalAveragePowerWatt: 260.0,
-            workPhaseAveragePowerWatt: 245.0,
-            peakPowerWatt: 420.0,
-            workJoule: 540000.0, // 150 W * 3600 s = 540 kJ aus Zügen
-          );
+      expect(ledger.hasObservedStimulus(StimulusType.vo2max), isTrue);
+      expect(ledger.hasPlannedStimulus(StimulusType.vo2max), isTrue);
 
-          final load = const ExternalLoad(
-            durationSeconds: 3600,
-            sessionAveragePowerWatt: 150.0,
-            intervalAveragePowerWatt: 260.0,
-            workPhaseAveragePowerWatt: 245.0,
-            peakPowerWatt: 420.0,
-            workJoule: 540000.0,
-          );
+      final vo2Stim = ledger.stimuliOfType(StimulusType.vo2max).first;
+      expect(vo2Stim.origin, StimulusOrigin.verified);
+      expect(vo2Stim.complianceRate, 1.0);
+    });
 
-          expect(load.sessionAveragePowerWatt, 150.0);
-          expect(load.averagePowerWatt, 150.0); // Alias
-          expect(load.intervalAveragePowerWatt, 260.0);
-          expect(load.workPhaseAveragePowerWatt, 245.0);
-          expect(load.workKiloJoule, 540.0);
-          // Niemals 260 W * 3600 = 936 kJ!
-          expect(load.workKiloJoule, isNot(936.0));
-        },
+    test('4. Hohe Durchschnitts-HF allein löst KEINEN VO2max-Reiz aus (sondern Schwellenlast)', () {
+      // Kontinuierliche Einheit mit HF 168 (88% HRmax), aber ohne Z5-Akkumulation oder Intervalle
+      final sessionContinuous = NormalizedSession(
+        id: 'continuous_tempo',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 'tempo_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 3600, // 60 min
+        movingTimeSeconds: 3600,
+        modality: XcModality.skiSkating,
+        technique: XcTechnique.skatingG3,
+        isIndoor: false,
+        title: '60 min zügiges Skating',
+        internalMetrics: const SessionInternalMetrics(
+          averageHeartRateBpm: 168.0, // 88.4% HRmax
+          rpe: 6.5,
+          timeInHrZonesSeconds: {
+            'z3': 1200,
+            'z4': 2400,
+            'z5': 0, // Keine Z5-Zeit!
+          },
+        ),
       );
 
-      test(
-        '7. Banister TRIMP ist Schätzung (estimatedInternalLoad) mit konfigurierbaren Parametern',
-        () {
-          final session = NormalizedSession(
-            id: 'trimp_param_test',
-            athleteId: athleteId,
-            source: NormalizedSessionSource.garmin,
-            sourceId: 't1',
-            startedAtUtcUs: 1772532000000000,
-            durationSeconds: 3600,
-            movingTimeSeconds: 3600,
-            modality: XcModality.skiSkating,
-            isIndoor: false,
-            title: 'TRIMP Parametrisierung',
-            internalMetrics: const SessionInternalMetrics(
-              averageHeartRateBpm: 155.0,
-            ),
-          );
+      const physiology = AthletePhysiology(maxHeartRateBpm: 190.0);
+      final ledger = calculator.calculateStimuli(sessionContinuous, physiology: physiology);
 
-          // Konfiguration A: Standard y = 1.92
-          const physA = AthletePhysiology(
-            maxHeartRateBpm: 190.0,
-            restingHeartRateBpm: 50.0,
-            banisterGenderFactorY: 1.92,
-          );
+      // Durchschnitts-HF allein darf KEIN VO2max behaupten!
+      expect(ledger.hasStimulus(StimulusType.vo2max), isFalse);
+      // Aber Schwellenbelastung/Tempo
+      expect(ledger.hasStimulus(StimulusType.threshold), isTrue);
+      final stim = ledger.stimuliOfType(StimulusType.threshold).first;
+      expect(stim.evidence, contains('ohne Z5-Intervallnachweis'));
+    });
 
-          // Konfiguration B: Modifiziertes y = 1.75
-          const physB = AthletePhysiology(
-            maxHeartRateBpm: 190.0,
-            restingHeartRateBpm: 50.0,
-            banisterGenderFactorY: 1.75,
-          );
-
-          final loadA = calculator.calculateLoad(session, physiology: physA);
-          final loadB = calculator.calculateLoad(session, physiology: physB);
-
-          expect(loadA.internal.trimpBanister, isNotNull);
-          expect(loadB.internal.trimpBanister, isNotNull);
-          // y=1.92 erzeugt bei gleicher HF höhere exponentielle Gewichtung als y=1.75
-          expect(
-            loadA.internal.trimpBanister!,
-            greaterThan(loadB.internal.trimpBanister!),
-          );
-          expect(
-            loadA.internal.provenance,
-            contains('heart_rate_estimated_proxy_banister_1991'),
-          );
-        },
+    test('5. 180 min Skating ist Exposure (longEndurance), keine automatische DurabilityObservation', () {
+      final sessionLong = NormalizedSession(
+        id: 'exposure_only',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 'exp_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 10800, // 180 min
+        movingTimeSeconds: 10800,
+        modality: XcModality.skiSkating,
+        technique: XcTechnique.skatingG3,
+        isIndoor: false,
+        title: '3h Skating Grundlagenausdauer',
+        distanceMetres: 45000.0,
       );
 
-      test('8. EWMA-Zeitreihen mit Methoden-Provenienz (EwmaSeries)', () {
-        const tracker = EwmaLoadTracker();
-        final inputs = [
-          EwmaDailyInput(date: DateTime.utc(2026, 10, 1), load: 80.0),
-          EwmaDailyInput(
-            date: DateTime.utc(2026, 10, 2),
-            load: 0.0,
-            classification: DayClassification.confirmedRestDay,
-          ),
-          EwmaDailyInput(date: DateTime.utc(2026, 10, 3), load: 120.0),
-        ];
+      final ledger = calculator.calculateStimuli(sessionLong);
 
-        final seriesTrimp = tracker.computeSeries(
-          seriesId: 'series_trimp_1',
-          athleteId: athleteId,
-          method: 'banister_trimp',
-          unit: 'trimp_points',
-          version: '1.0',
-          inputs: inputs,
-        );
+      // StimulusType longEndurance = reine Exposition
+      expect(ledger.hasStimulus(StimulusType.longEndurance), isTrue);
+      final longStim = ledger.stimuliOfType(StimulusType.longEndurance).first;
+      expect(longStim.evidence, contains('Expositionszeit'));
 
-        expect(seriesTrimp.method, 'banister_trimp');
-        expect(seriesTrimp.unit, 'trimp_points');
-        expect(seriesTrimp.parameters['timeConstantAcuteDays'], 7.0);
-        expect(seriesTrimp.parameters['timeConstantChronicDays'], 42.0);
-        expect(seriesTrimp.states.length, 3);
-      });
+      // Anpassungsziel fatigueResistance ist als Trainingsreiz vermerkt
+      expect(ledger.hasStimulus(StimulusType.fatigueResistance), isTrue);
+      final fatStim = ledger.stimuliOfType(StimulusType.fatigueResistance).first;
+      expect(fatStim.evidence, contains('keine gemessene Durability-Degradation'));
+    });
 
-      test(
-        '9. unknownDay darf EWMA-Kurve NICHT als 0-Belastung abklingen lassen',
-        () {
-          const tracker = EwmaLoadTracker();
-          final alphaA = tracker.config.alphaAcute;
-
-          final previousAcute = 50.0;
-          final previousChronic = 40.0;
-
-          // Fall A: Bestätigter Ruhetag
-          final restState = tracker.step(
-            date: DateTime.utc(2026, 10, 2),
-            dailyLoad: 0.0,
-            previousAcute: previousAcute,
-            previousChronic: previousChronic,
-            classification: DayClassification.confirmedRestDay,
-            previousConfidence: 1.0,
-          );
-
-          // Fall B: Unbekannter Tag (Datenlücke / fehlender Sync)
-          final unknownState = tracker.step(
-            date: DateTime.utc(2026, 10, 2),
-            dailyLoad: 0.0,
-            previousAcute: previousAcute,
-            previousChronic: previousChronic,
-            classification: DayClassification.unknownDay,
-            previousConfidence: 1.0,
-          );
-
-          // Am bestätigten Ruhetag MUSS die Last abklingen:
-          expect(
-            restState.acuteLoad,
-            closeTo(previousAcute * (1.0 - alphaA), 0.0001),
-          );
-          expect(restState.confidence, 1.0);
-
-          // Am unbekannten Tag darf die Last NICHT abklingen (keine Unterstellung von Regeneration!):
-          expect(unknownState.acuteLoad, previousAcute);
-          expect(unknownState.chronicLoad, previousChronic);
-          // Aber die Konfidenz der Kurve sinkt:
-          expect(unknownState.confidence, lessThan(1.0));
-          expect(unknownState.isUnknownDay, isTrue);
-        },
+    test('6. Externe Leistung differenziert: Intervallpower vs Session-Mittelwert, Total Work nie extrapoliert', () {
+      const metrics = SessionExternalMetrics(
+        sessionAveragePowerWatt: 150.0,
+        intervalAveragePowerWatt: 260.0,
+        workPhaseAveragePowerWatt: 245.0,
+        peakPowerWatt: 420.0,
+        workJoule: 540000.0, // 150 W * 3600 s = 540 kJ aus Zügen
       );
 
-      test('10. Sensor-Dropouts reduzieren Signal-Konfidenz dynamisch', () {
-        final sessionWithDropout = NormalizedSession(
-          id: 'dropout_sess',
-          athleteId: athleteId,
-          source: NormalizedSessionSource.garmin,
-          sourceId: 'drop_1',
-          startedAtUtcUs: 1772532000000000,
-          durationSeconds: 3600,
-          movingTimeSeconds: 3600,
-          modality: XcModality.skiSkating,
-          isIndoor: false,
-          title: 'Sensor Wackler',
-          internalMetrics: const SessionInternalMetrics(
-            averageHeartRateBpm: 145.0,
-          ),
-          dataQuality: const SessionDataQuality(
-            confidence: 0.90,
-            internalConfidence: 0.90,
-            warnings: ['Optischer HR-Sensor Dropout in min 15-22'],
-          ),
-        );
-
-        final load = calculator.calculateLoad(sessionWithDropout);
-
-        // Dynamische Abwertung der internen Konfidenz wegen Sensor-Warnung
-        expect(load.internal.confidence, lessThan(0.90));
-        expect(load.confidence, lessThan(0.90));
-      });
-
-      test(
-        '11. DurabilityObservation hält Messkonditionen und Entkopplung fest',
-        () {
-          const observation = DurabilityObservation(
-            sessionId: 'sess_durability_test',
-            modality: XcModality.skiSkating,
-            durationSeconds: 7200,
-            type: DurabilityObservationType.hrExternalDecoupling,
-            value: 6.8, // 6.8% PW:HR Drift in der 2. Hälfte
-            unit: 'percent_drift',
-            conditions: 'Konstante Leistung in der Ebene, Schnee kalt -4°C',
-            confidence: 0.88,
-            provenance: 'first_second_half_aerobic_decoupling',
-          );
-
-          expect(
-            observation.type,
-            DurabilityObservationType.hrExternalDecoupling,
-          );
-          expect(observation.value, 6.8);
-          expect(observation.unit, 'percent_drift');
-          expect(observation.confidence, 0.88);
-        },
+      final load = const ExternalLoad(
+        durationSeconds: 3600,
+        sessionAveragePowerWatt: 150.0,
+        intervalAveragePowerWatt: 260.0,
+        workPhaseAveragePowerWatt: 245.0,
+        peakPowerWatt: 420.0,
+        workJoule: 540000.0,
       );
-    },
-  );
+
+      expect(load.sessionAveragePowerWatt, 150.0);
+      expect(load.averagePowerWatt, 150.0); // Alias
+      expect(load.intervalAveragePowerWatt, 260.0);
+      expect(load.workPhaseAveragePowerWatt, 245.0);
+      expect(load.workKiloJoule, 540.0);
+      // Niemals 260 W * 3600 = 936 kJ!
+      expect(load.workKiloJoule, isNot(936.0));
+    });
+
+    test('7. Banister TRIMP ist Schätzung (estimatedInternalLoad) mit konfigurierbaren Parametern', () {
+      final session = NormalizedSession(
+        id: 'trimp_param_test',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 't1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 3600,
+        movingTimeSeconds: 3600,
+        modality: XcModality.skiSkating,
+        isIndoor: false,
+        title: 'TRIMP Parametrisierung',
+        internalMetrics: const SessionInternalMetrics(averageHeartRateBpm: 155.0),
+      );
+
+      // Konfiguration A: Standard y = 1.92
+      const physA = AthletePhysiology(
+        maxHeartRateBpm: 190.0,
+        restingHeartRateBpm: 50.0,
+        banisterGenderFactorY: 1.92,
+      );
+
+      // Konfiguration B: Modifiziertes y = 1.75
+      const physB = AthletePhysiology(
+        maxHeartRateBpm: 190.0,
+        restingHeartRateBpm: 50.0,
+        banisterGenderFactorY: 1.75,
+      );
+
+      final loadA = calculator.calculateLoad(session, physiology: physA);
+      final loadB = calculator.calculateLoad(session, physiology: physB);
+
+      expect(loadA.internal.trimpBanister, isNotNull);
+      expect(loadB.internal.trimpBanister, isNotNull);
+      // y=1.92 erzeugt bei gleicher HF höhere exponentielle Gewichtung als y=1.75
+      expect(loadA.internal.trimpBanister!, greaterThan(loadB.internal.trimpBanister!));
+      expect(loadA.internal.provenance, contains('heart_rate_estimated_proxy_banister_1991'));
+    });
+
+    test('8. EWMA-Zeitreihen mit Methoden-Provenienz (EwmaSeries)', () {
+      const tracker = EwmaLoadTracker();
+      final inputs = [
+        EwmaDailyInput(date: DateTime.utc(2026, 10, 1), load: 80.0),
+        EwmaDailyInput(date: DateTime.utc(2026, 10, 2), load: 0.0, classification: DayClassification.confirmedRestDay),
+        EwmaDailyInput(date: DateTime.utc(2026, 10, 3), load: 120.0),
+      ];
+
+      final seriesTrimp = tracker.computeSeries(
+        seriesId: 'series_trimp_1',
+        athleteId: athleteId,
+        method: 'banister_trimp',
+        unit: 'trimp_points',
+        version: '1.0',
+        inputs: inputs,
+      );
+
+      expect(seriesTrimp.method, 'banister_trimp');
+      expect(seriesTrimp.unit, 'trimp_points');
+      expect(seriesTrimp.parameters['timeConstantAcuteDays'], 7.0);
+      expect(seriesTrimp.parameters['timeConstantChronicDays'], 42.0);
+      expect(seriesTrimp.states.length, 3);
+    });
+
+    test('9. unknownDay darf EWMA-Kurve NICHT als 0-Belastung abklingen lassen', () {
+      const tracker = EwmaLoadTracker();
+      final alphaA = tracker.config.alphaAcute;
+
+      final previousAcute = 50.0;
+      final previousChronic = 40.0;
+
+      // Fall A: Bestätigter Ruhetag
+      final restState = tracker.step(
+        date: DateTime.utc(2026, 10, 2),
+        dailyLoad: 0.0,
+        previousAcute: previousAcute,
+        previousChronic: previousChronic,
+        classification: DayClassification.confirmedRestDay,
+        previousConfidence: 1.0,
+      );
+
+      // Fall B: Unbekannter Tag (Datenlücke / fehlender Sync)
+      final unknownState = tracker.step(
+        date: DateTime.utc(2026, 10, 2),
+        dailyLoad: 0.0,
+        previousAcute: previousAcute,
+        previousChronic: previousChronic,
+        classification: DayClassification.unknownDay,
+        previousConfidence: 1.0,
+      );
+
+      // Am bestätigten Ruhetag MUSS die Last abklingen:
+      expect(restState.acuteLoad, closeTo(previousAcute * (1.0 - alphaA), 0.0001));
+      expect(restState.confidence, 1.0);
+
+      // Am unbekannten Tag darf die Last NICHT abklingen (keine Unterstellung von Regeneration!):
+      expect(unknownState.acuteLoad, previousAcute);
+      expect(unknownState.chronicLoad, previousChronic);
+      // Aber die Konfidenz der Kurve sinkt:
+      expect(unknownState.confidence, lessThan(1.0));
+      expect(unknownState.isUnknownDay, isTrue);
+    });
+
+    test('10. Sensor-Dropouts reduzieren Signal-Konfidenz dynamisch', () {
+      final sessionWithDropout = NormalizedSession(
+        id: 'dropout_sess',
+        athleteId: athleteId,
+        source: NormalizedSessionSource.garmin,
+        sourceId: 'drop_1',
+        startedAtUtcUs: 1772532000000000,
+        durationSeconds: 3600,
+        movingTimeSeconds: 3600,
+        modality: XcModality.skiSkating,
+        isIndoor: false,
+        title: 'Sensor Wackler',
+        internalMetrics: const SessionInternalMetrics(averageHeartRateBpm: 145.0),
+        dataQuality: const SessionDataQuality(
+          confidence: 0.90,
+          internalConfidence: 0.90,
+          warnings: ['Optischer HR-Sensor Dropout in min 15-22'],
+        ),
+      );
+
+      final load = calculator.calculateLoad(sessionWithDropout);
+
+      // Dynamische Abwertung der internen Konfidenz wegen Sensor-Warnung
+      expect(load.internal.confidence, lessThan(0.90));
+      expect(load.confidence, lessThan(0.90));
+    });
+
+    test('11. DurabilityObservation hält Messkonditionen und Entkopplung fest', () {
+      const observation = DurabilityObservation(
+        sessionId: 'sess_durability_test',
+        modality: XcModality.skiSkating,
+        durationSeconds: 7200,
+        type: DurabilityObservationType.hrExternalDecoupling,
+        value: 6.8, // 6.8% PW:HR Drift in der 2. Hälfte
+        unit: 'percent_drift',
+        conditions: 'Konstante Leistung in der Ebene, Schnee kalt -4°C',
+        confidence: 0.88,
+        provenance: 'first_second_half_aerobic_decoupling',
+      );
+
+      expect(observation.type, DurabilityObservationType.hrExternalDecoupling);
+      expect(observation.value, 6.8);
+      expect(observation.unit, 'percent_drift');
+      expect(observation.confidence, 0.88);
+    });
+  });
 }

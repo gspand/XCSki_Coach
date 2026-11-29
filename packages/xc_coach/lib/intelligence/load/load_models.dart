@@ -121,18 +121,18 @@ class ExternalLoad {
     sessionAveragePowerWatt:
         (json['sessionAveragePowerWatt'] as num?)?.toDouble() ??
         (json['averagePowerWatt'] as num?)?.toDouble(),
-    intervalAveragePowerWatt: (json['intervalAveragePowerWatt'] as num?)
-        ?.toDouble(),
-    workPhaseAveragePowerWatt: (json['workPhaseAveragePowerWatt'] as num?)
-        ?.toDouble(),
+    intervalAveragePowerWatt:
+        (json['intervalAveragePowerWatt'] as num?)?.toDouble(),
+    workPhaseAveragePowerWatt:
+        (json['workPhaseAveragePowerWatt'] as num?)?.toDouble(),
     peakPowerWatt: (json['peakPowerWatt'] as num?)?.toDouble(),
     normalizedPowerWatt: (json['normalizedPowerWatt'] as num?)?.toDouble(),
     distanceMetres: (json['distanceMetres'] as num?)?.toDouble(),
     elevationGainMetres: (json['elevationGainMetres'] as num?)?.toDouble(),
     strokeCount: (json['strokeCount'] as num?)?.toInt(),
     strokeRatePerMinute: (json['strokeRatePerMinute'] as num?)?.toDouble(),
-    leftRightSymmetryPercent: (json['leftRightSymmetryPercent'] as num?)
-        ?.toDouble(),
+    leftRightSymmetryPercent:
+        (json['leftRightSymmetryPercent'] as num?)?.toDouble(),
     confidence: (json['confidence'] as num?)?.toDouble(),
     provenance: (json['provenance'] ?? 'unspecified').toString(),
   );
@@ -162,9 +162,9 @@ class InternalLoad {
     this.timeInHrZonesSeconds = const {},
     this.confidence,
     this.provenance = 'unspecified',
-  }) : trimpBanister = estimatedTrimpBanister ?? trimpBanister,
-       trimpEdwards = estimatedTrimpEdwards ?? trimpEdwards,
-       trimpLucia = estimatedTrimpLucia ?? trimpLucia;
+  })  : trimpBanister = estimatedTrimpBanister ?? trimpBanister,
+        trimpEdwards = estimatedTrimpEdwards ?? trimpEdwards,
+        trimpLucia = estimatedTrimpLucia ?? trimpLucia;
 
   /// Geschätzter Banister TRIMP (Banister 1991, exponentiell nach HR-Reserve gewichtet).
   /// Rechnerischer Proxy, keine direkte physiologische Messgröße!
@@ -183,8 +183,7 @@ class InternalLoad {
   final double? confidence;
   final String provenance;
 
-  bool get hasHeartRate =>
-      averageHeartRateBpm != null && averageHeartRateBpm! > 0;
+  bool get hasHeartRate => averageHeartRateBpm != null && averageHeartRateBpm! > 0;
   bool get hasTrimp => trimpBanister != null || trimpEdwards != null;
 
   Map<String, dynamic> toJson() => {
@@ -207,9 +206,9 @@ class InternalLoad {
     peakHeartRateBpm: (json['peakHeartRateBpm'] as num?)?.toInt(),
     timeInHrZonesSeconds:
         (json['timeInHrZonesSeconds'] as Map<String, dynamic>?)?.map(
-          (k, v) => MapEntry(k, (v as num).toInt()),
-        ) ??
-        const {},
+              (k, v) => MapEntry(k, (v as num).toInt()),
+            ) ??
+            const {},
     confidence: (json['confidence'] as num?)?.toDouble(),
     provenance: (json['provenance'] ?? 'unspecified').toString(),
   );
@@ -324,26 +323,11 @@ class SessionLoad {
 
 /// Typ einer beobachtbaren Evidenz für Ermüdungswiderstand / Durability.
 enum DurabilityObservationType {
-  hrExternalDecoupling(
-    'hr_external_decoupling',
-    'Physiologische Entkopplung (EF / PW:HR Drift)',
-  ),
-  powerPaceDegradation(
-    'power_pace_degradation',
-    'Leistungsabfall bei gleicher Geschwindigkeit/Pace',
-  ),
-  ercolinaPowerRetention(
-    'ercolina_power_retention',
-    'Ercolina Leistungserhalt vor/nach Vorbelastung',
-  ),
-  strokeDegradation(
-    'stroke_degradation',
-    'Veränderung der Zugmechanik / Frequenz',
-  ),
-  subjectiveFatigueDrift(
-    'subjective_fatigue_drift',
-    'Überproportionaler RPE-Anstieg',
-  );
+  hrExternalDecoupling('hr_external_decoupling', 'Physiologische Entkopplung (EF / PW:HR Drift)'),
+  powerPaceDegradation('power_pace_degradation', 'Leistungsabfall bei gleicher Geschwindigkeit/Pace'),
+  ercolinaPowerRetention('ercolina_power_retention', 'Ercolina Leistungserhalt vor/nach Vorbelastung'),
+  strokeDegradation('stroke_degradation', 'Veränderung der Zugmechanik / Frequenz'),
+  subjectiveFatigueDrift('subjective_fatigue_drift', 'Überproportionaler RPE-Anstieg');
 
   const DurabilityObservationType(this.key, this.label);
   final String key;

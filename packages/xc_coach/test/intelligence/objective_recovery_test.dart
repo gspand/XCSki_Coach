@@ -162,7 +162,10 @@ void main() {
         ),
       );
       expect(normal.actionType, without.actionType);
-      expect(normal.prescribedWorkout?.title, without.prescribedWorkout?.title);
+      expect(
+        normal.prescribedWorkout?.title,
+        without.prescribedWorkout?.title,
+      );
       expect(normal.backwardTrace['Erholung objektiv'], contains('Garmin'));
     });
   });

@@ -34,8 +34,10 @@ class DailyCycleSymptomSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          DailyCycleSymptomSheet(initialReport: initialReport, onSave: onSave),
+      builder: (_) => DailyCycleSymptomSheet(
+        initialReport: initialReport,
+        onSave: onSave,
+      ),
     );
   }
 
@@ -107,9 +109,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
                 const SizedBox(height: 6),
                 Text(
                   'Deine Symptome fließen direkt in die heutige Trainingsbereitschaft ein.',
-                  style: text.bodyMedium?.copyWith(
-                    color: GiuliaTokens.textSecondary,
-                  ),
+                  style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
                 ),
                 const SizedBox(height: 24),
 
@@ -175,9 +175,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
                     Text('Subjektives Energiegefühl', style: text.titleSmall),
                     Text(
                       '${_energyLevel.round()} / 10',
-                      style: text.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: text.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
@@ -193,10 +191,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
 
                 // 5. Weitere Beschwerden (Optionale Checks)
                 ExpansionTile(
-                  title: Text(
-                    'Weitere Symptome (optional)',
-                    style: text.bodyMedium,
-                  ),
+                  title: Text('Weitere Symptome (optional)', style: text.bodyMedium),
                   tilePadding: EdgeInsets.zero,
                   children: [
                     _SeveritySelector(
@@ -228,9 +223,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        GiuliaTokens.radiusButton,
-                      ),
+                      borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
                     ),
                   ),
                   child: const Text('Angaben speichern'),
@@ -275,9 +268,7 @@ class _SeveritySelector extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-        ),
+        Expanded(child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
         Wrap(
           spacing: 6,
           children: [

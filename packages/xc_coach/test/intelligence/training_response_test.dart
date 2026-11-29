@@ -18,7 +18,9 @@ void main() {
     int every = 7,
     bool hrv = true,
   }) {
-    final intense = {for (var i = 30; i < days; i += every) i};
+    final intense = {
+      for (var i = 30; i < days; i += every) i,
+    };
     return [
       for (var i = 0; i < days; i++)
         ResponseDay(
@@ -59,10 +61,7 @@ void main() {
 
     test('schnelle Erholung: keine Planwirkung', () {
       final p = TrainingResponseModel.analyse(history(drop1: 0.9));
-      expect(
-        p.of(ResponseCategory.intense, 2)!.verdict,
-        ResponseVerdict.tolerated,
-      );
+      expect(p.of(ResponseCategory.intense, 2)!.verdict, ResponseVerdict.tolerated);
       expect(p.intenseNeedsThirdEasyDay, isFalse);
       expect(p.intenseReason, isNull);
     });
@@ -80,10 +79,8 @@ void main() {
     test('ohne HRV wird nichts gelernt', () {
       final p = TrainingResponseModel.analyse(history(hrv: false));
       expect(p.nights, 0);
-      expect(
-        p.findings.every((f) => f.verdict == ResponseVerdict.insufficient),
-        isTrue,
-      );
+      expect(p.findings.every((f) => f.verdict == ResponseVerdict.insufficient),
+          isTrue);
     });
 
     test('unbekannte Tage sind keine Ruhetage und keine Vortage', () {
@@ -95,9 +92,7 @@ void main() {
       ];
       final p = TrainingResponseModel.analyse(days);
       expect(p.of(ResponseCategory.rest, 1)!.n, 0);
-      final all = TrainingResponseModel.analyse(
-        history(drop1: 0.8, drop2: 0.85),
-      );
+      final all = TrainingResponseModel.analyse(history(drop1: 0.8, drop2: 0.85));
       expect(
         p.of(ResponseCategory.intense, 1)!.n,
         lessThan(all.of(ResponseCategory.intense, 1)!.n),

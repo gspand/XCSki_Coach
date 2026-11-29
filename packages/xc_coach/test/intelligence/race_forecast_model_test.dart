@@ -31,10 +31,7 @@ void main() {
   group('Riegel-Übertragung', () {
     test('rechnet 25 km → 50 km mit Exponent 1,06 nach', () {
       final expected = (3600 * math.pow(2, 1.06)).round();
-      final s = computeRaceForecast(
-        today: CalendarDay(2026, 12, 2),
-        input: _input(),
-      );
+      final s = computeRaceForecast(today: CalendarDay(2026, 12, 2), input: _input());
       expect(s.centralSeconds, expected);
       expect(s.status, ForecastStatus.newBasis);
     });
@@ -52,24 +49,21 @@ void main() {
   });
 
   group('Abnahmefall 1: neue positive Trainingsdaten', () {
-    test(
-      'schnellere Bezugseinheit senkt die Zeit und wird als neu markiert',
-      () {
-        final day1 = CalendarDay(2026, 12, 2);
-        final before = computeRaceForecast(today: day1, input: _input());
+    test('schnellere Bezugseinheit senkt die Zeit und wird als neu markiert', () {
+      final day1 = CalendarDay(2026, 12, 2);
+      final before = computeRaceForecast(today: day1, input: _input());
 
-        final faster = _basis(seconds: 3500, day: CalendarDay(2026, 12, 10));
-        final after = computeRaceForecast(
-          today: CalendarDay(2026, 12, 11),
-          input: _input(basis: faster),
-          previous: before,
-        );
+      final faster = _basis(seconds: 3500, day: CalendarDay(2026, 12, 10));
+      final after = computeRaceForecast(
+        today: CalendarDay(2026, 12, 11),
+        input: _input(basis: faster),
+        previous: before,
+      );
 
-        expect(after.centralSeconds, lessThan(before.centralSeconds));
-        expect(after.status, ForecastStatus.newBasis);
-        expect(after.basis.day, CalendarDay(2026, 12, 10));
-      },
-    );
+      expect(after.centralSeconds, lessThan(before.centralSeconds));
+      expect(after.status, ForecastStatus.newBasis);
+      expect(after.basis.day, CalendarDay(2026, 12, 10));
+    });
   });
 
   group('Abnahmefall 2: deutliche Ermüdung', () {
@@ -146,10 +140,7 @@ void main() {
 
   group('Signatur', () {
     test('Änderung des VO₂-Faktors startet eine Neuberechnung', () {
-      final first = computeRaceForecast(
-        today: CalendarDay(2026, 12, 2),
-        input: _input(),
-      );
+      final first = computeRaceForecast(today: CalendarDay(2026, 12, 2), input: _input());
       final changed = computeRaceForecast(
         today: CalendarDay(2026, 12, 3),
         input: _input(form: 1.05),
@@ -160,10 +151,7 @@ void main() {
     });
 
     test('inputsJson enthält Modellversion und Bezugseinheit', () {
-      final s = computeRaceForecast(
-        today: CalendarDay(2026, 12, 2),
-        input: _input(),
-      );
+      final s = computeRaceForecast(today: CalendarDay(2026, 12, 2), input: _input());
       expect(s.inputsJson, contains(ForecastRules.modelVersion));
       expect(s.inputsJson, contains('garmin-activity-1'));
       expect(s.reasoning, isNotEmpty);

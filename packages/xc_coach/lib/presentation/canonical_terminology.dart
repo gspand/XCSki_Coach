@@ -10,16 +10,13 @@ library;
 abstract final class CanonicalTerminology {
   // --- Belastung & Erholung ---
   static const String acuteLoad = 'Kurzfristige Belastung';
-  static const String acuteLoadSub =
-      '7-Tage-Gewichtung (akute Ermüdungskomponente)';
+  static const String acuteLoadSub = '7-Tage-Gewichtung (akute Ermüdungskomponente)';
 
   static const String chronicLoad = 'Langfristige Belastung';
-  static const String chronicLoadSub =
-      '42-Tage-Gewichtung (aufgebaute Grundfitness)';
+  static const String chronicLoadSub = '42-Tage-Gewichtung (aufgebaute Grundfitness)';
 
   static const String loadBalance = 'Belastungsbalance';
-  static const String loadBalanceSub =
-      'Verhältnis aus langfristiger und kurzfristiger Belastung';
+  static const String loadBalanceSub = 'Verhältnis aus langfristiger und kurzfristiger Belastung';
 
   static const String subjectiveReadiness = 'Dein aktuelles Befinden';
   static const String dataCoverage = 'Datenlage';
@@ -52,6 +49,5 @@ abstract final class CanonicalTerminology {
   // --- Unbekannte Werte (strikte Ehrlichkeit) ---
   static const String unknownValue = '—';
   static const String unknownState = 'Noch nicht erfasst';
-  static const String unknownDiagnostic =
-      'Keine aktuelle Leistungsdiagnostik vorhanden';
+  static const String unknownDiagnostic = 'Keine aktuelle Leistungsdiagnostik vorhanden';
 }

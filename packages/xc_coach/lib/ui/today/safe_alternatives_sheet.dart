@@ -22,17 +22,12 @@ class SafeAlternativesSheet extends StatelessWidget {
   });
 
   final TodayViewModel viewModel;
-  final void Function(UserOverrideContext override, int? newAvailableMinutes)
-  onApplyOverride;
+  final void Function(UserOverrideContext override, int? newAvailableMinutes) onApplyOverride;
 
   static Future<void> show({
     required BuildContext context,
     required TodayViewModel viewModel,
-    required void Function(
-      UserOverrideContext override,
-      int? newAvailableMinutes,
-    )
-    onApplyOverride,
+    required void Function(UserOverrideContext override, int? newAvailableMinutes) onApplyOverride,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -84,9 +79,7 @@ class SafeAlternativesSheet extends StatelessWidget {
               const SizedBox(height: GiuliaTokens.spacingXs),
               Text(
                 'Wähle eine Option. GIULIA prüft die Sicherheit und berechnet die Empfehlung neu.',
-                style: text.bodyMedium?.copyWith(
-                  color: GiuliaTokens.textSecondary,
-                ),
+                style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
               ),
               const SizedBox(height: GiuliaTokens.spacingL),
 
@@ -110,9 +103,7 @@ class SafeAlternativesSheet extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).pop();
                     onApplyOverride(
-                      const UserOverrideContext(
-                        preferredModality: XcModality.ercolinaDoublePoling,
-                      ),
+                      const UserOverrideContext(preferredModality: XcModality.ercolinaDoublePoling),
                       null,
                     );
                   },
@@ -127,9 +118,7 @@ class SafeAlternativesSheet extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).pop();
                     onApplyOverride(
-                      const UserOverrideContext(
-                        preferredModality: XcModality.skiSkating,
-                      ),
+                      const UserOverrideContext(preferredModality: XcModality.skiSkating),
                       null,
                     );
                   },
@@ -144,9 +133,7 @@ class SafeAlternativesSheet extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).pop();
                     onApplyOverride(
-                      const UserOverrideContext(
-                        preferredModality: XcModality.cycling,
-                      ),
+                      const UserOverrideContext(preferredModality: XcModality.cycling),
                       null,
                     );
                   },
@@ -173,9 +160,7 @@ class SafeAlternativesSheet extends StatelessWidget {
                 onPressed: () => Navigator.of(context).pop(),
                 style: FilledButton.styleFrom(
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      GiuliaTokens.radiusButton,
-                    ),
+                    borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
                   ),
                 ),
                 child: const Text('Abbrechen'),
@@ -241,14 +226,15 @@ class _AlternativeTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.textSecondary,
-                      ),
+                      style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: GiuliaTokens.textMuted),
+              const Icon(
+                Icons.chevron_right,
+                color: GiuliaTokens.textMuted,
+              ),
             ],
           ),
         ),

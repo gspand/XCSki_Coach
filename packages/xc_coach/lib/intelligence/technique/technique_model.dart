@@ -327,18 +327,15 @@ class TechniqueAssessmentRepository {
 /// gängigen Langlaufmethodik, keine aus Studien abgeleitete Dosierung.
 const Map<TechniqueSkill, ({String focus, String drill})> techniqueCues = {
   TechniqueSkill.skateG2: (
-    focus:
-        'Gleichzeitiger Stockeinsatz mit dem Führungsbein, Hüfte über dem Gleitski',
+    focus: 'Gleichzeitiger Stockeinsatz mit dem Führungsbein, Hüfte über dem Gleitski',
     drill: '6 × 1 min Anstieg im G2, Seitenwechsel nach jeder Wiederholung',
   ),
   TechniqueSkill.skateG3: (
-    focus:
-        'Rhythmus: auf jeden Beinabstoß ein Doppelstockschub, volle Gewichtsverlagerung',
+    focus: 'Rhythmus: auf jeden Beinabstoß ein Doppelstockschub, volle Gewichtsverlagerung',
     drill: '8 × 30 s G3 leicht ansteigend, dazwischen 60 s locker gleiten',
   ),
   TechniqueSkill.skateG4: (
-    focus:
-        'Lange Gleitphase, Stockschub nur auf jeden zweiten Abstoß, ruhiger Oberkörper',
+    focus: 'Lange Gleitphase, Stockschub nur auf jeden zweiten Abstoß, ruhiger Oberkörper',
     drill: '6 × 2 min G4 im Flachen mit Zählen der Gleitphasen',
   ),
   TechniqueSkill.skateG5: (
@@ -350,8 +347,7 @@ const Map<TechniqueSkill, ({String focus, String drill})> techniqueCues = {
     drill: '6 × 1 min Diagonalschritt ohne Stöcke leicht ansteigend',
   ),
   TechniqueSkill.classicDoublePoling: (
-    focus:
-        'Hoher Stockeinsatz, Rumpfbeugung statt Armzug, schnelle Rückführung',
+    focus: 'Hoher Stockeinsatz, Rumpfbeugung statt Armzug, schnelle Rückführung',
     drill: '8 × 45 s Doppelstock mit Fokus auf Rumpfeinsatz (auch Ercolina)',
   ),
   TechniqueSkill.classicKickDoublePoling: (
@@ -372,8 +368,7 @@ const Map<TechniqueSkill, ({String focus, String drill})> techniqueCues = {
   ),
   TechniqueSkill.polePlant: (
     focus: 'Stockeinsatz neben dem Fuß, Druck früh und über den ganzen Zug',
-    drill:
-        '6 × 1 min Doppelstock mit gezähltem Zugrhythmus (Ercolina oder Schnee)',
+    drill: '6 × 1 min Doppelstock mit gezähltem Zugrhythmus (Ercolina oder Schnee)',
   ),
   TechniqueSkill.balance: (
     focus: 'Einbeiniges Gleiten mit vollständigem Gewichtstransfer',

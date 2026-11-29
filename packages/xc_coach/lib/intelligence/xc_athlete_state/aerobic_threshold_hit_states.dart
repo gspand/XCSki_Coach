@@ -38,7 +38,8 @@ class AerobicState {
   final FreshnessLevel freshness;
   final double confidence;
 
-  double get lowIntensityHours28d => lowIntensityDurationSeconds28d / 3600.0;
+  double get lowIntensityHours28d =>
+      lowIntensityDurationSeconds28d / 3600.0;
 
   Map<String, dynamic> toJson() => {
     if (diagnosticLt1Evidence != null)
@@ -117,30 +118,31 @@ class ThresholdState {
     'confidence': confidence,
   };
 
-  factory ThresholdState.fromJson(Map<String, dynamic> json) => ThresholdState(
-    diagnosticLt2Evidence: json['diagnosticLt2Evidence'] != null
-        ? Evidence<double>.fromJson(
-            json['diagnosticLt2Evidence'] as Map<String, dynamic>,
-            (raw) => (raw as num).toDouble(),
-          )
-        : null,
-    recentThresholdSessionIds:
-        (json['recentThresholdSessionIds'] as List<dynamic>?)
-            ?.map((e) => e.toString())
-            .toList() ??
-        const [],
-    thresholdSessionCount28d:
-        (json['thresholdSessionCount28d'] as num?)?.toInt() ?? 0,
-    observedThresholdPowerWatt: (json['observedThresholdPowerWatt'] as num?)
-        ?.toDouble(),
-    observedThresholdHrBpm: (json['observedThresholdHrBpm'] as num?)
-        ?.toDouble(),
-    freshness: FreshnessLevel.values.firstWhere(
-      (f) => f.key == json['freshness'],
-      orElse: () => FreshnessLevel.maturing,
-    ),
-    confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
-  );
+  factory ThresholdState.fromJson(Map<String, dynamic> json) =>
+      ThresholdState(
+        diagnosticLt2Evidence: json['diagnosticLt2Evidence'] != null
+            ? Evidence<double>.fromJson(
+                json['diagnosticLt2Evidence'] as Map<String, dynamic>,
+                (raw) => (raw as num).toDouble(),
+              )
+            : null,
+        recentThresholdSessionIds:
+            (json['recentThresholdSessionIds'] as List<dynamic>?)
+                    ?.map((e) => e.toString())
+                    .toList() ??
+                const [],
+        thresholdSessionCount28d:
+            (json['thresholdSessionCount28d'] as num?)?.toInt() ?? 0,
+        observedThresholdPowerWatt:
+            (json['observedThresholdPowerWatt'] as num?)?.toDouble(),
+        observedThresholdHrBpm:
+            (json['observedThresholdHrBpm'] as num?)?.toDouble(),
+        freshness: FreshnessLevel.values.firstWhere(
+          (f) => f.key == json['freshness'],
+          orElse: () => FreshnessLevel.maturing,
+        ),
+        confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
+      );
 }
 
 /// Evidenz zur hochintensiven Leistungsfähigkeit (VO2max / HIT).
@@ -175,7 +177,8 @@ class HighIntensityState {
   final FreshnessLevel freshness;
   final double confidence;
 
-  double get accumulatedZ5Minutes28d => accumulatedZ5DurationSeconds28d / 60.0;
+  double get accumulatedZ5Minutes28d =>
+      accumulatedZ5DurationSeconds28d / 60.0;
 
   Map<String, dynamic> toJson() => {
     if (diagnosticVo2maxEvidence != null)
@@ -199,17 +202,19 @@ class HighIntensityState {
                 (raw) => (raw as num).toDouble(),
               )
             : null,
-        recentHitSessionIds:
-            (json['recentHitSessionIds'] as List<dynamic>?)
+        recentHitSessionIds: (json['recentHitSessionIds'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
-        hitSessionCount28d: (json['hitSessionCount28d'] as num?)?.toInt() ?? 0,
+        hitSessionCount28d:
+            (json['hitSessionCount28d'] as num?)?.toInt() ?? 0,
         intervalStructure: json['intervalStructure']?.toString(),
         accumulatedZ5DurationSeconds28d:
             (json['accumulatedZ5DurationSeconds28d'] as num?)?.toInt() ?? 0,
-        powerResponseWatt: (json['powerResponseWatt'] as num?)?.toDouble(),
-        repeatabilityScore: (json['repeatabilityScore'] as num?)?.toDouble(),
+        powerResponseWatt:
+            (json['powerResponseWatt'] as num?)?.toDouble(),
+        repeatabilityScore:
+            (json['repeatabilityScore'] as num?)?.toDouble(),
         rpeMean: (json['rpeMean'] as num?)?.toDouble(),
         freshness: FreshnessLevel.values.firstWhere(
           (f) => f.key == json['freshness'],

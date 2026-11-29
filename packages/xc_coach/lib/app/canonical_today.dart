@@ -314,11 +314,7 @@ class CanonicalTodayService {
     final end = DateTime(today.year, today.month, today.day).toUtc();
     return _adaptationMemo[key] = AdaptationModel.analyse(
       rides: [
-        for (final r in stateService.powerRides(
-          athleteId,
-          from: from,
-          toUtc: end,
-        ))
+        for (final r in stateService.powerRides(athleteId, from: from, toUtc: end))
           EfficiencyRide(day: r.day, watts: r.watts, heartRate: r.heartRate),
       ],
       training: stateService.trainingDays(athleteId, from: from, toUtc: end),
@@ -339,8 +335,7 @@ class CanonicalTodayService {
       today,
       responseLookbackDays,
     );
-    if (history == null)
-      return _responseMemo[key] = TrainingResponseProfile.empty;
+    if (history == null) return _responseMemo[key] = TrainingResponseProfile.empty;
     final from = today.addDays(1 - responseLookbackDays);
     final training = stateService.trainingDays(
       athleteId,
@@ -358,9 +353,7 @@ class CanonicalTodayService {
             intense: t?.intense ?? false,
             known: t != null,
             hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
-            restingHr: i < history.restingHr.length
-                ? history.restingHr[i]
-                : null,
+            restingHr: i < history.restingHr.length ? history.restingHr[i] : null,
           );
         }(),
     ];
@@ -547,11 +540,11 @@ class CanonicalTodayService {
       final left = budget == null
           ? null
           : budget -
-                reserved -
-                result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
-                recent
-                    .take(6 - result.length.clamp(0, 6))
-                    .fold<int>(0, (a, d) => a + d.minutes);
+          reserved -
+          result.reversed.take(6).fold<int>(0, (a, d) => a + counted(d)) -
+          recent
+              .take(6 - result.length.clamp(0, 6))
+              .fold<int>(0, (a, d) => a + d.minutes);
       if (cap < 1 || (left != null && left < availability.availableMinutes)) {
         final minutes = math.max(
           20,
@@ -623,8 +616,7 @@ class CanonicalTodayService {
               .restDay ??
           false;
       final tomorrowFree =
-          tomorrowRest &&
-          dayOverrideOf?.call(athleteId, day.addDays(1)) == null;
+          tomorrowRest && dayOverrideOf?.call(athleteId, day.addDays(1)) == null;
       if (_trainingStreak(result, recent) >= 6 && !tomorrowFree) {
         result.add(
           CoachDay(
@@ -1036,12 +1028,16 @@ class CanonicalTodayService {
           real: realIntense,
           response: response,
         ) ??
-        _learnedLongBlock(response, day, {
-          for (final d in before)
-            if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
-          for (final e in realMinutes.entries)
-            if (e.value >= TrainingResponseModel.longMinutes) e.key,
-        });
+        _learnedLongBlock(
+          response,
+          day,
+          {
+            for (final d in before)
+              if (d.minutes >= TrainingResponseModel.longMinutes) d.day,
+            for (final e in realMinutes.entries)
+              if (e.value >= TrainingResponseModel.longMinutes) e.key,
+          },
+        );
   }
 
   /// XC-REAKTION-1: Belasten lange Tage den Athleten nachweislich bis zum
@@ -1214,7 +1210,8 @@ class CanonicalTodayService {
     }
     if (!availability.hasSnow ||
         !availability.isModalityFeasible(modality) ||
-        availability.availableMinutes < ModalityDoseModel.snowMinimumMinutes) {
+        availability.availableMinutes <
+            ModalityDoseModel.snowMinimumMinutes) {
       return null;
     }
     final steps = IntensityPrescription(
@@ -1307,10 +1304,7 @@ class CanonicalTodayService {
 
   /// Echte Trainingsminuten je Tag der 28 Tage vor [today] (parallele
   /// Aufzeichnungen einmal).
-  Map<CalendarDay, int> _realMinutesBefore(
-    String athleteId,
-    CalendarDay today,
-  ) {
+  Map<CalendarDay, int> _realMinutesBefore(String athleteId, CalendarDay today) {
     final from = today.addDays(-28);
     final sessions = trainingSessions(
       stateService.storage.loadNormalizedSessions(
@@ -1321,11 +1315,7 @@ class CanonicalTodayService {
           from.day,
         ).microsecondsSinceEpoch,
         toUtcUs:
-            DateTime(
-              today.year,
-              today.month,
-              today.day,
-            ).microsecondsSinceEpoch -
+            DateTime(today.year, today.month, today.day).microsecondsSinceEpoch -
             1,
         limit: null,
       ),
@@ -1340,12 +1330,7 @@ class CanonicalTodayService {
 
   /// Umfangsstand für die Anzeige: Wochenschnitt der letzten 28 Tage und die
   /// daraus folgende Grenze für die nächsten sieben Tage.
-  ({
-    int chronicWeeklyMinutes,
-    int? capMinutes,
-    int? budgetMinutes,
-    bool historyKnown,
-  })
+  ({int chronicWeeklyMinutes, int? capMinutes, int? budgetMinutes, bool historyKnown})
   volumeStatus(String athleteId, {DateTime? now}) {
     final moment = now ?? DateTime.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
@@ -1456,8 +1441,8 @@ class CanonicalTodayService {
       athleteId,
       day,
       nowUtc,
-      weeklyBudget:
-          progression != null && (ownBudget == null || progression < ownBudget)
+      weeklyBudget: progression != null &&
+              (ownBudget == null || progression < ownBudget)
           ? progression
           : ownBudget,
     );

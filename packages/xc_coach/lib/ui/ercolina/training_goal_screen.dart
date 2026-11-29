@@ -69,15 +69,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   late CalendarDay? _day = widget.goal?.day;
   late final List<WeekdayAvailability> _days = [
     for (var weekday = 1; weekday <= 7; weekday++)
-      widget.availability?.weekday(weekday) ??
-          WeekdayAvailability(
-            weekday: weekday,
-            minutes: 60,
-            modalities: const {
-              TrainingModality.skiClassic,
-              TrainingModality.skiSkating,
-            },
-          ),
+      widget.availability?.weekday(weekday) ?? WeekdayAvailability(weekday:weekday,minutes:60,modalities:const {TrainingModality.skiClassic,TrainingModality.skiSkating}),
   ];
   String? _error;
 
@@ -124,8 +116,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   GoalFeasibilityVerdict? _checkFeasibility() {
     final dist = double.tryParse(_distance.text.replaceAll(',', '.'));
     final seconds = _parseClock(_time.text);
-    if (dist == null || dist <= 0 || seconds == null || seconds <= 0)
-      return null;
+    if (dist == null || dist <= 0 || seconds == null || seconds <= 0) return null;
     return const GoalFeasibilityEngine().evaluate(
       modality: _modality,
       distanceKm: dist,
@@ -134,10 +125,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     );
   }
 
-  Widget _buildFeasibilityCard(
-    BuildContext context,
-    GoalFeasibilityVerdict verdict,
-  ) {
+  Widget _buildFeasibilityCard(BuildContext context, GoalFeasibilityVerdict verdict) {
     final isIssue = verdict.status.isIssue;
     final color = switch (verdict.status) {
       FeasibilityStatus.realistic => GiuliaTokens.success,
@@ -178,10 +166,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: color.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
@@ -266,11 +251,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
             initialValue: _modality,
             decoration: const InputDecoration(labelText: 'Sportart'),
             items: [
-              for (final modality in {
-                TrainingModality.skiSkating,
-                TrainingModality.skiClassic,
-                _modality,
-              })
+              for (final modality in {TrainingModality.skiSkating, TrainingModality.skiClassic, _modality})
                 DropdownMenuItem(value: modality, child: Text(modality.label)),
             ],
             onChanged: (value) =>

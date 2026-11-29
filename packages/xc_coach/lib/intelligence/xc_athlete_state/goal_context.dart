@@ -64,8 +64,7 @@ class GoalContext {
       'targetDistanceMetres': targetDistanceMetres,
     if (targetDurationSeconds != null)
       'targetDurationSeconds': targetDurationSeconds,
-    if (raceDate != null)
-      'raceDate': raceDate!.toIso8601String().split('T').first,
+    if (raceDate != null) 'raceDate': raceDate!.toIso8601String().split('T').first,
     'priority': priority,
     if (weeklyAvailableMinutes.isNotEmpty)
       'weeklyAvailableMinutes': weeklyAvailableMinutes.map(
@@ -79,16 +78,18 @@ class GoalContext {
       (m) => m.key == json['modality'],
       orElse: () => XcModality.skiSkating,
     ),
-    targetDistanceMetres: (json['targetDistanceMetres'] as num?)?.toDouble(),
-    targetDurationSeconds: (json['targetDurationSeconds'] as num?)?.toInt(),
+    targetDistanceMetres:
+        (json['targetDistanceMetres'] as num?)?.toDouble(),
+    targetDurationSeconds:
+        (json['targetDurationSeconds'] as num?)?.toInt(),
     raceDate: json['raceDate'] != null
         ? DateTime.parse(json['raceDate'].toString())
         : null,
     priority: (json['priority'] ?? 'A').toString(),
     weeklyAvailableMinutes:
         (json['weeklyAvailableMinutes'] as Map<String, dynamic>?)?.map(
-          (k, v) => MapEntry(int.parse(k), (v as num).toInt()),
-        ) ??
-        const {},
+              (k, v) => MapEntry(int.parse(k), (v as num).toInt()),
+            ) ??
+            const {},
   );
 }

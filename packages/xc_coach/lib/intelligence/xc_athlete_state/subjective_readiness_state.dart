@@ -89,13 +89,11 @@ class SubjectiveReadinessState {
         legSoreness: (json['legSoreness'] as num?)?.toDouble(),
         sleepQuality: (json['sleepQuality'] as num?)?.toDouble(),
         motivation: (json['motivation'] as num?)?.toDouble(),
-        illnessSymptoms:
-            (json['illnessSymptoms'] as List<dynamic>?)
+        illnessSymptoms: (json['illnessSymptoms'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
-        painSymptoms:
-            (json['painSymptoms'] as List<dynamic>?)
+        painSymptoms: (json['painSymptoms'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],

@@ -67,8 +67,7 @@ void main() {
 
     test('Distinguishes past, today and future tentative states', () {
       final monday = today.weekStart;
-      final pastDay =
-          monday; // Da today Sonntag ist, ist Montag in der Vergangenheit
+      final pastDay = monday; // Da today Sonntag ist, ist Montag in der Vergangenheit
       final futureDay = monday.addDays(7); // Nächste Woche
 
       final completedWorkout = PlannedWorkout(
@@ -147,15 +146,10 @@ void main() {
         primaryGoal: null,
         weekWorkouts: const [],
         availability: null,
-        recentAdaptationReasons: [
-          'Intensität wegen hoher Vorbelastung reduziert.',
-        ],
+        recentAdaptationReasons: ['Intensität wegen hoher Vorbelastung reduziert.'],
       );
 
-      expect(
-        vm.activeAdaptationBanner,
-        'Intensität wegen hoher Vorbelastung reduziert.',
-      );
+      expect(vm.activeAdaptationBanner, 'Intensität wegen hoher Vorbelastung reduziert.');
     });
   });
 }

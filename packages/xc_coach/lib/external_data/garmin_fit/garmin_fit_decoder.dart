@@ -25,12 +25,7 @@ class GarminFitDecodeException implements Exception {
 class GarminFitDecoder {
   const GarminFitDecoder();
 
-  ExternalActivityImport decode(
-    Uint8List bytes, {
-    required String fileName,
-    bool trainingActivity = false,
-    FitFileOrigin? fileOrigin,
-  }) {
+  ExternalActivityImport decode(Uint8List bytes, {required String fileName, bool trainingActivity = false, FitFileOrigin? fileOrigin}) {
     if (bytes.length < 14) {
       throw const GarminFitDecodeException('Die FIT-Datei ist zu kurz.');
     }
@@ -58,9 +53,7 @@ class GarminFitDecoder {
     }
 
     if (fileId?.getManufacturer() == Manufacturer.strava) {
-      throw const GarminFitDecodeException(
-        'Die FIT-Datei nennt Strava als Ersteller. Diese Datenquelle ist gesperrt.',
-      );
+      throw const GarminFitDecodeException('Die FIT-Datei nennt Strava als Ersteller. Diese Datenquelle ist gesperrt.');
     }
     if (records.isEmpty) {
       throw const GarminFitDecodeException(
@@ -78,23 +71,14 @@ class GarminFitDecoder {
     final activityRecords = _recordsForSession(session, records);
     final isNordic = session?.getSport() == Sport.crossCountrySkiing;
     final sport = isNordic
-        ? (session?.getSubSport() == SubSport.skateSkiing
-              ? 'NordicSkiSkating'
-              : 'NordicSki')
-        : trainingActivity
-        ? switch (session?.getSport()) {
-            Sport.walking => 'walk',
-            Sport.hiking => 'hike',
-            Sport.cycling || Sport.eBiking => 'cycling',
-            Sport.running || Sport.wheelchairPushRun => 'running',
-            Sport.snowshoeing => 'snowshoe',
-            _ => 'generic',
-          }
-        : _sportOf(session?.getSport(), activityRecords);
+        ? (session?.getSubSport() == SubSport.skateSkiing ? 'NordicSkiSkating' : 'NordicSki')
+        : trainingActivity ? switch(session?.getSport()) {
+          Sport.walking => 'walk', Sport.hiking => 'hike', Sport.cycling || Sport.eBiking => 'cycling',
+          Sport.running || Sport.wheelchairPushRun => 'running', Sport.snowshoeing => 'snowshoe',
+          _ => 'generic',
+        } : _sportOf(session?.getSport(), activityRecords);
     final loadKind = isNordic
-        ? (activityRecords.any((r) => r.getPower() != null)
-              ? _LoadKind.power
-              : _LoadKind.speed)
+        ? (activityRecords.any((r) => r.getPower() != null) ? _LoadKind.power : _LoadKind.speed)
         : _loadKindFor(sport);
     final samples = <ExternalLoadSample>[];
     var timestampedRecords = 0;
@@ -136,9 +120,7 @@ class GarminFitDecoder {
       );
     }
 
-    final times = activityRecords
-        .map((r) => r.getTimestamp()?.microsecondsSinceEpoch)
-        .nonNulls;
+    final times = activityRecords.map((r) => r.getTimestamp()?.microsecondsSinceEpoch).nonNulls;
     final firstSample = times.first;
     final lastSample = times.last;
     final declaredStart = session
@@ -161,10 +143,7 @@ class GarminFitDecoder {
       if (sessions.length > 1)
         'Die Datei enthält ${sessions.length} Sessions. Für den Stufentest '
             'wurde die Session mit den meisten passenden Messpunkten verwendet.',
-      if (session?.getAvgHeartRate() == null &&
-          activityRecords.every(
-            (r) => _validHeartRate(r.getHeartRate()) == null,
-          ))
+      if (session?.getAvgHeartRate() == null && activityRecords.every((r) => _validHeartRate(r.getHeartRate()) == null))
         'In der Aktivität wurde keine Herzfrequenz gefunden.',
     ];
 
@@ -180,20 +159,11 @@ class GarminFitDecoder {
       ),
       fileName: fileName,
       recordCount: trainingActivity ? timestampedRecords : samples.length,
-      summary: _summary(
-        session,
-        samples,
-        activityRecords,
-        loadKind,
-        start,
-        end,
-      ),
+      summary: _summary(session, samples, activityRecords, loadKind, start, end),
       deviceName: _deviceName(fileId),
       warnings: List<String>.unmodifiable(warnings),
       rawFile: Uint8List.fromList(bytes),
-      decoderVersion: trainingActivity
-          ? 'xc-coach-fit-1'
-          : 'garmin-fit.dart-v1/fit-profile-21.188',
+      decoderVersion: trainingActivity ? 'xc-coach-fit-1' : 'garmin-fit.dart-v1/fit-profile-21.188',
     );
   }
 

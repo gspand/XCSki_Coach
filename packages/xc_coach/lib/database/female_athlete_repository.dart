@@ -58,8 +58,8 @@ class SqliteFemaleAthleteRepository {
       isRegularCycle: row['is_regular_cycle'] != null
           ? (row['is_regular_cycle'] as int) == 1
           : null,
-      typicalCycleLengthDays: (row['typical_cycle_length_days'] as num?)
-          ?.toDouble(),
+      typicalCycleLengthDays:
+          (row['typical_cycle_length_days'] as num?)?.toDouble(),
       contraceptiveDetails: row['contraceptive_details'] as String?,
       contraceptiveStartedAtUtcUs:
           row['contraceptive_started_at_utc_us'] as int?,
@@ -97,25 +97,11 @@ class SqliteFemaleAthleteRepository {
 
   void deleteCycleData(String athleteId) {
     database.transaction(() {
-      database.raw.execute(
-        'DELETE FROM female_athlete_profile WHERE athlete_id = ?',
-        [athleteId],
-      );
-      database.raw.execute(
-        'DELETE FROM cycle_period_record WHERE athlete_id = ?',
-        [athleteId],
-      );
-      database.raw.execute(
-        'DELETE FROM daily_cycle_symptom_record WHERE athlete_id = ?',
-        [athleteId],
-      );
-      database.raw.execute(
-        'DELETE FROM female_athlete_health_signal_record WHERE athlete_id = ?',
-        [athleteId],
-      );
-      database.raw.execute('DELETE FROM iron_lab_record WHERE athlete_id = ?', [
-        athleteId,
-      ]);
+      database.raw.execute('DELETE FROM female_athlete_profile WHERE athlete_id = ?', [athleteId]);
+      database.raw.execute('DELETE FROM cycle_period_record WHERE athlete_id = ?', [athleteId]);
+      database.raw.execute('DELETE FROM daily_cycle_symptom_record WHERE athlete_id = ?', [athleteId]);
+      database.raw.execute('DELETE FROM female_athlete_health_signal_record WHERE athlete_id = ?', [athleteId]);
+      database.raw.execute('DELETE FROM iron_lab_record WHERE athlete_id = ?', [athleteId]);
     });
   }
 
@@ -123,11 +109,7 @@ class SqliteFemaleAthleteRepository {
   // Zyklus-Perioden / Blutungen
   // ==========================================
 
-  void savePeriod(
-    String athleteId,
-    RecordedCyclePeriod period, {
-    required int nowUtcUs,
-  }) {
+  void savePeriod(String athleteId, RecordedCyclePeriod period, {required int nowUtcUs}) {
     database.raw.execute(
       '''INSERT INTO cycle_period_record (
            id, athlete_id, start_date, end_date, average_bleeding,
@@ -167,38 +149,24 @@ class SqliteFemaleAthleteRepository {
          LIMIT ?''',
       [athleteId, limit],
     );
-    return rows
-        .map(
-          (r) => RecordedCyclePeriod(
-            id: r['id'] as String,
-            startDate: DateTime.parse(r['start_date'] as String),
-            endDate: r['end_date'] != null
-                ? DateTime.parse(r['end_date'] as String)
-                : null,
-            averageBleeding: BleedingIntensity.values.byName(
-              r['average_bleeding'] as String? ?? 'medium',
-            ),
-            cycleLengthDays: r['cycle_length_days'] as int?,
-            isSpottingOnly: (r['is_spotting_only'] as int) == 1,
-            hasPerceivedOvulation: (r['has_perceived_ovulation'] as int) == 1,
-            hasObjectiveOvulation: (r['has_objective_ovulation'] as int) == 1,
-            provenance: CycleDataProvenance.values.byName(
-              r['provenance'] as String? ?? 'userReported',
-            ),
-          ),
-        )
-        .toList();
+    return rows.map((r) => RecordedCyclePeriod(
+      id: r['id'] as String,
+      startDate: DateTime.parse(r['start_date'] as String),
+      endDate: r['end_date'] != null ? DateTime.parse(r['end_date'] as String) : null,
+      averageBleeding: BleedingIntensity.values.byName(r['average_bleeding'] as String? ?? 'medium'),
+      cycleLengthDays: r['cycle_length_days'] as int?,
+      isSpottingOnly: (r['is_spotting_only'] as int) == 1,
+      hasPerceivedOvulation: (r['has_perceived_ovulation'] as int) == 1,
+      hasObjectiveOvulation: (r['has_objective_ovulation'] as int) == 1,
+      provenance: CycleDataProvenance.values.byName(r['provenance'] as String? ?? 'userReported'),
+    )).toList();
   }
 
   // ==========================================
   // Tägliche Symptom-Reports
   // ==========================================
 
-  void saveSymptomReport(
-    String athleteId,
-    DailyCycleSymptomReport report, {
-    required int nowUtcUs,
-  }) {
+  void saveSymptomReport(String athleteId, DailyCycleSymptomReport report, {required int nowUtcUs}) {
     final dateStr = report.date.toIso8601String().split('T').first;
     final id = 'symptom_${athleteId}_$dateStr';
     database.raw.execute(
@@ -241,10 +209,7 @@ class SqliteFemaleAthleteRepository {
     );
   }
 
-  DailyCycleSymptomReport? getSymptomReportForDate(
-    String athleteId,
-    DateTime date,
-  ) {
+  DailyCycleSymptomReport? getSymptomReportForDate(String athleteId, DateTime date) {
     final dateStr = date.toIso8601String().split('T').first;
     final rows = database.raw.select(
       '''SELECT * FROM daily_cycle_symptom_record
@@ -255,10 +220,7 @@ class SqliteFemaleAthleteRepository {
     return _mapSymptomRow(rows.first);
   }
 
-  List<DailyCycleSymptomReport> loadSymptomReports(
-    String athleteId, {
-    int limit = 90,
-  }) {
+  List<DailyCycleSymptomReport> loadSymptomReports(String athleteId, {int limit = 90}) {
     final rows = database.raw.select(
       '''SELECT * FROM daily_cycle_symptom_record
          WHERE athlete_id = ?
@@ -272,29 +234,15 @@ class SqliteFemaleAthleteRepository {
   DailyCycleSymptomReport _mapSymptomRow(Map<String, dynamic> r) {
     return DailyCycleSymptomReport(
       date: DateTime.parse(r['date'] as String),
-      bleeding: BleedingIntensity.values.byName(
-        r['bleeding'] as String? ?? 'none',
-      ),
+      bleeding: BleedingIntensity.values.byName(r['bleeding'] as String? ?? 'none'),
       cramps: SymptomSeverity.values.byName(r['cramps'] as String? ?? 'none'),
-      unusualFatigue: SymptomSeverity.values.byName(
-        r['unusual_fatigue'] as String? ?? 'none',
-      ),
+      unusualFatigue: SymptomSeverity.values.byName(r['unusual_fatigue'] as String? ?? 'none'),
       energyLevel: (r['energy_level'] as num?)?.toDouble(),
-      sleepDisturbance: SymptomSeverity.values.byName(
-        r['sleep_disturbance'] as String? ?? 'none',
-      ),
-      moodChanges: SymptomSeverity.values.byName(
-        r['mood_changes'] as String? ?? 'none',
-      ),
-      headache: SymptomSeverity.values.byName(
-        r['headache'] as String? ?? 'none',
-      ),
-      giSymptoms: SymptomSeverity.values.byName(
-        r['gi_symptoms'] as String? ?? 'none',
-      ),
-      breastTenderness: SymptomSeverity.values.byName(
-        r['breast_tenderness'] as String? ?? 'none',
-      ),
+      sleepDisturbance: SymptomSeverity.values.byName(r['sleep_disturbance'] as String? ?? 'none'),
+      moodChanges: SymptomSeverity.values.byName(r['mood_changes'] as String? ?? 'none'),
+      headache: SymptomSeverity.values.byName(r['headache'] as String? ?? 'none'),
+      giSymptoms: SymptomSeverity.values.byName(r['gi_symptoms'] as String? ?? 'none'),
+      breastTenderness: SymptomSeverity.values.byName(r['breast_tenderness'] as String? ?? 'none'),
       perceivedReadiness: (r['perceived_readiness'] as num?)?.toDouble(),
       notes: r['notes'] as String?,
       recordedAtUtcUs: r['recorded_at_utc_us'] as int?,
@@ -305,11 +253,7 @@ class SqliteFemaleAthleteRepository {
   // Health Signals
   // ==========================================
 
-  void saveHealthSignal(
-    String athleteId,
-    FemaleAthleteHealthSignal signal, {
-    required int nowUtcUs,
-  }) {
+  void saveHealthSignal(String athleteId, FemaleAthleteHealthSignal signal, {required int nowUtcUs}) {
     database.raw.execute(
       '''INSERT INTO female_athlete_health_signal_record (
            id, athlete_id, signal_type, title, description,
@@ -334,10 +278,7 @@ class SqliteFemaleAthleteRepository {
     );
   }
 
-  List<FemaleAthleteHealthSignal> loadHealthSignals(
-    String athleteId, {
-    int limit = 20,
-  }) {
+  List<FemaleAthleteHealthSignal> loadHealthSignals(String athleteId, {int limit = 20}) {
     final rows = database.raw.select(
       '''SELECT * FROM female_athlete_health_signal_record
          WHERE id GLOB 'xc-origin-v1-*' AND athlete_id = ?
@@ -345,32 +286,22 @@ class SqliteFemaleAthleteRepository {
          LIMIT ?''',
       [athleteId, limit],
     );
-    return rows
-        .map(
-          (r) => FemaleAthleteHealthSignal(
-            id: (r['id'] as String).substring(
-              'xc-origin-v1-$athleteId-'.length,
-            ),
-            type: HealthSignalType.values.byName(r['signal_type'] as String),
-            title: r['title'] as String,
-            description: r['description'] as String,
-            medicalDisclaimer: r['medical_disclaimer'] as String,
-            detectedAt: DateTime.parse(r['detected_at'] as String),
-            recommendationAction: r['recommendation_action'] as String,
-          ),
-        )
-        .toList();
+    return rows.map((r) => FemaleAthleteHealthSignal(
+      id: (r['id'] as String).substring('xc-origin-v1-$athleteId-'.length),
+      type: HealthSignalType.values.byName(r['signal_type'] as String),
+      title: r['title'] as String,
+      description: r['description'] as String,
+      medicalDisclaimer: r['medical_disclaimer'] as String,
+      detectedAt: DateTime.parse(r['detected_at'] as String),
+      recommendationAction: r['recommendation_action'] as String,
+    )).toList();
   }
 
   // ==========================================
   // Labor Eisendaten
   // ==========================================
 
-  void saveIronRecord(
-    String athleteId,
-    IronLabRecord record, {
-    required int nowUtcUs,
-  }) {
+  void saveIronRecord(String athleteId, IronLabRecord record, {required int nowUtcUs}) {
     database.raw.execute(
       '''INSERT INTO iron_lab_record (
            id, athlete_id, measured_at, ferritin_ug_l, hemoglobin_g_dl,
@@ -408,20 +339,15 @@ class SqliteFemaleAthleteRepository {
          LIMIT ?''',
       [athleteId, limit],
     );
-    return rows
-        .map(
-          (r) => IronLabRecord(
-            id: r['id'] as String,
-            measuredAt: DateTime.parse(r['measured_at'] as String),
-            ferritinUgL: (r['ferritin_ug_l'] as num?)?.toDouble(),
-            hemoglobinGDl: (r['hemoglobin_g_dl'] as num?)?.toDouble(),
-            transferrinSaturationPercent: (r['transferrin_sat_percent'] as num?)
-                ?.toDouble(),
-            referenceRange: r['reference_range'] as String?,
-            source: r['source'] as String? ?? 'Labordiagnostik',
-            confidence: (r['confidence'] as num?)?.toDouble() ?? 1.0,
-          ),
-        )
-        .toList();
+    return rows.map((r) => IronLabRecord(
+      id: r['id'] as String,
+      measuredAt: DateTime.parse(r['measured_at'] as String),
+      ferritinUgL: (r['ferritin_ug_l'] as num?)?.toDouble(),
+      hemoglobinGDl: (r['hemoglobin_g_dl'] as num?)?.toDouble(),
+      transferrinSaturationPercent: (r['transferrin_sat_percent'] as num?)?.toDouble(),
+      referenceRange: r['reference_range'] as String?,
+      source: r['source'] as String? ?? 'Labordiagnostik',
+      confidence: (r['confidence'] as num?)?.toDouble() ?? 1.0,
+    )).toList();
   }
 }

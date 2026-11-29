@@ -166,11 +166,10 @@ class AthleteCapacityState {
       unit: 'W',
     );
     if (!components['lt2']!.isKnown) {
-      final refs =
-          state.diagnostics.references.values
-              .where((r) => r.lt2Ltp2Watt != null || r.lt2Ltp2Bpm != null)
-              .toList()
-            ..sort((a, b) => b.date.compareTo(a.date));
+      final refs = state.diagnostics.references.values
+          .where((r) => r.lt2Ltp2Watt != null || r.lt2Ltp2Bpm != null)
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
       if (refs.isNotEmpty) {
         final r = refs.first;
         components['lt2'] = CapacityComponent(
@@ -200,9 +199,7 @@ class AthleteCapacityState {
         unit: 'ml/kg/min',
       );
     } else if (deviceVo2.isNotEmpty) {
-      final latest = ([
-        ...deviceVo2,
-      ]..sort((a, b) => b.date.compareTo(a.date))).first;
+      final latest = ([...deviceVo2]..sort((a, b) => b.date.compareTo(a.date))).first;
       components['vo2max'] = CapacityComponent(
         key: 'vo2max',
         label: 'VO₂max (Gerät)',
@@ -257,10 +254,10 @@ class AthleteCapacityState {
 
   static TechniqueDiscipline? disciplineOf(XcModality modality) =>
       switch (modality) {
-        XcModality.skiSkating ||
-        XcModality.rollerSkiSkating => TechniqueDiscipline.skating,
-        XcModality.skiClassic ||
-        XcModality.rollerSkiClassic => TechniqueDiscipline.classic,
+        XcModality.skiSkating || XcModality.rollerSkiSkating =>
+          TechniqueDiscipline.skating,
+        XcModality.skiClassic || XcModality.rollerSkiClassic =>
+          TechniqueDiscipline.classic,
         _ => null,
       };
 
@@ -469,16 +466,13 @@ class AthleteCapacityState {
         key: 'ercolinaFatigue',
         label: label,
         kind: CapacityKind.unknown,
-        reason:
-            'Kein Leistungsabfall innerhalb der Doppelstock-Serien gemessen',
+        reason: 'Kein Leistungsabfall innerhalb der Doppelstock-Serien gemessen',
       );
     }
     return CapacityComponent(
       key: 'ercolinaFatigue',
       label: label,
-      kind: dp.hasValidCalibration
-          ? CapacityKind.derived
-          : CapacityKind.estimated,
+      kind: dp.hasValidCalibration ? CapacityKind.derived : CapacityKind.estimated,
       value: d,
       unit: '% Abfall',
       measuredAt: dp.lastSessionAt,
@@ -529,9 +523,7 @@ class AthleteCapacityState {
                 '${TechniqueProfile.weakRating}/5',
           ),
         );
-      } else if (technique
-          .relevantStates(discipline)
-          .every((s) => !s.isKnown)) {
+      } else if (technique.relevantStates(discipline).every((s) => !s.isKnown)) {
         out.add(
           const CapacityLimiter.dataGap(
             key: 'technique',
@@ -622,8 +614,7 @@ class AthleteCapacityState {
         const CapacityLimiter.dataGap(
           key: 'aerobicCapacity',
           label: 'Aerobe Kapazität (VO₂max)',
-          reason:
-              'Keine Labormessung; Geräteschätzung trägt keinen Limiter-Befund',
+          reason: 'Keine Labormessung; Geräteschätzung trägt keinen Limiter-Befund',
         ),
       );
     }

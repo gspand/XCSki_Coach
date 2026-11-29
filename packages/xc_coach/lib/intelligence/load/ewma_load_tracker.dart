@@ -161,8 +161,7 @@ class EwmaSeries {
     unit: (json['unit'] ?? '').toString(),
     version: (json['version'] ?? '1.0').toString(),
     parameters: (json['parameters'] as Map<String, dynamic>?) ?? const {},
-    states:
-        (json['states'] as List<dynamic>?)
+    states: (json['states'] as List<dynamic>?)
             ?.map((e) => EwmaDailyState.fromJson(e as Map<String, dynamic>))
             .toList() ??
         const [],
@@ -175,14 +174,8 @@ class EwmaConfig {
   const EwmaConfig({
     this.timeConstantAcuteDays = 7.0,
     this.timeConstantChronicDays = 42.0,
-  }) : assert(
-         timeConstantAcuteDays > 0,
-         'Acute time constant must be positive',
-       ),
-       assert(
-         timeConstantChronicDays > 0,
-         'Chronic time constant must be positive',
-       );
+  }) : assert(timeConstantAcuteDays > 0, 'Acute time constant must be positive'),
+       assert(timeConstantChronicDays > 0, 'Chronic time constant must be positive');
 
   /// Zeitkonstante für akute Last in Tagen (Standard: 7 Tage).
   final double timeConstantAcuteDays;
@@ -197,7 +190,9 @@ class EwmaConfig {
 
 /// Tracker für rollierende Belastungshistorien.
 class EwmaLoadTracker {
-  const EwmaLoadTracker({this.config = const EwmaConfig()});
+  const EwmaLoadTracker({
+    this.config = const EwmaConfig(),
+  });
 
   final EwmaConfig config;
 
@@ -230,9 +225,7 @@ class EwmaLoadTracker {
       newAcute = previousAcute;
       newChronic = previousChronic;
       stateConfidence = (previousConfidence * 0.85).clamp(0.1, 1.0);
-    } else if (classification == DayClassification.confirmedRestDay ||
-        (classification != DayClassification.observedTrainingDay &&
-            dailyLoad <= 0.0)) {
+    } else if (classification == DayClassification.confirmedRestDay || (classification != DayClassification.observedTrainingDay && dailyLoad <= 0.0)) {
       // Bestätigter Ruhetag: exakter exponentieller Decay
       newAcute = previousAcute * (1.0 - alphaA);
       newChronic = previousChronic * (1.0 - alphaC);
@@ -254,9 +247,7 @@ class EwmaLoadTracker {
 
     return EwmaDailyState(
       date: DateTime.utc(date.year, date.month, date.day),
-      dailyLoad: classification == DayClassification.unknownDay
-          ? 0.0
-          : dailyLoad,
+      dailyLoad: classification == DayClassification.unknownDay ? 0.0 : dailyLoad,
       acuteLoad: newAcute,
       chronicLoad: newChronic,
       loadBalance: balance,

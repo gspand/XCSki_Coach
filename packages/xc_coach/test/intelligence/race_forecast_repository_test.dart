@@ -74,10 +74,7 @@ void main() {
   test('latestBefore liefert den Vortag als Vorgänger', () {
     final d1 = compute(CalendarDay(2026, 12, 2));
     repo.save(athleteId: athleteId, snapshot: d1, nowUtcUs: nowUs);
-    final d2 = compute(
-      CalendarDay(2026, 12, 3),
-      prev: repo.latestBefore(athleteId, CalendarDay(2026, 12, 3)),
-    );
+    final d2 = compute(CalendarDay(2026, 12, 3), prev: repo.latestBefore(athleteId, CalendarDay(2026, 12, 3)));
     repo.save(athleteId: athleteId, snapshot: d2, nowUtcUs: nowUs);
 
     final prev = repo.latestBefore(athleteId, CalendarDay(2026, 12, 4));
@@ -85,13 +82,10 @@ void main() {
     expect(repo.latestBefore(athleteId, CalendarDay(2026, 12, 2)), isNull);
   });
 
-  test(
-    'zweiter Lauf am selben Tag ersetzt die Zeile statt sie zu duplizieren',
-    () {
-      final s = compute(CalendarDay(2026, 12, 2));
-      repo.save(athleteId: athleteId, snapshot: s, nowUtcUs: nowUs);
-      repo.save(athleteId: athleteId, snapshot: s, nowUtcUs: nowUs + 1);
-      expect(repo.history(athleteId), hasLength(1));
-    },
-  );
+  test('zweiter Lauf am selben Tag ersetzt die Zeile statt sie zu duplizieren', () {
+    final s = compute(CalendarDay(2026, 12, 2));
+    repo.save(athleteId: athleteId, snapshot: s, nowUtcUs: nowUs);
+    repo.save(athleteId: athleteId, snapshot: s, nowUtcUs: nowUs + 1);
+    expect(repo.history(athleteId), hasLength(1));
+  });
 }

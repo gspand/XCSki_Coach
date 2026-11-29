@@ -115,16 +115,10 @@ enum NeedConfidence {
 /// Typen von Informations- und Diagnostikbedarfen (Assessment Needs).
 enum AssessmentNeedType {
   /// Fehlende oder veraltete Skating-Leistungsdiagnostik (LT1/LT2).
-  skatingThresholdAssessment(
-    'Skating-Schwellendiagnostik erforderlich',
-    'skating_threshold',
-  ),
+  skatingThresholdAssessment('Skating-Schwellendiagnostik erforderlich', 'skating_threshold'),
 
   /// Fehlende oder unkalibrierte Ercolina-Doppelstock-Referenz.
-  ercolinaDpAssessment(
-    'Ercolina DP Kalibrierung / Leistungstest',
-    'ercolina_dp',
-  ),
+  ercolinaDpAssessment('Ercolina DP Kalibrierung / Leistungstest', 'ercolina_dp'),
 
   /// Unbekannte physiologische Entkopplung bei langen Dauerbelastungen.
   durabilityAssessment('Durability / Entkopplungs-Assessment', 'durability'),
@@ -139,10 +133,7 @@ enum AssessmentNeedType {
   readinessAssessment('Subjektives Readiness-Feedback erfassen', 'readiness'),
 
   /// Hohe Zahl unaufgeklärter Tage in den letzten 4 Wochen.
-  dataCoverageAssessment(
-    'Trainingshistorie synchronisieren / Lücken klären',
-    'data_coverage',
-  );
+  dataCoverageAssessment('Trainingshistorie synchronisieren / Lücken klären', 'data_coverage');
 
   const AssessmentNeedType(this.label, this.key);
   final String label;

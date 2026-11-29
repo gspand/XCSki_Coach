@@ -57,10 +57,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       steps = s.onboarding.steps(
         widget.athlete,
         now: now,
-        informationNeeds: s.today
-            .of(widget.athlete, now: now)
-            .needs
-            .informationNeeds,
+        informationNeeds: s.today.of(widget.athlete, now: now).needs.informationNeeds,
       );
     });
   }
@@ -118,12 +115,12 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(
               step.done ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: step.done
-                  ? XcColors.of(context).ok
-                  : XcColors.of(context).muted,
+              color: step.done ? XcColors.of(context).ok : XcColors.of(context).muted,
             ),
             title: Text(step.title),
-            subtitle: Text([step.summary, ?step.nextAction].join('\n')),
+            subtitle: Text(
+              [step.summary, ?step.nextAction].join('\n'),
+            ),
           ),
         Wrap(
           spacing: Gap.s,
@@ -148,8 +145,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     final d = snap.decision;
     final cues = (d['techniqueCues'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
-    final deferred = (d['techniqueDeferred'] as List? ?? const [])
-        .cast<String>();
+    final deferred = (d['techniqueDeferred'] as List? ?? const []).cast<String>();
     return XcCard(
       title: 'Nächste Einheit',
       period: 'für ${d['forDay']}',
@@ -173,10 +169,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
           Text('Warum: ${d['reason']}'),
           for (final c in cues) ...[
             const SizedBox(height: Gap.s),
-            Text(
-              'Technik ${c['skill']} (${c['basis']})',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text('Technik ${c['skill']} (${c['basis']})',
+                style: Theme.of(context).textTheme.titleSmall),
             Text('Fokus: ${c['focus']}'),
             Text('Übung: ${c['drill']}'),
           ],
@@ -368,9 +362,10 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
         '${c['unknownDays28d']} unbekannt)';
   }
 
-  TextStyle? get _muted => Theme.of(
-    context,
-  ).textTheme.bodySmall?.copyWith(color: XcColors.of(context).muted);
+  TextStyle? get _muted => Theme.of(context)
+      .textTheme
+      .bodySmall
+      ?.copyWith(color: XcColors.of(context).muted);
 
   static String _kind(String k) => switch (k) {
     'measured' => 'gemessen',
@@ -389,12 +384,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
   Future<void> _editProfile() async {
     final repo = AthleteProfileRepository(s.db);
     final p = repo.load(widget.athlete);
-    final hours = TextEditingController(
-      text: p.weeklyHoursMax?.toString() ?? '',
-    );
-    final years = TextEditingController(
-      text: p.trainingYears?.toString() ?? '',
-    );
+    final hours = TextEditingController(text: p.weeklyHoursMax?.toString() ?? '');
+    final years = TextEditingController(text: p.trainingYears?.toString() ?? '');
     final limits = TextEditingController(text: p.limitations ?? '');
     final sports = {...p.sports};
     final devices = {...p.devices};
@@ -428,70 +419,44 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
               children: [
                 TextField(
                   controller: hours,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Verfügbare Stunden pro Woche (max.)',
-                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Verfügbare Stunden pro Woche (max.)'),
                 ),
                 TextField(
                   controller: years,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Trainingsjahre',
-                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Trainingsjahre'),
                 ),
                 const SizedBox(height: Gap.s),
                 const Text('Sportarten'),
-                Wrap(
-                  spacing: Gap.xs,
-                  children: [
-                    for (final e in sportOptions.entries)
-                      FilterChip(
-                        label: Text(e.value),
-                        selected: sports.contains(e.key),
-                        onSelected: (v) => set(
-                          () => v ? sports.add(e.key) : sports.remove(e.key),
-                        ),
-                      ),
-                  ],
-                ),
+                Wrap(spacing: Gap.xs, children: [
+                  for (final e in sportOptions.entries)
+                    FilterChip(
+                      label: Text(e.value),
+                      selected: sports.contains(e.key),
+                      onSelected: (v) => set(() => v ? sports.add(e.key) : sports.remove(e.key)),
+                    ),
+                ]),
                 const SizedBox(height: Gap.s),
                 const Text('Geräte und Quellen'),
-                Wrap(
-                  spacing: Gap.xs,
-                  children: [
-                    for (final e in deviceOptions.entries)
-                      FilterChip(
-                        label: Text(e.value),
-                        selected: devices.contains(e.key),
-                        onSelected: (v) => set(
-                          () => v ? devices.add(e.key) : devices.remove(e.key),
-                        ),
-                      ),
-                  ],
-                ),
+                Wrap(spacing: Gap.xs, children: [
+                  for (final e in deviceOptions.entries)
+                    FilterChip(
+                      label: Text(e.value),
+                      selected: devices.contains(e.key),
+                      onSelected: (v) => set(() => v ? devices.add(e.key) : devices.remove(e.key)),
+                    ),
+                ]),
                 TextField(
                   controller: limits,
-                  decoration: const InputDecoration(
-                    labelText: 'Einschränkungen (optional)',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Einschränkungen (optional)'),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Speichern'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
           ],
         ),
       ),
@@ -515,8 +480,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
   }
 
   Future<void> _editTechnique() async {
-    final discipline = switch ((current?.document['goal']
-        as Map?)?['modality']) {
+    final discipline = switch ((current?.document['goal'] as Map?)?['modality']) {
       'ski_skating' => TechniqueDiscipline.skating,
       'ski_classic' => TechniqueDiscipline.classic,
       _ => null,
@@ -539,10 +503,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
             child: ListView(
               shrinkWrap: true,
               children: [
-                const Text(
-                  '1 = große Schwäche · 3 = solide · 5 = sehr gut. '
-                  'Leer lassen, was du nicht einschätzen kannst.',
-                ),
+                const Text('1 = große Schwäche · 3 = solide · 5 = sehr gut. '
+                    'Leer lassen, was du nicht einschätzen kannst.'),
                 DropdownButton<TechniqueSource>(
                   value: source,
                   items: [
@@ -553,33 +515,21 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
                 ),
                 for (final skill in skills) ...[
                   Text(skill.label),
-                  Wrap(
-                    spacing: Gap.xs,
-                    children: [
-                      for (var r = 1; r <= 5; r++)
-                        ChoiceChip(
-                          label: Text('$r'),
-                          selected: ratings[skill] == r,
-                          onSelected: (v) => set(
-                            () =>
-                                v ? ratings[skill] = r : ratings.remove(skill),
-                          ),
-                        ),
-                    ],
-                  ),
+                  Wrap(spacing: Gap.xs, children: [
+                    for (var r = 1; r <= 5; r++)
+                      ChoiceChip(
+                        label: Text('$r'),
+                        selected: ratings[skill] == r,
+                        onSelected: (v) => set(() => v ? ratings[skill] = r : ratings.remove(skill)),
+                      ),
+                  ]),
                 ],
               ],
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Speichern'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
           ],
         ),
       ),
@@ -615,14 +565,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
           decoration: const InputDecoration(labelText: 'Name'),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Anlegen'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Anlegen')),
         ],
       ),
     );

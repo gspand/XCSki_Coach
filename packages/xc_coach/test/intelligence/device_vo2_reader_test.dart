@@ -22,9 +22,7 @@ void main() {
     try {
       _put(db, '2026-11-20', [_vo2(55.2, 56.0)]);
       _put(db, '2026-12-01', [_vo2(60.0, 60.0)]);
-      _put(db, '2026-11-25', [
-        {'cycling': {}},
-      ]);
+      _put(db, '2026-11-25', [{'cycling': {}}]);
 
       final list = readDeviceVo2Observations(
         db,

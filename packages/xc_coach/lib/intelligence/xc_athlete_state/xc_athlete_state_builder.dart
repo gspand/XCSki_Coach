@@ -224,8 +224,7 @@ class XCAthleteStateBuilder {
   /// Physiologie für die Reizklassifikation, wie sie [buildState] verwendet;
   /// `individualMaxHr` gibt an, ob eine persönliche HFmax vorliegt (ohne sie
   /// werden HF-Reize nicht klassifiziert).
-  ({AthletePhysiology physiology, bool individualMaxHr})
-  classificationPhysiology({
+  ({AthletePhysiology physiology, bool individualMaxHr}) classificationPhysiology({
     required AthletePhysiologyState profile,
     required List<DiagnosticReference> diagnostics,
     required DateTime asOf,

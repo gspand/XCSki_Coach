@@ -84,14 +84,12 @@ class AthleteOnboarding {
 
   List<DataSourceStatus> dataSources(String athleteId) {
     DataSourceStatus sessions(String source, String label, {String? note}) {
-      final row = database.raw
-          .select(
-            '''SELECT COUNT(*) AS n, MAX(started_at_utc_us) AS last
+      final row = database.raw.select(
+        '''SELECT COUNT(*) AS n, MAX(started_at_utc_us) AS last
              FROM normalized_session_record
             WHERE athlete_id = ? AND source = ?''',
-            [athleteId, source],
-          )
-          .single;
+        [athleteId, source],
+      ).single;
       final last = row['last'] as int?;
       return DataSourceStatus(
         key: source,
@@ -109,21 +107,17 @@ class AthleteOnboarding {
       ['xc.personal.$athleteId.day.*.summary'],
     ).single;
     final wellnessLast = (wellness['last'] as String?)?.split('.day.').last;
-    final power = database.raw
-        .select(
-          '''SELECT COUNT(*) AS n FROM normalized_session_record
+    final power = database.raw.select(
+      '''SELECT COUNT(*) AS n FROM normalized_session_record
           WHERE athlete_id = ? AND source <> 'ercolina'
             AND json_extract(data_json, '\$.externalMetrics.averagePowerWatt') > 0''',
-          [athleteId],
-        )
-        .single;
-    final tests = database.raw
-        .select(
-          '''SELECT COUNT(*) AS n, MAX(started_at_utc_us) AS last
+      [athleteId],
+    ).single;
+    final tests = database.raw.select(
+      '''SELECT COUNT(*) AS n, MAX(started_at_utc_us) AS last
            FROM performance_test WHERE athlete_id = ?''',
-          [athleteId],
-        )
-        .single;
+      [athleteId],
+    ).single;
     final stravaEnabled =
         PlatformRepository(database).appState('xc.history.strava.$athleteId') ==
         '1';

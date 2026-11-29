@@ -170,9 +170,7 @@ class AdaptationProfile {
   AdaptationBlock? get current => blocks.lastOrNull;
 
   List<String> get statements => referenceHr == null
-      ? const [
-          'Zu wenige Radfahrten mit Leistung und Puls für einen Fitnessmarker.',
-        ]
+      ? const ['Zu wenige Radfahrten mit Leistung und Puls für einen Fitnessmarker.']
       : [
           'Fitnessmarker: Leistung bei ${referenceHr!.round()} bpm auf dem Rad'
               '${current?.markerWatts == null ? '' : ', zuletzt ${current!.markerWatts!.round()} W'}'
@@ -254,8 +252,7 @@ class AdaptationModel {
     if (slope <= 0) return AdaptationProfile.empty;
     final hrs = [for (final r in rides) r.heartRate]..sort();
     final reference = hrs[hrs.length ~/ 2].roundToDouble();
-    double marker(EfficiencyRide r) =>
-        r.watts + slope * (reference - r.heartRate);
+    double marker(EfficiencyRide r) => r.watts + slope * (reference - r.heartRate);
 
     final blocks = <AdaptationBlock>[];
     final residuals = <double>[];
@@ -298,13 +295,11 @@ class AdaptationModel {
     final last = values[count - 1], previous = values[count - 2];
     if (last != null && previous != null) {
       final d = _mean(last) - _mean(previous);
-      final va = _var(last) / last.length,
-          vb = _var(previous) / previous.length;
+      final va = _var(last) / last.length, vb = _var(previous) / previous.length;
       final se = math.sqrt(va + vb);
       final df = se == 0
           ? 1
-          : ((va + vb) *
-                    (va + vb) /
+          : ((va + vb) * (va + vb) /
                     (va * va / (last.length - 1) +
                         vb * vb / (previous.length - 1)))
                 .floor()

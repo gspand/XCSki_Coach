@@ -94,8 +94,7 @@ class SessionPresentationModel {
     ).toLocal();
 
     String two(int v) => v.toString().padLeft(2, '0');
-    final dateStr =
-        '${two(localDate.day)}.${two(localDate.month)}.${localDate.year} · ${two(localDate.hour)}:${two(localDate.minute)}';
+    final dateStr = '${two(localDate.day)}.${two(localDate.month)}.${localDate.year} · ${two(localDate.hour)}:${two(localDate.minute)}';
 
     // 1. Das Training
     final ext = session.externalMetrics;
@@ -122,11 +121,9 @@ class SessionPresentationModel {
 
     final String? symText;
     if (ext.leftRightSymmetryPercent != null) {
-      symText =
-          '${ext.leftRightSymmetryPercent!.toStringAsFixed(0)}% L/R Symmetrie';
+      symText = '${ext.leftRightSymmetryPercent!.toStringAsFixed(0)}% L/R Symmetrie';
     } else if (ext.classicLeftWorkPercent != null) {
-      symText =
-          '${ext.classicLeftWorkPercent!.toStringAsFixed(0)}% Linksanteil';
+      symText = '${ext.classicLeftWorkPercent!.toStringAsFixed(0)}% Linksanteil';
     } else {
       symText = null;
     }
@@ -181,12 +178,11 @@ class SessionPresentationModel {
     final confStr = qual.confidence >= 0.8
         ? CanonicalTerminology.confidenceHigh
         : (qual.confidence >= 0.5
-              ? CanonicalTerminology.confidenceModerate
-              : CanonicalTerminology.confidenceLow);
+            ? CanonicalTerminology.confidenceModerate
+            : CanonicalTerminology.confidenceLow);
 
     final String stimulusDesc;
-    if (session.isIndoor &&
-        session.modality == XcModality.ercolinaDoublePoling) {
+    if (session.isIndoor && session.modality == XcModality.ercolinaDoublePoling) {
       stimulusDesc = 'Ercolina Oberkörper-Reiz erfasst';
     } else {
       stimulusDesc = 'Ausdauerbelastung dokumentiert';
@@ -196,8 +192,7 @@ class SessionPresentationModel {
       detectedStimulusText: stimulusDesc,
       loadImpactText: 'Einfluss auf akute & chronische Belastung verbucht',
       dataConfidenceText: confStr,
-      stateUpdateSummary:
-          'Fließt in die nächste tägliche Coaching-Entscheidung ein.',
+      stateUpdateSummary: 'Fließt in die nächste tägliche Coaching-Entscheidung ein.',
     );
 
     return SessionPresentationModel(

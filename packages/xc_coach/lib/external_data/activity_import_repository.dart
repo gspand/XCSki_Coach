@@ -75,9 +75,7 @@ class ActivityImportRepository {
   }) {
     final activity = imported.activity;
     if (!activity.eligibleForCoach) {
-      throw UnsupportedError(
-        'Die Herkunft dieser Aktivität ist für XC Ski Coach nicht freigegeben.',
-      );
+      throw UnsupportedError('Die Herkunft dieser Aktivität ist für XC Ski Coach nicht freigegeben.');
     }
     if (platform.organizationOfAthlete(athleteId) != organizationId) {
       throw const PlatformAccessException(
@@ -102,14 +100,10 @@ class ActivityImportRepository {
     void recordFileOrigin() {
       final origin = activity.fitFileOrigin;
       if (origin != null) {
-        platform.setAppState(
-          key: 'xc.fitOrigin.$athleteId.${activity.sourceId}',
-          value: origin.name,
-          nowUtcUs: importedAtUtcUs,
-        );
+        platform.setAppState(key: 'xc.fitOrigin.$athleteId.${activity.sourceId}',
+            value: origin.name, nowUtcUs: importedAtUtcUs);
       }
     }
-
     if (existing.isNotEmpty) {
       if (existing.first['athlete_id'] == athleteId) recordFileOrigin();
       return ExternalActivityImportResult(
@@ -167,8 +161,7 @@ class ActivityImportRepository {
             'source': 'external_activity',
             'provider': activity.provider.id,
             'sourceId': activity.sourceId,
-            if (activity.fitFileOrigin != null)
-              'fileOrigin': activity.fitFileOrigin!.name,
+            if (activity.fitFileOrigin != null) 'fileOrigin': activity.fitFileOrigin!.name,
           }),
           movementType: activity.sport,
         ),
@@ -417,9 +410,7 @@ class ActivityImportRepository {
     required int activeSeconds,
   }) {
     final summary = imported.summary;
-    final unit =
-        imported.summary.loadUnit ??
-        imported.activity.samples.firstOrNull?.loadUnit;
+    final unit = imported.summary.loadUnit ?? imported.activity.samples.firstOrNull?.loadUnit;
     return <String, Object?>{
       'source': 'external_activity',
       'provider': imported.activity.provider.id,
@@ -444,10 +435,7 @@ class ActivityImportRepository {
     final activity = imported.activity;
     if (activity.startedAtUtcUs <= 0 ||
         activity.endedAtUtcUs < activity.startedAtUtcUs ||
-        (activity.samples.isEmpty &&
-            !(imported.decoderVersion == 'xc-coach-fit-1' &&
-                imported.rawFile != null &&
-                imported.recordCount > 0)) ||
+        (activity.samples.isEmpty && !(imported.decoderVersion == 'xc-coach-fit-1' && imported.rawFile != null && imported.recordCount > 0)) ||
         imported.summary.elapsedSeconds < 0 ||
         imported.summary.activeSeconds < 0 ||
         imported.summary.activeSeconds > imported.summary.elapsedSeconds ||

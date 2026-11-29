@@ -35,7 +35,9 @@ class TrainingNeedEngine {
   final TrainingTransferEvaluator transferEvaluator;
 
   /// Ermittelt die strukturierten Trainings- und Informationsbedarfe des Athleten.
-  TrainingNeedResult evaluate({required XCAthleteState state}) {
+  TrainingNeedResult evaluate({
+    required XCAthleteState state,
+  }) {
     final goal = state.goal;
     final asOf = state.asOf;
     final athleteId = state.athleteId;
@@ -55,8 +57,7 @@ class TrainingNeedEngine {
       final constraint = SafetyConstraint(
         id: 'sc_illness_${asOf.millisecondsSinceEpoch}',
         severity: SafetyConstraintSeverity.severe,
-        reason:
-            'Athlet berichtet über Infekt-/Krankheitssymptome (${subj.illnessSymptoms.join(", ")}). Hochintensive Belastungen meiden.',
+        reason: 'Athlet berichtet über Infekt-/Krankheitssymptome (${subj.illnessSymptoms.join(", ")}). Hochintensive Belastungen meiden.',
         evidence: 'Subjektive Erfassung: ${subj.illnessSymptoms.join(", ")}',
         affectedTrainingTypes: const [
           TrainingNeedType.vo2max,
@@ -74,25 +75,14 @@ class TrainingNeedEngine {
       final constraint = SafetyConstraint(
         id: 'sc_pain_${asOf.millisecondsSinceEpoch}',
         severity: SafetyConstraintSeverity.moderate,
-        reason:
-            'Athlet berichtet über Schmerzen oder orthopädische Beschwerden (${subj.painSymptoms.join(", ")}). Spezifische Muskelketten schonen.',
+        reason: 'Athlet berichtet über Schmerzen oder orthopädische Beschwerden (${subj.painSymptoms.join(", ")}). Spezifische Muskelketten schonen.',
         evidence: 'Subjektive Erfassung: ${subj.painSymptoms.join(", ")}',
         affectedTrainingTypes: [
-          if (subj.painSymptoms.any(
-            (p) =>
-                p.toLowerCase().contains('trizeps') ||
-                p.toLowerCase().contains('arm') ||
-                p.toLowerCase().contains('schulter'),
-          )) ...[
+          if (subj.painSymptoms.any((p) => p.toLowerCase().contains('trizeps') || p.toLowerCase().contains('arm') || p.toLowerCase().contains('schulter'))) ...[
             TrainingNeedType.doublePolingPower,
             TrainingNeedType.doublePolingEndurance,
           ],
-          if (subj.painSymptoms.any(
-            (p) =>
-                p.toLowerCase().contains('knie') ||
-                p.toLowerCase().contains('bein') ||
-                p.toLowerCase().contains('schienbein'),
-          )) ...[
+          if (subj.painSymptoms.any((p) => p.toLowerCase().contains('knie') || p.toLowerCase().contains('bein') || p.toLowerCase().contains('schienbein'))) ...[
             TrainingNeedType.skatingSpecificity,
             TrainingNeedType.longEndurance,
           ],
@@ -107,8 +97,7 @@ class TrainingNeedEngine {
         SafetyConstraint(
           id: 'sc_fatigue_${asOf.millisecondsSinceEpoch}',
           severity: SafetyConstraintSeverity.moderate,
-          reason:
-              'Athlet berichtet über ungewöhnliche, unbegründete Erschöpfung.',
+          reason: 'Athlet berichtet über ungewöhnliche, unbegründete Erschöpfung.',
           evidence: 'Subjektive Erfassung: unusualFatigue = true',
           affectedTrainingTypes: const [
             TrainingNeedType.vo2max,
@@ -123,8 +112,7 @@ class TrainingNeedEngine {
     // 2. DATA COVERAGE & BASALE KONFIDENZ
     // -------------------------------------------------------------------------
     final coverage = state.dataCoverage;
-    final isCoverageSparse =
-        coverage.unknownDays28d > 3 || coverage.overallCoverageRatio < 0.60;
+    final isCoverageSparse = coverage.unknownDays28d > 3 || coverage.overallCoverageRatio < 0.60;
     final defaultConfidence = isCoverageSparse
         ? NeedConfidence.low
         : NeedConfidence.high;
@@ -181,9 +169,7 @@ class TrainingNeedEngine {
           'Aktuelle Skating-Schwellenwerte (LT1/LT2/LTP2) sind UNKNOWN oder veraltet.',
         ];
         if (hasCycling || hasRunning) {
-          reasons.add(
-            'Vorhandene Rad-/Laufdiagnostik darf physiologisch nicht als Skating-Schwelle herangezogen werden.',
-          );
+          reasons.add('Vorhandene Rad-/Laufdiagnostik darf physiologisch nicht als Skating-Schwelle herangezogen werden.');
         }
         informationNeeds.add(
           AssessmentNeed(
@@ -267,8 +253,7 @@ class TrainingNeedEngine {
     // B. Ercolina DP Schwellen-/Kalibrierungs-Assessment (nur wer Ercolina nutzt)
     if (state.doublePoling.lastSessionAt != null &&
         !state.diagnostics.hasCurrentErcolinaDiagnostics) {
-      if (state.doublePoling.calibrationConfidence == null ||
-          state.doublePoling.calibrationConfidence! < 0.85) {
+      if (state.doublePoling.calibrationConfidence == null || state.doublePoling.calibrationConfidence! < 0.85) {
         final reasons = [
           'Ercolina-Doppelstock-Referenz ist nicht kalibriert oder diagnostisch ungesichert.',
           'Für präzise Watt-basierte DP-Intervalle wird eine valide Kalibrierung oder ein DP-Leistungstest empfohlen.',
@@ -340,40 +325,30 @@ class TrainingNeedEngine {
 
     if (subj.perceivedRecovery != null && subj.perceivedRecovery! <= 4.0) {
       recoveryScore += 2;
-      recoveryReasons.add(
-        'Subjektive Erholung sehr niedrig (${subj.perceivedRecovery!.toStringAsFixed(1)}/10)',
-      );
+      recoveryReasons.add('Subjektive Erholung sehr niedrig (${subj.perceivedRecovery!.toStringAsFixed(1)}/10)');
     }
     if (subj.muscleSoreness != null && subj.muscleSoreness! >= 6.0) {
       recoveryScore += 2;
-      recoveryReasons.add(
-        'Starker Muskelkater berichtet (${subj.muscleSoreness!.toStringAsFixed(1)}/10)',
-      );
+      recoveryReasons.add('Starker Muskelkater berichtet (${subj.muscleSoreness!.toStringAsFixed(1)}/10)');
     }
     if (subj.sleepQuality != null && subj.sleepQuality! <= 4.0) {
       recoveryScore += 1;
-      recoveryReasons.add(
-        'Schlechte Schlafqualität gemeldet (${subj.sleepQuality!.toStringAsFixed(1)}/10)',
-      );
+      recoveryReasons.add('Schlechte Schlafqualität gemeldet (${subj.sleepQuality!.toStringAsFixed(1)}/10)');
     }
     // Letzte Stimuli: mehrere fordernde Reize in den letzten 72h
     final recentHit = state.stimulusHistory.entries[StimulusType.vo2max];
     final recentThresh = state.stimulusHistory.entries[StimulusType.threshold];
     final nowMs = asOf.millisecondsSinceEpoch;
     var hardStimuliCount72h = 0;
-    if (recentHit?.lastObservedAt != null &&
-        asOf.difference(recentHit!.lastObservedAt!).inHours <= 72) {
+    if (recentHit?.lastObservedAt != null && asOf.difference(recentHit!.lastObservedAt!).inHours <= 72) {
       hardStimuliCount72h++;
     }
-    if (recentThresh?.lastObservedAt != null &&
-        asOf.difference(recentThresh!.lastObservedAt!).inHours <= 72) {
+    if (recentThresh?.lastObservedAt != null && asOf.difference(recentThresh!.lastObservedAt!).inHours <= 72) {
       hardStimuliCount72h++;
     }
     if (hardStimuliCount72h >= 2) {
       recoveryScore += 2;
-      recoveryReasons.add(
-        '$hardStimuliCount72h hochintensive Reize (VO2/Schwelle) in den letzten 72 Stunden',
-      );
+      recoveryReasons.add('$hardStimuliCount72h hochintensive Reize (VO2/Schwelle) in den letzten 72 Stunden');
     }
 
     // Deskriptives EWMA-Signal als Verhältnis (nur stützend, kein alleiniges Gate).
@@ -383,9 +358,7 @@ class TrainingNeedEngine {
     final acwr = AthleteCapacityState.from(state)['acuteChronicRatio'];
     if (bState != null && acwr != null && acwr.isKnown && acwr.value! > 1.5) {
       recoveryScore += 1;
-      recoveryReasons.add(
-        'Akut/chronisch-Verhältnis ${acwr.value!.toStringAsFixed(2)} (Heuristik: über 1,5 erhöht)',
-      );
+      recoveryReasons.add('Akut/chronisch-Verhältnis ${acwr.value!.toStringAsFixed(2)} (Heuristik: über 1,5 erhöht)');
     }
 
     if (recoveryScore >= 3) {
@@ -393,21 +366,16 @@ class TrainingNeedEngine {
         id: 'need_recovery_${asOf.millisecondsSinceEpoch}',
         type: TrainingNeedType.recovery,
         category: NeedCategory.immediateOpportunity,
-        priority: recoveryScore >= 5
-            ? NeedPriority.critical
-            : NeedPriority.high,
+        priority: recoveryScore >= 5 ? NeedPriority.critical : NeedPriority.high,
         reasons: recoveryReasons,
-        confidence: isCoverageSparse
-            ? NeedConfidence.moderate
-            : NeedConfidence.high,
+        confidence: isCoverageSparse ? NeedConfidence.moderate : NeedConfidence.high,
         sourceEvidenceIds: [
           if (subj.recordedAt != null) 'subjective_readiness',
           if (bState != null) 'banister_ewma',
         ],
       );
       immediateOpportunities.add(recNeed);
-      traceMap['recovery'] =
-          'Need: Recovery (${recNeed.priority.label}) -> Gründe: ${recoveryReasons.join("; ")} -> Evidenz: SubjectiveReadiness & StimulusHistory';
+      traceMap['recovery'] = 'Need: Recovery (${recNeed.priority.label}) -> Gründe: ${recoveryReasons.join("; ")} -> Evidenz: SubjectiveReadiness & StimulusHistory';
     }
 
     // -------------------------------------------------------------------------
@@ -419,39 +387,28 @@ class TrainingNeedEngine {
 
       // 5.1 Long Endurance & Ski Specificity
       final longExpHours28d = state.durability.longSessionExposureHours28d;
-      final skiHours28d =
-          state.skiExposure.totalSkiSpecificDurationSeconds28d / 3600.0;
-      final nonSkiHours28d =
-          state.skiExposure.totalNonSkiDurationSeconds28d / 3600.0;
+      final skiHours28d = state.skiExposure.totalSkiSpecificDurationSeconds28d / 3600.0;
+      final nonSkiHours28d = state.skiExposure.totalNonSkiDurationSeconds28d / 3600.0;
 
-      if (profile.demandFor(TrainingNeedType.longEndurance) >=
-          NeedPriority.high) {
+      if (profile.demandFor(TrainingNeedType.longEndurance) >= NeedPriority.high) {
         if (longExpHours28d < 4.0 || skiHours28d < 6.0) {
           final reasons = <String>[
             'Wettkampfdistanz von ${profile.distanceKm?.toStringAsFixed(0)} km (erwartet ca. ${profile.expectedDurationHours.toStringAsFixed(2)} h) erfordert spezifische Langzeitausdauer.',
           ];
           if (isCoverageSparse) {
-            reasons.add(
-              'Nur ${longExpHours28d.toStringAsFixed(1)} h lange Einheiten und ${skiHours28d.toStringAsFixed(1)} h skispezifischer Umfang beobachtet; Datenabdeckung unzureichend für eine belastbare Aussage über den tatsächlichen 28-Tage-Umfang.',
-            );
+            reasons.add('Nur ${longExpHours28d.toStringAsFixed(1)} h lange Einheiten und ${skiHours28d.toStringAsFixed(1)} h skispezifischer Umfang beobachtet; Datenabdeckung unzureichend für eine belastbare Aussage über den tatsächlichen 28-Tage-Umfang.');
           } else {
-            reasons.add(
-              'In den letzten 28 Tagen nur ${longExpHours28d.toStringAsFixed(1)} h lange Einheiten (>= 90 min) und ${skiHours28d.toStringAsFixed(1)} h skispezifischer Umfang erfasst.',
-            );
+            reasons.add('In den letzten 28 Tagen nur ${longExpHours28d.toStringAsFixed(1)} h lange Einheiten (>= 90 min) und ${skiHours28d.toStringAsFixed(1)} h skispezifischer Umfang erfasst.');
           }
           if (nonSkiHours28d > 10.0) {
-            reasons.add(
-              'Hohes unspezifisches Ausdauervolumen (${nonSkiHours28d.toStringAsFixed(1)} h Rad/Lauf) liefert kardiovaskuläre Basis, ersetzt aber nicht die skispezifische Bewegungsökonomie.',
-            );
+            reasons.add('Hohes unspezifisches Ausdauervolumen (${nonSkiHours28d.toStringAsFixed(1)} h Rad/Lauf) liefert kardiovaskuläre Basis, ersetzt aber nicht die skispezifische Bewegungsökonomie.');
           }
 
           final need = TrainingNeed(
             id: 'need_long_endurance',
             type: TrainingNeedType.longEndurance,
             category: NeedCategory.development,
-            priority: daysUntilGoal < 45
-                ? NeedPriority.critical
-                : NeedPriority.high,
+            priority: daysUntilGoal < 45 ? NeedPriority.critical : NeedPriority.high,
             reasons: reasons,
             confidence: defaultConfidence,
             targetModality: targetModality,
@@ -460,7 +417,10 @@ class TrainingNeedEngine {
               TrainingNeedType.skatingSpecificity,
               TrainingNeedType.raceSpecificity,
             ],
-            sourceEvidenceIds: ['ski_exposure_28d', 'durability_exposure_28d'],
+            sourceEvidenceIds: [
+              'ski_exposure_28d',
+              'durability_exposure_28d',
+            ],
           );
           developmentNeeds.add(need);
           traceMap['long_endurance'] =
@@ -486,13 +446,10 @@ class TrainingNeedEngine {
 
       // 5.2 Durability: Nur echter Leistungsabfall erzeugt Development Need
       if (state.durability.hasMeasuredObservations) {
-        final decObs = state.durability.observations
-            .where(
-              (o) =>
-                  o.type == DurabilityObservationType.hrExternalDecoupling ||
-                  o.type == DurabilityObservationType.powerPaceDegradation,
-            )
-            .toList();
+        final decObs = state.durability.observations.where(
+          (o) => o.type == DurabilityObservationType.hrExternalDecoupling ||
+                 o.type == DurabilityObservationType.powerPaceDegradation,
+        ).toList();
 
         final severeDecoupling = decObs.any((o) => (o.value ?? 0.0) > 6.0);
         if (severeDecoupling) {
@@ -508,7 +465,9 @@ class TrainingNeedEngine {
             reasons: reasons,
             confidence: NeedConfidence.high,
             targetModality: targetModality,
-            relatedNeedTypes: const [TrainingNeedType.longEndurance],
+            relatedNeedTypes: const [
+              TrainingNeedType.longEndurance,
+            ],
             sourceEvidenceIds: decObs.map((o) => o.sessionId).toList(),
           );
           developmentNeeds.add(need);
@@ -547,9 +506,7 @@ class TrainingNeedEngine {
             id: 'need_aerobic_base',
             type: TrainingNeedType.aerobicBase,
             category: NeedCategory.development,
-            priority: isCoverageSparse
-                ? NeedPriority.low
-                : NeedPriority.moderate,
+            priority: isCoverageSparse ? NeedPriority.low : NeedPriority.moderate,
             reasons: [
               reason,
               if (!isCoverageSparse)
@@ -634,12 +591,8 @@ class TrainingNeedEngine {
 
       // 5.6 Skating-Spezifität
       if (targetModality == XcModality.skiSkating) {
-        final onSnowSkatingHours = state.skiExposure
-            .exposureOf(XcModality.skiSkating)
-            .durationHours28d;
-        final rollerSkatingHours = state.skiExposure
-            .exposureOf(XcModality.rollerSkiSkating)
-            .durationHours28d;
+        final onSnowSkatingHours = state.skiExposure.exposureOf(XcModality.skiSkating).durationHours28d;
+        final rollerSkatingHours = state.skiExposure.exposureOf(XcModality.rollerSkiSkating).durationHours28d;
         final totalSkatingHours = onSnowSkatingHours + rollerSkatingHours;
 
         if (totalSkatingHours < 4.0 && daysUntilGoal < 60) {
@@ -737,7 +690,9 @@ class TrainingNeedEngine {
                 recentHit!.lastObservedAt!.isAfter(
                   recentThresh!.lastObservedAt!,
                 ));
-        final days = lastHard == null ? null : asOf.difference(lastHard).inDays;
+        final days = lastHard == null
+            ? null
+            : asOf.difference(lastHard).inDays;
         developmentNeeds.add(
           TrainingNeed(
             id: 'need_hard_stimulus',
@@ -772,9 +727,7 @@ class TrainingNeedEngine {
     developmentNeeds.sort((a, b) => b.priority.rank.compareTo(a.priority.rank));
     maintenanceNeeds.sort((a, b) => b.priority.rank.compareTo(a.priority.rank));
     informationNeeds.sort((a, b) => b.priority.rank.compareTo(a.priority.rank));
-    immediateOpportunities.sort(
-      (a, b) => b.priority.rank.compareTo(a.priority.rank),
-    );
+    immediateOpportunities.sort((a, b) => b.priority.rank.compareTo(a.priority.rank));
 
     return TrainingNeedResult(
       asOf: asOf,

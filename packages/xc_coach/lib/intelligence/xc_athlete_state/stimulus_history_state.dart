@@ -55,8 +55,7 @@ class StimulusHistoryEntry {
     'type': type.key,
     if (lastObservedAt != null)
       'lastObservedAt': lastObservedAt!.toIso8601String(),
-    if (lastPlannedAt != null)
-      'lastPlannedAt': lastPlannedAt!.toIso8601String(),
+    if (lastPlannedAt != null) 'lastPlannedAt': lastPlannedAt!.toIso8601String(),
     if (lastVerifiedAt != null)
       'lastVerifiedAt': lastVerifiedAt!.toIso8601String(),
     if (sourceModality != null) 'sourceModality': sourceModality!.key,
@@ -95,8 +94,7 @@ class StimulusHistoryEntry {
         frequency28d: (json['frequency28d'] as num?)?.toInt() ?? 0,
         accumulatedExposureMinutes28d:
             (json['accumulatedExposureMinutes28d'] as num?)?.toDouble() ?? 0.0,
-        recentSessionIds:
-            (json['recentSessionIds'] as List<dynamic>?)
+        recentSessionIds: (json['recentSessionIds'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
@@ -114,7 +112,9 @@ class StimulusHistoryEntry {
 
 /// Gesamtzustand aller Reiz-Historien im Athletengedächtnis.
 class StimulusHistoryState {
-  const StimulusHistoryState({this.entries = const {}});
+  const StimulusHistoryState({
+    this.entries = const {},
+  });
 
   final Map<StimulusType, StimulusHistoryEntry> entries;
 

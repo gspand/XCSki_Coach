@@ -33,21 +33,18 @@ void main() {
     expect(v, giuliaSchemaVersion);
   });
 
-  test(
-    'Athlet ohne Eintrag hat ein leeres Profil mit vollständigen Lücken',
-    () {
-      final p = repo.load('ath_a');
-      expect(p.weeklyHoursMax, isNull);
-      expect(p.sports, isEmpty);
-      expect(p.isComplete, isFalse);
-      expect(p.missingFields, [
-        'weeklyHoursMax',
-        'sports',
-        'trainingYears',
-        'devices',
-      ]);
-    },
-  );
+  test('Athlet ohne Eintrag hat ein leeres Profil mit vollständigen Lücken', () {
+    final p = repo.load('ath_a');
+    expect(p.weeklyHoursMax, isNull);
+    expect(p.sports, isEmpty);
+    expect(p.isComplete, isFalse);
+    expect(p.missingFields, [
+      'weeklyHoursMax',
+      'sports',
+      'trainingYears',
+      'devices',
+    ]);
+  });
 
   test('Speichern und Laden ist je Athlet isoliert', () {
     repo.save(

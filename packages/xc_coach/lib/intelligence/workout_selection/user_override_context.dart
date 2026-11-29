@@ -57,8 +57,7 @@ class UserOverrideContext {
 
   /// Gibt an, ob ein expliziter Trainingsblock aktiv ist.
   bool get hasPlannedTrainingBlock =>
-      (plannedTrainingBlockContext != null &&
-          plannedTrainingBlockContext!.isNotEmpty) ||
+      (plannedTrainingBlockContext != null && plannedTrainingBlockContext!.isNotEmpty) ||
       (_allowConsecutiveHardDays == true);
 
   /// Rückwärtskompatibler Getter.

@@ -41,7 +41,6 @@ abstract final class ErcolinaMechanics {
       'Prototyp: Leistung und Arbeit sind Modellwerte, noch nicht physikalisch validiert.';
   static const String prototypeNoticeEnglish =
       'Prototype: power and work are model estimates, not yet physically validated.';
-
   /// Noch nicht validiert: es fehlen effektives Trägheitsmoment, die Kennlinie
   /// des Rückholsystems, die mechanischen Verluste, die wirksamen Radien und
   /// der tatsächliche Seilweg je Trommelumdrehung.

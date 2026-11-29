@@ -160,11 +160,9 @@ RaceForecastSnapshot computeRaceForecast({
   RaceForecastSnapshot? previous,
 }) {
   final b = input.basis;
-  final age = DateTime.utc(
-    today.year,
-    today.month,
-    today.day,
-  ).difference(DateTime.utc(b.day.year, b.day.month, b.day.day)).inDays;
+  final age = DateTime.utc(today.year, today.month, today.day)
+      .difference(DateTime.utc(b.day.year, b.day.month, b.day.day))
+      .inDays;
   final stale = age > ForecastRules.staleAfterDays;
   final widen = stale ? ForecastRules.staleWidenSeconds : 0;
   final signature = _signature(input);

@@ -36,8 +36,7 @@ class ClosedLoopSimulator {
     final isSkating = prescription.modality == XcModality.skiSkating;
 
     // Errechne realistische mechanische Arbeit (kJ)
-    final avgWatt =
-        averagePowerWatt ??
+    final avgWatt = averagePowerWatt ??
         prescription.workIntensity.minPowerWatt ??
         (isErcolina ? 160.0 : (isSkating ? 210.0 : 180.0));
     final workKiloJoule = (avgWatt * durationSeconds) / 1000.0;
@@ -45,9 +44,7 @@ class ClosedLoopSimulator {
     return NormalizedSession(
       id: 'sim_${prescription.id}_${performedAt.millisecondsSinceEpoch}',
       athleteId: athleteId,
-      source: isErcolina
-          ? NormalizedSessionSource.ercolina
-          : NormalizedSessionSource.manual,
+      source: isErcolina ? NormalizedSessionSource.ercolina : NormalizedSessionSource.manual,
       sourceId: 'sim_src_${performedAt.millisecondsSinceEpoch}',
       startedAtUtcUs: performedAt.toUtc().microsecondsSinceEpoch,
       durationSeconds: durationSeconds,
@@ -60,8 +57,7 @@ class ClosedLoopSimulator {
       title: prescription.title,
       externalMetrics: SessionExternalMetrics(
         sessionAveragePowerWatt: avgWatt,
-        intervalAveragePowerWatt:
-            prescription.family == WorkoutFamilyType.vo2maxIntervals ||
+        intervalAveragePowerWatt: prescription.family == WorkoutFamilyType.vo2maxIntervals ||
                 prescription.family == WorkoutFamilyType.thresholdIntervals
             ? avgWatt * 1.15
             : null,
@@ -72,14 +68,15 @@ class ClosedLoopSimulator {
         peakHeartRateBpm: (maxHrBpm ?? 178.0).round(),
         rpe: perceivedRpe,
         timeInHrZonesSeconds: {
-          if (prescription.intendedStimuli.contains(StimulusType.vo2max))
-            'z5': 360,
-          if (prescription.intendedStimuli.contains(StimulusType.threshold))
-            'z4': 1200,
+          if (prescription.intendedStimuli.contains(StimulusType.vo2max)) 'z5': 360,
+          if (prescription.intendedStimuli.contains(StimulusType.threshold)) 'z4': 1200,
           'z2': 1800,
         },
       ),
-      rawMetadata: {'simulation': true, 'prescriptionId': prescription.id},
+      rawMetadata: {
+        'simulation': true,
+        'prescriptionId': prescription.id,
+      },
     );
   }
 }

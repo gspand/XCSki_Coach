@@ -259,9 +259,7 @@ class SqliteTrainingPlanRepository implements TrainingPlanReader {
          change_json, reason, data_quality)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
     [
-      decision.author == CoachDecisionAuthor.giulia
-          ? 'xc-origin-v1-${decision.id}'
-          : decision.id,
+      decision.author == CoachDecisionAuthor.giulia ? 'xc-origin-v1-${decision.id}' : decision.id,
       decision.organizationId,
       decision.athleteId,
       decision.decidedAtUtcUs,

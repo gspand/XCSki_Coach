@@ -72,10 +72,10 @@ class ComparableSessionComparison {
         ),
         comparisonType: (json['comparisonType'] ?? 'unspecified').toString(),
         powerDeltaWatt: (json['powerDeltaWatt'] as num?)?.toDouble(),
-        hrDeltaAtComparablePower: (json['hrDeltaAtComparablePower'] as num?)
-            ?.toDouble(),
-        rpeDeltaAtComparableWork: (json['rpeDeltaAtComparableWork'] as num?)
-            ?.toDouble(),
+        hrDeltaAtComparablePower:
+            (json['hrDeltaAtComparablePower'] as num?)?.toDouble(),
+        rpeDeltaAtComparableWork:
+            (json['rpeDeltaAtComparableWork'] as num?)?.toDouble(),
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.75,
         evidenceSummary: (json['evidenceSummary'] ?? '').toString(),
       );
@@ -83,7 +83,9 @@ class ComparableSessionComparison {
 
 /// Gesamtzustand der erkannten Leistungstrends.
 class PerformanceTrendState {
-  const PerformanceTrendState({this.comparisons = const []});
+  const PerformanceTrendState({
+    this.comparisons = const [],
+  });
 
   final List<ComparableSessionComparison> comparisons;
 
@@ -96,13 +98,9 @@ class PerformanceTrendState {
 
   factory PerformanceTrendState.fromJson(Map<String, dynamic> json) =>
       PerformanceTrendState(
-        comparisons:
-            (json['comparisons'] as List<dynamic>?)
-                ?.map(
-                  (e) => ComparableSessionComparison.fromJson(
-                    e as Map<String, dynamic>,
-                  ),
-                )
+        comparisons: (json['comparisons'] as List<dynamic>?)
+                ?.map((e) => ComparableSessionComparison.fromJson(
+                    e as Map<String, dynamic>))
                 .toList() ??
             const [],
       );

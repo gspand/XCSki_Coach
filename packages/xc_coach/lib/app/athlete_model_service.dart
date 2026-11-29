@@ -74,8 +74,7 @@ class ForecastAssessment {
       'basisAgeDays': snapshot!.basisAgeDays,
       'formFactor': snapshot!.formFactor,
       'signature': snapshot!.signature,
-      'method':
-          'Riegel-Hochrechnung einer Bezugsleistung × Geräte-VO₂-Formfaktor',
+      'method': 'Riegel-Hochrechnung einer Bezugsleistung × Geräte-VO₂-Formfaktor',
     },
     if (targetSeconds != null) 'targetSeconds': targetSeconds,
     if (gapSeconds != null) 'gapSeconds': gapSeconds,
@@ -155,19 +154,18 @@ class AthleteModelService {
     );
     final profile = AthleteProfileRepository(database).load(athleteId);
     final limiters = capacity.limiters();
-    final forecast = _forecast(
-      athleteId,
-      moment,
-      capacity,
-      state.goal?.targetDurationSeconds,
-    );
+    final forecast = _forecast(athleteId, moment, capacity, state.goal?.targetDurationSeconds);
     final readiness = _readiness(canonical, capacity);
     // Ist heute schon trainiert, gilt die nächste Empfehlung für morgen –
     // aus derselben Wochenplanung, die das heutige Training einrechnet.
     final doneToday = today.doneMinutesToday(athleteId, now: moment);
     final needWeek = planDays > 0 || doneToday >= minTrainedMinutesForDone;
     final week = needWeek
-        ? today.week(athleteId, now: moment, days: planDays > 1 ? planDays : 2)
+        ? today.week(
+            athleteId,
+            now: moment,
+            days: planDays > 1 ? planDays : 2,
+          )
         : const <CoachDay>[];
     final nextDay = doneToday >= minTrainedMinutesForDone && week.length > 1
         ? week[1]
@@ -367,16 +365,12 @@ class AthleteModelService {
     ]) {
       final c = capacity[key];
       if (c == null || !c.isKnown) {
-        reasons.add(
-          '${c?.label ?? key} unbekannt – nicht in der Zahl enthalten',
-        );
+        reasons.add('${c?.label ?? key} unbekannt – nicht in der Zahl enthalten');
       }
     }
     final vo2 = capacity['vo2max'];
     if (vo2 != null && vo2.kind == CapacityKind.estimated) {
-      reasons.add(
-        'Formfaktor beruht auf Geräte-VO₂max (Schätzung, keine Messung)',
-      );
+      reasons.add('Formfaktor beruht auf Geräte-VO₂max (Schätzung, keine Messung)');
     }
     return ForecastAssessment(
       level: reasons.isEmpty
@@ -399,22 +393,16 @@ class AthleteModelService {
       signals.add('Akut/chronisch ${ratio.value!.toStringAsFixed(2)}');
       if (ratio.value! > 1.5) concerns++;
     } else {
-      signals.add(
-        'Akut/chronisch unbekannt (${ratio?.reason ?? 'keine Daten'})',
-      );
+      signals.add('Akut/chronisch unbekannt (${ratio?.reason ?? 'keine Daten'})');
     }
     final subj = canonical.state.subjectiveReadiness;
     if (subj.hasData) {
       if (subj.perceivedRecovery != null) {
-        signals.add(
-          'Erholung ${subj.perceivedRecovery!.toStringAsFixed(0)}/10',
-        );
+        signals.add('Erholung ${subj.perceivedRecovery!.toStringAsFixed(0)}/10');
         if (subj.perceivedRecovery! <= 4) concerns++;
       }
       if (subj.muscleSoreness != null && subj.muscleSoreness! >= 7) {
-        signals.add(
-          'Muskelkater ${subj.muscleSoreness!.toStringAsFixed(0)}/10',
-        );
+        signals.add('Muskelkater ${subj.muscleSoreness!.toStringAsFixed(0)}/10');
         concerns++;
       }
     } else {
@@ -498,11 +486,9 @@ class AthleteModelService {
       return skill == TechniqueSkill.polePlant ||
           skill == TechniqueSkill.classicDoublePoling;
     }
-    final skating =
-        modality == XcModality.skiSkating ||
+    final skating = modality == XcModality.skiSkating ||
         modality == XcModality.rollerSkiSkating;
-    final classic =
-        modality == XcModality.skiClassic ||
+    final classic = modality == XcModality.skiClassic ||
         modality == XcModality.rollerSkiClassic;
     return switch (skill.discipline) {
       TechniqueDiscipline.skating => skating,
@@ -588,7 +574,9 @@ List<String> describeModelChanges(
       continue;
     }
     if (x['kind'] != y['kind'] || x['value'] != y['value']) {
-      out.add('${y['label']}: ${_fmt(x)} → ${_fmt(y)}');
+      out.add(
+        '${y['label']}: ${_fmt(x)} → ${_fmt(y)}',
+      );
     }
   }
 
@@ -598,16 +586,11 @@ List<String> describeModelChanges(
     final y = limB[k]!;
     final x = limA[k];
     if (x == null) {
-      out.add(
-        'Limiter neu: ${y['label']} (${y['confidence']}) – ${y['reason']}',
-      );
-    } else if (x['confidence'] != y['confidence'] ||
-        x['dataGap'] != y['dataGap']) {
+      out.add('Limiter neu: ${y['label']} (${y['confidence']}) – ${y['reason']}');
+    } else if (x['confidence'] != y['confidence'] || x['dataGap'] != y['dataGap']) {
       String level(Map<String, dynamic> l) =>
           l['dataGap'] == true ? 'Datenlücke' : '${l['confidence']}';
-      out.add(
-        'Limiter ${y['label']}: ${level(x)} → ${level(y)} – ${y['reason']}',
-      );
+      out.add('Limiter ${y['label']}: ${level(x)} → ${level(y)} – ${y['reason']}');
     }
   }
   for (final k in limA.keys) {
@@ -616,8 +599,7 @@ List<String> describeModelChanges(
 
   final fA = before.forecast;
   final fB = after.forecast;
-  if (fA['centralSeconds'] != fB['centralSeconds'] ||
-      fA['level'] != fB['level']) {
+  if (fA['centralSeconds'] != fB['centralSeconds'] || fA['level'] != fB['level']) {
     out.add(
       'Prognose: ${fA['centralSeconds'] ?? '–'} s (${fA['label']}) → '
       '${fB['centralSeconds'] ?? '–'} s (${fB['label']})',

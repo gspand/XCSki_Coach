@@ -18,9 +18,7 @@ void main() {
       targetSeconds: 7200,
     );
 
-    testWidgets('Renders on iPhone layout with goal, week row and week focus', (
-      tester,
-    ) async {
+    testWidgets('Renders on iPhone layout with goal, week row and week focus', (tester) async {
       tester.view.physicalSize = const Size(393, 852); // iPhone 14/15 Pro
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -59,9 +57,7 @@ void main() {
       expect(find.text('SCHWERPUNKT DIESER WOCHE'), findsOneWidget);
     });
 
-    testWidgets('Renders on iPad layout with split two-column view', (
-      tester,
-    ) async {
+    testWidgets('Renders on iPad layout with split two-column view', (tester) async {
       tester.view.physicalSize = const Size(1024, 1366); // iPad 12.9
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -90,9 +86,7 @@ void main() {
       expect(vm.activeDay.durationMinutes, 0);
     });
 
-    testWidgets('Shows adaptation banner when plan was adjusted', (
-      tester,
-    ) async {
+    testWidgets('Shows adaptation banner when plan was adjusted', (tester) async {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -102,9 +96,7 @@ void main() {
         primaryGoal: goal,
         weekWorkouts: const [],
         availability: null,
-        recentAdaptationReasons: [
-          'Einheit wegen Müdigkeit von gestern reduziert.',
-        ],
+        recentAdaptationReasons: ['Einheit wegen Müdigkeit von gestern reduziert.'],
       );
 
       await tester.pumpWidget(
@@ -116,10 +108,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('PLAN ANGEPASST'), findsOneWidget);
-      expect(
-        find.text('Einheit wegen Müdigkeit von gestern reduziert.'),
-        findsOneWidget,
-      );
+      expect(find.text('Einheit wegen Müdigkeit von gestern reduziert.'), findsOneWidget);
     });
   });
 }

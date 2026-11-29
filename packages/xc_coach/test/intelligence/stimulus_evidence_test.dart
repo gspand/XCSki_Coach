@@ -56,35 +56,31 @@ void main() {
     expect(s.sensorMeasured, isTrue);
   });
 
-  test(
-    'RPE 9 und Titel «Intervall» ohne Sensor: intensiv, nicht sensorgemessen',
-    () {
-      final l = calc.calculateStimuli(
-        _session(title: 'Intervall 5x4', rpe: 9),
-        physiology: physiology,
-      );
-      final s = _of(l, StimulusType.vo2max)!;
-      expect(s.sources, {StimulusEvidenceSource.selfReport});
-      expect(s.sensorMeasured, isFalse);
-      expect(s.evidence, contains('nicht sensorgemessen'));
-    },
-  );
+  test('RPE 9 und Titel «Intervall» ohne Sensor: intensiv, nicht sensorgemessen',
+      () {
+    final l = calc.calculateStimuli(
+      _session(title: 'Intervall 5x4', rpe: 9),
+      physiology: physiology,
+    );
+    final s = _of(l, StimulusType.vo2max)!;
+    expect(s.sources, {StimulusEvidenceSource.selfReport});
+    expect(s.sensorMeasured, isFalse);
+    expect(s.evidence, contains('nicht sensorgemessen'));
+  });
 
-  test(
-    'RPE 9 mit Intervallleistung: Struktur aus Leistung, Intensität aus RPE',
-    () {
-      final l = calc.calculateStimuli(
-        _session(rpe: 9, intervalWatt: 250),
-        physiology: physiology,
-      );
-      final s = _of(l, StimulusType.vo2max)!;
-      expect(s.sources, {
-        StimulusEvidenceSource.selfReport,
-        StimulusEvidenceSource.powerIntervals,
-      });
-      expect(s.sensorMeasured, isFalse);
-    },
-  );
+  test('RPE 9 mit Intervallleistung: Struktur aus Leistung, Intensität aus RPE',
+      () {
+    final l = calc.calculateStimuli(
+      _session(rpe: 9, intervalWatt: 250),
+      physiology: physiology,
+    );
+    final s = _of(l, StimulusType.vo2max)!;
+    expect(s.sources, {
+      StimulusEvidenceSource.selfReport,
+      StimulusEvidenceSource.powerIntervals,
+    });
+    expect(s.sensorMeasured, isFalse);
+  });
 
   test('Titel «Intervall» ohne RPE und ohne Sensor: kein intensiver Reiz', () {
     final l = calc.calculateStimuli(
@@ -102,22 +98,17 @@ void main() {
     expect(s.sensorMeasured, isTrue);
   });
 
-  test(
-    'Doppelstock-Leistung über der Schwelle: sensorgemessen über Leistung',
-    () {
-      final l = calc.calculateStimuli(
-        _session(modality: XcModality.ercolinaDoublePoling, sessionWatt: 260),
-        physiology: const AthletePhysiology(
-          sportSpecificThresholdPowerWatt: {
-            XcModality.ercolinaDoublePoling: 220,
-          },
-        ),
-      );
-      final s = _of(l, StimulusType.doublePolingPower)!;
-      expect(s.sources, {StimulusEvidenceSource.power});
-      expect(s.sensorMeasured, isTrue);
-    },
-  );
+  test('Doppelstock-Leistung über der Schwelle: sensorgemessen über Leistung', () {
+    final l = calc.calculateStimuli(
+      _session(modality: XcModality.ercolinaDoublePoling, sessionWatt: 260),
+      physiology: const AthletePhysiology(
+        sportSpecificThresholdPowerWatt: {XcModality.ercolinaDoublePoling: 220},
+      ),
+    );
+    final s = _of(l, StimulusType.doublePolingPower)!;
+    expect(s.sources, {StimulusEvidenceSource.power});
+    expect(s.sensorMeasured, isTrue);
+  });
 
   test('Herkunft übersteht JSON in Reiz und Reizhistorie', () {
     const stim = TrainingStimulus(

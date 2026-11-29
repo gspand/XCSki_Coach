@@ -40,29 +40,18 @@ class GroundedGiuliaCoach implements GiuliaCoach {
       nowUtcUs: nowUtcUs,
     );
     if (context.athlete == null) return _noProfile(context);
-    if (todayFor != null &&
-        question.toLowerCase().contains('heute') &&
-        (context.intent == IntelligenceIntent.plan ||
-            context.intent == IntelligenceIntent.readiness)) {
+    if (todayFor != null && question.toLowerCase().contains('heute') &&
+        (context.intent == IntelligenceIntent.plan || context.intent == IntelligenceIntent.readiness)) {
       final decision = todayFor!(athleteId);
       final workout = decision.prescribedWorkout;
       return CoachAnswer(
         kind: CoachAnswerKind.recommendation,
         title: 'Deine Tagesempfehlung',
-        recommendation: workout == null
-            ? decision.actionType.label
-            : '${workout.title} · ${workout.totalDurationMinutes} min',
-        reasoning: [
-          decision.coachingReason,
-          ...decision.safetyConstraintsApplied.map((c) => c.reason),
-        ],
+        recommendation: workout == null ? decision.actionType.label : '${workout.title} · ${workout.totalDurationMinutes} min',
+        reasoning: [decision.coachingReason, ...decision.safetyConstraintsApplied.map((c) => c.reason)],
         evidence: const [],
         uncertainty: decision.dataLimitations,
-        confidence:
-            IntelligenceConfidence.values
-                .where((c) => c.name == decision.confidence.name)
-                .firstOrNull ??
-            IntelligenceConfidence.insufficient,
+        confidence: IntelligenceConfidence.values.where((c)=>c.name==decision.confidence.name).firstOrNull ?? IntelligenceConfidence.insufficient,
         knowledge: context.knowledge,
         context: context.structured,
       );

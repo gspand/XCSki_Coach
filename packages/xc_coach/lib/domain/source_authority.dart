@@ -125,11 +125,9 @@ String normalizeExternalSport(String value) {
   final sport = value.trim().toLowerCase();
   if (sport.contains('cycl') || sport.contains('bike')) return 'cycling';
   if (sport.contains('run') || sport.contains('walk')) return 'running';
-  if (sport.contains('ski') ||
-      sport.contains('ercolina') ||
-      sport.contains('poling'))
-    return 'skiing';
+  if (sport.contains('ski') || sport.contains('ercolina') || sport.contains('poling')) return 'skiing';
   if (sport.contains('row')) return 'rowing';
   if (sport.contains('strength') || sport.contains('kraft')) return 'strength';
   return sport.isEmpty ? 'generic' : sport;
 }
+

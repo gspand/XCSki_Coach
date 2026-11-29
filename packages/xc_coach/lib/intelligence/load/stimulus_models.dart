@@ -11,33 +11,18 @@ import '../../domain/xc_modality.dart';
 /// Die sportwissenschaftliche Taxonomie für Skilanglauf-Trainingsreize.
 enum StimulusType {
   recovery('recovery', 'Aktive Erholung / Regeneration'),
-  aerobicBase(
-    'aerobic_base',
-    'Grundlagenausdauer (Fettstoffwechsel / Kapillarisierung)',
-  ),
-  longEndurance(
-    'long_endurance',
-    'Langer Skiumfang / Spezifische Dauerbelastung',
-  ),
+  aerobicBase('aerobic_base', 'Grundlagenausdauer (Fettstoffwechsel / Kapillarisierung)'),
+  longEndurance('long_endurance', 'Langer Skiumfang / Spezifische Dauerbelastung'),
   threshold('threshold', 'Schwellenausdauer / Laktat-Gleichgewicht (LTP2)'),
   vo2max('vo2max', 'Maximale Sauerstoffaufnahme (HIT / Polarisiert)'),
-  speedNeuromuscular(
-    'speed_neuromuscular',
-    'Neuromuskulärer Antritt / Schnelligkeit',
-  ),
+  speedNeuromuscular('speed_neuromuscular', 'Neuromuskulärer Antritt / Schnelligkeit'),
   maxStrength('max_strength', 'Maximalkraft'),
   explosiveStrength('explosive_strength', 'Schnellkraft / Reaktivkraft'),
   muscularEndurance('muscular_endurance', 'Kraftausdauer'),
-  doublePolingPower(
-    'double_poling_power',
-    'Doppelstock-Spitzenkraft & Schnellkraft',
-  ),
+  doublePolingPower('double_poling_power', 'Doppelstock-Spitzenkraft & Schnellkraft'),
   doublePolingEndurance('double_poling_endurance', 'Doppelstock-Kraftausdauer'),
   technique('technique', 'Technikschulung / Ökonomisierung'),
-  fatigueResistance(
-    'fatigue_resistance',
-    'Ermüdungswiderstand über lange Belastungsdauer',
-  ),
+  fatigueResistance('fatigue_resistance', 'Ermüdungswiderstand über lange Belastungsdauer'),
   raceSpecific('race_specific', 'Wettkampfspezifische Belastung / Taktik');
 
   const StimulusType(this.key, this.label);
@@ -237,8 +222,7 @@ class StimulusLedger {
     sessionId: (json['sessionId'] ?? '').toString(),
     athleteId: (json['athleteId'] ?? '').toString(),
     startedAtUtcUs: (json['startedAtUtcUs'] as num?)?.toInt() ?? 0,
-    stimuli:
-        (json['stimuli'] as List<dynamic>?)
+    stimuli: (json['stimuli'] as List<dynamic>?)
             ?.map((e) => TrainingStimulus.fromJson(e as Map<String, dynamic>))
             .toList() ??
         const [],

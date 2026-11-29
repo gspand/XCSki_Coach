@@ -119,8 +119,7 @@ class ResponseFinding {
       lag == 1 ? 'am nächsten Morgen' : 'am übernächsten Morgen';
 
   String get summary {
-    if (meanZ == null)
-      return '${category.label} $morning: n = $n, zu wenige Fälle';
+    if (meanZ == null) return '${category.label} $morning: n = $n, zu wenige Fälle';
     String f(double v) =>
         '${v >= 0 ? '+' : '−'}${v.abs().toStringAsFixed(2).replaceAll('.', ',')}';
     return '${category.label} $morning: HRV ${f(meanZ!)} SD '
@@ -225,9 +224,7 @@ class TrainingResponseModel {
     final byDay = {for (final d in days) d.day: d};
     final sorted = [...byDay.keys]..sort();
     bool stressful(ResponseCategory? c) =>
-        c == null ||
-        c == ResponseCategory.intense ||
-        c == ResponseCategory.long;
+        c == null || c == ResponseCategory.intense || c == ResponseCategory.long;
     final z = <(ResponseCategory, int), List<double>>{};
     final rhr = <(ResponseCategory, int), List<double>>{};
     for (final day in sorted) {
@@ -282,7 +279,9 @@ class TrainingResponseModel {
         }
         final m = _mean(values);
         final half =
-            _t95(values.length - 1) * _sd(values, m) / math.sqrt(values.length);
+            _t95(values.length - 1) *
+            _sd(values, m) /
+            math.sqrt(values.length);
         final low = m - half, high = m + half;
         final verdict = values.length < minimumN
             ? ResponseVerdict.insufficient

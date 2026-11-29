@@ -117,12 +117,9 @@ class EvidenceBasedModalityClassifier {
         t.contains('rollski');
 
     final isSnowSki =
-        s == 'skate_skiing' ||
-        s == 'classic_cross_country_skiing' ||
+        s == 'skate_skiing' || s == 'classic_cross_country_skiing' ||
         s.contains('nordicski') ||
-        s.contains('crosscountryski') ||
-        s == 'langlauf' ||
-        s == 'cross_country_skiing' ||
+        s.contains('crosscountryski') || s == 'langlauf' || s == 'cross_country_skiing' ||
         t.contains('langlauf') ||
         t.contains('loipe') ||
         t.contains('skating') ||
@@ -139,16 +136,13 @@ class EvidenceBasedModalityClassifier {
           RegExp(r'[\s_\-\.\/]dp[\s_\-\.\/]').hasMatch(t);
 
       final hasClassic =
-          s == 'classic_cross_country_skiing' ||
-          t.contains('classic') ||
+          s == 'classic_cross_country_skiing' || t.contains('classic') ||
           t.contains('klassisch') ||
           t.contains('diagonal') ||
           t.contains('diagonalschritt');
 
       final hasSkating =
-          s == 'skate_skiing' ||
-          s == 'nordicskiskating' ||
-          t.contains('skating') ||
+          s == 'skate_skiing' || s == 'nordicskiskating' || t.contains('skating') ||
           t.contains('skate') ||
           t.contains('skaten') ||
           t.contains('freie technik') ||
@@ -162,11 +156,7 @@ class EvidenceBasedModalityClassifier {
         hasSkating: hasSkating,
       );
 
-      final provenance =
-          s != 'skate_skiing' &&
-              s != 'classic_cross_country_skiing' &&
-              s != 'nordicskiskating' &&
-              (hasDp || hasClassic || hasSkating)
+      final provenance = s != 'skate_skiing' && s != 'classic_cross_country_skiing' && s != 'nordicskiskating' && (hasDp || hasClassic || hasSkating)
           ? ClassificationProvenance.titleInferred
           : ClassificationProvenance.explicitSourceMetadata;
 
@@ -443,9 +433,7 @@ class ExternalActivityAdapter {
       title: imported.fileName,
     );
 
-    final unit =
-        imported.summary.loadUnit ??
-        imported.activity.samples.firstOrNull?.loadUnit;
+    final unit = imported.summary.loadUnit ?? imported.activity.samples.firstOrNull?.loadUnit;
     // Older power-summary imports predate a stored unit.
     final power = unit == null || unit == 'W';
     final provider = imported.activity.provider;
@@ -469,8 +457,7 @@ class ExternalActivityAdapter {
         imported.summary.averageHeartRateBpm != null &&
         imported.summary.averageHeartRateBpm! > 0;
     final hasPower =
-        power &&
-        imported.summary.averageLoad != null &&
+        power && imported.summary.averageLoad != null &&
         imported.summary.averageLoad! > 0;
     final hasGps =
         imported.summary.distanceMetres != null &&
@@ -522,8 +509,7 @@ class ExternalActivityAdapter {
         if (imported.deviceName != null) 'deviceName': imported.deviceName,
         'recordCount': imported.recordCount,
         'decoderVersion': imported.decoderVersion,
-        if (imported.activity.fitFileOrigin != null)
-          'fileOrigin': imported.activity.fitFileOrigin!.name,
+        if (imported.activity.fitFileOrigin != null) 'fileOrigin': imported.activity.fitFileOrigin!.name,
       },
     );
   }

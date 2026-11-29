@@ -66,12 +66,9 @@ class UnifiedAnalysisScreen extends StatelessWidget {
     // 1. Explizite Sessions oder aus CoachStorage laden
     final List<NormalizedSession> displaySessions;
     if (explicitSessions != null) {
-      displaySessions = explicitSessions!
-          .where((s) => s.athleteId == athleteId && s.eligibleForCoach)
-          .toList();
+      displaySessions = explicitSessions!.where((s) => s.athleteId == athleteId && s.eligibleForCoach).toList();
     } else {
-      final normalizedSessions =
-          storage?.loadNormalizedSessions(
+      final normalizedSessions = storage?.loadNormalizedSessions(
             athleteId,
             toUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
             limit: null,
@@ -83,7 +80,10 @@ class UnifiedAnalysisScreen extends StatelessWidget {
       } else if (recaps.isNotEmpty) {
         displaySessions = [
           for (final r in recaps)
-            ErcolinaRecapAdapter.toNormalized(r, athleteId: athleteId),
+            ErcolinaRecapAdapter.toNormalized(
+              r,
+              athleteId: athleteId,
+            ),
         ];
       } else {
         displaySessions = const [];
@@ -92,52 +92,35 @@ class UnifiedAnalysisScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Trainingsbuch')),
-      body: _BookList(
-        key: ValueKey(athleteId),
-        entries: displaySessions,
-        onOpen: (session) => _openSessionDetail(context, session),
-        onInspect: kDebugMode && sessions != null
-            ? (session) => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SessionInspectorScreen(
-                    sessionId: session.id,
-                    sessions: sessions!,
+      body: _BookList(key: ValueKey(athleteId), entries: displaySessions,
+        onOpen: (session) => _openSessionDetail(context,session),
+        onInspect: kDebugMode && sessions != null ? (session) => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => SessionInspectorScreen(sessionId:session.id,sessions:sessions!))) : null,
+        profileHeader: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if (profiles.length > 1) ...[
+            GiuliaSectionHeader(
+              title: 'Historie von',
+              subtitle: athleteName != null ? 'Aktuell gewählt: $athleteName' : null,
+            ),
+            const SizedBox(height: GiuliaTokens.spacingS),
+            Wrap(
+              spacing: GiuliaTokens.spacingS,
+              runSpacing: GiuliaTokens.spacingS,
+              children: [
+                for (final profile in profiles)
+                  ChoiceChip(
+                    avatar: const Icon(Icons.person, size: 16),
+                    label: Text(profile.name),
+                    selected: profile.id == athleteId,
+                    showCheckmark: false,
+                    selectedColor: GiuliaTokens.surface3,
+                    onSelected: onSelectProfile == null ? null : (_) => onSelectProfile!(profile.id),
                   ),
-                ),
-              )
-            : null,
-        profileHeader: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (profiles.length > 1) ...[
-              GiuliaSectionHeader(
-                title: 'Historie von',
-                subtitle: athleteName != null
-                    ? 'Aktuell gewählt: $athleteName'
-                    : null,
-              ),
-              const SizedBox(height: GiuliaTokens.spacingS),
-              Wrap(
-                spacing: GiuliaTokens.spacingS,
-                runSpacing: GiuliaTokens.spacingS,
-                children: [
-                  for (final profile in profiles)
-                    ChoiceChip(
-                      avatar: const Icon(Icons.person, size: 16),
-                      label: Text(profile.name),
-                      selected: profile.id == athleteId,
-                      showCheckmark: false,
-                      selectedColor: GiuliaTokens.surface3,
-                      onSelected: onSelectProfile == null
-                          ? null
-                          : (_) => onSelectProfile!(profile.id),
-                    ),
-                ],
-              ),
-              const SizedBox(height: GiuliaTokens.spacingL),
-            ],
+              ],
+            ),
+            const SizedBox(height: GiuliaTokens.spacingL),
           ],
-        ),
+        ]),
       ),
     );
   }
@@ -150,9 +133,7 @@ class UnifiedAnalysisScreen extends StatelessWidget {
         builder: (_) => _SessionDetailScreen(
           model: model,
           session: session,
-          legacyReport: session.source == NormalizedSessionSource.ercolina
-              ? reports?.of(session.sourceId)
-              : null,
+          legacyReport: session.source == NormalizedSessionSource.ercolina ? reports?.of(session.sourceId) : null,
         ),
       ),
     );
@@ -160,105 +141,46 @@ class UnifiedAnalysisScreen extends StatelessWidget {
 }
 
 class _BookList extends StatefulWidget {
-  const _BookList({
-    super.key,
-    required this.entries,
-    required this.profileHeader,
-    required this.onOpen,
-    this.onInspect,
-  });
+  const _BookList({super.key,required this.entries,required this.profileHeader,required this.onOpen,this.onInspect});
   final List<NormalizedSession> entries;
   final Widget profileHeader;
   final ValueChanged<NormalizedSession> onOpen;
   final ValueChanged<NormalizedSession>? onInspect;
   @override
-  State<_BookList> createState() => _BookListState();
+  State<_BookList> createState()=>_BookListState();
 }
 
 class _BookListState extends State<_BookList> {
   NormalizedSessionSource? source;
   @override
   Widget build(BuildContext context) {
-    final all = widget.entries;
-    final rows = source == null
-        ? all
-        : all.where((s) => s.source == source).toList();
-    final counts = <NormalizedSessionSource, int>{};
-    for (final s in all) {
-      counts.update(s.source, (n) => n + 1, ifAbsent: () => 1);
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-      itemCount: rows.length + 1,
-      itemBuilder: (ctx, i) {
-        if (i == 0)
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              widget.profileHeader,
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xffe6efea),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Aufgezeichnete Einheiten',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        ChoiceChip(
-                          label: Text('Alle · ${all.length}'),
-                          selected: source == null,
-                          onSelected: (_) => setState(() => source = null),
-                        ),
-                        for (final kind in {
-                          NormalizedSessionSource.garmin,
-                          ...counts.keys,
-                        })
-                          ChoiceChip(
-                            label: Text(
-                              '${kind == NormalizedSessionSource.garmin ? "Garmin / FIT" : kind.label} · ${counts[kind] ?? 0}',
-                            ),
-                            selected: source == kind,
-                            onSelected: (_) => setState(() => source = kind),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (rows.isEmpty)
-                Text(
-                  source == null
-                      ? 'Noch keine Einheiten vorhanden'
-                      : 'Keine Einheiten aus dieser Quelle im Trainingsbuch.',
-                ),
-            ],
-          );
-        final row = rows[i - 1];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _UnifiedSessionRow(
-            session: row,
-            onTap: () => widget.onOpen(row),
-            onInspect: widget.onInspect == null
-                ? null
-                : () => widget.onInspect!(row),
-          ),
-        );
-      },
-    );
+    final all=widget.entries;
+    final rows=source==null ? all : all.where((s)=>s.source==source).toList();
+    final counts = <NormalizedSessionSource,int>{};
+    for(final s in all){ counts.update(s.source,(n)=>n+1,ifAbsent:()=>1); }
+    return ListView.builder(padding:const EdgeInsets.fromLTRB(20,10,20,24),
+      itemCount:rows.length+1,itemBuilder:(ctx,i){
+        if(i==0) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          widget.profileHeader,
+          Container(padding:const EdgeInsets.all(20),
+            decoration:BoxDecoration(color:const Color(0xffe6efea),borderRadius:BorderRadius.circular(18)),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('Aufgezeichnete Einheiten',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w700)),
+              const SizedBox(height:12),
+              Wrap(spacing:8,runSpacing:4,children:[
+                ChoiceChip(label:Text('Alle · ${all.length}'),selected:source==null,onSelected:(_)=>setState(()=>source=null)),
+                for(final kind in {NormalizedSessionSource.garmin,...counts.keys})
+                  ChoiceChip(label:Text('${kind==NormalizedSessionSource.garmin ? "Garmin / FIT" : kind.label} · ${counts[kind]??0}'),
+                    selected:source==kind,onSelected:(_)=>setState(()=>source=kind)),
+              ]),
+            ])),
+          const SizedBox(height:14),
+          if(rows.isEmpty) Text(source==null ? 'Noch keine Einheiten vorhanden' : 'Keine Einheiten aus dieser Quelle im Trainingsbuch.'),
+        ]);
+        final row=rows[i-1];
+        return Padding(padding:const EdgeInsets.only(bottom:8),child:_UnifiedSessionRow(session:row,
+          onTap:()=>widget.onOpen(row),onInspect:widget.onInspect==null?null:()=>widget.onInspect!(row)));
+      });
   }
 }
 
@@ -294,9 +216,7 @@ class _UnifiedSessionRow extends StatelessWidget {
                     Flexible(
                       child: Text(
                         model.training.title,
-                        style: text.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.bold),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -313,16 +233,12 @@ class _UnifiedSessionRow extends StatelessWidget {
                 const SizedBox(height: GiuliaTokens.spacingXs),
                 Text(
                   '${model.dateFormatted} · ${model.training.sourceLabel}',
-                  style: text.bodySmall?.copyWith(
-                    color: GiuliaTokens.textMuted,
-                  ),
+                  style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   _buildQuickStats(model),
-                  style: text.bodySmall?.copyWith(
-                    color: GiuliaTokens.textSecondary,
-                  ),
+                  style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                 ),
               ],
             ),
@@ -346,12 +262,9 @@ class _UnifiedSessionRow extends StatelessWidget {
     } else if (model.training.averagePowerWatt != null) {
       parts.add(model.training.averagePowerWatt!);
     }
-    if (model.reaction.averageHeartRateBpm != null)
-      parts.add(model.reaction.averageHeartRateBpm!);
-    if (model.training.distanceKm != null)
-      parts.add(model.training.distanceKm!);
-    if (model.training.strokeOrCadenceRate != null)
-      parts.add(model.training.strokeOrCadenceRate!);
+    if (model.reaction.averageHeartRateBpm != null) parts.add(model.reaction.averageHeartRateBpm!);
+    if (model.training.distanceKm != null) parts.add(model.training.distanceKm!);
+    if (model.training.strokeOrCadenceRate != null) parts.add(model.training.strokeOrCadenceRate!);
     return parts.isEmpty ? model.training.modalityLabel : parts.join(' · ');
   }
 }
@@ -411,40 +324,25 @@ class _SessionDetailScreen extends StatelessWidget {
         children: [
           Text(
             model.dateFormatted,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
           ),
           const SizedBox(height: GiuliaTokens.spacingM),
 
           // BLOCK 1: DAS TRAINING
           const GiuliaSectionHeader(
             title: '1. Das Training',
-            subtitle:
-                'Erbrachte mechanische Leistung und Umfänge (External Load)',
+            subtitle: 'Erbrachte mechanische Leistung und Umfänge (External Load)',
           ),
           const SizedBox(height: GiuliaTokens.spacingS),
           GiuliaPanel(
             child: Column(
               children: [
-                _DetailRow(
-                  label: 'Sportart',
-                  value: model.training.modalityLabel,
-                ),
-                _DetailRow(
-                  label: 'Gesamtdauer',
-                  value: _recordedDuration(session.durationSeconds),
-                ),
+                _DetailRow(label: 'Sportart', value: model.training.modalityLabel),
+                _DetailRow(label: 'Gesamtdauer', value: _recordedDuration(session.durationSeconds)),
                 if (session.movingTimeSeconds != session.durationSeconds)
-                  _DetailRow(
-                    label: 'Bewegungszeit',
-                    value: _recordedDuration(session.movingTimeSeconds),
-                  ),
+                  _DetailRow(label: 'Bewegungszeit', value: _recordedDuration(session.movingTimeSeconds)),
                 if (model.training.workKiloJoule != null)
-                  _DetailRow(
-                    label: 'Arbeit',
-                    value: model.training.workKiloJoule!,
-                  ),
+                  _DetailRow(label: 'Arbeit', value: model.training.workKiloJoule!),
                 if (model.training.averageStrokePowerWatt != null)
                   _DetailRow(
                     label: 'Ø Zugleistung (Arbeitsphase)',
@@ -456,20 +354,11 @@ class _SessionDetailScreen extends StatelessWidget {
                     value: model.training.averagePowerWatt!,
                   ),
                 if (model.training.strokeOrCadenceRate != null)
-                  _DetailRow(
-                    label: 'Frequenz',
-                    value: model.training.strokeOrCadenceRate!,
-                  ),
+                  _DetailRow(label: 'Frequenz', value: model.training.strokeOrCadenceRate!),
                 if (model.training.distanceKm != null)
-                  _DetailRow(
-                    label: 'Distanz',
-                    value: model.training.distanceKm!,
-                  ),
+                  _DetailRow(label: 'Distanz', value: model.training.distanceKm!),
                 if (model.training.symmetryText != null)
-                  _DetailRow(
-                    label: 'Technik',
-                    value: model.training.symmetryText!,
-                  ),
+                  _DetailRow(label: 'Technik', value: model.training.symmetryText!),
               ],
             ),
           ),
@@ -485,32 +374,19 @@ class _SessionDetailScreen extends StatelessWidget {
             child: Column(
               children: [
                 if (model.reaction.averageHeartRateBpm != null)
-                  _DetailRow(
-                    label: 'Ø Herzfrequenz',
-                    value: model.reaction.averageHeartRateBpm!,
-                  ),
+                  _DetailRow(label: 'Ø Herzfrequenz', value: model.reaction.averageHeartRateBpm!),
                 if (model.reaction.peakHeartRateBpm != null)
-                  _DetailRow(
-                    label: 'Max. Herzfrequenz',
-                    value: model.reaction.peakHeartRateBpm!,
-                  ),
+                  _DetailRow(label: 'Max. Herzfrequenz', value: model.reaction.peakHeartRateBpm!),
                 if (model.reaction.rpeText != null)
-                  _DetailRow(
-                    label: 'Anstrengungsempfinden',
-                    value: model.reaction.rpeText!,
-                  ),
+                  _DetailRow(label: 'Anstrengungsempfinden', value: model.reaction.rpeText!),
                 if (model.reaction.lactateText != null)
-                  _DetailRow(
-                    label: 'Laktatwert',
-                    value: model.reaction.lactateText!,
-                  ),
+                  _DetailRow(label: 'Laktatwert', value: model.reaction.lactateText!),
                 if (model.reaction.hrZonesBreakdown.isNotEmpty)
                   _DetailRow(
                     label: 'Zonenverteilung',
                     value: model.reaction.hrZonesBreakdown.join(' · '),
                   ),
-                if (model.reaction.averageHeartRateBpm == null &&
-                    model.reaction.rpeText == null)
+                if (model.reaction.averageHeartRateBpm == null && model.reaction.rpeText == null)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
@@ -526,8 +402,7 @@ class _SessionDetailScreen extends StatelessWidget {
           // BLOCK 3: WAS GIULIA GELERNT HAT
           const GiuliaSectionHeader(
             title: '3. Was GIULIA gelernt hat',
-            subtitle:
-                'Sportwissenschaftliche Auswertung und Auswirkung auf deinen Zustand',
+            subtitle: 'Sportwissenschaftliche Auswertung und Auswirkung auf deinen Zustand',
           ),
           const SizedBox(height: GiuliaTokens.spacingS),
           GiuliaPanel(
@@ -535,25 +410,16 @@ class _SessionDetailScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _DetailRow(
-                  label: 'Erkannter Reiz',
-                  value: model.learnings.detectedStimulusText,
-                ),
-                _DetailRow(
-                  label: 'Belastungsverbuchung',
-                  value: model.learnings.loadImpactText,
-                ),
-                _DetailRow(
-                  label: 'Datenqualität',
-                  value: model.learnings.dataConfidenceText,
-                ),
+                _DetailRow(label: 'Erkannter Reiz', value: model.learnings.detectedStimulusText),
+                _DetailRow(label: 'Belastungsverbuchung', value: model.learnings.loadImpactText),
+                _DetailRow(label: 'Datenqualität', value: model.learnings.dataConfidenceText),
                 const SizedBox(height: GiuliaTokens.spacingS),
                 Text(
                   model.learnings.stateUpdateSummary,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: GiuliaTokens.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+                        color: GiuliaTokens.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
               ],
             ),
@@ -594,8 +460,8 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: GiuliaTokens.textSecondary,
-              ),
+                    color: GiuliaTokens.textSecondary,
+                  ),
             ),
           ),
           const SizedBox(width: GiuliaTokens.spacingM),
@@ -604,9 +470,9 @@ class _DetailRow extends StatelessWidget {
               value,
               textAlign: TextAlign.right,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: GiuliaTokens.textPrimary,
-              ),
+                    fontWeight: FontWeight.bold,
+                    color: GiuliaTokens.textPrimary,
+                  ),
             ),
           ),
         ],

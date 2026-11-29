@@ -60,12 +60,9 @@ class DurabilityState {
             (json['longSessionExposureHours28d'] as num?)?.toDouble() ?? 0.0,
         longSessionCount28d:
             (json['longSessionCount28d'] as num?)?.toInt() ?? 0,
-        observations:
-            (json['observations'] as List<dynamic>?)
-                ?.map(
-                  (e) =>
-                      DurabilityObservation.fromJson(e as Map<String, dynamic>),
-                )
+        observations: (json['observations'] as List<dynamic>?)
+                ?.map((e) =>
+                    DurabilityObservation.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.5,

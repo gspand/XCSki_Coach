@@ -68,10 +68,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: GiuliaTokens.accentSoft,
                       borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
@@ -129,9 +126,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       vm.structureText,
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.textSecondary,
-                      ),
+                      style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
                   ],
                 ),
@@ -146,9 +141,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                   children: [
                     Text(
                       vm.talkTestCue,
-                      style: text.bodyMedium?.copyWith(
-                        color: GiuliaTokens.textPrimary,
-                      ),
+                      style: text.bodyMedium?.copyWith(color: GiuliaTokens.textPrimary),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -162,9 +155,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Orientierungsbereich: ${vm.secondaryIntensityCue}',
-                        style: text.bodySmall?.copyWith(
-                          color: GiuliaTokens.textMuted,
-                        ),
+                        style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
                       ),
                     ],
                   ],
@@ -178,9 +169,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                   title: 'GELÄNDE-HINWEIS',
                   child: Text(
                     vm.terrainGuidance!,
-                    style: text.bodyMedium?.copyWith(
-                      color: GiuliaTokens.textPrimary,
-                    ),
+                    style: text.bodyMedium?.copyWith(color: GiuliaTokens.textPrimary),
                   ),
                 ),
                 const SizedBox(height: GiuliaTokens.spacingM),
@@ -222,9 +211,7 @@ class OutdoorPreWorkoutSheet extends StatelessWidget {
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      GiuliaTokens.radiusButton,
-                    ),
+                    borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
                   ),
                 ),
                 child: const Text('BEREIT'),

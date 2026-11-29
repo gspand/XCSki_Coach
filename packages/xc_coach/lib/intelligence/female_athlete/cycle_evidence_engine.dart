@@ -83,9 +83,7 @@ class CycleEvidenceEngine {
       var totalDays = 0;
       var count = 0;
       for (var i = 0; i < sortedPeriods.length - 1; i++) {
-        final length = sortedPeriods[i].startDate
-            .difference(sortedPeriods[i + 1].startDate)
-            .inDays;
+        final length = sortedPeriods[i].startDate.difference(sortedPeriods[i + 1].startDate).inDays;
         if (length >= 15 && length <= 60) {
           totalDays += length;
           count++;
@@ -100,12 +98,9 @@ class CycleEvidenceEngine {
 
     // Phasen-Schätzung mit ehrlicher, konservativer Konfidenz
     CyclePhaseEstimate phase = CyclePhaseEstimate.uncertainOrUnknown;
-    var confidence =
-        0.25; // Kalender-Schätzung allein ist grundsätzlich niedrig
+    var confidence = 0.25; // Kalender-Schätzung allein ist grundsätzlich niedrig
 
-    if (currentCycleDay != null &&
-        currentCycleDay > 0 &&
-        currentCycleDay <= cycleLength + 10) {
+    if (currentCycleDay != null && currentCycleDay > 0 && currentCycleDay <= cycleLength + 10) {
       if (currentCycleDay <= 5) {
         phase = CyclePhaseEstimate.earlyFollicularMenstrual;
         confidence = 0.6; // Blutungstag 1-5 ist relativ verlässlich
@@ -168,11 +163,7 @@ class CycleEvidenceEngine {
 
     // 1. Analyse: Ercolina Power-Sessions an Tagen mit starken vs. normalen Symptomen
     final ercolinaSessions = sessions
-        .where(
-          (s) =>
-              s.modality == XcModality.ercolinaDoublePoling &&
-              s.durationSeconds >= 1200,
-        )
+        .where((s) => s.modality == XcModality.ercolinaDoublePoling && s.durationSeconds >= 1200)
         .toList();
 
     if (ercolinaSessions.length >= 6) {
@@ -194,14 +185,9 @@ class CycleEvidenceEngine {
         }
       }
 
-      if (highSymptomErcolinaWatts.length >= 3 &&
-          normalSymptomErcolinaWatts.length >= 3) {
-        final avgHigh =
-            highSymptomErcolinaWatts.reduce((a, b) => a + b) /
-            highSymptomErcolinaWatts.length;
-        final avgNormal =
-            normalSymptomErcolinaWatts.reduce((a, b) => a + b) /
-            normalSymptomErcolinaWatts.length;
+      if (highSymptomErcolinaWatts.length >= 3 && normalSymptomErcolinaWatts.length >= 3) {
+        final avgHigh = highSymptomErcolinaWatts.reduce((a, b) => a + b) / highSymptomErcolinaWatts.length;
+        final avgNormal = normalSymptomErcolinaWatts.reduce((a, b) => a + b) / normalSymptomErcolinaWatts.length;
         final diffWatt = avgNormal - avgHigh;
 
         // Wenn bei gleicher Dauer der Leistungsabfall an Tagen mit Beschwerden >= 5% beträgt:
@@ -210,12 +196,9 @@ class CycleEvidenceEngine {
             PersonalCyclePattern(
               id: 'pattern_ercolina_symptoms_$athleteId',
               outcome: PatternOutcome.lowerErcolinaPower,
-              contextDescription:
-                  'Standardisierte Ercolina-Einheiten (> 20 min)',
-              symptomOrPhaseTrigger:
-                  'Tage mit relevanten Zyklussymptomen (Krämpfe, Müdigkeit)',
-              magnitudeDescriptor:
-                  '-${diffWatt.toStringAsFixed(0)} W (-${((diffWatt / avgNormal) * 100).toStringAsFixed(1)}%)',
+              contextDescription: 'Standardisierte Ercolina-Einheiten (> 20 min)',
+              symptomOrPhaseTrigger: 'Tage mit relevanten Zyklussymptomen (Krämpfe, Müdigkeit)',
+              magnitudeDescriptor: '-${diffWatt.toStringAsFixed(0)} W (-${((diffWatt / avgNormal) * 100).toStringAsFixed(1)}%)',
               observationsCount: highSymptomErcolinaWatts.length,
               cyclesObservedCount: observedCyclesHigh.length,
               consistencyScore: 0.85,
@@ -234,9 +217,7 @@ class CycleEvidenceEngine {
 
     // 2. Analyse: Subjektive RPE bei Schwelleneinheiten
     final thresholdSessions = sessions
-        .where(
-          (s) => (s.rpe != null && s.rpe! > 0) && s.durationSeconds >= 1800,
-        )
+        .where((s) => (s.rpe != null && s.rpe! > 0) && s.durationSeconds >= 1800)
         .toList();
 
     if (thresholdSessions.length >= 6) {
@@ -248,8 +229,7 @@ class CycleEvidenceEngine {
         final sym = symptomMap[dateKey];
         if (s.rpe == null) continue;
 
-        if (sym != null &&
-            (sym.cramps.score >= 2 || sym.unusualFatigue.score >= 2)) {
+        if (sym != null && (sym.cramps.score >= 2 || sym.unusualFatigue.score >= 2)) {
           highSymptomRpe.add(s.rpe!);
         } else {
           normalSymptomRpe.add(s.rpe!);
@@ -257,10 +237,8 @@ class CycleEvidenceEngine {
       }
 
       if (highSymptomRpe.length >= 3 && normalSymptomRpe.length >= 3) {
-        final avgHighRpe =
-            highSymptomRpe.reduce((a, b) => a + b) / highSymptomRpe.length;
-        final avgNormRpe =
-            normalSymptomRpe.reduce((a, b) => a + b) / normalSymptomRpe.length;
+        final avgHighRpe = highSymptomRpe.reduce((a, b) => a + b) / highSymptomRpe.length;
+        final avgNormRpe = normalSymptomRpe.reduce((a, b) => a + b) / normalSymptomRpe.length;
         final diffRpe = avgHighRpe - avgNormRpe;
 
         if (diffRpe >= 1.0) {
@@ -269,8 +247,7 @@ class CycleEvidenceEngine {
               id: 'pattern_rpe_symptoms_$athleteId',
               outcome: PatternOutcome.higherRpeForSameLoad,
               contextDescription: 'Ausdauereinheiten mit Schwellenbelastung',
-              symptomOrPhaseTrigger:
-                  'Tage mit Krämpfen oder ungewöhnlicher Müdigkeit',
+              symptomOrPhaseTrigger: 'Tage mit Krämpfen oder ungewöhnlicher Müdigkeit',
               magnitudeDescriptor: '+${diffRpe.toStringAsFixed(1)} RPE-Punkte',
               observationsCount: highSymptomRpe.length,
               cyclesObservedCount: periods.length,
@@ -324,20 +301,15 @@ class CycleEvidenceEngine {
             medicalDisclaimer:
                 'GIULIA stellt keine medizinischen Diagnosen. Bitte lass dieses Signal sportmedizinisch oder gynäkologisch abklären.',
             detectedAt: asOfDate,
-            recommendationAction:
-                'Sportmedizinische / gynäkologische Konsultation empfohlen',
+            recommendationAction: 'Sportmedizinische / gynäkologische Konsultation empfohlen',
           ),
         );
       }
     }
 
     // 2. Ungewöhnlich starke Blutungen (Heavy Bleeding)
-    final recentReports = symptomReports
-        .where((r) => asOfDate.difference(r.date).inDays <= 60)
-        .toList();
-    final heavyBleedingCount = recentReports
-        .where((r) => r.bleeding == BleedingIntensity.heavy)
-        .length;
+    final recentReports = symptomReports.where((r) => asOfDate.difference(r.date).inDays <= 60).toList();
+    final heavyBleedingCount = recentReports.where((r) => r.bleeding == BleedingIntensity.heavy).length;
 
     if (heavyBleedingCount >= 5) {
       signals.add(
@@ -351,16 +323,13 @@ class CycleEvidenceEngine {
           medicalDisclaimer:
               'Keine Eigendiagnose von Eisenmangel. Eine Laborkontrolle (Ferritin, Transferrinsättigung) wird empfohlen.',
           detectedAt: asOfDate,
-          recommendationAction:
-              'Laborabklärung (Ferritin / Eisenstatus) in Erwägung ziehen',
+          recommendationAction: 'Laborabklärung (Ferritin / Eisenstatus) in Erwägung ziehen',
         ),
       );
     }
 
     // 3. Starke Schmerzen / Dysmenorrhoe
-    final severePainCount = recentReports
-        .where((r) => r.cramps == SymptomSeverity.severe)
-        .length;
+    final severePainCount = recentReports.where((r) => r.cramps == SymptomSeverity.severe).length;
     if (severePainCount >= 3) {
       signals.add(
         FemaleAthleteHealthSignal(

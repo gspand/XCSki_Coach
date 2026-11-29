@@ -105,17 +105,10 @@ class SqliteCoachStorageRepository {
     [athleteId, source.key, sourceId],
   ).isNotEmpty;
 
-  Map<String, dynamic>? savedStreams(
-    String athleteId,
-    NormalizedSessionSource source,
-    String sourceId,
-  ) {
-    final rows = database.raw.select(
-      "SELECT json_extract(data_json, '\$.rawMetadata.streams') AS streams FROM xc_normalized_session WHERE athlete_id=? AND source=? AND source_id=?",
-      [athleteId, source.key, sourceId],
-    );
-    final raw = rows.firstOrNull?['streams'] as String?;
-    return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+  Map<String,dynamic>? savedStreams(String athleteId, NormalizedSessionSource source, String sourceId) {
+    final rows=database.raw.select("SELECT json_extract(data_json, '\$.rawMetadata.streams') AS streams FROM xc_normalized_session WHERE athlete_id=? AND source=? AND source_id=?",[athleteId,source.key,sourceId]);
+    final raw=rows.firstOrNull?['streams'] as String?;
+    return raw==null ? null : jsonDecode(raw) as Map<String,dynamic>;
   }
 
   void saveNormalizedSession(
@@ -124,15 +117,11 @@ class SqliteCoachStorageRepository {
   }) {
     if (!session.eligibleForCoach ||
         (session.sourceId.startsWith('fit:') &&
-            database.raw.select(
-              "SELECT 1 FROM app_state WHERE key=? AND value IN ('recordingDevice','garminConnect')",
-              ['xc.fitOrigin.${session.athleteId}.${session.sourceId}'],
-            ).isEmpty) ||
+          database.raw.select(
+            "SELECT 1 FROM app_state WHERE key=? AND value IN ('recordingDevice','garminConnect')",
+            ['xc.fitOrigin.${session.athleteId}.${session.sourceId}']).isEmpty) ||
         (session.source == NormalizedSessionSource.ercolina &&
-            database.raw.select(
-              'SELECT 1 FROM xc_restricted_session WHERE session_id = ? LIMIT 1',
-              [session.sourceId],
-            ).isNotEmpty)) {
+         database.raw.select('SELECT 1 FROM xc_restricted_session WHERE session_id = ? LIMIT 1', [session.sourceId]).isNotEmpty)) {
       throw UnsupportedError('Strava ist für XC Ski Coach nicht freigegeben.');
     }
     database.raw.execute(
@@ -224,21 +213,13 @@ class SqliteCoachStorageRepository {
 
   SubjectiveReadinessState? latestCheckIn(String athleteId, {DateTime? onDay}) {
     final local = onDay?.toLocal();
-    final start = local == null
-        ? 0
-        : DateTime(local.year, local.month, local.day).microsecondsSinceEpoch;
-    final end = local == null
-        ? 9223372036854775807
-        : DateTime(
-            local.year,
-            local.month,
-            local.day + 1,
-          ).microsecondsSinceEpoch;
+    final start = local == null ? 0 : DateTime(local.year,local.month,local.day).microsecondsSinceEpoch;
+    final end = local == null ? 9223372036854775807 : DateTime(local.year,local.month,local.day+1).microsecondsSinceEpoch;
     final rows = database.raw.select(
       '''SELECT readiness_json FROM athlete_check_in
           WHERE athlete_id = ? AND recorded_at_utc_us >= ? AND recorded_at_utc_us < ?
           ORDER BY recorded_at_utc_us DESC LIMIT 1''',
-      [athleteId, start, end],
+      [athleteId,start,end],
     );
     if (rows.isEmpty) return null;
     final json =
@@ -272,39 +253,22 @@ class SqliteCoachStorageRepository {
 
   UserOverrideContext? latestUserOverride(String athleteId, {DateTime? onDay}) {
     final local = onDay?.toLocal();
-    final start = local == null
-        ? 0
-        : DateTime(local.year, local.month, local.day).microsecondsSinceEpoch;
-    final end = local == null
-        ? 9223372036854775807
-        : DateTime(
-            local.year,
-            local.month,
-            local.day + 1,
-          ).microsecondsSinceEpoch;
+    final start = local == null ? 0 : DateTime(local.year,local.month,local.day).microsecondsSinceEpoch;
+    final end = local == null ? 9223372036854775807 : DateTime(local.year,local.month,local.day+1).microsecondsSinceEpoch;
     final rows = database.raw.select(
       '''SELECT override_json FROM athlete_user_override
           WHERE athlete_id = ? AND recorded_at_utc_us >= ? AND recorded_at_utc_us < ?
           ORDER BY recorded_at_utc_us DESC LIMIT 1''',
-      [athleteId, start, end],
+      [athleteId,start,end],
     );
     if (rows.isEmpty) return null;
     final json =
         jsonDecode(rows.first['override_json'] as String)
             as Map<String, dynamic>;
     return UserOverrideContext(
-      preferredModality: XcModality.values
-          .where((m) => m.name == json['preferredModality'])
-          .firstOrNull,
-      excludedModalities: XcModality.values
-          .where(
-            (m) =>
-                (json['excludedModalities'] as List?)?.contains(m.name) == true,
-          )
-          .toList(),
-      focusNeed: TrainingNeedType.values
-          .where((n) => n.name == json['focusNeed'])
-          .firstOrNull,
+      preferredModality: XcModality.values.where((m) => m.name == json['preferredModality']).firstOrNull,
+      excludedModalities: XcModality.values.where((m) => (json['excludedModalities'] as List?)?.contains(m.name) == true).toList(),
+      focusNeed: TrainingNeedType.values.where((n) => n.name == json['focusNeed']).firstOrNull,
       forcedRestDay: json['forcedRestDay'] == true,
       maxAvailableMinutes: (json['maxAvailableMinutes'] as num?)?.toInt(),
       heavyLegs: json['heavyLegs'] == true,
@@ -335,16 +299,9 @@ class SqliteCoachStorageRepository {
         [athleteId],
       );
       if (previous.isNotEmpty &&
-          (jsonDecode(previous.single['decision_json'] as String)
-                  as Map)['decisionVersion'] ==
-              version)
-        return;
-      final document = {
-        ...decision.toJson(),
-        'decisionId': decision.decisionId,
-        'decisionVersion': version,
-        'algorithmVersion': DecisionCard.algorithmVersion,
-      };
+          (jsonDecode(previous.single['decision_json'] as String) as Map)['decisionVersion'] == version) return;
+      final document = {...decision.toJson(), 'decisionId': decision.decisionId,
+        'decisionVersion': version, 'algorithmVersion': DecisionCard.algorithmVersion};
       database.raw.execute(
         """INSERT INTO coach_decision_record(
            id, athlete_id, decided_at_utc_us, decision_json, created_at_utc_us
@@ -381,12 +338,7 @@ class SqliteCoachStorageRepository {
       '''INSERT INTO coach_validation_record_store(
            id, athlete_id, created_at_utc_us, record_json
          ) VALUES (?, ?, ?, ?)''',
-      [
-        'xc-origin-v1-${record.id}',
-        athleteId,
-        createdAtUtcUs,
-        jsonEncode(record.toJson()),
-      ],
+      ['xc-origin-v1-${record.id}', athleteId, createdAtUtcUs, jsonEncode(record.toJson())],
     );
   }
 

@@ -63,16 +63,14 @@ class TrainingLoadState {
 
   EwmaDailyState? get latestBanisterState =>
       banisterTrimpSeries?.states.isNotEmpty == true
-      ? banisterTrimpSeries!.states.last
-      : null;
+          ? banisterTrimpSeries!.states.last
+          : null;
 
   EwmaDailyState? get latestSrpeState =>
       srpeSeries?.states.isNotEmpty == true ? srpeSeries!.states.last : null;
 
   EwmaDailyState? get latestWorkKjState =>
-      workKjSeries?.states.isNotEmpty == true
-      ? workKjSeries!.states.last
-      : null;
+      workKjSeries?.states.isNotEmpty == true ? workKjSeries!.states.last : null;
 
   /// Rein deskriptive Zusammenfassung der aktuellen Belastungsbalance.
   /// Enthält bewusst KEIN medizinisches oder Ermüdungs-Urteil.
@@ -105,38 +103,46 @@ class TrainingLoadState {
       'hrMissingDaysByModality28d': hrMissingDaysByModality28d,
   };
 
-  factory TrainingLoadState.fromJson(
-    Map<String, dynamic> json,
-  ) => TrainingLoadState(
-    banisterTrimpSeries: json['banisterTrimpSeries'] != null
-        ? EwmaSeries.fromJson(
-            json['banisterTrimpSeries'] as Map<String, dynamic>,
-          )
-        : null,
-    srpeSeries: json['srpeSeries'] != null
-        ? EwmaSeries.fromJson(json['srpeSeries'] as Map<String, dynamic>)
-        : null,
-    workKjSeries: json['workKjSeries'] != null
-        ? EwmaSeries.fromJson(json['workKjSeries'] as Map<String, dynamic>)
-        : null,
-    dataCoverageRatio28d:
-        (json['dataCoverageRatio28d'] as num?)?.toDouble() ?? 1.0,
-    measuredCoverageRatio28d:
-        (json['measuredCoverageRatio28d'] as num?)?.toDouble() ?? 0,
-    measuredLoadDays28d: (json['measuredLoadDays28d'] as num?)?.toInt() ?? 0,
-    derivedRestDays28d: (json['derivedRestDays28d'] as num?)?.toInt() ?? 0,
-    imputedTrimpDays28d: (json['imputedTrimpDays28d'] as num?)?.toInt() ?? 0,
-    unmeasuredTrainingDays28d:
-        (json['unmeasuredTrainingDays28d'] as num?)?.toInt() ?? 0,
-    hrMissingDaysByModality28d: {
-      for (final e
-          in ((json['hrMissingDaysByModality28d'] as Map?) ?? const {}).entries)
-        e.key.toString(): (e.value as num).toInt(),
-    },
-    trimpPerMinuteReference: {
-      for (final e
-          in ((json['trimpPerMinuteReference'] as Map?) ?? const {}).entries)
-        e.key.toString(): (e.value as num).toDouble(),
-    },
-  );
+  factory TrainingLoadState.fromJson(Map<String, dynamic> json) =>
+      TrainingLoadState(
+        banisterTrimpSeries: json['banisterTrimpSeries'] != null
+            ? EwmaSeries.fromJson(
+                json['banisterTrimpSeries'] as Map<String, dynamic>,
+              )
+            : null,
+        srpeSeries: json['srpeSeries'] != null
+            ? EwmaSeries.fromJson(
+                json['srpeSeries'] as Map<String, dynamic>,
+              )
+            : null,
+        workKjSeries: json['workKjSeries'] != null
+            ? EwmaSeries.fromJson(
+                json['workKjSeries'] as Map<String, dynamic>,
+              )
+            : null,
+        dataCoverageRatio28d:
+            (json['dataCoverageRatio28d'] as num?)?.toDouble() ?? 1.0,
+        measuredCoverageRatio28d:
+            (json['measuredCoverageRatio28d'] as num?)?.toDouble() ?? 0,
+        measuredLoadDays28d:
+            (json['measuredLoadDays28d'] as num?)?.toInt() ?? 0,
+        derivedRestDays28d:
+            (json['derivedRestDays28d'] as num?)?.toInt() ?? 0,
+        imputedTrimpDays28d:
+            (json['imputedTrimpDays28d'] as num?)?.toInt() ?? 0,
+        unmeasuredTrainingDays28d:
+            (json['unmeasuredTrainingDays28d'] as num?)?.toInt() ?? 0,
+        hrMissingDaysByModality28d: {
+          for (final e
+              in ((json['hrMissingDaysByModality28d'] as Map?) ?? const {})
+                  .entries)
+            e.key.toString(): (e.value as num).toInt(),
+        },
+        trimpPerMinuteReference: {
+          for (final e
+              in ((json['trimpPerMinuteReference'] as Map?) ?? const {})
+                  .entries)
+            e.key.toString(): (e.value as num).toDouble(),
+        },
+      );
 }
