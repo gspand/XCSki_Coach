@@ -82,14 +82,15 @@ class LactateSeries {
   const LactateSeries({
     required this.samples,
     this.label,
-    this.colour = GiuliaTokens.chartLine,
+    Color? colour,
     this.thresholds = const <LactateThreshold>[],
     this.emphasis = 1,
-  });
+  }) : _colour = colour;
 
   final List<LactateSample> samples;
   final String? label;
-  final Color colour;
+  final Color? _colour;
+  Color get colour => _colour ?? GiuliaTokens.chartLine;
   final List<LactateThreshold> thresholds;
 
   /// 1 for the test under discussion, less for the one it is measured against.
@@ -114,8 +115,9 @@ Future<Uint8List> renderLactateCurvePng({
   required Size size,
   double? bodyMassKg,
   double pixelRatio = 3,
-  Color background = GiuliaTokens.surface1,
+  Color? background,
 }) async {
+  background ??= GiuliaTokens.surface1;
   final drawable = series.where((entry) => entry.samples.length >= 2).toList();
   if (drawable.isEmpty) {
     throw ArgumentError('Eine Kurve braucht mindestens zwei Messpunkte.');
@@ -197,7 +199,7 @@ class _LactateCurveChartState extends State<LactateCurveChart> {
     if (drawable.isEmpty) {
       return SizedBox(
         height: widget.height,
-        child: const Center(
+        child: Center(
           child: Text(
             'Für eine Kurve werden mindestens zwei Messpunkte benötigt.',
             textAlign: TextAlign.center,
@@ -384,7 +386,7 @@ class _LactateCurvePainter extends CustomPainter {
   final TextDirection textDirection;
   final int? touched;
 
-  static const _axisStyle = TextStyle(
+  static TextStyle get _axisStyle => TextStyle(
     color: GiuliaTokens.textMuted,
     fontSize: 11,
     fontFamily: GiuliaTokens.fontFamily,
@@ -393,13 +395,13 @@ class _LactateCurvePainter extends CustomPainter {
 
   /// Lighter than the primary row: it is a second reading of the same tick,
   /// not a second axis with its own scale.
-  static const _secondAxisStyle = TextStyle(
+  static TextStyle get _secondAxisStyle => TextStyle(
     color: GiuliaTokens.textMuted,
     fontSize: 10,
     fontFamily: GiuliaTokens.fontFamily,
     height: 1,
   );
-  static const _titleStyle = TextStyle(
+  static TextStyle get _titleStyle => TextStyle(
     color: GiuliaTokens.textSecondary,
     fontSize: 11,
     fontWeight: FontWeight.w600,
@@ -773,7 +775,7 @@ class _LactateCurvePainter extends CustomPainter {
     final painters = <TextPainter>[
       _layout(
         lines.first,
-        const TextStyle(
+        TextStyle(
           color: GiuliaTokens.textMuted,
           fontSize: 10,
           fontWeight: FontWeight.w700,
@@ -785,7 +787,7 @@ class _LactateCurvePainter extends CustomPainter {
       for (final line in lines.skip(1))
         _layout(
           line,
-          const TextStyle(
+          TextStyle(
             color: GiuliaTokens.textPrimary,
             fontSize: 12,
             fontWeight: FontWeight.w600,

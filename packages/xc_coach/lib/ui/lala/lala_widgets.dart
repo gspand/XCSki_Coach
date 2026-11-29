@@ -195,7 +195,7 @@ class LalaThresholdCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = threshold;
     if (value == null) {
-      return const GiuliaPanel(
+      return GiuliaPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -499,7 +499,7 @@ class LalaLactateCurve extends StatelessWidget {
       return GiuliaPanel(
         child: SizedBox(
           height: height - 48,
-          child: const Center(
+          child: Center(
             child: Text(
               'Für eine Kurve werden mindestens zwei Messpunkte benötigt.',
               textAlign: TextAlign.center,
@@ -523,8 +523,8 @@ class LalaLactateCurve extends StatelessWidget {
                 'LAKTAT-LEISTUNGS-KURVE',
                 style: Theme.of(context).textTheme.labelMedium,
               ),
-              const _LegendDot(colour: GiuliaTokens.chartLine, label: 'LAKTAT'),
-              const _LegendDot(colour: GiuliaTokens.error, label: 'HF'),
+              _LegendDot(colour: GiuliaTokens.chartLine, label: 'LAKTAT'),
+              _LegendDot(colour: GiuliaTokens.error, label: 'HF'),
             ],
           ),
           const SizedBox(height: 10),
@@ -659,7 +659,7 @@ class LalaComparisonCurves extends StatelessWidget {
       return GiuliaPanel(
         child: SizedBox(
           height: height - 48,
-          child: const Center(
+          child: Center(
             child: Text(
               'Für eine überlagerte Darstellung werden in beiden Tests '
               'mindestens zwei Messpunkte benötigt.',
@@ -789,7 +789,7 @@ class LalaZoneTable extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.info_outline,
                   size: GiuliaTokens.iconS,
                   color: GiuliaTokens.textMuted,

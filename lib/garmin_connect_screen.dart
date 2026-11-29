@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'settings_kit.dart';
+import 'xc_design.dart';
 import 'package:http/http.dart' as http;
 import 'package:xc_coach/domain/training_plan.dart';
 import 'garmin_history_job.dart';
@@ -255,21 +257,15 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !businessBusy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Garmin Connect')),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
-                'Garmin für ${widget.name}',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              IgnorePointer(
+    child: XcSettingsPage(
+      title: 'Garmin Connect',
+      children: [
+        XcSection(
+          title: 'Verbindung',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Gap.m),
+              child: IgnorePointer(
                 ignoring: busy,
                 child: GiuliaGarminPanel(
                   service: business,
@@ -289,30 +285,34 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
                   footer: (connected) => historySection(context, connected),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: WatchSkatingQuestion(
-                  book: SkiTechniqueBook(
-                    widget.archive.store,
-                    widget.archive.athlete,
-                  ),
-                  onChanged: () => setState(() {}),
-                ),
-              ),
-              if (widget.archive.cycleApplies)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Zyklusdaten von Garmin'),
-                  subtitle: Text(
-                    'Mit deiner Zustimmung im Profil von ${widget.name} automatisch empfangen und anzeigen.',
-                  ),
-                  value: widget.archive.setting('pushCycleAllowed') == '1',
-                  onChanged: busy || businessBusy ? null : changeCycle,
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
+        XcSection(
+          title: 'Deine Uhr',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Gap.m),
+              child: WatchSkatingQuestion(
+                book: SkiTechniqueBook(
+                  widget.archive.store,
+                  widget.archive.athlete,
+                ),
+                onChanged: () => setState(() {}),
+              ),
+            ),
+            if (widget.archive.cycleApplies)
+              XcSwitchRow(
+                title: 'Zyklusdaten von Garmin',
+                subtitle:
+                    'Mit deiner Zustimmung im Profil von ${widget.name} '
+                    'automatisch empfangen und anzeigen.',
+                value: widget.archive.setting('pushCycleAllowed') == '1',
+                onChanged: busy || businessBusy ? null : changeCycle,
+              ),
+          ],
+        ),
+      ],
     ),
   );
 }

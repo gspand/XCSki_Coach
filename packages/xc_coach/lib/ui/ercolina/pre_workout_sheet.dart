@@ -62,7 +62,7 @@ class ErcolinaPreWorkoutSheet extends StatelessWidget {
     final mismatch = prescribedMinutes != null && prescribedMinutes != minutes;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),

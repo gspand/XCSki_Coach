@@ -5,6 +5,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/ui/design_system.dart' show GiuliaTokens;
 import 'package:flutter/rendering.dart';
 
 /// Spacing on a 4/8 grid.
@@ -47,6 +48,8 @@ class _PaletteScopeState extends State<PaletteScope> {
   Widget build(BuildContext context) {
     final palette = XcColors.of(context);
     activePalette = palette;
+    // Older screens of the coach package read GiuliaTokens; they follow.
+    GiuliaTokens.dark = palette.isDark;
     if (last != null && !identical(last, palette)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) context.visitChildElements(_rebuild);

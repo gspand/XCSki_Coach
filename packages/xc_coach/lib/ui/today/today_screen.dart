@@ -401,7 +401,7 @@ class _TodayScreenState extends State<TodayScreen> {
               ),
               actions: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.refresh,
                     color: GiuliaTokens.textSecondary,
                   ),
@@ -410,7 +410,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
                 if (widget.syncService != null && widget.storage != null)
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.sync_alt,
                       color: GiuliaTokens.textSecondary,
                     ),
@@ -418,7 +418,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     onPressed: _openDebugSync,
                   ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.person_outline,
                     color: GiuliaTokens.textSecondary,
                   ),
@@ -434,7 +434,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
   Widget _buildBody(BuildContext context, bool isTablet) {
     if (_isLoading) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(color: GiuliaTokens.accent),
       );
     }
@@ -446,7 +446,7 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.error_outline,
                 size: 48,
                 color: GiuliaTokens.error,
@@ -608,7 +608,7 @@ class _TodayScreenState extends State<TodayScreen> {
             color: GiuliaTokens.surface1,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(GiuliaTokens.radiusM),
-              side: const BorderSide(color: GiuliaTokens.border),
+              side: BorderSide(color: GiuliaTokens.border),
             ),
             onSelected: (val) {
               if (val == '__add__') {
@@ -647,7 +647,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
               if (widget.onAddAthlete != null) ...[
                 const PopupMenuDivider(),
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: '__add__',
                   child: Row(
                     children: [
@@ -675,7 +675,7 @@ class _TodayScreenState extends State<TodayScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.person,
                     size: 16,
                     color: GiuliaTokens.accent,
@@ -689,7 +689,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(
+                  Icon(
                     Icons.arrow_drop_down,
                     size: 16,
                     color: GiuliaTokens.textSecondary,
@@ -842,7 +842,7 @@ class _TodayScreenState extends State<TodayScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.terrain_outlined,
                     size: 18,
                     color: GiuliaTokens.accent,
@@ -897,7 +897,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 label: const Text('FREIES ERCOLINA-TRAINING STARTEN'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GiuliaTokens.textPrimary,
-                  side: const BorderSide(color: GiuliaTokens.border),
+                  side: BorderSide(color: GiuliaTokens.border),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
@@ -932,7 +932,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 label: const Text('TROTZDEM FREI TRAINIEREN'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GiuliaTokens.textPrimary,
-                  side: const BorderSide(color: GiuliaTokens.border),
+                  side: BorderSide(color: GiuliaTokens.border),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
@@ -964,7 +964,7 @@ class _TodayScreenState extends State<TodayScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.lightbulb_outline,
                 size: 20,
                 color: GiuliaTokens.accent,
@@ -1000,7 +1000,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         '• ',
                         style: TextStyle(
                           color: GiuliaTokens.accent,
@@ -1016,7 +1016,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         ),
                       ),
                       const SizedBox(width: GiuliaTokens.spacingS),
-                      const Icon(
+                      Icon(
                         Icons.arrow_forward_ios_rounded,
                         size: 12,
                         color: GiuliaTokens.textMuted,
@@ -1045,7 +1045,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     size: 16,
                     color: GiuliaTokens.accent,
@@ -1143,7 +1143,7 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.tune_outlined,
               size: 20,
               color: GiuliaTokens.textSecondary,
@@ -1169,7 +1169,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 20,
               color: GiuliaTokens.textMuted,
@@ -1197,7 +1197,7 @@ class _TodayScreenState extends State<TodayScreen> {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.self_improvement_outlined,
             size: 22,
             color: GiuliaTokens.accent,
@@ -1236,7 +1236,7 @@ class _TodayScreenState extends State<TodayScreen> {
               widget.femaleRepository != null) ...[
             const SizedBox(width: 4),
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.water_drop_outlined,
                 size: 20,
                 color: GiuliaTokens.accent,
@@ -1279,7 +1279,7 @@ class _TodayScreenState extends State<TodayScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.calendar_today_outlined,
                 size: 18,
                 color: GiuliaTokens.textMuted,

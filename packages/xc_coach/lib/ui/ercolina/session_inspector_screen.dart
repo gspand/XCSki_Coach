@@ -649,7 +649,7 @@ class _CounterSummary extends StatelessWidget {
       'Reset-sichere Zählerdifferenz: LEFT ${values[SensorSide.left]} · '
       'RIGHT ${values[SensorSide.right]}. Nur Firmware 0.20+ zählt '
       'vollständig validierte Umdrehungen; ältere Archive bleiben unbestätigt.',
-      style: const TextStyle(color: GiuliaTokens.warning),
+      style: TextStyle(color: GiuliaTokens.warning),
     );
   }
 
@@ -857,7 +857,7 @@ class _AngularVelocityPainter extends CustomPainter {
     final label = TextPainter(
       text: TextSpan(
         text: '${maximumRpm.round()} RPM',
-        style: const TextStyle(color: GiuliaTokens.textMuted, fontSize: 11),
+        style: TextStyle(color: GiuliaTokens.textMuted, fontSize: 11),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

@@ -186,7 +186,7 @@ class AthleteEliteEvidenceSection extends StatelessWidget {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.remove_circle_outline,
                           size: 17,
                           color: GiuliaTokens.warning,
@@ -264,7 +264,7 @@ class _PhysiologyPanel extends StatelessWidget {
           Text(
             physiology.hasHeartRateReserve
                 ? 'TRIMP verwendet die individuell gespeicherte HFmax und Ruhe-HF.'
-                : 'Ohne individuelle HFmax und Ruhe-HF berechnet GIULIA keinen Banister-TRIMP aus Bevölkerungswerten.',
+                : 'Ohne individuelle HFmax und Ruhe-HF berechnet der Coach keinen Banister-TRIMP aus Bevölkerungswerten.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: physiology.hasHeartRateReserve
                   ? GiuliaTokens.textMuted
@@ -413,7 +413,7 @@ class AthleteMonthlyVolumeChart extends StatelessWidget {
             },
           ),
           const SizedBox(height: GiuliaTokens.spacingS),
-          const Wrap(
+          Wrap(
             spacing: GiuliaTokens.spacingL,
             children: [
               _Legend(color: Color(0xFF5C6BC0), label: 'Gesamt'),

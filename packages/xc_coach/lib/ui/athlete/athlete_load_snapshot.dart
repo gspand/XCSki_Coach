@@ -150,7 +150,7 @@ class AthleteLoadTrendCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: GiuliaTokens.spacingS),
-          const Wrap(
+          Wrap(
             spacing: GiuliaTokens.spacingL,
             runSpacing: GiuliaTokens.spacingXs,
             children: [
@@ -456,10 +456,11 @@ void _paintChartText(
   Offset offset, {
   required double maxWidth,
   TextAlign align = TextAlign.left,
-  Color color = GiuliaTokens.textPrimary,
+  Color? color,
   double fontSize = 10,
   FontWeight fontWeight = FontWeight.w400,
 }) {
+  color ??= GiuliaTokens.textPrimary;
   final painter = TextPainter(
     text: TextSpan(
       text: text,

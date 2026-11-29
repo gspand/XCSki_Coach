@@ -45,7 +45,7 @@ class SafeAlternativesSheet extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -231,7 +231,7 @@ class _AlternativeTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right,
                 color: GiuliaTokens.textMuted,
               ),

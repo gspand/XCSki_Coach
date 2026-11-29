@@ -79,6 +79,7 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | `XcLactateChart` – `curve` | angepasste Beziehung aus Trainingsproben als eine Linie; Proben bleiben einzelne Punkte (keine Verbindung verstreuter Werte) |
 | `DayExceptionBar` | „Urlaub & Ausnahmen“ im Plan mit den kommenden Ausnahmen als entfernbare Chips |
 | `TechniqueChooser` | Umschalter Skating / Klassisch / Doppelstock; schrumpft bei großer Schrift statt zu überlaufen |
+| Einstellungs-Baukasten (`lib/settings_kit.dart`) | `XcSettingsPage` (Titel, Einleitung, Abschnitte), `XcSection` (Überschrift, Fußnote, Zeilen mit Trennern), `XcSettingTile` (Symbol, Titel, aktueller Stand, Pfeil), `XcSwitchRow` (Schalter mit Wirkung auf den Plan), `XcStepperRow` (± in festen Schritten), `XcNote` (Hinweis mit Aktion). Jede Einstellungsseite – Einstellungen, Trainingswoche, Kraft, Regeln, Garmin, Datenquellen – nutzt nur diese Bausteine |
 
 ## Diagramm-Vertrag
 
@@ -89,4 +90,4 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 
 ## Hell / Dunkel
 
-Umschalten über das Profilmenü („Dunkle Darstellung“ / „Helle Darstellung“), gespeichert als `xc.ui.theme`. Beide Modi nutzen dieselbe Theme-Basis, nur die Tokens wechseln. Neue Komponenten (Heute, Wochenstreifen, Vorgaben, 14-Tage-Plan, Tagebuch) sind für beide Modi gestaltet. Seit 0.22.0 nutzen auch Analyse, Garmin-Kacheln, Datenstand und Garmin-Panels die gemeinsame Palette statt fester Farben; ältere Detailansichten siehe [UI_REVIEW.md](UI_REVIEW.md).
+Umschalten in Einstellungen › App › Darstellung (Hell / Dunkel / Gerät), gespeichert als `xc.ui.theme`. Beide Modi nutzen dieselbe Theme-Basis, nur die Tokens wechseln. Die älteren Bildschirme im Paket (`GiuliaTokens`) folgen seit 0.26 ebenfalls: ihre Farben sind Getter auf `GiuliaTokens.dark`, das `PaletteScope` und `xcTheme` setzen. Dadurch gibt es keine hellen Felder mehr in der dunklen Darstellung, auch nicht in Laktat-, Ziel- und Importansichten.

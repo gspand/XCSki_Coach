@@ -7,6 +7,10 @@ export 'design_components.dart';
 /// Calm and technical: a warm, desaturated ground, one turquoise accent, and
 /// colour otherwise only where it carries a meaning (left, right, warning).
 abstract final class GiuliaTokens {
+  /// Dunkle Darstellung. Die App hält den Wert mit ihrem Theme gleich
+  /// (PaletteScope); die Farben folgen dem XC-Designsystem.
+  static bool dark = false;
+
   static const spacingXs = 4.0;
   static const spacingS = 8.0;
   static const spacingM = 16.0;
@@ -24,30 +28,45 @@ abstract final class GiuliaTokens {
   /// Buttons, inputs, segmented controls.
   static const radiusButton = radiusM;
 
-  static const surface0 = Color(0xFFF6F5F1);
-  static const surface1 = Color(0xFFFFFFFF);
-  static const surface2 = Color(0xFFFAF9F6);
-  static const surface3 = Color(0xFFEFEDE7);
+  static Color get surface0 =>
+      dark ? const Color(0xFF0D1715) : const Color(0xFFF4F5F0);
+  static Color get surface1 =>
+      dark ? const Color(0xFF15221F) : const Color(0xFFFFFFFF);
+  static Color get surface2 =>
+      dark ? const Color(0xFF182623) : const Color(0xFFF8F9F5);
+  static Color get surface3 =>
+      dark ? const Color(0xFF1B2A26) : const Color(0xFFF1F4EF);
 
   /// Hairlines between areas; cards are told apart by this, not by shadow.
-  static const border = Color(0xFFE5E2DA);
-  static const borderStrong = Color(0xFFD3CFC5);
+  static Color get border =>
+      dark ? const Color(0xFF2C3D38) : const Color(0xFFE1E7E2);
+  static Color get borderStrong =>
+      dark ? const Color(0xFF3A4E48) : const Color(0xFFD5DDD7);
 
-  static const textPrimary = Color(0xFF15222E);
-  static const textSecondary = Color(0xFF4B5763);
-  static const textMuted = Color(0xFF7D8690);
+  static Color get textPrimary =>
+      dark ? const Color(0xFFE6EEE9) : const Color(0xFF172D29);
+  static Color get textSecondary =>
+      dark ? const Color(0xFFA3B5AD) : const Color(0xFF4D625B);
+  static Color get textMuted =>
+      dark ? const Color(0xFF8A9C95) : const Color(0xFF6B7D76);
 
   /// The GIULIA turquoise. Dark enough for white text on a filled button.
-  static const accent = Color(0xFF0B7C7A);
-  static const accentSoft = Color(0xFFDCEFEE);
-  static const aqua = accent;
-  static const aquaSoft = accentSoft;
-  static const success = Color(0xFF1E7F5C);
-  static const warning = Color(0xFFB0701A);
-  static const error = Color(0xFFC23B32);
+  static Color get accent =>
+      dark ? const Color(0xFF5CC3A2) : const Color(0xFF15745E);
+  static Color get accentSoft =>
+      dark ? const Color(0xFF1D3A33) : const Color(0xFFDCEBE3);
+  static Color get aqua => accent;
+  static Color get aquaSoft => accentSoft;
+  static Color get success =>
+      dark ? const Color(0xFF5CC3A2) : const Color(0xFF15745E);
+  static Color get warning =>
+      dark ? const Color(0xFFE0A64E) : const Color(0xFF94560F);
+  static Color get error =>
+      dark ? const Color(0xFFEF8A74) : const Color(0xFFA3402E);
 
   /// Herzfrequenz, überall dieselbe Farbe.
-  static const heartRate = Color(0xFFD62839);
+  static Color get heartRate =>
+      dark ? const Color(0xFFF08A4B) : const Color(0xFFC2571A);
 
   static const metricXl = 80.0;
   static const metricL = 42.0;
@@ -91,12 +110,16 @@ abstract final class GiuliaTokens {
 
   /// The neutral of that scale. Grey rather than a light blue, because a
   /// tinted track leans towards one side before a value is drawn on it.
-  static const sideNeutral = Color(0xFFE6E3DC);
+  static Color get sideNeutral =>
+      dark ? const Color(0xFF2C3D38) : const Color(0xFFE1E7E2);
 
-  static const chartGrid = Color(0xFFECE9E2);
-  static const chartLine = accent;
-  static const chartReference = Color(0xFF8A9199);
-  static const chartTooltip = Color(0xFFFFFFFF);
+  static Color get chartGrid =>
+      dark ? const Color(0xFF24332F) : const Color(0xFFE8ECE8);
+  static Color get chartLine => accent;
+  static Color get chartReference =>
+      dark ? const Color(0xFF7D8E88) : const Color(0xFF8A9994);
+  static Color get chartTooltip =>
+      dark ? const Color(0xFF1B2A26) : const Color(0xFFFFFFFF);
 }
 
 /// Die drei Arbeitsumgebungen.
@@ -233,7 +256,7 @@ class GiuliaProductScope extends InheritedWidget {
 }
 
 ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
-  const colors = ColorScheme.light(
+  final colors = ColorScheme.light(
     primary: GiuliaTokens.accent,
     onPrimary: Colors.white,
     primaryContainer: GiuliaTokens.accentSoft,
@@ -291,17 +314,17 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
         titleLarge: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         titleMedium: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         titleSmall: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-        bodyLarge: const TextStyle(
+        bodyLarge: TextStyle(
           fontSize: 16,
           height: 1.45,
           color: GiuliaTokens.textSecondary,
         ),
-        bodyMedium: const TextStyle(
+        bodyMedium: TextStyle(
           fontSize: 14,
           height: 1.42,
           color: GiuliaTokens.textSecondary,
         ),
-        bodySmall: const TextStyle(
+        bodySmall: TextStyle(
           fontSize: 12,
           height: 1.4,
           color: GiuliaTokens.textMuted,
@@ -311,13 +334,13 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
           fontWeight: FontWeight.w600,
           letterSpacing: .1,
         ),
-        labelMedium: const TextStyle(
+        labelMedium: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
           letterSpacing: .8,
           color: GiuliaTokens.textMuted,
         ),
-        labelSmall: const TextStyle(
+        labelSmall: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w600,
           letterSpacing: .6,
@@ -344,7 +367,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
     colorScheme: colors,
     scaffoldBackgroundColor: GiuliaTokens.surface0,
     textTheme: typed,
-    dividerTheme: const DividerThemeData(
+    dividerTheme: DividerThemeData(
       color: GiuliaTokens.border,
       thickness: 1,
       space: 1,
@@ -360,7 +383,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusCard),
-        side: const BorderSide(color: GiuliaTokens.border),
+        side: BorderSide(color: GiuliaTokens.border),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -378,7 +401,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: GiuliaTokens.textPrimary,
-        side: const BorderSide(color: GiuliaTokens.borderStrong),
+        side: BorderSide(color: GiuliaTokens.borderStrong),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
@@ -407,7 +430,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
         ),
       ),
     ),
-    navigationRailTheme: const NavigationRailThemeData(
+    navigationRailTheme: NavigationRailThemeData(
       backgroundColor: GiuliaTokens.surface1,
       indicatorColor: GiuliaTokens.accentSoft,
       useIndicator: true,
@@ -418,10 +441,10 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusL),
-        side: const BorderSide(color: GiuliaTokens.border),
+        side: BorderSide(color: GiuliaTokens.border),
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: GiuliaTokens.surface1,
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: GiuliaTokens.surface1,
@@ -437,7 +460,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
       backgroundColor: GiuliaTokens.surface2,
       selectedColor: GiuliaTokens.surface3,
       disabledColor: GiuliaTokens.surface2.withValues(alpha: .55),
-      side: const BorderSide(color: GiuliaTokens.border),
+      side: BorderSide(color: GiuliaTokens.border),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
       labelStyle: typed.labelLarge?.copyWith(color: GiuliaTokens.textSecondary),
       secondaryLabelStyle: typed.labelLarge?.copyWith(
@@ -462,7 +485,7 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
       textStyle: typed.bodySmall?.copyWith(color: Colors.white),
       waitDuration: const Duration(milliseconds: 450),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
+    progressIndicatorTheme: ProgressIndicatorThemeData(
       color: GiuliaTokens.accent,
       linearTrackColor: GiuliaTokens.surface3,
       circularTrackColor: GiuliaTokens.surface3,
@@ -472,23 +495,23 @@ ThemeData giuliaLightTheme({ProductMode mode = ProductMode.ercolina}) {
       fillColor: GiuliaTokens.surface2,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-        borderSide: const BorderSide(color: GiuliaTokens.borderStrong),
+        borderSide: BorderSide(color: GiuliaTokens.borderStrong),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-        borderSide: const BorderSide(color: GiuliaTokens.border),
+        borderSide: BorderSide(color: GiuliaTokens.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-        borderSide: const BorderSide(color: GiuliaTokens.accent, width: 1.5),
+        borderSide: BorderSide(color: GiuliaTokens.accent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-        borderSide: const BorderSide(color: GiuliaTokens.error),
+        borderSide: BorderSide(color: GiuliaTokens.error),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-        borderSide: const BorderSide(color: GiuliaTokens.error, width: 1.5),
+        borderSide: BorderSide(color: GiuliaTokens.error, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),
@@ -592,16 +615,17 @@ class GiuliaPanel extends StatelessWidget {
     super.key,
     required this.child,
     this.padding,
-    this.tone = GiuliaTokens.surface1,
+    Color? tone,
     this.onTap,
-  });
+  }) : _tone = tone;
   final Widget child;
 
   /// Innenabstand. Null folgt der Dichte des Produkts — und das ist der
   /// Normalfall: Eine Karte, die überall gleich viel Luft hat, ist der Grund,
   /// warum drei Produkte wie eines aussehen.
   final EdgeInsets? padding;
-  final Color tone;
+  final Color? _tone;
+  Color get tone => _tone ?? GiuliaTokens.surface1;
 
   /// Macht die Karte anfassbar. Gesetzt heisst: Die ganze Fläche ist das
   /// Ziel, nicht ein Pfeil in der Ecke — auf einem Gerät, das man mit
@@ -861,12 +885,13 @@ class GiuliaStatusLabel extends StatelessWidget {
     super.key,
     required this.label,
     required this.value,
-    this.status = GiuliaTokens.textMuted,
-  });
+    Color? status,
+  }) : _status = status;
 
   final String label;
   final String value;
-  final Color status;
+  final Color? _status;
+  Color get status => _status ?? GiuliaTokens.textMuted;
 
   @override
   Widget build(BuildContext context) => Row(

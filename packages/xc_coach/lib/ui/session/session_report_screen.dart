@@ -1060,7 +1060,7 @@ class _FatigueSection extends StatelessWidget {
               : 'Noch keine belastbare Ermüdungsanalyse'),
           description: (mircoPreview
               ? 'GIULIA needs at least 25 valid strokes so the first and last fifth each contain enough data.'
-              : 'Dafür braucht GIULIA mindestens 25 gültige Züge, damit '
+              : 'Dafür braucht der Coach mindestens 25 gültige Züge, damit '
                     'erstes und letztes Fünftel jeweils ausreichend groß sind.'),
         ),
       );
@@ -1561,9 +1561,9 @@ class _HeartRateSection extends StatelessWidget {
               ? 'No valid heart rate recorded'
               : 'Keine gültige HF aufgezeichnet'),
           description: (mircoPreview
-              ? 'No reliable strap readings are available for this session. GIULIA does not estimate missing heart rate.'
+              ? 'No reliable strap readings are available for this session. Der Coach does not estimate missing heart rate.'
               : 'Für diese Einheit liegen keine belastbaren Gurtwerte vor. '
-                    'GIULIA ergänzt keine Herzfrequenz aus Schätzungen.'),
+                    'Der Coach ergänzt keine Herzfrequenz aus Schätzungen.'),
         ),
       );
     }
@@ -1644,7 +1644,7 @@ class _HeartRateSection extends StatelessWidget {
           GiuliaChartCard(
             key: const Key('session-heart-rate-chart'),
             title: (mircoPreview ? 'Heart rate timeline' : 'HF-Verlauf'),
-            legend: const [
+            legend: [
               GiuliaLegendItem(
                 label: (mircoPreview ? 'HEART RATE' : 'HERZFREQUENZ'),
                 colour: GiuliaTokens.heartRate,
@@ -1670,9 +1670,9 @@ class _HeartRateSection extends StatelessWidget {
             const GiuliaPanel(
               child: Text(
                 (mircoPreview
-                    ? 'Heart rate zones unavailable: maximum heart rate is missing from the athlete profile. GIULIA does not substitute an age-based estimate.'
+                    ? 'Heart rate zones unavailable: maximum heart rate is missing from the athlete profile. Der Coach does not substitute an age-based estimate.'
                     : 'Keine HF-Zonen berechnet: Im Athletenprofil fehlt eine '
-                          'individuelle maximale Herzfrequenz. GIULIA verwendet keine '
+                          'individuelle maximale Herzfrequenz. Der Coach verwendet keine '
                           'altersbasierte Schätzung als Ersatz.'),
               ),
             ),

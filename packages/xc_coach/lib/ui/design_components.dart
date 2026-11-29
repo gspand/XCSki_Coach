@@ -602,13 +602,14 @@ class GiuliaInsight extends StatelessWidget {
     required this.title,
     required this.message,
     this.evidence,
-    this.tone = GiuliaTokens.accent,
-  });
+    Color? tone,
+  }) : _tone = tone;
 
   final String title;
   final String message;
   final String? evidence;
-  final Color tone;
+  final Color? _tone;
+  Color get tone => _tone ?? GiuliaTokens.accent;
 
   @override
   Widget build(BuildContext context) {

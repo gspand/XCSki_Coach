@@ -67,7 +67,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     final snap = current;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Coach-Modell · ${widget.name}'),
+        title: Text('Coach-Einblick · ${widget.name}'),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.person_add_alt),
@@ -384,7 +384,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
   Future<void> _editProfile() async {
     final repo = AthleteProfileRepository(s.db);
     final p = repo.load(widget.athlete);
-    final hours = TextEditingController(text: p.weeklyHoursMax?.toString() ?? '');
     final years = TextEditingController(text: p.trainingYears?.toString() ?? '');
     final limits = TextEditingController(text: p.limitations ?? '');
     final sports = {...p.sports};
@@ -417,11 +416,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: hours,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Verfügbare Stunden pro Woche (max.)'),
-                ),
                 TextField(
                   controller: years,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -462,12 +456,12 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       ),
     );
     if (saved != true || !mounted) return;
-    final h = double.tryParse(hours.text.replaceAll(',', '.'));
     final y = double.tryParse(years.text.replaceAll(',', '.'));
     repo.save(
       AthleteProfile(
         athleteId: widget.athlete,
-        weeklyHoursMax: h != null && h > 0 ? h : null,
+        // Der Wochenumfang steht in Einstellungen › Trainingswoche.
+        weeklyHoursMax: p.weeklyHoursMax,
         trainingYears: y != null && y >= 0 ? y : null,
         sports: sports.toList(),
         devices: devices.toList(),

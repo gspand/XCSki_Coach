@@ -301,7 +301,7 @@ class _RemarksCardState extends State<_RemarksCard> {
           Text('BEMERKUNGEN UND HINWEISE', style: theme.labelMedium),
           const SizedBox(height: 6),
           Text(
-            'Die Beurteilung des Testtags. GIULIA schreibt sie nicht: Was die '
+            'Die Beurteilung des Testtags. Der Coach schreibt sie nicht: Was die '
             'Zahlen für diese Athletin bedeuten, weiß die Trainerin, die sie '
             'kennt. Dieser Text steht im Bericht unter dieser Überschrift.',
             style: theme.bodyMedium,
@@ -705,7 +705,7 @@ class _RawDataRow extends StatelessWidget {
     children: [
       Text(
         label.toUpperCase(),
-        style: const TextStyle(fontSize: 10, color: GiuliaTokens.textMuted),
+        style: TextStyle(fontSize: 10, color: GiuliaTokens.textMuted),
       ),
       Text(value, overflow: TextOverflow.ellipsis),
     ],
@@ -864,7 +864,7 @@ class _CorrectStageDialogState extends State<_CorrectStageDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: GiuliaTokens.spacingS),
-            Text(_error!, style: const TextStyle(color: GiuliaTokens.error)),
+            Text(_error!, style: TextStyle(color: GiuliaTokens.error)),
           ],
         ],
       ),

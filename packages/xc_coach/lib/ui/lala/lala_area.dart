@@ -288,7 +288,7 @@ class _EmptyLalaState extends StatelessWidget {
         ),
       ),
       const SizedBox(height: GiuliaTokens.spacingM),
-      const GiuliaPanel(
+      GiuliaPanel(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

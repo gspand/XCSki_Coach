@@ -41,7 +41,7 @@ class _EvidenceBottomSheetState extends State<EvidenceBottomSheet> {
     final vm = widget.viewModel;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: GiuliaTokens.surface1,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -99,7 +99,7 @@ class _EvidenceBottomSheetState extends State<EvidenceBottomSheet> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('• ', style: TextStyle(color: GiuliaTokens.accent)),
+                      Text('• ', style: TextStyle(color: GiuliaTokens.accent)),
                       Expanded(
                         child: Text(
                           note,

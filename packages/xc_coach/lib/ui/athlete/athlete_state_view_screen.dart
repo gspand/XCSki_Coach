@@ -365,7 +365,7 @@ class _HeroSection extends StatelessWidget {
           const SizedBox(height: GiuliaTokens.spacingM),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.insights_rounded,
                 color: GiuliaTokens.accent,
                 size: 20,
@@ -964,7 +964,7 @@ class _DiagnosticReferenceCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.science_outlined, color: GiuliaTokens.accent),
+            Icon(Icons.science_outlined, color: GiuliaTokens.accent),
             const SizedBox(width: GiuliaTokens.spacingS),
             Expanded(
               child: Text(

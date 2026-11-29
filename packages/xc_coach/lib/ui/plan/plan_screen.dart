@@ -292,7 +292,7 @@ class _PlanScreenState extends State<PlanScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.tune_outlined,
             size: 20,
             color: GiuliaTokens.warning,
@@ -547,7 +547,7 @@ class _PlanScreenState extends State<PlanScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.schedule_outlined,
                     size: 16,
                     color: GiuliaTokens.textSecondary,
@@ -566,7 +566,7 @@ class _PlanScreenState extends State<PlanScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.directions_run_outlined,
                     size: 16,
                     color: GiuliaTokens.textSecondary,
@@ -595,7 +595,7 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.info_outline,
                     size: 18,
                     color: GiuliaTokens.error,
@@ -626,7 +626,7 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.tune_outlined,
                     size: 18,
                     color: GiuliaTokens.warning,
@@ -699,7 +699,7 @@ class _PlanScreenState extends State<PlanScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.lightbulb_outline,
                 size: 20,
                 color: GiuliaTokens.accent,

@@ -89,7 +89,7 @@ class _LalaNewTestScreenState extends State<LalaNewTestScreen> {
     body: ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
       children: [
-        const GiuliaPanel(
+        GiuliaPanel(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -283,7 +283,7 @@ class _ErcolinaOffer extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(
+            Icon(
               Icons.speed_outlined,
               color: GiuliaTokens.accent,
               size: GiuliaTokens.iconM,
@@ -557,7 +557,7 @@ class _CustomProtocolDialogState extends State<_CustomProtocolDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: GiuliaTokens.spacingS),
-            Text(_error!, style: const TextStyle(color: GiuliaTokens.error)),
+            Text(_error!, style: TextStyle(color: GiuliaTokens.error)),
           ],
         ],
       ),

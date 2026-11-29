@@ -406,19 +406,19 @@ String limitSentence(WeekVolumeExplanation w, int? own) {
   return switch (w.binding) {
     VolumeLimit.budget => 'Genau dein Wochenumfang: $planned.',
     VolumeLimit.goal =>
-      'Das Soll für deine Zielzeit: $planned. Stell oben einen eigenen '
-          'Umfang ein, wenn du mehr oder weniger willst.',
+      'Das Soll für deine Zielzeit: $planned. Mit einem eigenen '
+          'Wochenumfang gilt deiner.',
     VolumeLimit.ramp =>
       'Die Steigerungsgrenze hält dich bei $planned, weil du zuletzt im '
           'Schnitt ${hoursText(w.chronicMinutes)} trainiert hast. '
           '${own == null ? '' : 'Dein Umfang ${hoursText(own)} kommt Woche für Woche näher. '}'
-          'Du kannst sie unten abschalten.',
+          'Die Grenze ist eine Empfehlung und abschaltbar.',
     VolumeLimit.deload =>
       'Entlastungswoche nach drei Aufbauwochen: $planned. Danach geht es '
           'wieder aufwärts.',
     VolumeLimit.availability =>
-      'Deine eingetragene Zeit reicht nur für $planned. Trag unten mehr Zeit '
-          'ein, dann plant der Coach mehr.',
+      'Deine eingetragene Zeit je Tag reicht nur für $planned. Mit mehr '
+          'Zeit plant der Coach mehr.',
     VolumeLimit.taper => 'Taper vor dem Rennen: $planned, Intensität bleibt.',
     VolumeLimit.none => 'Deine eingetragene Zeit ist der Rahmen: $planned.',
   };
