@@ -7,6 +7,7 @@ import '../../database/training_goal_repository.dart';
 import '../../domain/training_plan.dart';
 import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/goal_feasibility.dart';
+import '../../intelligence/training_need/volume_performance_model.dart';
 import '../../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../design_system.dart';
 import 'training_goal_screen.dart';
@@ -176,6 +177,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                 isPrimary: goal == primaryGoal,
                 today: _today,
                 diagnostics: widget.diagnostics,
+                availability: _availability,
                 onTap: () => _openGoalEditor(goal: goal),
                 onArchive: () => _archiveGoal(goal),
               ),
@@ -192,6 +194,7 @@ class _GoalCard extends StatelessWidget {
     required this.isPrimary,
     required this.today,
     this.diagnostics,
+    this.availability,
     required this.onTap,
     required this.onArchive,
   });
@@ -200,6 +203,7 @@ class _GoalCard extends StatelessWidget {
   final bool isPrimary;
   final CalendarDay today;
   final DiagnosticsState? diagnostics;
+  final WeeklyAvailability? availability;
   final VoidCallback onTap;
   final VoidCallback onArchive;
 
@@ -327,6 +331,23 @@ class _GoalCard extends StatelessWidget {
                     'Zielzeit: ${goal.targetSeconds! ~/ 3600}:${((goal.targetSeconds! % 3600) ~/ 60).toString().padLeft(2, '0')}:00',
                     style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                   ),
+                  if (projectGoalTime(
+                        goal: goal,
+                        availability: availability,
+                        today: today,
+                      )
+                      case final projection? when !projection.isUnchanged)
+                    Text(
+                      'Bei jetzt ${formatWeeklyHours(projection.plannedWeeklyHours)} '
+                      'pro Woche realistisch: '
+                      '${_hm(projection.projectedSeconds)} '
+                      '(${_hm(projection.fastestSeconds)}–'
+                      '${_hm(projection.slowestSeconds)})',
+                      key: Key('goal-projection-${goal.id}'),
+                      style: text.bodySmall?.copyWith(
+                        color: GiuliaTokens.warning,
+                      ),
+                    ),
                 ],
                 Builder(
                   builder: (context) {
@@ -399,3 +420,6 @@ class _GoalCard extends StatelessWidget {
     );
   }
 }
+
+String _hm(int seconds) =>
+    '${seconds ~/ 3600}:${((seconds % 3600) ~/ 60).toString().padLeft(2, '0')}';

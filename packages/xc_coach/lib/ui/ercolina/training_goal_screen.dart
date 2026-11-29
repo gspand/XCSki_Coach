@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../domain/training_plan.dart';
 import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/goal_feasibility.dart';
+import '../../intelligence/training_need/volume_performance_model.dart';
 import '../../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../design_system.dart';
 
@@ -69,9 +70,59 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   late CalendarDay? _day = widget.goal?.day;
   late final List<WeekdayAvailability> _days = [
     for (var weekday = 1; weekday <= 7; weekday++)
-      widget.availability?.weekday(weekday) ?? WeekdayAvailability(weekday:weekday,minutes:60,modalities:const {TrainingModality.skiClassic,TrainingModality.skiSkating}),
+      widget.availability?.weekday(weekday) ??
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: 60,
+            modalities: const {
+              TrainingModality.skiClassic,
+              TrainingModality.skiSkating,
+            },
+          ),
   ];
   String? _error;
+
+  /// Die Zielzeit, die der Athlet selbst gesetzt hat, und die Stunden pro
+  /// Woche, für die sie gilt. Ändern sich die Stunden, wird das Zeitfeld von
+  /// hier aus neu berechnet – nie aus einer bereits umgerechneten Zeit.
+  late int? _baseSeconds = widget.goal?.targetSeconds;
+  late int? _baseMinutes = widget.goal?.targetSeconds == null
+      ? null
+      : widget.goal?.referenceWeeklyMinutes ?? _weeklyMinutes;
+
+  int get _weeklyMinutes => WeeklyAvailability(_days).trainableMinutesPerWeek;
+
+  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+
+  VolumeProjection? get _projection {
+    final seconds = _baseSeconds;
+    final minutes = _baseMinutes;
+    final day = _day;
+    if (_kind != GoalKind.race || seconds == null || minutes == null) {
+      return null;
+    }
+    if (day == null) return null;
+    return const VolumePerformanceModel().project(
+      referenceSeconds: seconds,
+      referenceWeeklyHours: minutes / 60,
+      plannedWeeklyHours: _weeklyMinutes / 60,
+      weeksToRace: _today.daysUntil(day) / 7,
+    );
+  }
+
+  /// Schreibt die umgerechnete Zielzeit ins Zeitfeld.
+  void _reproject() {
+    final projection = _projection;
+    if (projection == null) return;
+    _time.text = _clock(projection.projectedSeconds);
+  }
+
+  void _onTimeEdited(String text) {
+    setState(() {
+      _baseSeconds = _parseClock(text);
+      _baseMinutes = _baseSeconds == null ? null : _weeklyMinutes;
+    });
+  }
 
   @override
   void dispose() {
@@ -107,6 +158,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
           modality: _modality,
           distanceKm: double.tryParse(_distance.text.replaceAll(',', '.')),
           targetSeconds: seconds,
+          referenceWeeklyMinutes: seconds == null ? null : _weeklyMinutes,
         ),
         availability: WeeklyAvailability(List.of(_days)),
       ),
@@ -116,7 +168,8 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   GoalFeasibilityVerdict? _checkFeasibility() {
     final dist = double.tryParse(_distance.text.replaceAll(',', '.'));
     final seconds = _parseClock(_time.text);
-    if (dist == null || dist <= 0 || seconds == null || seconds <= 0) return null;
+    if (dist == null || dist <= 0 || seconds == null || seconds <= 0)
+      return null;
     return const GoalFeasibilityEngine().evaluate(
       modality: _modality,
       distanceKm: dist,
@@ -125,7 +178,10 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     );
   }
 
-  Widget _buildFeasibilityCard(BuildContext context, GoalFeasibilityVerdict verdict) {
+  Widget _buildFeasibilityCard(
+    BuildContext context,
+    GoalFeasibilityVerdict verdict,
+  ) {
     final isIssue = verdict.status.isIssue;
     final color = switch (verdict.status) {
       FeasibilityStatus.realistic => GiuliaTokens.success,
@@ -166,7 +222,10 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: color.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
@@ -207,7 +266,12 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
       firstDate: DateTime(today.year, today.month, today.day),
       lastDate: DateTime(today.year + 3),
     );
-    if (picked != null) setState(() => _day = CalendarDay.ofLocal(picked));
+    if (picked != null) {
+      setState(() {
+        _day = CalendarDay.ofLocal(picked);
+        _reproject();
+      });
+    }
   }
 
   @override
@@ -251,7 +315,11 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
             initialValue: _modality,
             decoration: const InputDecoration(labelText: 'Sportart'),
             items: [
-              for (final modality in {TrainingModality.skiSkating, TrainingModality.skiClassic, _modality})
+              for (final modality in {
+                TrainingModality.skiSkating,
+                TrainingModality.skiClassic,
+                _modality,
+              })
                 DropdownMenuItem(value: modality, child: Text(modality.label)),
             ],
             onChanged: (value) =>
@@ -290,7 +358,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   child: TextField(
                     key: const Key('goal-time'),
                     controller: _time,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: _onTimeEdited,
                     decoration: const InputDecoration(
                       labelText: 'Zielzeit (h:mm:ss)',
                     ),
@@ -298,6 +366,11 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                 ),
               ],
             ),
+            if (_projection case final projection?
+                when !projection.isUnchanged) ...[
+              const SizedBox(height: GiuliaTokens.spacingM),
+              _VolumeProjectionCard(projection: projection),
+            ],
             if (_checkFeasibility() case final verdict?) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
               _buildFeasibilityCard(context, verdict),
@@ -340,8 +413,93 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
               key: Key('availability-${day.weekday}'),
               label: _weekdays[index],
               value: day,
-              onChanged: (value) => setState(() => _days[index] = value),
+              onChanged: (value) => setState(() {
+                _days[index] = value;
+                _reproject();
+              }),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Zeigt, wie die Zielzeit aus den geänderten Stunden folgt – mit Band und
+/// Quellen, damit niemand eine Modellzahl für eine Messung hält.
+class _VolumeProjectionCard extends StatelessWidget {
+  const _VolumeProjectionCard({required this.projection});
+
+  final VolumeProjection projection;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final delta = projection.deltaSeconds;
+    final faster = delta < 0;
+    final color = faster ? GiuliaTokens.success : GiuliaTokens.warning;
+    final minutes = (delta.abs() / 60).round();
+    final change = minutes == 0
+        ? '±0 min'
+        : '${faster ? '−' : '+'}$minutes min';
+    return GiuliaPanel(
+      key: const Key('goal-volume-projection'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                faster ? Icons.trending_down : Icons.trending_up,
+                color: color,
+                size: 20,
+              ),
+              const SizedBox(width: GiuliaTokens.spacingS),
+              Expanded(
+                child: Text(
+                  'Zielzeit an ${formatWeeklyHours(projection.plannedWeeklyHours)} '
+                  'pro Woche angepasst',
+                  style: text.titleSmall?.copyWith(color: color),
+                ),
+              ),
+              Text(change, style: text.labelLarge?.copyWith(color: color)),
+            ],
+          ),
+          const SizedBox(height: GiuliaTokens.spacingXs),
+          Text(
+            'Vorher ${_clock(projection.referenceSeconds)} bei '
+            '${formatWeeklyHours(projection.referenceWeeklyHours)}, jetzt '
+            '${_clock(projection.projectedSeconds)} – realistische Spanne '
+            '${_clock(projection.fastestSeconds)} bis '
+            '${_clock(projection.slowestSeconds)}.',
+            key: const Key('goal-volume-projection-range'),
+            style: text.bodyMedium,
+          ),
+          const SizedBox(height: GiuliaTokens.spacingXs),
+          Text(
+            projection.explanation,
+            style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
+          ),
+          Material(
+            type: MaterialType.transparency,
+            child: Theme(
+              data: Theme.of(
+                context,
+              ).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('Quellen', style: text.labelMedium),
+                children: [
+                  for (final source in volumePerformanceSources)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: GiuliaTokens.spacingXs,
+                      ),
+                      child: Text(source, style: text.bodySmall),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

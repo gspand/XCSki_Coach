@@ -126,6 +126,7 @@ class TrainingGoal {
     this.priority = GoalPriority.a,
     this.distanceKm,
     this.targetSeconds,
+    this.referenceWeeklyMinutes,
   });
 
   final String? id;
@@ -138,6 +139,11 @@ class TrainingGoal {
   final TrainingModality modality;
   final double? distanceKm;
   final int? targetSeconds;
+
+  /// Trainingsumfang pro Woche, für den [targetSeconds] gesetzt wurde.
+  /// Ändern sich die Stunden, rechnet das Umfang-Leistungs-Modell die Zielzeit
+  /// von hier aus um. Null bei Zielen aus der Zeit vor dieser Kopplung.
+  final int? referenceWeeklyMinutes;
 
   /// Durchschnittsgeschwindigkeit der Zielzeit.
   double? get targetSpeedKmh => distanceKm == null || targetSeconds == null
@@ -462,6 +468,12 @@ class WeeklyAvailability {
   ]);
 
   final List<WeekdayAvailability> days;
+
+  /// Minuten pro Woche, an denen Training möglich ist: ohne Ruhetage und
+  /// ohne Tage ohne Sportart.
+  int get trainableMinutesPerWeek => days
+      .where((day) => !day.restDay && day.modalities.isNotEmpty)
+      .fold(0, (sum, day) => sum + day.minutes);
 
   WeekdayAvailability weekday(int weekday) =>
       days.where((item) => item.weekday == weekday).firstOrNull ??

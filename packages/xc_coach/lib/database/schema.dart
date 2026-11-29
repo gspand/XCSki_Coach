@@ -14,7 +14,7 @@ library;
 /// state of an existing database file. Migrations are additive with one
 /// documented exception, `_v9RemoveDemonstrationWorkspace`, which removes the
 /// generated demonstration tenant and says at length why.
-const int giuliaSchemaVersion = 32;
+const int giuliaSchemaVersion = 33;
 
 /// Ordered migrations. Index `n` upgrades a database from version `n` to `n+1`.
 const List<String> giuliaMigrations = <String>[
@@ -50,6 +50,7 @@ const List<String> giuliaMigrations = <String>[
   _v30SideStrokeRecords,
   _v31MeasurementSegments,
   _v32ScoutReadings,
+  _v33GoalReferenceVolume,
 ];
 
 /// Source records are independent of bilateral clock pairing and display rows.
@@ -2199,3 +2200,9 @@ CREATE TABLE xc_scout_revision (
   PRIMARY KEY (athlete_id, sample_id, revision)
 );
 ''';
+
+/// The weekly training volume a target time was set for. A target time is
+/// only meaningful together with the hours behind it; when availability
+/// changes, the goal time is re-projected from this anchor.
+const String _v33GoalReferenceVolume =
+    'ALTER TABLE training_goal ADD COLUMN reference_weekly_minutes INTEGER;';
