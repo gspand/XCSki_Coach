@@ -11,6 +11,7 @@
 library;
 
 import '../../domain/xc_modality.dart';
+import '../../training/technique_focus.dart';
 import '../../workout_engine/ercolina_canonical_library.dart';
 import '../load/stimulus_models.dart';
 import '../training_need/need_types.dart';
@@ -250,6 +251,22 @@ class WorkoutFamily {
     );
   }
 
+  /// Varianten aus dem Technikkatalog, mit dessen Übungen als Ablauf.
+  static List<WorkoutVariant> techniqueVariants(TechniqueStyle style) => [
+    for (final session in techniqueSessionsOf(style))
+      WorkoutVariant(
+        id: session.id,
+        name: '${session.name} (${session.minutes} min)',
+        totalDurationMinutes: session.minutes,
+        warmupMinutes: TechniqueSession.warmupMinutes,
+        workMinutes: session.drillMinutes,
+        cooldownMinutes: TechniqueSession.cooldownMinutes,
+        structureDescription: session.structureDescription,
+        blueprintId: session.id,
+        terrainGuidance: session.guidance,
+      ),
+  ];
+
   /// Vordefinierte Standardfamilien für den Langlauf-Coach mit kanonischen Varianten.
   /// Die Familien des Produkts.
   ///
@@ -464,6 +481,9 @@ class WorkoutFamily {
         ),
       ],
     ),
+    // Technikfokus: Varianten kommen aus dem Technikkatalog
+    // (training/technique_focus.dart), damit Übungen, Dauer und Belege an
+    // einer Stelle stehen.
     WorkoutFamily(
       id: 'fam_skate_tech',
       name: 'Skating Technik & Koordination',
@@ -476,22 +496,25 @@ class WorkoutFamily {
       recoveryCost: RecoveryCost.low,
       affectedSystems: {TrainedSystem.neuromuscular},
       description:
-          'Schwerpunkt auf Einbeingleiten, Führungsarmarbeit und Geländeübergänge.',
-      allowedVariants: [
-        WorkoutVariant(
-          id: '45m',
-          name: 'Skating Technik & Koordination (45 min)',
-          totalDurationMinutes: 45,
-          warmupMinutes: 10,
-          workMinutes: 25,
-          cooldownMinutes: 10,
-          structureDescription:
-              '10 min Einlaufen, 25 min Technikübungen (Gleiten ohne Stöcke, 1:1 am leichten Anstieg), 10 min Auslaufen.',
-          templateId: 'tech-ski',
-          terrainGuidance:
-              'Flaches, bestens präpariertes Terrain für saubere Kantenkontrolle.',
-        ),
-      ],
+          'Gleiten, Gewichtsverlagerung, Zykluslänge und Gangwechsel im '
+          'Gelände, mit Videoblock.',
+      allowedVariants: WorkoutFamily.techniqueVariants(TechniqueStyle.skating),
+    ),
+    WorkoutFamily(
+      id: 'fam_classic_tech',
+      name: 'Klassisch Technik & Koordination',
+      type: WorkoutFamilyType.techniqueFocus,
+      modality: XcModality.skiClassic,
+      primaryStimulus: StimulusType.technique,
+      primaryNeed: TrainingNeedType.technique,
+      minDurationMinutes: 35,
+      maxDurationMinutes: 60,
+      recoveryCost: RecoveryCost.low,
+      affectedSystems: {TrainedSystem.neuromuscular},
+      description:
+          'Abstoss und Gleiten im Diagonalschritt, Doppelstock und '
+          'Technikwahl nach Steigung, mit Videoblock.',
+      allowedVariants: WorkoutFamily.techniqueVariants(TechniqueStyle.classic),
     ),
 
     // -------------------------------------------------------------------------

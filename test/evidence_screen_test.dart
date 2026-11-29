@@ -45,7 +45,7 @@ void main() {
     'offline library searches by technique and training goal, opens actual source and limitations',
     (tester) async {
       await openLibrary(tester);
-      expect(find.text('54 Quellen'), findsOneWidget);
+      expect(find.text('55 Quellen'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Doppelstock MLSS');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('LA03')), findsOneWidget);

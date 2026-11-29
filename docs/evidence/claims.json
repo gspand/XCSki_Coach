@@ -1647,6 +1647,36 @@
       "reviewed_on": "2026-11-29",
       "independent_expert_review": false,
       "prescription_approved": false
+    },
+    {
+      "id": "C-TE01",
+      "source_id": "TE01",
+      "finding": "In einer zweistündigen ruhigen Skiroller-Skating-Einheit (Gang 2 und 3) blieben Zykluslänge und Zyklusfrequenz unverändert; Atemfrequenz und Anstrengungsempfinden stiegen leicht (RPE p = 0,010).",
+      "scope": "Langläuferinnen auf nationalem Niveau",
+      "limitations": "Zwölf Frauen, eine Einheit im Labor, keine Kontrollbedingung. Über die Lernwirkung von Technikübungen sagt die Studie nichts.",
+      "tags": [
+        "Techniklernen",
+        "Skating",
+        "Technik und Regeneration"
+      ],
+      "target": "Technik",
+      "status": "abstract_extracted",
+      "technique": "Skating",
+      "sample": "12",
+      "sex": "weiblich",
+      "age": "21,4 ± 2,7 Jahre",
+      "training_experience_years": null,
+      "level_population": "Langläuferinnen auf nationalem Niveau",
+      "study_design": "Laborstudie mit wiederholten Messungen",
+      "intervention_comparison_measurement": "2 h ruhiges Skiroller-Skating, Messungen zu vier Zeitpunkten",
+      "duration_or_design": "eine Einheit",
+      "locator": "Abstract (Europe PMC)",
+      "primary_url": "https://pubmed.ncbi.nlm.nih.gov/40052143/",
+      "applicability": "Indirekte Übertragung auf Jan oder Karina. Zwölf Frauen, eine Laboreinheit, keine Aussage zur Lernwirkung von Technikübungen.",
+      "version": "1.0.0",
+      "reviewed_on": "2026-11-29",
+      "independent_expert_review": false,
+      "prescription_approved": false
     }
   ]
 }

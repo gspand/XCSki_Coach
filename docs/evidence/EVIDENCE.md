@@ -77,3 +77,11 @@ Stand 29. November 2026. Sieben Aussagen auf Abstract-Ebene, ergänzt am 29.11.2
 | [RG05](https://pubmed.ncbi.nlm.nih.gov/35616852/) | Gesunde Erwachsene, Mittel 23,9 Jahre · 11 Studien, 290 Teilnehmende · Metaanalyse kontrollierter Studien | Regelmäßiges Rollen über Wochen verbesserte die Beweglichkeit (ES 0,823; 95 %-KI 0,325–1,322; p = 0,001; I² = 73 %). Programme über vier Wochen wirkten stärker (p = 0,049). | Wirkung ist muskel- bzw. gelenkspezifisch. Ein Leistungsvorteil im Langlauf ist nicht untersucht. |
 | [RG06](https://pubmed.ncbi.nlm.nih.gov/33917036/) | Gemischte Populationen · 11 Studien, 452 Teilnehmende · Systematischer Review und Metaanalyse randomisierter Studien | Krafttraining und Dehnen verbesserten die Beweglichkeit nicht unterschiedlich (ES −0,22; 95 %-KI −0,55 bis 0,12; p = 0,206). | Kein Nachweis der Gleichwertigkeit, nur kein nachgewiesener Unterschied. Keine Langlaufpopulation. |
 | [RG07](https://pubmed.ncbi.nlm.nih.gov/34025459/) | Gesunde, überwiegend männliche Erwachsene 17–38 Jahre · 11 Studien, 229 Teilnehmende · Systematischer Review und Metaanalyse randomisierter Studien | Dehnen nach der Belastung beschleunigte gegenüber passiver Erholung weder die Kraftrückkehr (ES −0,08; 95 %-KI −0,54 bis 0,39; p = 0,75) noch senkte es den Muskelkater nach 24–72 h (ES −0,09 bis −0,24). Die Autoren raten von Erholungsempfehlungen für Dehnen nach Belastung ab. | Wenige, kleine Studien; Belastungsprotokolle (z. B. Radfahren, Krafttraining) nicht langlaufspezifisch. |
+
+## Technikfokus
+
+Ergänzt am 29.11.2026. Die Technikeinheiten stützen sich zusätzlich auf XC15–XC18.
+
+| Quelle | Gruppe und Design | Befund | Grenze |
+| --- | --- | --- | --- |
+| [TE01](https://pubmed.ncbi.nlm.nih.gov/40052143/) | Langläuferinnen auf nationalem Niveau · 12 · Laborstudie mit wiederholten Messungen | In einer zweistündigen ruhigen Skiroller-Skating-Einheit (Gang 2 und 3) blieben Zykluslänge und Zyklusfrequenz unverändert; Atemfrequenz und Anstrengungsempfinden stiegen leicht (RPE p = 0,010). | Zwölf Frauen, eine Einheit im Labor, keine Kontrollbedingung. Über die Lernwirkung von Technikübungen sagt die Studie nichts. |

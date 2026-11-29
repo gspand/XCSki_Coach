@@ -2754,6 +2754,52 @@
         "handling": "Keine Kohortenprüfung."
       },
       "primary_claim_id": "C-RG07"
+    },
+    {
+      "id": "TE01",
+      "title": "Duration-dependent physiological, perceptual, and technical changes during a 2-hour low-intensity training session in female cross-country skiers.",
+      "authors": [
+        "Torvik PØ",
+        "Solli GS",
+        "Talsnes RK",
+        "Sandbakk Ø"
+      ],
+      "journal": "Frontiers in physiology",
+      "issue_year": "2025",
+      "online_year": "2025",
+      "pmid": "40052143",
+      "pmcid": null,
+      "doi": "10.3389/fphys.2025.1534858",
+      "bibliography_sources": [
+        "Europe PMC MED"
+      ],
+      "primary_urls": [
+        "https://pubmed.ncbi.nlm.nih.gov/40052143/",
+        "https://europepmc.org/article/MED/40052143"
+      ],
+      "source_date": "2026-11-29",
+      "access": {
+        "open_access_in_europe_pmc": null,
+        "license_indexed": null,
+        "reuse_verified": false
+      },
+      "publication_types": [
+        "Journal Article"
+      ],
+      "corrections_pubmed_or_crossref": [],
+      "corrections_europe_pmc": [],
+      "study_design_supplied": "Laborstudie mit wiederholten Messungen in einer Einheit",
+      "research_topic": "Technikstabilität in langen ruhigen Einheiten",
+      "transfer_limit_supplied": "Zwölf Frauen, eine Laboreinheit, keine Kontrollbedingung.",
+      "status": "abstract_read",
+      "approved_for_prescription": false,
+      "full_text_review": "pending",
+      "screening_scope": "Titelabgleich und Abstract über Europe PMC; Korrekturhinweise nicht gesondert geprüft.",
+      "cohort_overlap": {
+        "status": "not_established",
+        "handling": "Keine Kohortenprüfung."
+      },
+      "primary_claim_id": "C-TE01"
     }
   ]
 }

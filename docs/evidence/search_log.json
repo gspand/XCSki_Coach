@@ -6,13 +6,13 @@
     "Europe PMC": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=SRC%3AMED+AND+%28EXT_ID%3A28095083+OR+EXT_ID%3A29326603+OR+EXT_ID%3A25019608+OR+EXT_ID%3A25648345+OR+EXT_ID%3A40400090+OR+EXT_ID%3A33718870+OR+EXT_ID%3A31076890+OR+EXT_ID%3A27334280+OR+EXT_ID%3A36523891+OR+EXT_ID%3A20136751+OR+EXT_ID%3A26146761+OR+EXT_ID%3A29024041+OR+EXT_ID%3A28241030+OR+EXT_ID%3A42618034+OR+EXT_ID%3A32552520+OR+EXT_ID%3A24071549+OR+EXT_ID%3A34351642+OR+EXT_ID%3A36270625+OR+EXT_ID%3A30450246+OR+EXT_ID%3A25365459+OR+EXT_ID%3A29283421+OR+EXT_ID%3A37635277+OR+EXT_ID%3A11708692+OR+EXT_ID%3A12840641+OR+EXT_ID%3A28463642+OR+EXT_ID%3A35320776+OR+EXT_ID%3A39881202+OR+EXT_ID%3A34489178+OR+EXT_ID%3A26423706+OR+EXT_ID%3A33144349+OR+EXT_ID%3A32661839+OR+EXT_ID%3A32957079+OR+EXT_ID%3A37726100+OR+EXT_ID%3A37752011+OR+EXT_ID%3A37342913+OR+EXT_ID%3A37528891+OR+EXT_ID%3A27031742+OR+EXT_ID%3A33886100+OR+EXT_ID%3A29902811+OR+EXT_ID%3A38100499+OR+EXT_ID%3A19453206+OR+EXT_ID%3A30059543+OR+EXT_ID%3A30899341+OR+EXT_ID%3A39158591+OR+EXT_ID%3A41876912+OR+EXT_ID%3A40124604%29&format=json&resultType=core&pageSize=100",
     "Crossref": "https://api.crossref.org/works/10.5960/dzsm.2026.683"
   },
-  "title_records": 72,
+  "title_records": 73,
   "title_screening_counts": {
     "already_registered": 9,
     "queued": 38,
     "excluded": 11,
     "duplicate": 7,
-    "registered": 7
+    "registered": 8
   },
   "searches": [
     {
@@ -804,6 +804,23 @@
           "title_screening": "registered",
           "canonical": "MED-35616852",
           "reason": "Abstract gelesen und als RG05 registriert."
+        }
+      ]
+    },
+    {
+      "strand": "Technikfokus Skating und Klassisch",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/",
+      "query": "cross-country skiing technique training intervention drills motor learning study; cross-country skiing balance training skating performance intervention; differential learning OR variable practice cross-country skiing roller skiing technique (Websuche, beschränkt auf pubmed.ncbi.nlm.nih.gov, 2026-11-29)",
+      "count": null,
+      "records": [
+        {
+          "title": "Duration-dependent physiological, perceptual, and technical changes during a 2-hour low-intensity training session in female cross-country skiers.",
+          "doi": "10.3389/fphys.2025.1534858",
+          "pmid": "40052143",
+          "year": "2025",
+          "title_screening": "registered",
+          "canonical": "MED-40052143",
+          "reason": "Abstract gelesen und als TE01 registriert. Keine Interventionsstudie zu Technikübungen gefunden."
         }
       ]
     }

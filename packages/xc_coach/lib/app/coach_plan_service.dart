@@ -5,6 +5,7 @@ import '../domain/coach_decision.dart';
 import '../domain/training_plan.dart';
 import '../database/training_plan_repository.dart';
 import '../training/active_recovery.dart';
+import '../training/technique_focus.dart';
 import '../workout_engine/workout_engine.dart';
 import '../workout_engine/ercolina_canonical_blueprints.dart';
 import '../workout_engine/workout_library.dart';
@@ -214,5 +215,6 @@ class CoachPlanService {
 WorkoutBlueprint? blueprintById(String? id) {
   if (id == null) return null;
   return workoutLibrary.where((workout) => workout.id == id).firstOrNull ??
-      canonicalBlueprintById(id);
+      canonicalBlueprintById(id) ??
+      techniqueSessionById(id)?.blueprint;
 }
