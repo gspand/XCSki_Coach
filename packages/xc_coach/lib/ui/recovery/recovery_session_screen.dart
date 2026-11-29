@@ -9,6 +9,7 @@ import '../design_system.dart';
 IconData recoveryIcon(RecoveryKind kind) => switch (kind) {
   RecoveryKind.mobility => Icons.self_improvement,
   RecoveryKind.stability => Icons.accessibility_new,
+  RecoveryKind.strength => Icons.fitness_center,
 };
 
 class RecoverySessionScreen extends StatelessWidget {

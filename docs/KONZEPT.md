@@ -102,7 +102,7 @@ Für jede Kalenderwoche (Montag bis Sonntag) erhält der Planer die **Wochenvorg
 1. **Feste Tage:** Rennen, Aktivierung, eigene Einheiten, feste Ruhetage, heute schon Trainiertes.
 2. **Lange Einheit** auf dem Tag mit der meisten Zeit, Schnee zuerst, dann Rollski.
 3. **Harte Einheiten** auf die Tage, die den größten Abstand zueinander und zum letzten echten harten Tag haben (mindestens zwei lockere Tage dazwischen, XC-WOCHE-1; Walther et al. 2025), mit mindestens 60 min Zeit, bevorzugt skispezifisch. Nicht am Tag vor der langen Einheit, wenn es eine Alternative gibt.
-4. **Kraft** an lockeren Tagen, nicht vor einem harten Tag, mit einem Tag Abstand. Weltklasse-Langläufer legen Kraft und hochintensive Ausdauer selten auf denselben Tag; Kraft macht rund 6 % der Jahreszeit aus (Walther et al. 2026, C-XC14).
+4. **Kraft** an lockeren Tagen (nie an harten Tagen oder neben einem Wettkampf, möglichst nicht vor einem harten oder langen Tag), mit drei Tagen Abstand; sie zählt als Stabi-Einheit der Woche. Weltklasse-Langläufer legen Kraft und hochintensive Ausdauer selten auf denselben Tag; Kraft macht rund 6 % der Jahreszeit aus (Walther et al. 2026, C-XC14).
 5. **Lockere Tage** teilen sich den Rest nach verfügbarer Zeit. Keine lockere Einheit unter 45 min (Ausnahme: Regeneration 30 min). Reicht der Rest nicht für alle Tage, fällt der Tag mit der wenigsten Zeit weg – aber nie so, dass zwei freie Tage aufeinander folgen, solange die Verfügbarkeit es zulässt.
 6. **Ruhetag:** mindestens einer pro Woche, höchstens sechs Trainingstage in Folge über die Wochengrenze hinweg.
 7. **Sportart** je Platz in der Reihenfolge der Spezifität: Schnee > Rollski > Ercolina (Doppelstock) > Laufen/Skigang > Rad. Harte Reize zuerst spezifisch; Laufen steigt höchstens wie ein Laufprogramm (XC-UMFANG-LAUF); Rad lang nur, wenn kein Ski möglich ist.
@@ -144,7 +144,7 @@ Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intens
 | VO₂max | 4 × 4, 5 × 4 | 5 × 4 bergauf | VO₂-Protokolle | Skigang/Bergintervalle 4–5 × 4 | 5 × 4 |
 | Renntempo | 3 × 15 min im Zieltempo (spezifische Phase) | 3 × 15 | – | – | – |
 | Technik | Saisonstart, Gangwechsel (XC15–18) | Technik Rollski | Technik Doppelstock | – | – |
-| Kraft | Maximalkraft Oberkörper/Rumpf 2 × pro Woche (4–5 × 4–6 Wdh. schwer), Stabi (RG01) | | | | |
+| Kraft | Maximalkraft 2 × pro Woche (Halbkniebeuge, Latzug 4 × 5; Kreuzheben, Doppelstockzug, Trizeps 3 × 6; Rumpfblock), Stabi (RG01) | | | | |
 | Test | Feldstufentest Skating mit Laktat | Rollski-Stufentest | Ercolina-Stufen | | Radstufentest |
 
 Neu gegenüber dem bisherigen Katalog: Rollski (Skating, Klassisch, Doppelstock) für locker, lang, Schwelle, VO₂max und Technik; Skigang/Imitation als skispezifischer harter Reiz ohne Schnee; Renntempo; Maximalkraft als eigene Einheit neben Stabi. Rollski wird in der Verfügbarkeit als eigene Sportart angeboten.

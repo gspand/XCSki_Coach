@@ -63,14 +63,21 @@ void main() {
 
     // Pausieren.
     final toggle = find.byKey(ValueKey('rule-enabled-${saved.id}'));
-    await tester.ensureVisible(toggle);
+    // Mitte des Bildschirms, damit der «Regel hinzufügen»-Knopf nicht
+    // darüberliegt.
+    await Scrollable.ensureVisible(tester.element(toggle), alignment: .4);
+    await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(repo.rulesOf('jan').rules.single.enabled, isFalse);
     expect(repo.rulesOf('jan').isEmpty, isTrue);
 
     // Löschen.
-    await tester.ensureVisible(find.byTooltip('Löschen'));
+    await Scrollable.ensureVisible(
+      tester.element(find.byTooltip('Löschen')),
+      alignment: .4,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Löschen'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Löschen'));
@@ -188,5 +195,16 @@ void main() {
     expect(f.forWeek(next), (stability: 0, mobility: 2));
     expect(f.forWeek(next.addDays(7)), (stability: 1, mobility: 2));
     expect(f.forWeek(today), (stability: 1, mobility: 2));
+
+    // Ohne Kraftraum: Maximalkraft aus, bleibt gespeichert.
+    expect(f.strengthOn, isTrue);
+    await tester.tap(find.byKey(const ValueKey('recovery-strength')));
+    await tester.pump();
+    f = repo.rulesOf('jan').recovery;
+    expect(f.strengthOn, isFalse);
+    expect(
+      PersonalRuleSet.decode(repo.rulesOf('jan').encode()).recovery.strengthOn,
+      isFalse,
+    );
   });
 }
