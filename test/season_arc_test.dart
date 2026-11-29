@@ -277,7 +277,15 @@ void main() {
   test("Jan's arc to the Steiralauf: threshold first, deload, taper", () {
     final s = store(availability: jan, ramp: false, own: 720, race: steiralauf);
     addTearDown(s.db.dispose);
+    final watch = Stopwatch()..start();
+    s.today.week(_a, now: now, days: 14);
+    final planMs = watch.elapsedMilliseconds;
     final arc = s.today.seasonArc(_a, now: now);
+    // ignore: avoid_print
+    print(
+      'Laufzeit: 14-Tage-Plan $planMs ms, Saisonbogen '
+      '${watch.elapsedMilliseconds - planMs} ms',
+    );
     // ignore: avoid_print
     print('Jan, eigener Umfang 12 h, ohne Steigerungsgrenze:\n${show(arc)}');
     // ignore: avoid_print

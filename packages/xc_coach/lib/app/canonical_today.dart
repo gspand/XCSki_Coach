@@ -689,13 +689,10 @@ class CanonicalTodayService {
   List<DaySlot> slotsOf(
     String athleteId,
     DateTime moment,
-    XCAthleteState state, {
-    bool asPlanned = false,
-  }) {
+    XCAthleteState state,
+  ) {
     final today = CalendarDay.ofLocal(moment.toLocal());
-    final key =
-        '$athleteId|${today.key}|${generation(athleteId)}'
-        '${asPlanned ? '|m' : ''}';
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
     final cached = _slotMemo[key];
     if (cached != null) return cached;
     final raceDate = state.goal?.raceDate;
@@ -704,36 +701,41 @@ class CanonicalTodayService {
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
     final realBefore = _realMinutesBefore(athleteId, today, days: 91);
     final realIntense = realIntenseDays(athleteId, state, today, moment);
-    final doneToday = asPlanned ? 0 : _doneToday(athleteId, today, moment);
+    final doneToday = _doneToday(athleteId, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final availability = goalRepository.availabilityOf(athleteId);
-    // XC-HART-1 · A hard session the plan proposed on a day that passed is
-    // used, done or not (each day as planned that morning). Before,
-    // each morning replanned the week's two hard sessions from today, so a
-    // skipped session came back the next day and the next – up to seven
-    // proposed hard days a week (real-data replay, 29.11.2026: 3.1 per
-    // week for an athlete with 0.2–0.5). A missed key session is dropped,
-    // not stacked (Seiler 2010: hard days stay spaced; Trainingspraxis).
+    // XC-HART-1 · A hard session the coach proposed on a day that passed
+    // is used, done or not: what the athlete was shown that day (the
+    // stored day decision). Before, each morning replanned the week's two
+    // hard sessions from today, so a skipped session came back the next
+    // day and the next – up to seven proposed hard days a week (real-data
+    // replay, 29.11.2026: 3.1 per week for an athlete with 0.2–0.5). A hard
+    // slot the day turned easy (recovery values, cycle, spacing) was not
+    // proposed and stays open. A missed key session is dropped, not
+    // stacked (Seiler 2010: hard days stay spaced; Trainingspraxis). The
+    // days before Monday count for the spacing across the week boundary.
     final weekStart = today.weekStart;
+    final lookBack = weekStart.isBefore(today.addDays(-3))
+        ? weekStart
+        : today.addDays(-3);
     final plannedHard = <CalendarDay>{
-      // The week's days for the count, the days before for the spacing
-      // across the week boundary (one level: a morning plan of a past day
-      // looks back only to its Monday, which bounds the recursion).
-      for (
-        var d = asPlanned || weekStart.isBefore(today.addDays(-3))
-            ? weekStart
-            : today.addDays(-3);
-        d.isBefore(today);
-        d = d.addDays(1)
-      )
-        if (slotsOf(
-              athleteId,
-              DateTime(d.year, d.month, d.day, 7, 30),
-              state,
-              asPlanned: true,
-            ).first
-            case final s when s.day == d && s.kind.isHard && !s.locked)
-          d,
+      for (final d
+          in storage?.proposedDays(
+                athleteId,
+                fromUtcUs: DateTime(
+                  lookBack.year,
+                  lookBack.month,
+                  lookBack.day,
+                ).toUtc().microsecondsSinceEpoch,
+                toUtcUs: DateTime(
+                  today.year,
+                  today.month,
+                  today.day,
+                ).toUtc().microsecondsSinceEpoch,
+                hard: _isHardPrescription,
+              ) ??
+              const <CalendarDay>{})
+        d,
     };
     final days = <ComposerDay>[];
     final lockedSpecial = <CalendarDay, int>{};
@@ -1427,6 +1429,9 @@ class CanonicalTodayService {
       label: prescription.label,
       limit: prescription.limit,
       taper: prescription.taper,
+      hardSessions: prescription.minutes < const WeekComposer().lowVolumeMinutes
+          ? math.min(1, prescription.hard.length)
+          : prescription.hard.length,
     );
   }
 

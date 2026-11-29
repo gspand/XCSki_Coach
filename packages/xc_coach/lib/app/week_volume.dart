@@ -50,9 +50,13 @@ class WeekVolumeExplanation {
     required this.label,
     required this.limit,
     required this.taper,
+    this.hardSessions = 0,
   });
 
   final CalendarDay monday;
+
+  /// Harte Einheiten, die die Wochenvorgabe vorsieht (XC-HART-1).
+  final int hardSessions;
 
   /// Eingestellter Umfang oder Soll der Zielzeit; null: keiner.
   final int? budgetMinutes;
@@ -83,7 +87,8 @@ class WeekVolumeExplanation {
   final String limit;
   final bool taper;
 
-  bool get budgetIsGoal => budgetLabel != null && budgetLabel!.startsWith('Das Soll');
+  bool get budgetIsGoal =>
+      budgetLabel != null && budgetLabel!.startsWith('Das Soll');
 
   /// Was im Plan höchstens stehen kann.
   int get plannedMinutes => availableMinutes == null
@@ -112,7 +117,6 @@ class WeekVolumeExplanation {
   }
 
   /// Fehlende Minuten gegenüber dem eingestellten Umfang (0: erreicht).
-  int get shortOfBudget => budgetMinutes == null
-      ? 0
-      : math.max(0, budgetMinutes! - plannedMinutes);
+  int get shortOfBudget =>
+      budgetMinutes == null ? 0 : math.max(0, budgetMinutes! - plannedMinutes);
 }

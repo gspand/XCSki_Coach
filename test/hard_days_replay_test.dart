@@ -72,6 +72,7 @@ void main() {
             if (k % 7 != 3 && k % 7 != 5) session(from.addDays(-k), 60);
           }
           final proposed = <CalendarDay>[];
+          final labels = <String>[];
           final log = <String>[];
           for (var i = 0; i < 8 * 7; i++) {
             final d = from.addDays(i);
@@ -83,6 +84,17 @@ void main() {
                   days: 1,
                 )
                 .first;
+            if (i % 7 == 0) {
+              labels.add(
+                s.today
+                    .weekVolume(
+                      athlete,
+                      d,
+                      now: DateTime(d.year, d.month, d.day, 7, 30),
+                    )
+                    .label,
+              );
+            }
             log.add('${d.key} ${c.minutes} ${c.title}');
             if (c.isIntense) proposed.add(d);
             if (follow && c.minutes > 0) {
@@ -102,6 +114,11 @@ void main() {
                 )
                 .length;
             expect(inWeek, lessThanOrEqualTo(max), reason: text);
+            // The lower bound: an athlete who follows the plan and is
+            // healthy gets the week's hard sessions in every build week.
+            if (follow && own >= 240 && labels[w] == 'Aufbauwoche') {
+              expect(inWeek, max, reason: 'Woche ${w + 1}\n$text');
+            }
           }
           // Spaced: two easy days between proposed hard days.
           for (var k = 1; k < proposed.length; k++) {
