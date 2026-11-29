@@ -713,6 +713,29 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       organizationId: organization,
       userId: owner,
     );
+    final recoverySuggestions = weekRecoverySuggestions(
+      today: day,
+      weekWorkouts: weekWorkouts,
+      availability: s.goals.availabilityOf(id),
+      goals: s.goals.goalsOf(id),
+      todayDecision: today.decision,
+    );
+    void planRecovery(CalendarDay planDay, RecoveryUnitView unit) {
+      plans.planRecovery(
+        athleteId: id,
+        day: planDay,
+        session: unit.session,
+        reason: unit.reason,
+      );
+      changed();
+    }
+
+    void completeRecovery(String workoutId) {
+      final workout = s.plans.byId(workoutId);
+      if (workout != null && workout.isOpen) plans.markDone(workout);
+      changed();
+    }
+
     void status() => visit(
       DataStatusScreen(
         store: s,
@@ -843,6 +866,16 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         athlete: id,
         name: a.name,
         day: day,
+        recovery: {
+          for (var i = 0; i < 7; i++)
+            day.weekStart.addDays(i): recoveryUnitsOn(
+              day.weekStart.addDays(i),
+              weekWorkouts: weekWorkouts,
+              suggestions: recoverySuggestions,
+            ),
+        },
+        onPlanRecovery: planRecovery,
+        onCompleteRecovery: completeRecovery,
         onSchedule: (date) => visit(
           Schedule(store: s, athlete: a, initialDay: date),
           refresh: true,
@@ -858,13 +891,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                 primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
                 weekWorkouts: weekWorkouts,
                 availability: s.goals.availabilityOf(id),
-                recoverySuggestions: weekRecoverySuggestions(
-                  today: day,
-                  weekWorkouts: weekWorkouts,
-                  availability: s.goals.availabilityOf(id),
-                  goals: s.goals.goalsOf(id),
-                  todayDecision: today.decision,
-                ),
+                recoverySuggestions: recoverySuggestions,
                 observed: trainingSessions(
                   s.storage.loadNormalizedSessions(
                     id,
@@ -895,20 +922,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                 },
               ),
               onEditGoal: goals,
-              onPlanRecovery: (planDay, unit) {
-                plans.planRecovery(
-                  athleteId: id,
-                  day: planDay,
-                  session: unit.session,
-                  reason: unit.reason,
-                );
-                changed();
-              },
-              onCompleteRecovery: (workoutId) {
-                final workout = s.plans.byId(workoutId);
-                if (workout != null && workout.isOpen) plans.markDone(workout);
-                changed();
-              },
+              onPlanRecovery: planRecovery,
+              onCompleteRecovery: completeRecovery,
               showAppBar: false,
             ),
           ),

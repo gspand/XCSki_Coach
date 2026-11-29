@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/active_recovery_service.dart';
 import 'package:xc_coach/app/coach_plan_service.dart';
@@ -6,7 +7,9 @@ import 'package:xc_coach/domain/coach_decision.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/training/active_recovery.dart';
 import 'package:xc_coach/workout_engine/workout_library.dart';
+import 'package:xc_coach/ui/plan/plan_view_model.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/plan_days_view.dart';
 
 void main() {
   late CoachStore store;
@@ -109,5 +112,40 @@ void main() {
     );
     expect(after.where((s) => s.day == first.day), isEmpty);
     expect(after.length, before.length - 1);
+  });
+
+  testWidgets('Plan-Tab zeigt Stabi und Mobilisation als eigene Einheiten', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final today = CalendarDay.ofLocal(DateTime.now());
+    final stabi = recoverySessionById('recovery-stability-static')!;
+    CalendarDay? plannedOn;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CoachPlanView(
+            store: store,
+            athlete: athlete,
+            name: 'Karina',
+            day: today,
+            onSchedule: (_) {},
+            onCalendar: () {},
+            recovery: {
+              today: [
+                RecoveryUnitView(session: stabi, reason: 'Lockerer Tag.'),
+              ],
+            },
+            onPlanRecovery: (d, _) => plannedOn = d,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Stabi · Stabi statisch'), findsOneWidget);
+    await tester.tap(find.text('Einplanen'));
+    expect(plannedOn, today);
   });
 }

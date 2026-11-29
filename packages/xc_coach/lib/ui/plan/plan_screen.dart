@@ -16,7 +16,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/training_plan.dart';
 import '../design_system.dart';
-import '../recovery/recovery_session_screen.dart';
+import '../recovery/recovery_unit_tile.dart';
 import 'plan_view_model.dart';
 
 class PlanScreen extends StatefulWidget {
@@ -677,88 +677,16 @@ class _PlanScreenState extends State<PlanScreen> {
     BuildContext context,
     DayPlanItem item,
     RecoveryUnitView unit,
-  ) {
-    final text = Theme.of(context).textTheme;
-    final status = unit.isSuggestion
-        ? 'Vorschlag'
-        : unit.isDone
-        ? 'Erledigt'
-        : unit.isSkipped
-        ? 'Ausgelassen'
-        : 'Geplant';
-    final String? actionLabel;
-    final VoidCallback? action;
-    if (unit.isSuggestion && widget.onPlanRecovery != null) {
-      actionLabel = 'Einplanen';
-      action = () => widget.onPlanRecovery!(item.day, unit);
-    } else if (unit.isOpen && widget.onCompleteRecovery != null) {
-      actionLabel = 'Erledigt';
-      action = () => widget.onCompleteRecovery!(unit.plannedWorkoutId!);
-    } else {
-      actionLabel = null;
-      action = null;
-    }
-    return InkWell(
-      key: ValueKey('recovery-${item.day.key}-${unit.session.id}'),
-      borderRadius: BorderRadius.circular(GiuliaTokens.radiusM),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => RecoverySessionScreen(
-            session: unit.session,
-            reason: unit.reason,
-            statusLabel: status,
-            actionLabel: actionLabel,
-            onAction: action,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              unit.isDone ? Icons.check_circle : recoveryIcon(unit.kind),
-              size: 20,
-              color: unit.isSuggestion
-                  ? GiuliaTokens.textMuted
-                  : GiuliaTokens.accent,
-            ),
-            const SizedBox(width: GiuliaTokens.spacingS),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    unit.title,
-                    style: text.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    '$status · ca. ${unit.session.minutes} min · '
-                    '${unit.session.exercises.length} Übungen',
-                    style: text.bodySmall?.copyWith(
-                      color: GiuliaTokens.textSecondary,
-                    ),
-                  ),
-                  if (unit.reason != null)
-                    Text(
-                      unit.reason!,
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.textMuted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (action != null)
-              TextButton(onPressed: action, child: Text(actionLabel!)),
-          ],
-        ),
-      ),
-    );
-  }
+  ) => RecoveryUnitTile(
+    key: ValueKey('recovery-${item.day.key}-${unit.session.id}'),
+    unit: unit,
+    onPlan: widget.onPlanRecovery == null
+        ? null
+        : () => widget.onPlanRecovery!(item.day, unit),
+    onComplete: widget.onCompleteRecovery == null
+        ? null
+        : () => widget.onCompleteRecovery!(unit.plannedWorkoutId!),
+  );
 
   // --- WOCHENSCHWERPUNKT (WARUM) ---
   Widget _buildWeekFocusCard(BuildContext context, WeekFocusView focus) {

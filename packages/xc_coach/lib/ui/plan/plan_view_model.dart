@@ -176,6 +176,25 @@ class RecoveryUnitView {
   String get title => '${kind.label} · ${session.name}';
 }
 
+/// Stabi und Mobilisation eines Tages: geplante Einheiten, dann Vorschläge.
+List<RecoveryUnitView> recoveryUnitsOn(
+  CalendarDay day, {
+  required List<PlannedWorkout> weekWorkouts,
+  List<RecoverySuggestion> suggestions = const [],
+}) => [
+  for (final w in weekWorkouts)
+    if (w.day == day)
+      if (w.recoverySession case final session?)
+        RecoveryUnitView(
+          session: session,
+          plannedWorkoutId: w.id,
+          status: w.status,
+        ),
+  for (final suggestion in suggestions)
+    if (suggestion.day == day)
+      RecoveryUnitView(session: suggestion.session, reason: suggestion.reason),
+];
+
 /// Wochenschwerpunkt & sportwissenschaftliche Begründung.
 class WeekFocusView {
   const WeekFocusView({
@@ -251,21 +270,11 @@ class PlanViewModel {
       final workout = plannedForDay
           .where((w) => !w.isActiveRecovery)
           .firstOrNull;
-      final recovery = <RecoveryUnitView>[
-        for (final w in plannedForDay)
-          if (w.recoverySession case final session?)
-            RecoveryUnitView(
-              session: session,
-              plannedWorkoutId: w.id,
-              status: w.status,
-            ),
-        for (final suggestion in recoverySuggestions)
-          if (suggestion.day == day)
-            RecoveryUnitView(
-              session: suggestion.session,
-              reason: suggestion.reason,
-            ),
-      ];
+      final recovery = recoveryUnitsOn(
+        day,
+        weekWorkouts: weekWorkouts,
+        suggestions: recoverySuggestions,
+      );
 
       final DayPlanStatus status;
       final String title;
