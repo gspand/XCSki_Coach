@@ -429,6 +429,7 @@ class DailyDecisionEngine {
             ? cap
             : effectiveAvailableMinutes,
         doseCeilingMinutes: dose.ceilingMinutes,
+        targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
       );

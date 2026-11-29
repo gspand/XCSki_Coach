@@ -181,6 +181,7 @@ class WorkoutFamily {
     required DiagnosticsState diagnostics,
     IntensityResolver intensityResolver = const IntensityResolver(),
     int? doseCeilingMinutes,
+    int? targetMinutes,
   }) {
     final workIntensity = intensityResolver.resolveWorkIntensity(
       modality: modality,
@@ -211,6 +212,20 @@ class WorkoutFamily {
           (a, b) => b.totalDurationMinutes.compareTo(a.totalDurationMinutes),
         );
         selectedVariant = fittingVariants.first;
+        // XC-UMFANG-1: a calm family takes the variant nearest to the day's
+        // target from the weekly budget, not the longest that fits – else
+        // the dose became the prescription and the weekdays used up the
+        // week before the long weekend session (audit 29.11.2026).
+        final calm =
+            type == WorkoutFamilyType.easyBase ||
+            type == WorkoutFamilyType.longEndurance;
+        if (calm && targetMinutes != null && targetMinutes >= 20) {
+          int gap(WorkoutVariant v) =>
+              (v.totalDurationMinutes - targetMinutes).abs();
+          selectedVariant = fittingVariants.reduce(
+            (a, b) => gap(b) < gap(a) ? b : a,
+          );
+        }
       } else {
         // Falls keine hineinpasst, nimm die kürzeste erlaubte Variante (wird im Feasibility-Filter gefiltert)
         final sorted = List<WorkoutVariant>.from(allowedVariants)
@@ -798,6 +813,52 @@ class WorkoutFamily {
               '45 min ruhiger Dauerlauf im Z2-Bereich auf weichem Untergrund.',
           terrainGuidance:
               'Flacher bis leicht welliger Wald- oder Naturweg; Anstiege bewusst verlangsamen.',
+        ),
+        // Audit 29.11.2026: with one variant the dose could never grow past
+        // 45 min – the closed loop froze the running volume for months. The
+        // 30-minute run serves tight weeks and the taper (shorter sessions,
+        // same frequency).
+        WorkoutVariant(
+          id: '30m',
+          name: 'Lauf Grundlagenausdauer (30 min)',
+          totalDurationMinutes: 30,
+          warmupMinutes: 5,
+          workMinutes: 20,
+          cooldownMinutes: 5,
+          structureDescription:
+              '5 min sehr locker einlaufen oder zügig gehen, 20 min ruhiger '
+              'Dauerlauf im Z2-Bereich (du kannst ganze Sätze sprechen), '
+              '5 min locker auslaufen oder gehen.',
+          terrainGuidance:
+              'Flacher bis leicht welliger Wald- oder Naturweg; Anstiege bewusst verlangsamen.',
+        ),
+        WorkoutVariant(
+          id: '60m',
+          name: 'Lauf Grundlagenausdauer (60 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 10,
+          workMinutes: 45,
+          cooldownMinutes: 5,
+          structureDescription:
+              '10 min sehr locker einlaufen (Gehpausen erlaubt), 45 min ruhiger '
+              'Dauerlauf im Z2-Bereich (du kannst ganze Sätze sprechen), 5 min '
+              'locker auslaufen oder gehen.',
+          terrainGuidance:
+              'Flacher bis leicht welliger Wald- oder Naturweg; Anstiege bewusst verlangsamen.',
+        ),
+        WorkoutVariant(
+          id: '75m',
+          name: 'Lauf Grundlagenausdauer (75 min)',
+          totalDurationMinutes: 75,
+          warmupMinutes: 10,
+          workMinutes: 60,
+          cooldownMinutes: 5,
+          structureDescription:
+              '10 min sehr locker einlaufen, 60 min ruhiger Dauerlauf im '
+              'Z2-Bereich, bergauf gehen statt schneller werden, 5 min locker '
+              'auslaufen oder gehen. Trinken ab 60 min.',
+          terrainGuidance:
+              'Weicher Untergrund (Wald, Schotter) schont Gelenke; Anstiege gehend.',
         ),
       ],
     ),

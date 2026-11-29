@@ -55,6 +55,7 @@ import '../training_need/need_types.dart';
 import '../xc_athlete_state/data_coverage_state.dart';
 import '../xc_athlete_state/ski_exposure_state.dart';
 import 'workout_family.dart';
+import 'workout_prescription.dart';
 
 /// Version dieser Ableitung.
 ///
@@ -184,10 +185,17 @@ class ModalityDoseModel {
   /// Fortschritt in diskreten Schritten des eigenen Katalogs statt in
   /// Prozenten: «Du hast wiederholt fünfundvierzig Minuten gefahren, die
   /// nächste Einheit, die es dafür gibt, dauert sechzig.»
-  static int? nextVariantAbove(XcModality modality, int minutes) {
+  static int? nextVariantAbove(
+    XcModality modality,
+    int minutes, {
+    bool calmOnly = false,
+  }) {
     final above = <int>[
       for (final family in WorkoutFamily.standardFamilies)
-        if (family.modality == modality)
+        if (family.modality == modality &&
+            (!calmOnly ||
+                family.type == WorkoutFamilyType.easyBase ||
+                family.type == WorkoutFamilyType.longEndurance))
           for (final variant in family.allowedVariants)
             if (variant.totalDurationMinutes > minutes)
               variant.totalDurationMinutes,
@@ -396,8 +404,16 @@ class ModalityDoseModel {
       );
     }
 
-    // 5. Belastbar und wiederholt: ein Schritt des Katalogs darüber.
-    final next = nextVariantAbove(modality, demonstrated);
+    // 5. Belastbar und wiederholt: ein Schritt des Katalogs darüber – der
+    // nächste ruhige (Grundlage oder lang). Vorher war es irgendeine Stufe:
+    // Nach 90 min Skating war die nächste 95 min (ein Intervallprogramm),
+    // jede ruhige Einheit darüber begann bei 120 min und blieb gesperrt; im
+    // geschlossenen Kreislauf (verschrieben ≤ Dosis ≤ belegt) wuchs die
+    // Dauer nie (Audit 29.11.2026). Der Umfang bleibt über die
+    // Steigerungsgrenze der Woche begrenzt (XC-UMFANG-2).
+    final next =
+        nextVariantAbove(modality, demonstrated, calmOnly: true) ??
+        nextVariantAbove(modality, demonstrated);
     final ceiling = next ?? demonstrated;
     return PlausibleDose(
       modality: modality,

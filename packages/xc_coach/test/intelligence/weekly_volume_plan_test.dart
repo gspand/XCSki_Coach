@@ -35,8 +35,43 @@ void main() {
     );
     expect(d, isNotNull);
     expect(d!.weekStart, monday);
-    expect(d.factor, 0.65);
-    expect(d.reason, contains('273 min'));
+    // 65 % des Schnitts der drei Wochen (393 min), höchstens 65 % des
+    // Budgets (273 min).
+    expect(d.minutes, 256);
+    expect(d.reason, contains('256 min'));
+  });
+
+  test('Aufbau unter dem Budget: Entlastung auch ohne 80 % (Audit)', () {
+    // Steigerungsgrenze: drei Wochen klar über den vier davor, aber weit
+    // unter dem Budget von 600 min. Vorher gab es hier nie eine Entlastung.
+    final d = DeloadWeek.of(
+      day: monday,
+      weeklyBudgetMinutes: 600,
+      minutesByDay: history([360, 340, 330, 300, 300, 300, 300]),
+    );
+    expect(d, isNotNull);
+    expect(d!.minutes, 224, reason: "65 % von (360 + 342 + 330) / 3");
+    expect(d.minutes, lessThan(300), reason: 'unter den Aufbauwochen');
+  });
+
+  test('ein Plateau ist kein Aufbau', () {
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        weeklyBudgetMinutes: 600,
+        minutesByDay: history([300, 300, 300, 300, 300, 300, 300]),
+      ),
+      isNull,
+    );
+    // Eine einzelne höhere Woche auch nicht.
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        weeklyBudgetMinutes: 600,
+        minutesByDay: history([400, 300, 300, 300, 300, 300, 300]),
+      ),
+      isNull,
+    );
   });
 
   test('zwei Aufbauwochen reichen nicht', () {
@@ -56,20 +91,26 @@ void main() {
       DeloadWeek.of(
         day: monday,
         weeklyBudgetMinutes: 420,
-        minutesByDay: history([273, 420, 420, 420]),
+        minutesByDay: history([273, 420, 420, 420, 420, 420, 420]),
       ),
       isNull,
     );
   });
 
-  test('ohne Budget keine Entlastung', () {
+  test('ohne Budget: nur nach einem Aufbau', () {
     expect(
       DeloadWeek.of(
         day: monday,
-        weeklyBudgetMinutes: 0,
-        minutesByDay: history([420, 420, 420]),
+        minutesByDay: history([420, 420, 420, 420, 420, 420, 420]),
       ),
       isNull,
+    );
+    expect(
+      DeloadWeek.of(
+        day: monday,
+        minutesByDay: history([330, 330, 330, 300, 300, 300, 300]),
+      )?.minutes,
+      215,
     );
   });
 

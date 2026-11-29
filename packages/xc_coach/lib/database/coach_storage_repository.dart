@@ -311,6 +311,18 @@ class SqliteCoachStorageRepository {
     });
   }
 
+  /// Ob zwischen [fromUtcUs] und [toUtcUs] ein Stufentest verschrieben war.
+  bool hadDiagnosticDecision(
+    String athleteId, {
+    required int fromUtcUs,
+    required int toUtcUs,
+  }) => database.raw.select(
+    '''SELECT 1 FROM coach_decision_record WHERE athlete_id = ?
+       AND decided_at_utc_us >= ? AND decided_at_utc_us < ?
+       AND decision_json LIKE '%"actionType":"diagnosticSession"%' LIMIT 1''',
+    [athleteId, fromUtcUs, toUtcUs],
+  ).isNotEmpty;
+
   DailyCoachingDecision? latestDailyDecision(String athleteId) {
     final rows = database.raw.select(
       '''SELECT decision_json FROM coach_decision_record

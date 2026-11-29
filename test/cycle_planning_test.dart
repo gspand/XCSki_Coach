@@ -35,6 +35,8 @@ void main() {
     // Four weeks of easy training, so the coach plans hard sessions.
     for (var i = 1; i <= 28; i++) {
       final d = today.addDays(-i);
+      // Yesterday rest: otherwise today is the rest after six training days.
+      if (i == 1) continue;
       s.storage.saveNormalizedSession(
         NormalizedSession(
           id: 'run-$i',

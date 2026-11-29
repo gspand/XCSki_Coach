@@ -93,6 +93,9 @@ void main() {
     };
     for (var i = 1; i <= 120; i++) {
       final d = today.addDays(-i);
+      // Yesterday was a rest day: after six training days in a row today
+      // would be one (XC-WOCHE-1 applies to today since the audit).
+      if (i == 1) continue;
       s.storage.saveNormalizedSession(
         hard.contains(d)
             ? session('hard${d.key}', d, 45, 172,
