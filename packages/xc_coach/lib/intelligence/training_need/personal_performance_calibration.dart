@@ -84,6 +84,7 @@ class GoalOutlook {
     required this.currentForm,
     required this.raceDay,
     required this.plannedWeeklyHours,
+    this.currentWeeklyHours = 0,
     required this.effectiveWeeklyHours,
     required this.sensitivity,
     required this.sensitivitySd,
@@ -96,6 +97,9 @@ class GoalOutlook {
   final TimeRange currentForm;
   final TimeRange raceDay;
   final double plannedWeeklyHours;
+
+  /// Wochenstunden der letzten Wochen (Ist), von denen die Prognose ausgeht.
+  final double currentWeeklyHours;
 
   /// Stunden, die bis zum Rennen tatsächlich wirksam werden.
   final double effectiveWeeklyHours;
@@ -315,6 +319,7 @@ class GoalForecastModel {
       ),
       raceDay: _range(mu, variance),
       plannedWeeklyHours: plannedWeeklyHours,
+      currentWeeklyHours: now,
       effectiveWeeklyHours: hEff,
       sensitivity: s,
       sensitivitySd: sSd,

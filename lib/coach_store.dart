@@ -25,6 +25,7 @@ import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart'
 
 import 'coach_plan.dart';
 import 'garmin_personal.dart';
+import 'goal_forecast.dart';
 import 'health_trend.dart';
 
 const organization = 'local-organization';
@@ -227,6 +228,74 @@ class CoachStore {
   late final model = AthleteModelService(database: db, today: today);
   late final onboarding = AthleteOnboarding(db);
 
+  /// Weekly volume for the planner: the own budget (or the profile's
+  /// maximum) as ceiling; with a target time the Soll from the goal
+  /// (XC-SOLL-1) when it is lower.
+  ({int? minutes, String? label}) weeklyVolume(String athlete) {
+    final own =
+        int.tryParse(
+          platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
+        ) ??
+        switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
+          final h? => (h * 60).round(),
+          null => null,
+        };
+    final g = goalWeeklyMinutes(athlete);
+    if (g == null || (own != null && own <= g.minutes)) {
+      return (minutes: own, label: null);
+    }
+    String h(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+    return (
+      minutes: g.minutes,
+      label:
+          'Das Soll für deine Zielzeit (${h(g.requiredHours)} h/Woche nötig, '
+          'Ist ${h(g.currentHours)} h)',
+    );
+  }
+
+  final _sollMemo = <String, ({int minutes, double requiredHours, double currentHours})?>{};
+
+  /// XC-SOLL-1 · Soll aus dem Ziel: the weekly minutes with which the race
+  /// forecast ([goalOutlookSource], Tanda 2011 volume–performance relation
+  /// with Banister adaptation) reaches the target time, never below the
+  /// current weekly volume (holding it costs nothing, and less volume would
+  /// only lower the forecast). Null without a goal with target time, without
+  /// a race-like effort as form basis, or when the target is out of reach
+  /// even with 20 h – then the own budget applies alone.
+  ({int minutes, double requiredHours, double currentHours})? goalWeeklyMinutes(
+    String athlete, {
+    DateTime? now,
+  }) {
+    final moment = now ?? DateTime.now();
+    final day = CalendarDay.ofLocal(moment);
+    final key = '$athlete|${day.key}|${today.generation(athlete)}';
+    if (_sollMemo.containsKey(key)) return _sollMemo[key];
+    _sollMemo.removeWhere((k, _) => k.startsWith('$athlete|'));
+    final goal = TrainingGoal.primary(
+      goals.goalsOf(athlete).where((g) => g.day == null || !g.day!.isBefore(day)),
+      day,
+    );
+    ({int minutes, double requiredHours, double currentHours})? result;
+    if (goal?.targetSeconds != null) {
+      final o = goalOutlookSource(this, athlete, now: moment)(
+        goal!,
+        goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
+        goal.targetSeconds,
+      );
+      final required = o?.requiredWeeklyHours;
+      if (o != null && required != null) {
+        final current = o.currentWeeklyHours;
+        final hours = required > current ? required : current;
+        result = (
+          minutes: (hours * 60).round(),
+          requiredHours: required,
+          currentHours: current,
+        );
+      }
+    }
+    return _sollMemo[key] = result;
+  }
+
   late final today = CanonicalTodayService(
     stateService: state,
     goalRepository: goals,
@@ -234,14 +303,10 @@ class CoachStore {
     storage: storage,
     ruleRepository: rules,
     // Eigenes Wochenbudget hat Vorrang; sonst die Obergrenze aus dem Profil.
-    weeklyBudgetOf: (athlete) =>
-        int.tryParse(
-          platform.appState('xc.budget.$athlete.weeklyMinutes') ?? '',
-        ) ??
-        switch (AthleteProfileRepository(db).load(athlete).weeklyHoursMax) {
-          final h? => (h * 60).round(),
-          null => null,
-        },
+    // XC-SOLL-1: with a target time the goal sets the volume (Soll), the
+    // budget stays the ceiling.
+    weeklyBudgetOf: (athlete) => weeklyVolume(athlete).minutes,
+    weeklyBudgetLabelOf: (athlete) => weeklyVolume(athlete).label,
     dayOverrideOf: (athlete, day) {
       final e = dayException(athlete, day);
       return e == null ? null : (minutes: e.minutes, modalities: e.modalities);

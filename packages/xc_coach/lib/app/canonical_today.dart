@@ -169,6 +169,7 @@ class CanonicalTodayService {
     this.recoveryOf,
     this.recoveryHistoryOf,
     this.weeklyBudgetOf,
+    this.weeklyBudgetLabelOf,
     this.minuteCapsOf,
     this.modalityChoiceOf,
     this.classicPreferredOf,
@@ -205,6 +206,12 @@ class CanonicalTodayService {
   /// Wochenbudget in Minuten: Obergrenze der geplanten Summe in jedem
   /// Sieben-Tage-Fenster, unabhängig von den Tagesfenstern.
   final int? Function(String athleteId)? weeklyBudgetOf;
+
+  /// XC-SOLL-1: how the athlete-facing text names the weekly volume
+  /// («Das Soll für deine Zielzeit»); null: «Das Wochenbudget».
+  final String? Function(String athleteId)? weeklyBudgetLabelOf;
+  String _budgetLabel(String athleteId) =>
+      weeklyBudgetLabelOf?.call(athleteId) ?? 'Das Wochenbudget';
 
   /// Personal duration limits per modality (e.g. cycling ≤ 90 min).
   final Map<XcModality, int> Function(String athleteId)? minuteCapsOf;
@@ -1056,7 +1063,7 @@ class CanonicalTodayService {
                   '${userBudget == null ? '' : '; eigenes Budget $userBudget min'}).'
             : deloadBudget != null
             ? 'Wochenplanung: ${deload!.reason} Die $budget min sind in den letzten sieben Tagen ausgeschöpft.'
-            : 'Wochenplanung: Das Wochenbudget von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
+            : 'Wochenplanung: ${_budgetLabel(athleteId)} von $budget min ist in den letzten sieben Tagen ausgeschöpft.',
       );
     }
     if (taperLeft != null && taperLeft < 20) {
@@ -1077,7 +1084,7 @@ class CanonicalTodayService {
         info: null,
         limitNote: null,
         restNote:
-            'Wochenplanung: ${progressionBinds ? 'Die Steigerungsgrenze von $budget min (höchstens $factorText × dein Wochenschnitt der letzten vier Wochen)' : deloadBinds ? 'Die Entlastungswoche mit $budget min' : 'Das Wochenbudget von $budget min'} '
+            'Wochenplanung: ${progressionBinds ? 'Die Steigerungsgrenze von $budget min (höchstens $factorText × dein Wochenschnitt der letzten vier Wochen)' : deloadBinds ? 'Die Entlastungswoche mit $budget min' : '${_budgetLabel(athleteId)} von $budget min'} '
             'verteilt sich über die Woche; die letzten zwei Tage haben den '
             'Anteil dieser drei Tage schon genutzt. Heute Pause, morgen geht '
             'es weiter.',
@@ -1093,7 +1100,7 @@ class CanonicalTodayService {
         : deloadBudget != null
         ? 'Wochenplanung: ${deload!.reason} In diesen sieben Tagen bleiben '
               'noch $left min.'
-        : 'Wochenplanung: Das Wochenbudget von $budget min lässt in diesen '
+        : 'Wochenplanung: ${_budgetLabel(athleteId)} von $budget min lässt in diesen '
               'sieben Tagen nur noch $left min zu – zu wenig für eine '
               'sinnvolle Einheit.';
     // The streak rest moves onto a fixed rest day of the availability
