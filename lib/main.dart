@@ -617,7 +617,6 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           body: LalaArea(
             controller: controller,
             activityImport: garminFitImport(context: context),
-            showAthleteSelector: false,
           ),
         ),
         refresh: true,
@@ -943,6 +942,12 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     };
     final wide = MediaQuery.sizeOf(context).width >= 850;
     final tools = <Widget>[
+      IconButton(
+        key: const ValueKey('open-diagnostics'),
+        tooltip: 'Leistungsdiagnostik',
+        onPressed: diagnostics,
+        icon: const Icon(Icons.water_drop_outlined),
+      ),
       if (section == 1)
         IconButton(
           tooltip: 'Monatskalender',
@@ -1114,7 +1119,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                               .inDays,
                           '${raceDay.day}.${raceDay.month}.${raceDay.year}',
                         ),
-                  tools: tools,
+                  tools: tools.skip(1).toList(),
+                  onDiagnostics: diagnostics,
                   onSettings: openSettings,
                 ),
                 Expanded(child: page),
