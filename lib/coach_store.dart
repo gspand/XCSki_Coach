@@ -11,7 +11,6 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/standalone_archive.dart';
 import 'package:xc_coach/database/platform_repository.dart';
-import 'package:xc_coach/database/race_result_repository.dart';
 import 'package:xc_coach/database/training_goal_repository.dart';
 import 'package:xc_coach/database/training_plan_repository.dart';
 import 'package:xc_coach/domain/platform.dart';
@@ -19,7 +18,6 @@ import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
-import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart';
@@ -85,7 +83,6 @@ class CoachStore {
   late final storage = SqliteCoachStorageRepository(db);
   late final goals = SqliteTrainingGoalRepository(db);
   late final plans = SqliteTrainingPlanRepository(db);
-  late final raceResults = SqliteRaceResultRepository(db);
   late final state = AthleteStateService(
     database: db,
     storage: storage,
@@ -353,9 +350,8 @@ class CoachStore {
   /// Archive (Jan, Karina oder früher eingerichtete Profile) nie.
   bool get needsOnboarding => athletes.isEmpty;
 
-  /// Legt das Profil aus der Einrichtung an, samt Ziel, Wochenzeiten
-  /// (Ruhetage als [WeekdayAvailability.restDay]) und optional dem letzten
-  /// eigenen Ergebnis für die Form-Prognose. Gibt die Profil-Id zurück.
+  /// Legt das Profil aus der Einrichtung an, samt Ziel und Wochenzeiten
+  /// (Ruhetage als [WeekdayAvailability.restDay]). Gibt die Profil-Id zurück.
   String completeOnboarding(OnboardingData data, {int? nowUtcUs}) {
     final now = nowUtcUs ?? DateTime.now().microsecondsSinceEpoch;
     final id = 'athlete-$now';
@@ -373,9 +369,6 @@ class CoachStore {
             modality: goal.modality,
             distanceKm: goal.distanceKm,
             targetSeconds: goal.targetSeconds,
-            referenceWeeklyMinutes: goal.targetSeconds == null
-                ? null
-                : data.availability.trainableMinutesPerWeek,
           ),
           id: 'goal-$now',
           organizationId: organization,
@@ -389,14 +382,6 @@ class CoachStore {
         athleteId: id,
         nowUtcUs: now,
       );
-      for (final result in data.results) {
-        raceResults.save(
-          result,
-          organizationId: organization,
-          athleteId: id,
-          nowUtcUs: now,
-        );
-      }
       platform.setAppState(key: 'xc.active', value: id, nowUtcUs: now);
     });
     return id;
@@ -510,13 +495,11 @@ class OnboardingData {
     required this.name,
     required this.availability,
     this.goal,
-    this.results = const [],
   });
 
   final String name;
   final WeeklyAvailability availability;
   final OnboardingGoal? goal;
-  final List<RaceResult> results;
 }
 
 class OnboardingGoal {

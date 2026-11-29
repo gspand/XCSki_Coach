@@ -10,7 +10,6 @@ import '../../domain/training_plan.dart';
 import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/goal_feasibility.dart';
 import '../../intelligence/training_need/personal_performance_calibration.dart';
-import '../../intelligence/training_need/volume_performance_model.dart';
 import '../../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../design_system.dart';
 import 'goal_outlook_widgets.dart';
@@ -29,9 +28,7 @@ class TrainingGoalScreen extends StatefulWidget {
     this.availability,
     this.today,
     this.diagnostics,
-    this.raceResults = const [],
-    this.hoursOf,
-    this.currentWeeklyHours,
+    this.outlookOf,
   });
 
   final TrainingGoal? goal;
@@ -39,14 +36,8 @@ class TrainingGoalScreen extends StatefulWidget {
   final CalendarDay? today;
   final DiagnosticsState? diagnostics;
 
-  /// Eigene Rennen und Zeitläufe: daraus rechnet GIULIA die aktuelle Form.
-  final List<RaceResult> raceResults;
-
-  /// Trainingsstunden vor einem Ergebnis (Trainingsdaten oder Angabe).
-  final WeeklyHoursEvidence Function(RaceResult result)? hoursOf;
-
-  /// Tatsächlich trainierte Stunden pro Woche der letzten 12 Wochen.
-  final double? currentWeeklyHours;
+  /// Prognose aus der Rennzeitschätzung; null ohne Formstand.
+  final GoalOutlookSource? outlookOf;
 
   @override
   State<TrainingGoalScreen> createState() => _TrainingGoalScreenState();
@@ -84,86 +75,9 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   late CalendarDay? _day = widget.goal?.day;
   late final List<WeekdayAvailability> _days = [
     for (var weekday = 1; weekday <= 7; weekday++)
-      widget.availability?.weekday(weekday) ??
-          WeekdayAvailability(
-            weekday: weekday,
-            minutes: 60,
-            modalities: const {
-              TrainingModality.skiClassic,
-              TrainingModality.skiSkating,
-            },
-          ),
+      widget.availability?.weekday(weekday) ?? WeekdayAvailability(weekday:weekday,minutes:60,modalities:const {TrainingModality.skiClassic,TrainingModality.skiSkating}),
   ];
   String? _error;
-
-  /// Die Zielzeit, die der Athlet selbst gesetzt hat, und die Stunden pro
-  /// Woche, für die sie gilt. Die Zielzeit bleibt der Wunsch des Athleten;
-  /// was sich mit den Stunden ändert, ist die realistische Zeit daneben.
-  late int? _baseSeconds = widget.goal?.targetSeconds;
-  late int? _baseMinutes = widget.goal?.targetSeconds == null
-      ? null
-      : widget.goal?.referenceWeeklyMinutes ?? _weeklyMinutes;
-
-  int get _weeklyMinutes => WeeklyAvailability(_days).trainableMinutesPerWeek;
-
-  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
-
-  VolumeProjection? get _projection {
-    final seconds = _baseSeconds;
-    final minutes = _baseMinutes;
-    final day = _day;
-    if (_kind != GoalKind.race || seconds == null || minutes == null) {
-      return null;
-    }
-    if (day == null) return null;
-    return const VolumePerformanceModel().project(
-      referenceSeconds: seconds,
-      referenceWeeklyHours: minutes / 60,
-      plannedWeeklyHours: _weeklyMinutes / 60,
-      weeksToRace: _today.daysUntil(day) / 7,
-    );
-  }
-
-  /// Form heute → Prognose am Renntag → benötigte Stunden, sobald eigene
-  /// Ergebnisse vorliegen.
-  GoalOutlook? get _outlook {
-    final hoursOf = widget.hoursOf;
-    final day = _day;
-    final km = double.tryParse(_distance.text.replaceAll(',', '.'));
-    if (_kind != GoalKind.race || hoursOf == null || day == null) return null;
-    if (km == null || widget.raceResults.isEmpty) return null;
-    return goalOutlook(
-      goal: TrainingGoal(
-        name: _name.text,
-        day: day,
-        modality: _modality,
-        distanceKm: km,
-      ),
-      results: widget.raceResults,
-      hoursOf: hoursOf,
-      plannedWeeklyHours: _weeklyMinutes / 60,
-      currentWeeklyHours: widget.currentWeeklyHours,
-      today: _today,
-      targetSeconds: _parseClock(_time.text),
-    );
-  }
-
-  /// Übernimmt eine realistische Zeit als neue Zielzeit für die jetzigen
-  /// Stunden.
-  void _adopt(int seconds) {
-    setState(() {
-      _time.text = _clock(seconds);
-      _baseSeconds = seconds;
-      _baseMinutes = _weeklyMinutes;
-    });
-  }
-
-  void _onTimeEdited(String text) {
-    setState(() {
-      _baseSeconds = _parseClock(text);
-      _baseMinutes = _baseSeconds == null ? null : _weeklyMinutes;
-    });
-  }
 
   @override
   void dispose() {
@@ -199,20 +113,30 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
           modality: _modality,
           distanceKm: double.tryParse(_distance.text.replaceAll(',', '.')),
           targetSeconds: seconds,
-          referenceWeeklyMinutes: seconds == null
-              ? null
-              : _baseMinutes ?? _weeklyMinutes,
         ),
         availability: WeeklyAvailability(List.of(_days)),
       ),
     );
   }
 
+  /// Live mit den aktuellen Feldern: Stunden, Datum, Distanz, Zielzeit.
+  GoalOutlook? get _outlook {
+    final source = widget.outlookOf;
+    final day = _day;
+    final km = double.tryParse(_distance.text.replaceAll(',', '.'));
+    if (source == null || _kind != GoalKind.race || day == null) return null;
+    if (km == null || km <= 0) return null;
+    return source(
+      TrainingGoal(name: _name.text, day: day, modality: _modality, distanceKm: km),
+      WeeklyAvailability(List.of(_days)),
+      _parseClock(_time.text),
+    );
+  }
+
   GoalFeasibilityVerdict? _checkFeasibility() {
     final dist = double.tryParse(_distance.text.replaceAll(',', '.'));
     final seconds = _parseClock(_time.text);
-    if (dist == null || dist <= 0 || seconds == null || seconds <= 0)
-      return null;
+    if (dist == null || dist <= 0 || seconds == null || seconds <= 0) return null;
     return const GoalFeasibilityEngine().evaluate(
       modality: _modality,
       distanceKm: dist,
@@ -221,10 +145,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     );
   }
 
-  Widget _buildFeasibilityCard(
-    BuildContext context,
-    GoalFeasibilityVerdict verdict,
-  ) {
+  Widget _buildFeasibilityCard(BuildContext context, GoalFeasibilityVerdict verdict) {
     final isIssue = verdict.status.isIssue;
     final color = switch (verdict.status) {
       FeasibilityStatus.realistic => GiuliaTokens.success,
@@ -265,10 +186,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: color.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
@@ -309,9 +227,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
       firstDate: DateTime(today.year, today.month, today.day),
       lastDate: DateTime(today.year + 3),
     );
-    if (picked != null) {
-      setState(() => _day = CalendarDay.ofLocal(picked));
-    }
+    if (picked != null) setState(() => _day = CalendarDay.ofLocal(picked));
   }
 
   @override
@@ -355,11 +271,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
             initialValue: _modality,
             decoration: const InputDecoration(labelText: 'Sportart'),
             items: [
-              for (final modality in {
-                TrainingModality.skiSkating,
-                TrainingModality.skiClassic,
-                _modality,
-              })
+              for (final modality in {TrainingModality.skiSkating, TrainingModality.skiClassic, _modality})
                 DropdownMenuItem(value: modality, child: Text(modality.label)),
             ],
             onChanged: (value) =>
@@ -398,7 +310,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   child: TextField(
                     key: const Key('goal-time'),
                     controller: _time,
-                    onChanged: _onTimeEdited,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       labelText: 'Zielzeit (h:mm:ss)',
                     ),
@@ -409,27 +321,6 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
             if (_outlook case final outlook?) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
               GoalOutlookCard(outlook: outlook),
-            ] else if (_projection case final projection?
-                when !projection.isUnchanged) ...[
-              const SizedBox(height: GiuliaTokens.spacingM),
-              _VolumeProjectionCard(
-                projection: projection,
-                onAdopt: () => _adopt(projection.projectedSeconds),
-              ),
-            ] else if (_kind == GoalKind.race &&
-                widget.hoursOf != null &&
-                widget.raceResults.isEmpty) ...[
-              const SizedBox(height: GiuliaTokens.spacingS),
-              Text(
-                'Trag in der Zielübersicht ein eigenes Rennen oder einen '
-                'Zeitlauf ein: Dann rechnet GIULIA aus deiner aktuellen Form, '
-                'welche Zeit realistisch ist und wie viele Stunden die '
-                'Zielzeit braucht.',
-                key: const Key('goal-outlook-hint'),
-                style: text.bodySmall?.copyWith(
-                  color: GiuliaTokens.textSecondary,
-                ),
-              ),
             ],
             if (_checkFeasibility() case final verdict?) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
@@ -473,106 +364,8 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
               key: Key('availability-${day.weekday}'),
               label: _weekdays[index],
               value: day,
-              onChanged: (value) => setState(() {
-                _days[index] = value;
-              }),
+              onChanged: (value) => setState(() => _days[index] = value),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Zeigt, wie die Zielzeit aus den geänderten Stunden folgt – mit Band und
-/// Quellen, damit niemand eine Modellzahl für eine Messung hält.
-class _VolumeProjectionCard extends StatelessWidget {
-  const _VolumeProjectionCard({
-    required this.projection,
-    required this.onAdopt,
-  });
-
-  final VolumeProjection projection;
-  final VoidCallback onAdopt;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final delta = projection.deltaSeconds;
-    final faster = delta < 0;
-    final color = faster ? GiuliaTokens.success : GiuliaTokens.warning;
-    // Ohne eigene Rennen: relative Umrechnung aus Studiendaten.
-    final minutes = (delta.abs() / 60).round();
-    final change = minutes == 0
-        ? '±0 min'
-        : '${faster ? '−' : '+'}$minutes min';
-    return GiuliaPanel(
-      key: const Key('goal-volume-projection'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                faster ? Icons.trending_down : Icons.trending_up,
-                color: color,
-                size: 20,
-              ),
-              const SizedBox(width: GiuliaTokens.spacingS),
-              Expanded(
-                child: Text(
-                  'Realistisch bei '
-                  '${formatWeeklyHours(projection.plannedWeeklyHours)} pro Woche',
-                  style: text.titleSmall?.copyWith(color: color),
-                ),
-              ),
-              Text(change, style: text.labelLarge?.copyWith(color: color)),
-            ],
-          ),
-          const SizedBox(height: GiuliaTokens.spacingXs),
-          Text(
-            'Deine Zielzeit ${_clock(projection.referenceSeconds)} gilt für '
-            '${formatWeeklyHours(projection.referenceWeeklyHours)}. Mit den '
-            'neuen Stunden realistisch: '
-            '${_clock(projection.projectedSeconds)}, Spanne '
-            '${_clock(projection.fastestSeconds)} bis '
-            '${_clock(projection.slowestSeconds)}.',
-            key: const Key('goal-volume-projection-range'),
-            style: text.bodyMedium,
-          ),
-          const SizedBox(height: GiuliaTokens.spacingXs),
-          Text(
-            projection.explanation,
-            style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const Key('goal-volume-adopt'),
-              onPressed: onAdopt,
-              child: const Text('Als Zielzeit übernehmen'),
-            ),
-          ),
-          Material(
-            type: MaterialType.transparency,
-            child: Theme(
-              data: Theme.of(
-                context,
-              ).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text('Quellen', style: text.labelMedium),
-                children: [
-                  for (final source in volumePerformanceSources)
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: GiuliaTokens.spacingXs,
-                      ),
-                      child: Text(source, style: text.bodySmall),
-                    ),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );

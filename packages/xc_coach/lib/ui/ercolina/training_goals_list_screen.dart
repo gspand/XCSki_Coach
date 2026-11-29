@@ -3,15 +3,11 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../../database/coach_storage_repository.dart';
-import '../../database/race_result_repository.dart';
 import '../../database/training_goal_repository.dart';
-import '../../domain/training_sessions.dart';
 import '../../domain/training_plan.dart';
 import '../../intelligence/planning/planning_models.dart';
 import '../../intelligence/training_need/goal_feasibility.dart';
 import '../../intelligence/training_need/personal_performance_calibration.dart';
-import '../../intelligence/training_need/volume_performance_model.dart';
 import '../../intelligence/xc_athlete_state/diagnostics_state.dart';
 import '../design_system.dart';
 import 'goal_outlook_widgets.dart';
@@ -26,6 +22,7 @@ class TrainingGoalsListScreen extends StatefulWidget {
     this.today,
     this.diagnostics,
     this.onGoalsChanged,
+    this.outlookOf,
   });
 
   final String athleteId;
@@ -33,54 +30,19 @@ class TrainingGoalsListScreen extends StatefulWidget {
   final SqliteTrainingGoalRepository goalRepository;
   final CalendarDay? today;
   final DiagnosticsState? diagnostics;
+
+  /// Prognose aus der Rennzeitschätzung der App; null ohne Formstand.
+  final GoalOutlookSource? outlookOf;
   final VoidCallback? onGoalsChanged;
 
   @override
-  State<TrainingGoalsListScreen> createState() =>
-      _TrainingGoalsListScreenState();
+  State<TrainingGoalsListScreen> createState() => _TrainingGoalsListScreenState();
 }
 
 class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
   late List<TrainingGoal> _goals;
   late WeeklyAvailability? _availability;
   late CalendarDay _today;
-  List<RaceResult> _results = const [];
-  List<(int, int)> _sessions = const [];
-  double? _currentHours;
-
-  SqliteRaceResultRepository get _raceResults =>
-      SqliteRaceResultRepository(widget.goalRepository.database);
-
-  /// Trainingsstunden vor einem Ergebnis: Angabe vor Trainingsdaten.
-  WeeklyHoursEvidence _hoursOf(RaceResult result) {
-    final entered = result.weeklyHoursOverride;
-    if (entered != null) {
-      return WeeklyHoursEvidence(
-        hours: entered,
-        source: WeeklyHoursSource.entered,
-      );
-    }
-    final measured = weeklyHoursBefore(result.day, _sessions);
-    return WeeklyHoursEvidence(
-      hours: measured,
-      source: measured == null
-          ? WeeklyHoursSource.unknown
-          : WeeklyHoursSource.measured,
-    );
-  }
-
-  GoalOutlook? _outlookOf(TrainingGoal goal) {
-    final availability = _availability;
-    if (availability == null || _results.isEmpty) return null;
-    return goalOutlook(
-      goal: goal,
-      results: _results,
-      hoursOf: _hoursOf,
-      plannedWeeklyHours: availability.trainableMinutesPerWeek / 60,
-      currentWeeklyHours: _currentHours,
-      today: _today,
-    );
-  }
 
   @override
   void initState() {
@@ -92,38 +54,6 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
   void _load() {
     _goals = widget.goalRepository.goalsOf(widget.athleteId);
     _availability = widget.goalRepository.availabilityOf(widget.athleteId);
-    _results = _raceResults.resultsOf(widget.athleteId);
-    _sessions = [
-      for (final session in trainingSessions(
-        SqliteCoachStorageRepository(
-          widget.goalRepository.database,
-        ).loadNormalizedSessions(widget.athleteId, limit: null),
-      ))
-        (session.startedAtUtcUs, session.durationSeconds),
-    ];
-    _currentHours = weeklyHoursBefore(_today.addDays(1), _sessions);
-  }
-
-  Future<void> _addResult() async {
-    final result = await showRaceResultDialog(context, today: _today);
-    if (result == null) return;
-    _raceResults.save(
-      result,
-      organizationId: widget.organizationId,
-      athleteId: widget.athleteId,
-      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
-    );
-    setState(_load);
-    widget.onGoalsChanged?.call();
-  }
-
-  void _archiveResult(RaceResult result) {
-    _raceResults.archive(
-      result.id,
-      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
-    );
-    setState(_load);
-    widget.onGoalsChanged?.call();
   }
 
   Future<void> _openGoalEditor({TrainingGoal? goal}) async {
@@ -134,28 +64,26 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
           availability: _availability,
           today: _today,
           diagnostics: widget.diagnostics,
-          raceResults: _results,
-          hoursOf: _hoursOf,
-          currentWeeklyHours: _currentHours,
+          outlookOf: widget.outlookOf,
         ),
       ),
     );
     if (res != null) {
       final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
       widget.goalRepository.database.transaction(() {
-        widget.goalRepository.saveGoal(
-          res.goal,
-          id: res.goal.id ?? 'goal-$nowUs',
-          organizationId: widget.organizationId,
-          athleteId: widget.athleteId,
-          nowUtcUs: nowUs,
-        );
-        widget.goalRepository.saveAvailability(
-          res.availability,
-          organizationId: widget.organizationId,
-          athleteId: widget.athleteId,
-          nowUtcUs: nowUs,
-        );
+      widget.goalRepository.saveGoal(
+        res.goal,
+        id: res.goal.id ?? 'goal-$nowUs',
+        organizationId: widget.organizationId,
+        athleteId: widget.athleteId,
+        nowUtcUs: nowUs,
+      );
+      widget.goalRepository.saveAvailability(
+        res.availability,
+        organizationId: widget.organizationId,
+        athleteId: widget.athleteId,
+        nowUtcUs: nowUs,
+      );
       });
       setState(_load);
       widget.onGoalsChanged?.call();
@@ -168,9 +96,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Ziel archivieren?'),
-        content: Text(
-          'Möchtest du "${goal.name}" wirklich aus deinen Zielen entfernen?',
-        ),
+        content: Text('Möchtest du "${goal.name}" wirklich aus deinen Zielen entfernen?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -199,7 +125,9 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
     final primaryGoal = TrainingGoal.primary(_goals, _today);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Trainingsziele')),
+      appBar: AppBar(
+        title: const Text('Trainingsziele'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(GiuliaTokens.spacingL),
         children: [
@@ -214,9 +142,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                     Text(
                       'GIULIA periodisiert dein Training auf dein Hauptziel (A-Rennen) aus '
                       'und berücksichtigt Zwischenwettkämpfe (B & C).',
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.textSecondary,
-                      ),
+                      style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                     ),
                   ],
                 ),
@@ -234,27 +160,16 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
           if (_goals.isEmpty)
             GiuliaPanel(
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: GiuliaTokens.spacingL,
-                ),
+                padding: const EdgeInsets.symmetric(vertical: GiuliaTokens.spacingL),
                 child: Column(
                   children: [
-                    Icon(
-                      Icons.flag_outlined,
-                      size: 48,
-                      color: GiuliaTokens.textSecondary,
-                    ),
+                    Icon(Icons.flag_outlined, size: 48, color: GiuliaTokens.textSecondary),
                     const SizedBox(height: GiuliaTokens.spacingM),
-                    Text(
-                      'Noch keine Ziele hinterlegt',
-                      style: text.titleMedium,
-                    ),
+                    Text('Noch keine Ziele hinterlegt', style: text.titleMedium),
                     const SizedBox(height: GiuliaTokens.spacingXs),
                     Text(
                       'Hinterlege dein erstes Wettkampf- oder Saisonziel.',
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.textSecondary,
-                      ),
+                      style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -268,19 +183,13 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
                 isPrimary: goal == primaryGoal,
                 today: _today,
                 diagnostics: widget.diagnostics,
-                availability: _availability,
-                outlook: _outlookOf(goal),
+                outlook: widget.outlookOf != null && _availability != null
+                    ? widget.outlookOf!(goal, _availability!, null)
+                    : null,
                 onTap: () => _openGoalEditor(goal: goal),
                 onArchive: () => _archiveGoal(goal),
               ),
           ],
-          const SizedBox(height: GiuliaTokens.spacingXl),
-          RaceResultsSection(
-            results: _results,
-            hoursOf: _hoursOf,
-            onAdd: _addResult,
-            onArchive: _archiveResult,
-          ),
         ],
       ),
     );
@@ -293,7 +202,6 @@ class _GoalCard extends StatelessWidget {
     required this.isPrimary,
     required this.today,
     this.diagnostics,
-    this.availability,
     this.outlook,
     required this.onTap,
     required this.onArchive,
@@ -303,7 +211,6 @@ class _GoalCard extends StatelessWidget {
   final bool isPrimary;
   final CalendarDay today;
   final DiagnosticsState? diagnostics;
-  final WeeklyAvailability? availability;
   final GoalOutlook? outlook;
   final VoidCallback onTap;
   final VoidCallback onArchive;
@@ -347,12 +254,8 @@ class _GoalCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: priorityColor.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(
-                          GiuliaTokens.radiusS,
-                        ),
-                        border: Border.all(
-                          color: priorityColor.withValues(alpha: 0.4),
-                        ),
+                        borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
+                        border: Border.all(color: priorityColor.withValues(alpha: 0.4)),
                       ),
                       child: Text(
                         priorityLabel,
@@ -371,9 +274,7 @@ class _GoalCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: GiuliaTokens.accent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(
-                            GiuliaTokens.radiusS,
-                          ),
+                          borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
                         ),
                         child: Text(
                           'AKTIV IM COACH',
@@ -403,11 +304,7 @@ class _GoalCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.sports_score,
-                          size: 16,
-                          color: GiuliaTokens.textSecondary,
-                        ),
+                        const Icon(Icons.sports_score, size: 16, color: GiuliaTokens.textSecondary),
                         const SizedBox(width: 4),
                         Text(goal.modality.label, style: text.bodySmall),
                       ],
@@ -416,27 +313,16 @@ class _GoalCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.straighten,
-                            size: 16,
-                            color: GiuliaTokens.textSecondary,
-                          ),
+                          const Icon(Icons.straighten, size: 16, color: GiuliaTokens.textSecondary),
                           const SizedBox(width: 4),
-                          Text(
-                            '${goal.distanceKm!.toStringAsFixed(0)} km',
-                            style: text.bodySmall,
-                          ),
+                          Text('${goal.distanceKm!.toStringAsFixed(0)} km', style: text.bodySmall),
                         ],
                       ),
                     if (day != null)
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.event,
-                            size: 16,
-                            color: GiuliaTokens.textSecondary,
-                          ),
+                          const Icon(Icons.event, size: 16, color: GiuliaTokens.textSecondary),
                           const SizedBox(width: 4),
                           Text(
                             '${day.day}.${day.month}.${day.year}'
@@ -451,45 +337,13 @@ class _GoalCard extends StatelessWidget {
                   const SizedBox(height: GiuliaTokens.spacingXs),
                   Text(
                     'Zielzeit: ${goal.targetSeconds! ~/ 3600}:${((goal.targetSeconds! % 3600) ~/ 60).toString().padLeft(2, '0')}:00',
-                    style: text.bodySmall?.copyWith(
-                      color: GiuliaTokens.textSecondary,
-                    ),
+                    style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
                   ),
-                  if (outlook case final outlook?)
+                  if (outlook case final o?)
                     Text(
-                      'Prognose am Renntag: ${_hm(outlook.raceDay.projectedSeconds)} '
-                      '(${_hm(outlook.raceDay.fastestSeconds)}–'
-                      '${_hm(outlook.raceDay.slowestSeconds)})'
-                      '${outlook.targetOutOfReach
-                          ? ' · bis dahin nicht erreichbar'
-                          : outlook.needsMoreHours
-                          ? ' · braucht ca. ${formatWeeklyHours(outlook.requiredWeeklyHours!)}/Wo'
-                          : ''}',
+                      outlookSummary(o),
                       key: Key('goal-outlook-${goal.id}'),
-                      style: text.bodySmall?.copyWith(
-                        color: outlook.targetOutOfReach
-                            ? GiuliaTokens.error
-                            : outlook.needsMoreHours
-                            ? GiuliaTokens.warning
-                            : GiuliaTokens.success,
-                      ),
-                    )
-                  else if (projectGoalTime(
-                        goal: goal,
-                        availability: availability,
-                        today: today,
-                      )
-                      case final projection? when !projection.isUnchanged)
-                    Text(
-                      'Bei jetzt ${formatWeeklyHours(projection.plannedWeeklyHours)} '
-                      'pro Woche realistisch: '
-                      '${_hm(projection.projectedSeconds)} '
-                      '(${_hm(projection.fastestSeconds)}–'
-                      '${_hm(projection.slowestSeconds)})',
-                      key: Key('goal-projection-${goal.id}'),
-                      style: text.bodySmall?.copyWith(
-                        color: GiuliaTokens.warning,
-                      ),
+                      style: text.bodySmall?.copyWith(color: outlookColor(o)),
                     ),
                 ],
                 Builder(
@@ -499,15 +353,11 @@ class _GoalCard extends StatelessWidget {
                       diagnostics: diagnostics,
                       now: DateTime(today.year, today.month, today.day),
                     );
-                    if (verdict.isAchievable &&
-                        verdict.status != FeasibilityStatus.ambitious) {
+                    if (verdict.isAchievable && verdict.status != FeasibilityStatus.ambitious) {
                       return const SizedBox.shrink();
                     }
-                    final isImpossible =
-                        verdict.status == FeasibilityStatus.infeasible;
-                    final badgeColor = isImpossible
-                        ? GiuliaTokens.error
-                        : Colors.amber;
+                    final isImpossible = verdict.status == FeasibilityStatus.infeasible;
+                    final badgeColor = isImpossible ? GiuliaTokens.error : Colors.amber;
                     final badgeLabel = isImpossible
                         ? 'Physiologisch nicht erreichbar'
                         : 'Sehr ambitioniert / riskant';
@@ -520,19 +370,13 @@ class _GoalCard extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: badgeColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(
-                          GiuliaTokens.radiusS,
-                        ),
-                        border: Border.all(
-                          color: badgeColor.withValues(alpha: 0.35),
-                        ),
+                        borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
+                        border: Border.all(color: badgeColor.withValues(alpha: 0.35)),
                       ),
                       child: Row(
                         children: [
                           Icon(
-                            isImpossible
-                                ? Icons.cancel_outlined
-                                : Icons.warning_amber_rounded,
+                            isImpossible ? Icons.cancel_outlined : Icons.warning_amber_rounded,
                             size: 18,
                             color: badgeColor,
                           ),
@@ -573,6 +417,3 @@ class _GoalCard extends StatelessWidget {
     );
   }
 }
-
-String _hm(int seconds) =>
-    '${seconds ~/ 3600}:${((seconds % 3600) ~/ 60).toString().padLeft(2, '0')}';

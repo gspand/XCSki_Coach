@@ -34,15 +34,14 @@ class SqliteTrainingGoalRepository {
   }) => database.raw.execute(
     '''INSERT INTO training_goal(
          id, organization_id, athlete_id, name, kind, modality, goal_date,
-         distance_km, target_seconds, reference_weekly_minutes, priority,
-         created_at_utc_us, updated_at_utc_us)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         distance_km, target_seconds, priority, created_at_utc_us,
+         updated_at_utc_us)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name, kind = excluded.kind,
          modality = excluded.modality, goal_date = excluded.goal_date,
          distance_km = excluded.distance_km,
          target_seconds = excluded.target_seconds,
-         reference_weekly_minutes = excluded.reference_weekly_minutes,
          priority = excluded.priority,
          updated_at_utc_us = excluded.updated_at_utc_us,
          sync_state = 'pending'
@@ -57,7 +56,6 @@ class SqliteTrainingGoalRepository {
       goal.day?.key,
       goal.distanceKm,
       goal.targetSeconds,
-      goal.referenceWeeklyMinutes,
       goal.priority.name,
       nowUtcUs,
       nowUtcUs,
@@ -152,7 +150,6 @@ class SqliteTrainingGoalRepository {
       modality: modality,
       distanceKm: (row['distance_km'] as num?)?.toDouble(),
       targetSeconds: row['target_seconds'] as int?,
-      referenceWeeklyMinutes: row['reference_weekly_minutes'] as int?,
     );
   }
 }

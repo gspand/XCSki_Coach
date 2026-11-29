@@ -107,6 +107,29 @@ class RaceEstimate {
     ].reversed.toList();
   }
 
+  /// Every qualifying race-like effort of the window, oldest first, each
+  /// carried over to [distanceKm] without form adjustment. The goal forecast
+  /// learns from them how strongly the athlete responds to weekly hours.
+  static List<RaceEstimate> efforts(
+    CoachStore store,
+    String athlete, {
+    required double distanceKm,
+    DateTime? now,
+  }) {
+    final moment = now ?? DateTime.now();
+    final maxHr = IntensityReferences.load(store, athlete, now: moment).maxHr;
+    if (maxHr == null || distanceKm <= 0) return const [];
+    return [
+      for (final s in _sessions(
+        store,
+        athlete,
+        moment.subtract(_window),
+        moment,
+      ).reversed)
+        ?_candidate(s, maxHr, distanceKm, null),
+    ];
+  }
+
   static const _window = Duration(days: 548);
 
   static List<NormalizedSession> _sessions(

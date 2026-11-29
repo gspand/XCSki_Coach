@@ -1,7 +1,8 @@
-/// Einrichtung für neue Nutzer: Name, Ziel und Zielzeit, aktuelle Form,
-/// Trainingszeiten pro Wochentag und Ruhetage.
+/// Einrichtung für neue Nutzer: Name, Ziel und Zielzeit, Trainingszeiten
+/// pro Wochentag und Ruhetage.
 ///
-/// Danach kann GIULIA sofort planen und die Zielzeit-Prognose rechnen. Wer
+/// Die Form kommt danach von selbst aus den Trainingsdaten (Garmin): Sobald
+/// eine rennähnliche Skieinheit da ist, zeigt das Ziel die Prognose. Wer
 /// schon ein Archiv hat, sieht diese Einrichtung nie.
 library;
 
@@ -9,8 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
-import 'package:xc_coach/intelligence/training_need/volume_performance_model.dart';
-import 'package:xc_coach/ui/ercolina/goal_outlook_widgets.dart';
 
 import 'coach_store.dart';
 
@@ -58,17 +57,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _goalKm = TextEditingController();
   final _goalTime = TextEditingController();
 
-  // 3 · Form (optional)
-  bool _hasResult = false;
-  RaceResultKind _resultKind = RaceResultKind.race;
-  final _resultName = TextEditingController();
-  TrainingModality _resultModality = TrainingModality.skiSkating;
-  late CalendarDay _resultDay = _today;
-  final _resultKm = TextEditingController();
-  final _resultTime = TextEditingController();
-  final _resultHours = TextEditingController();
-
-  // 4 · Trainingszeiten
+  // 3 · Trainingszeiten
   final Set<TrainingModality> _modalities = {
     TrainingModality.skiSkating,
     TrainingModality.skiClassic,
@@ -80,23 +69,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _titles = [
     'Willkommen',
     'Dein Ziel',
-    'Deine aktuelle Form',
     'Wann kannst du trainieren?',
     'Zusammenfassung',
   ];
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _goalName,
-      _goalKm,
-      _goalTime,
-      _resultName,
-      _resultKm,
-      _resultTime,
-      _resultHours,
-    ]) {
+    for (final c in [_name, _goalName, _goalKm, _goalTime]) {
       c.dispose();
     }
     super.dispose();
@@ -132,39 +111,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           }
         }
       case 2:
-        if (!_hasResult) return null;
-        final km = double.tryParse(_resultKm.text.replaceAll(',', '.'));
-        if (km == null || km <= 0) return 'Distanz des Ergebnisses angeben.';
-        if (parseClock(_resultTime.text) == null) {
-          return 'Zeit des Ergebnisses als h:mm:ss.';
-        }
-        final hours = _resultHours.text.trim();
-        if (hours.isNotEmpty &&
-            double.tryParse(hours.replaceAll(',', '.')) == null) {
-          return 'Stunden pro Woche als Zahl, z. B. 5,5.';
-        }
-      case 3:
         if (_modalities.isEmpty) return 'Wähle mindestens eine Sportart.';
         if (_rest.every((r) => r)) return 'Mindestens ein Trainingstag.';
     }
     return null;
-  }
-
-  RaceResult? get _result {
-    if (!_hasResult) return null;
-    final hours = _resultHours.text.trim().replaceAll(',', '.');
-    return RaceResult(
-      id: 'race-onboarding-${DateTime.now().microsecondsSinceEpoch}',
-      name: _resultName.text.trim().isEmpty
-          ? _resultKind.label
-          : _resultName.text.trim(),
-      day: _resultDay,
-      modality: _resultModality,
-      distanceKm: double.parse(_resultKm.text.replaceAll(',', '.')),
-      seconds: parseClock(_resultTime.text)!,
-      kind: _resultKind,
-      weeklyHoursOverride: hours.isEmpty ? null : double.tryParse(hours),
-    );
   }
 
   OnboardingGoal get _goal => OnboardingGoal(
@@ -193,13 +143,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       });
       return;
     }
-    final result = _result;
     final id = widget.store.completeOnboarding(
       OnboardingData(
         name: _name.text,
         availability: _availability,
         goal: _goal,
-        results: [?result],
       ),
     );
     widget.onDone(id);
@@ -247,8 +195,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ...switch (_step) {
               0 => _profileStep(text),
               1 => _goalStep(text),
-              2 => _formStep(text),
-              3 => _timesStep(text),
+              2 => _timesStep(text),
               _ => _summaryStep(text),
             },
             if (_error != null) ...[
@@ -368,97 +315,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ],
   ];
 
-  List<Widget> _formStep(TextTheme text) => [
-    Text(
-      'Ein eigenes Rennen oder ein Zeitlauf aus den letzten Monaten zeigt, wo '
-      'du stehst. Daraus rechnet GIULIA, welche Zeit am Renntag realistisch ist '
-      'und wie viele Stunden die Zielzeit braucht. Ohne Ergebnis gelten '
-      'Studiendaten, bis du eines einträgst.',
-      style: text.bodyMedium,
-    ),
-    SwitchListTile(
-      key: const Key('onboarding-has-result'),
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Ich habe ein Ergebnis'),
-      value: _hasResult,
-      onChanged: (v) => setState(() => _hasResult = v),
-    ),
-    if (_hasResult) ...[
-      SegmentedButton<RaceResultKind>(
-        segments: [
-          for (final kind in RaceResultKind.values)
-            ButtonSegment(value: kind, label: Text(kind.label)),
-        ],
-        selected: {_resultKind},
-        onSelectionChanged: (v) => setState(() => _resultKind = v.first),
-      ),
-      TextField(
-        key: const Key('onboarding-result-name'),
-        controller: _resultName,
-        decoration: const InputDecoration(labelText: 'Name (optional)'),
-      ),
-      DropdownButtonFormField<TrainingModality>(
-        initialValue: _resultModality,
-        decoration: const InputDecoration(labelText: 'Technik'),
-        items: [
-          for (final m in const [
-            TrainingModality.skiSkating,
-            TrainingModality.skiClassic,
-          ])
-            DropdownMenuItem(value: m, child: Text(m.label)),
-        ],
-        onChanged: (m) =>
-            setState(() => _resultModality = m ?? _resultModality),
-      ),
-      TextButton.icon(
-        onPressed: () async {
-          final day = await _pick(
-            _resultDay,
-            DateTime(_today.year - 10),
-            DateTime(_today.year, _today.month, _today.day),
-          );
-          if (day != null) setState(() => _resultDay = day);
-        },
-        icon: const Icon(Icons.event_outlined),
-        label: Text('${_resultDay.day}.${_resultDay.month}.${_resultDay.year}'),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              key: const Key('onboarding-result-km'),
-              controller: _resultKm,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Distanz (km)'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              key: const Key('onboarding-result-time'),
-              controller: _resultTime,
-              decoration: const InputDecoration(
-                labelText: 'Zeit',
-                hintText: 'h:mm:ss',
-              ),
-            ),
-          ),
-        ],
-      ),
-      TextField(
-        key: const Key('onboarding-result-hours'),
-        controller: _resultHours,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(
-          labelText: 'Stunden Training pro Woche davor (optional)',
-          helperText: 'Ungefähr reicht, z. B. 5.',
-        ),
-      ),
-    ],
-  ];
-
   List<Widget> _timesStep(TextTheme text) => [
     Text(
       'Das sind Grenzen, keine Vorgaben: GIULIA wählt innerhalb dieser Zeiten, '
@@ -531,28 +387,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _summaryStep(TextTheme text) {
     final goal = _goal;
-    final result = _result;
-    final outlook = goal.day == null || result == null
-        ? null
-        : goalOutlook(
-            goal: TrainingGoal(
-              name: goal.name,
-              day: goal.day,
-              modality: goal.modality,
-              distanceKm: goal.distanceKm,
-              targetSeconds: goal.targetSeconds,
-            ),
-            results: [result],
-            hoursOf: (r) => WeeklyHoursEvidence(
-              hours: r.weeklyHoursOverride,
-              source: r.weeklyHoursOverride == null
-                  ? WeeklyHoursSource.unknown
-                  : WeeklyHoursSource.entered,
-            ),
-            plannedWeeklyHours: _weeklyHours,
-            currentWeeklyHours: result.weeklyHoursOverride,
-            today: _today,
-          );
     return [
       Text('Hallo ${_name.text.trim()}!', style: text.headlineSmall),
       const SizedBox(height: 8),
@@ -560,24 +394,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         goal.day == null
             ? 'Ziel: ${goal.name} (${goal.modality.label})'
             : 'Ziel: ${goal.name}, ${goal.day!.day}.${goal.day!.month}.'
-                  '${goal.day!.year}, ${goal.distanceKm} km ${goal.modality.label}'
-                  '${goal.targetSeconds == null ? '' : ', Zielzeit ${clockOf(goal.targetSeconds!)}'}',
+                  '${goal.day!.year}, ${_km(goal.distanceKm!)} km '
+                  '${goal.modality.label}'
+                  '${goal.targetSeconds == null ? '' : ', Zielzeit ${_clock(goal.targetSeconds!)}'}',
       ),
       Text(
         'Training: bis ${formatWeeklyHours(_weeklyHours)} pro Woche, '
         '${_rest.where((r) => r).length} Ruhetage',
       ),
       const SizedBox(height: 12),
-      if (outlook != null)
-        GoalOutlookCard(outlook: outlook)
-      else
-        Text(
-          result == null
-              ? 'Sobald du ein Rennen oder einen Zeitlauf einträgst, rechnet '
-                    'GIULIA deine realistische Zeit und die Lücke zur Zielzeit.'
-              : 'Mit einem Renntermin zeigt GIULIA hier deine Prognose.',
-          style: text.bodyMedium,
-        ),
+      Text(
+        'Verbinde als Nächstes Garmin. Sobald ein rennähnlicher Skilauf '
+        'da ist, zeigt dein Ziel, welche Zeit am Renntag realistisch ist '
+        'und wie viele Stunden die Zielzeit braucht.',
+        style: text.bodyMedium,
+      ),
     ];
   }
+}
+
+String _km(double km) =>
+    km == km.roundToDouble() ? '${km.round()}' : '$km'.replaceAll('.', ',');
+
+String _clock(int seconds) =>
+    '${seconds ~/ 3600}:${((seconds % 3600) ~/ 60).toString().padLeft(2, '0')}'
+    ':${(seconds % 60).toString().padLeft(2, '0')}';
+
+/// «2:15:00» oder «55:30» (mm:ss) → Sekunden.
+int? parseClock(String text) {
+  final parts = text.trim().split(':');
+  if (parts.isEmpty || parts.length > 3 || parts.first.isEmpty) return null;
+  final values = [for (final part in parts) int.tryParse(part)];
+  if (values.any((value) => value == null || value < 0)) return null;
+  final padded = [...List.filled(3 - values.length, 0), ...values.cast<int>()];
+  return padded[0] * 3600 + padded[1] * 60 + padded[2];
 }

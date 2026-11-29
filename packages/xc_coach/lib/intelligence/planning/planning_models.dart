@@ -126,7 +126,6 @@ class TrainingGoal {
     this.priority = GoalPriority.a,
     this.distanceKm,
     this.targetSeconds,
-    this.referenceWeeklyMinutes,
   });
 
   final String? id;
@@ -139,11 +138,6 @@ class TrainingGoal {
   final TrainingModality modality;
   final double? distanceKm;
   final int? targetSeconds;
-
-  /// Trainingsumfang pro Woche, für den [targetSeconds] gesetzt wurde.
-  /// Ändern sich die Stunden, rechnet das Umfang-Leistungs-Modell die Zielzeit
-  /// von hier aus um. Null bei Zielen aus der Zeit vor dieser Kopplung.
-  final int? referenceWeeklyMinutes;
 
   /// Durchschnittsgeschwindigkeit der Zielzeit.
   double? get targetSpeedKmh => distanceKm == null || targetSeconds == null

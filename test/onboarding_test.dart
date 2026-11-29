@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
-import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/onboarding.dart';
 
@@ -39,7 +38,7 @@ void main() {
     expect(store.needsOnboarding, isTrue);
   });
 
-  test('onboarding stores profile, goal, times, rest days and form', () {
+  test('onboarding stores profile, goal, times, and rest days', () {
     final store = CoachStore(GiuliaDatabase.inMemory())
       ..createProfiles(profiles: const {});
     addTearDown(store.db.dispose);
@@ -54,18 +53,6 @@ void main() {
           distanceKm: 50,
           targetSeconds: 3 * 3600,
         ),
-        results: const [
-          RaceResult(
-            id: 'r1',
-            name: 'Zeitlauf',
-            day: CalendarDay(2026, 11, 1),
-            modality: TrainingModality.skiClassic,
-            distanceKm: 10,
-            seconds: 40 * 60,
-            kind: RaceResultKind.timeTrial,
-            weeklyHoursOverride: 4,
-          ),
-        ],
       ),
     );
 
@@ -76,12 +63,10 @@ void main() {
 
     final goal = store.goals.goalsOf(id).single;
     expect(goal.targetSeconds, 3 * 3600);
-    expect(goal.referenceWeeklyMinutes, 300); // 5 Tage à 60 min
     final availability = store.goals.availabilityOf(id)!;
     expect(availability.weekday(2).restDay, isTrue);
     expect(availability.weekday(5).restDay, isTrue);
     expect(availability.trainableMinutesPerWeek, 300);
-    expect(store.raceResults.resultsOf(id).single.weeklyHoursOverride, 4);
   });
 
   testWidgets('the onboarding walks through all steps and creates a profile', (
@@ -122,10 +107,6 @@ void main() {
       find.byKey(const Key('onboarding-goal-name')),
       'Grundlage aufbauen',
     );
-    await next();
-
-    // Form: ohne Ergebnis weiter.
-    expect(find.byKey(const Key('onboarding-has-result')), findsOneWidget);
     await next();
 
     // Montag zum Ruhetag machen: 4 Trainingstage à 60, 2 à 120.

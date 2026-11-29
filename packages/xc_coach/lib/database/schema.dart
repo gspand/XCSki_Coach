@@ -14,7 +14,7 @@ library;
 /// state of an existing database file. Migrations are additive with one
 /// documented exception, `_v9RemoveDemonstrationWorkspace`, which removes the
 /// generated demonstration tenant and says at length why.
-const int giuliaSchemaVersion = 36;
+const int giuliaSchemaVersion = 35;
 
 /// Ordered migrations. Index `n` upgrades a database from version `n` to `n+1`.
 const List<String> giuliaMigrations = <String>[
@@ -53,7 +53,6 @@ const List<String> giuliaMigrations = <String>[
   _v33RaceForecastSnapshots,
   _v34AthleteProfile,
   _v35TechniqueAndModelHistory,
-  _v36GoalReferenceVolume,
 ];
 
 /// Source records are independent of bilateral clock pairing and display rows.
@@ -2281,29 +2280,4 @@ CREATE TABLE xc_scout_revision (
   document TEXT NOT NULL,
   PRIMARY KEY (athlete_id, sample_id, revision)
 );
-''';
-
-/// The weekly training volume a target time was set for, and the athlete's
-/// own race and time-trial results. A target time is only meaningful together
-/// with the hours behind it; own results calibrate the prediction personally.
-const String _v36GoalReferenceVolume = '''
-ALTER TABLE training_goal ADD COLUMN reference_weekly_minutes INTEGER;
-
-CREATE TABLE race_result (
-  id TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organization(id),
-  athlete_id TEXT NOT NULL REFERENCES athlete(id),
-  name TEXT NOT NULL,
-  kind TEXT NOT NULL DEFAULT 'race',
-  modality TEXT NOT NULL,
-  result_date TEXT NOT NULL,
-  distance_km REAL NOT NULL CHECK(distance_km > 0),
-  result_seconds INTEGER NOT NULL CHECK(result_seconds > 0),
-  weekly_hours_override REAL,
-  created_at_utc_us INTEGER NOT NULL,
-  updated_at_utc_us INTEGER NOT NULL,
-  archived_at_utc_us INTEGER,
-  sync_state TEXT NOT NULL DEFAULT 'pending'
-);
-CREATE INDEX idx_race_result_athlete ON race_result(athlete_id);
 ''';

@@ -53,6 +53,7 @@ import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
 import 'onboarding.dart';
+import 'goal_forecast.dart';
 import 'app_sidebar.dart';
 import 'garmin_cycle.dart';
 import 'provider_import.dart';
@@ -623,6 +624,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         organizationId: organization,
         goalRepository: s.goals,
         diagnostics: s.today.of(id).state.diagnostics,
+        outlookOf: goalOutlookSource(s, id),
       ),
       refresh: true,
     );
