@@ -26,11 +26,13 @@ Datengrundlage: 1498 coachfähige Einheiten (17.01.2019 bis 29.11.2026), 667 Nä
 | Echte Wochen über 1,3 × Vierwochenschnitt | 20 von 60 | 55 von 216 |
 | Echte Wochen unter 0,8 × Vierwochenschnitt | 20 von 60 | 97 von 216 |
 | Längste echte Serie von Trainingstagen | 18 | 11 |
+| Harte Tage/Woche, echt (Zonen aus dem HF-Histogramm) | 0,48 | 0,22 |
 | Harte Tage/Woche, Coach | 2,14 | 1,70 |
+| Harte Tage: beide / nur Coach / nur echt | 6 / 131 / 25 | 19 / 356 / 30 |
 
 **Umfang [PROVEN für das Archiv].** Jans echter Umfang schwankt stark: In einem Drittel der Wochen von Fenster A lag er über der Steigerungsgrenze von 1,3 × (Gabbett 2016). Der Coach plant gleichmäßiger und steigert nur vom echten Schnitt aus.
 
-**Harte Tage.** Der Replay zählte in beiden Fenstern 0 echte harte Tage. Das ist ein Messfehler des Replays, kein Befund über Jan. Er zählte nur Herzfrequenzzonen, die die Uhr selbst liefert, und die fehlen im Garmin- und Strava-Archiv fast immer. Die Intensitätsdiagnose findet aus dem Herzfrequenz-Histogramm der Streams pro Jahr und Sportart mehrere Einheiten mit mindestens 10 min Zone 4 und 5 (etwa 2021 Laufen 13, 2022 Rad 12, 2025 Rad 16). Der Coach selbst nutzt dieses Histogramm schon (LoadCalculator). Der Replay rechnet jetzt genauso; die Zählung echter harter Tage wird mit dem nächsten Lauf nachgereicht. Auch dann bleibt es bei weniger als einem harten Tag pro Woche. Das bestätigt den Befund, dass Jan Schwellenarbeit fehlt (Konzept 2).
+**Harte Tage.** Der Replay zählte in beiden Fenstern 0 echte harte Tage. Das ist ein Messfehler des Replays, kein Befund über Jan. Er zählte nur Herzfrequenzzonen, die die Uhr selbst liefert, und die fehlen im Garmin- und Strava-Archiv fast immer. Die Intensitätsdiagnose findet aus dem Herzfrequenz-Histogramm der Streams pro Jahr und Sportart mehrere Einheiten mit mindestens 10 min Zone 4 und 5 (etwa 2021 Laufen 13, 2022 Rad 12, 2025 Rad 16). Der Coach selbst nutzt dieses Histogramm schon (LoadCalculator). Der Replay rechnet jetzt genauso (Lauf auf Build 52, PASS): echt 0,48 bzw. 0,22 harte Tage pro Woche, also einer alle zwei bis fünf Wochen. Das bestätigt den Befund, dass Jan Schwellenarbeit fehlt (Konzept 2).
 
 **Tagesform [LIKELY].** Nach lockeren Tagen mit Morgenstatus «belastet» liegt die HRV am Folgemorgen im Schnitt bei z = −0,31 (n = 66), nach zwei Tagen bei −0,19. Bei Status «normal» liegt sie bei 0,01 (n = 477), nach zwei Tagen bei 0,00. Der Status trennt also echte Belastung von normalen Tagen, und die Regel «bei belastetem Morgen locker statt hart» (Plews et al. 2013; Javaloyes et al. 2019) ist durch Jans eigene Daten gestützt. Der Befund ist eine Korrelation, kein Wirkungsnachweis. Für Fenster A gibt es keine HRV-Nächte.
 
@@ -67,7 +69,6 @@ Der 14-Tage-Plan enthält am 04.12. einen Ski-Feldstufentest, weil es keinen Ski
 
 ## Offen
 
-- Der Replay muss mit der Korrektur noch einmal laufen, damit die echten harten Tage gezählt sind.
 - Karinas Daten.
 - Ein Ski-Stufentest, sobald Schnee liegt. Er ersetzt die geschätzte HFmax und die Ski-Zonen durch gemessene Werte.
 
