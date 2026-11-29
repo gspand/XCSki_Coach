@@ -444,6 +444,137 @@ void main() {
     }
   });
 
+  group('XC-LIMIT-1: Rolle standardmäßig höchstens 90 min', () {
+    CoachStore cyclist({bool outdoor = false}) {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: 240,
+              modalities: {
+                outdoor
+                    ? TrainingModality.bikeOutdoor
+                    : TrainingModality.bikeIndoor,
+              },
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: _jan,
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      return s;
+    }
+
+    int? cap(CoachStore s) => s.today
+        .of(_jan, now: now)
+        .availability
+        .minuteCaps[XcModality.cycling];
+
+    test('ohne eigene Einstellung gilt die Grenze, Wochenplan hält sie', () {
+      final s = cyclist();
+      expect(cap(s), 90);
+      for (final d in s.today.week(_jan, now: now, days: 14)) {
+        if (d.prescription?.modality == XcModality.cycling) {
+          expect(d.minutes, lessThanOrEqualTo(90), reason: d.day.key);
+        }
+      }
+    });
+
+    test('draußen Rad fahren ist nicht begrenzt', () {
+      expect(cap(cyclist(outdoor: true)), isNull);
+    });
+
+    test('eine persönliche Regel ändert die Grenze', () {
+      final s = cyclist();
+      s.rules.save(
+        _jan,
+        const PersonalRuleSet([
+          PersonalTrainingRule(
+            id: 'bike-min',
+            kind: PersonalRuleKind.minDuration,
+            sport: RuleSportScope.cycling,
+            minutes: 120,
+          ),
+        ]),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      expect(cap(s), 120);
+      s.rules.save(
+        _jan,
+        const PersonalRuleSet([
+          PersonalTrainingRule(
+            id: 'bike-max',
+            kind: PersonalRuleKind.maxDuration,
+            sport: RuleSportScope.cycling,
+            minutes: 75,
+          ),
+        ]),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      expect(cap(s), isNull, reason: 'die Höchstdauer-Regel begrenzt selbst');
+      for (final d in s.today.week(_jan, now: now, days: 7)) {
+        if (d.prescription?.modality == XcModality.cycling) {
+          expect(d.minutes, lessThanOrEqualTo(75), reason: d.day.key);
+        }
+      }
+    });
+
+    test('Regel «Rolle höchstens 60 min» gilt drinnen, nicht draußen', () {
+      for (final outdoor in [false, true]) {
+        final s = cyclist(outdoor: outdoor);
+        s.rules.save(
+          _jan,
+          const PersonalRuleSet([
+            PersonalTrainingRule(
+              id: 'rolle-max',
+              kind: PersonalRuleKind.maxDuration,
+              sport: RuleSportScope.indoorCycling,
+              minutes: 60,
+            ),
+          ]),
+          nowUtcUs: now.microsecondsSinceEpoch,
+        );
+        s.today.invalidate(_jan);
+        final rides = [
+          for (final d in s.today.week(_jan, now: now, days: 7))
+            if (d.prescription?.modality == XcModality.cycling) d,
+        ];
+        expect(rides, isNotEmpty);
+        if (outdoor) {
+          // Draußen gilt weder die Regel noch die Standardgrenze.
+          expect(cap(s), isNull);
+          for (final d in rides) {
+            expect(
+              d.decision?.backwardTrace['Persönliche Regeln'],
+              isNull,
+              reason: d.day.key,
+            );
+          }
+        } else {
+          for (final d in rides) {
+            expect(d.minutes, lessThanOrEqualTo(60), reason: d.day.key);
+          }
+        }
+      }
+    });
+
+    test('ein gespeicherter Wert hat Vorrang', () {
+      final s = cyclist();
+      s.platform.setAppState(
+        key: 'xc.limit.$_jan.cyclingMinutes',
+        value: '60',
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      expect(cap(s), 60);
+    });
+  });
+
   test('a snow day reserves the long session only when skiing long is '
       'already dosable', () {
     final s = store(raceInDays: 65);

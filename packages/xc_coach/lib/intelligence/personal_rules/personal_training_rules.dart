@@ -46,6 +46,11 @@ enum RuleSportScope {
   ercolina('Ercolina'),
   running('Laufen'),
   cycling('Radfahren'),
+
+  /// Rad auf der Rolle. Die Einheit selbst kennt nur «Rad»; drinnen ist ein
+  /// Tag, dessen Verfügbarkeit kein Rad draußen erlaubt. Auf Tagen mit Rad
+  /// draußen lässt [CanonicalTodayService] diese Regeln weg.
+  indoorCycling('Rolle (Rad drinnen)'),
   strength('Krafttraining');
 
   const RuleSportScope(this.label);
@@ -59,7 +64,8 @@ enum RuleSportScope {
     RuleSportScope.rollerSki => modality.isRollerSkiing,
     RuleSportScope.ercolina => modality == XcModality.ercolinaDoublePoling,
     RuleSportScope.running => modality == XcModality.running,
-    RuleSportScope.cycling => modality == XcModality.cycling,
+    RuleSportScope.cycling ||
+    RuleSportScope.indoorCycling => modality == XcModality.cycling,
     RuleSportScope.strength => modality == XcModality.strength,
   };
 }
@@ -396,6 +402,12 @@ class PersonalRuleSet {
   bool get isEmpty => rules.every(
     (rule) => !rule.enabled || rule.kind == PersonalRuleKind.exclude,
   );
+
+  /// Ohne die Regeln für die Rolle — für einen Tag mit Rad draußen.
+  PersonalRuleSet withoutIndoorCycling() => PersonalRuleSet([
+    for (final r in rules)
+      if (r.sport != RuleSportScope.indoorCycling) r,
+  ], volume);
 
   /// Die Regeln, die [modality] an [day] ausschließen.
   List<PersonalTrainingRule> exclusionsOf(
