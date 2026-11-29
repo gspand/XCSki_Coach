@@ -44,8 +44,9 @@ import '../intelligence/personal_rules/weekly_volume_plan.dart';
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
 import '../intelligence/planning/planning_models.dart'
-    show GoalKind, GoalPriority, TrainingGoal, TrainingModality;
+    show GoalKind, GoalPriority, SessionTime, TrainingGoal, TrainingModality;
 import '../intelligence/planning/week_composer.dart';
+import '../intelligence/planning/week_quality.dart';
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
 import '../intelligence/workout_selection/availability_context.dart';
@@ -318,6 +319,7 @@ class CanonicalTodayService {
     _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
 
@@ -512,12 +514,27 @@ class CanonicalTodayService {
             fixed: fixed,
             objectiveRecovery: first.objectiveRecovery,
             slot: slots.first,
+            second: fixed == null
+                ? _second(
+                    athleteId: athleteId,
+                    day: day,
+                    slot: slots.first,
+                    state: first.state,
+                    needs: first.needs,
+                    main: first.decision,
+                    before: result,
+                    recovery: first.objectiveRecovery,
+                  )
+                : null,
           ),
         );
         if (doneToday == 0) {
           if (first.decision.prescribedWorkout case final p?) {
             projected.add(_projectedSession(athleteId, day, p));
           }
+        }
+        if (result.last.second?.prescription case final p?) {
+          projected.add(_projectedSession(athleteId, day, p, second: true));
         }
         continue;
       }
@@ -595,11 +612,29 @@ class CanonicalTodayService {
             _cycleBlock(athleteId, day),
         before: result,
       );
+      final second = _second(
+        athleteId: athleteId,
+        day: day,
+        slot: slot,
+        state: state,
+        needs: needs,
+        main: decision,
+        before: result,
+      );
       result.add(
-        CoachDay(day: day, phase: phase, decision: decision, slot: slot),
+        CoachDay(
+          day: day,
+          phase: phase,
+          decision: decision,
+          slot: slot,
+          second: second,
+        ),
       );
       if (decision.prescribedWorkout case final p?) {
         projected.add(_projectedSession(athleteId, day, p));
+      }
+      if (second?.prescription case final p?) {
+        projected.add(_projectedSession(athleteId, day, p, second: true));
       }
     }
     final week = List<CoachDay>.unmodifiable(result);
@@ -747,6 +782,9 @@ class CanonicalTodayService {
           fixedRest: fixedRest,
           locked: locked,
           exception: dayOverrideOf?.call(athleteId, day) != null,
+          secondMinutes: weekdayDef != null && weekdayDef.hasSecond
+              ? weekdayDef.secondMinutes
+              : 0,
         ),
       );
     }
@@ -778,22 +816,79 @@ class CanonicalTodayService {
       fillWeek:
           (ownVolumeOf?.call(athleteId) ?? false) &&
           !personalRulesOf(athleteId).volume.autoRampUp,
+      ercolinaMaxMinutes: engine.doseModel
+          .doseFor(
+            modality: XcModality.ercolinaDoublePoling,
+            exposure: state.skiExposure.exposureOf(
+              XcModality.ercolinaDoublePoling,
+            ),
+            coverage: state.dataCoverage,
+          )
+          .ceilingMinutes,
     );
+    final prescriptions = <CalendarDay, WeekPrescription>{};
     final slots = composer.compose(
       days: days,
       past: past,
-      prescriptionOf: (monday, minutes) => weekPrescription(
-        athleteId,
-        monday: monday,
-        minutesSoFar: minutes,
-        raceDay: raceDay,
-        state: state,
-        lockedSpecial: lockedSpecial,
-        realKnownBefore: today,
-      ),
+      prescriptionOf: (monday, minutes) =>
+          prescriptions[monday] = weekPrescription(
+            athleteId,
+            monday: monday,
+            minutesSoFar: minutes,
+            raceDay: raceDay,
+            state: state,
+            lockedSpecial: lockedSpecial,
+            realKnownBefore: today,
+          ),
     );
     _slotMemo[key] = slots;
+    // XC-WOCHE-12: each calendar week checked against the construction
+    // rules; what the availability forces is told to the athlete.
+    _qualityMemo[key] = [
+      for (final e in prescriptions.entries)
+        (
+          monday: e.key,
+          quality: WeekQuality.of(
+            slots: [
+              for (final s in slots)
+                if (s.day.weekStart == e.key) s,
+            ],
+            days: [
+              for (final d in days)
+                if (d.day.weekStart == e.key) d,
+            ],
+            before: {for (final p in past) p.day: p.minutes},
+            intenseBefore: {
+              for (final p in past)
+                if (p.intense) p.day,
+            },
+            budget: e.value.minutes,
+            taper: e.value.taper,
+            fill: composer.fillWeek,
+            minHardGapDays: composer.minHardGapDays,
+          ),
+        ),
+    ];
     return slots;
+  }
+
+  final Map<String, List<({CalendarDay monday, WeekQuality quality})>>
+  _qualityMemo = {};
+
+  /// XC-WOCHE-12 · Die Bauregel-Prüfung der Kalenderwochen im Planhorizont:
+  /// Qualitätszahl, Verstöße und – wenn die Verfügbarkeit die Woche formt –
+  /// was der Athlet ändern kann.
+  List<({CalendarDay monday, WeekQuality quality})> planQuality(
+    String athleteId, {
+    DateTime? now,
+  }) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    if (!_qualityMemo.containsKey(key)) {
+      slotsOf(athleteId, moment, of(athleteId, now: moment).state);
+    }
+    return _qualityMemo[key] ?? const [];
   }
 
   static bool _intenseIntensity(String? intensity) => switch (intensity) {
@@ -1202,7 +1297,9 @@ class CanonicalTodayService {
     // A snow day is skied in the chosen technique whenever that fits dose
     // and recovery (XC-WOCHE-4/8); a roller-ski day on roller skis.
     if (modality != null &&
-        (slot.sport == SlotSport.snow || slot.sport == SlotSport.rollerSki) &&
+        (slot.sport == SlotSport.snow ||
+            slot.sport == SlotSport.rollerSki ||
+            slot.sport == SlotSport.ercolina) &&
         planned == null) {
       final only = decide(limited.copyWith(allowedModalities: {modality}));
       // A hard slot needs a hard session: an easy result on the slot's
@@ -1224,6 +1321,80 @@ class CanonicalTodayService {
       slotted: false,
     );
   }
+
+  /// XC-DOPPEL-1 · Die Zweiteinheit eines Doppeltags: im zweiten
+  /// Zeitfenster der Trainingswoche, immer locker (Zone 1), entschieden von
+  /// derselben Engine wie die Haupteinheit. Sie entfällt, wenn die
+  /// Erholungswerte des Morgens belastet sind (HRV, Ruhepuls, Schlaf) oder
+  /// die Haupteinheit nicht locker ist – zusätzlicher Umfang kommt nur auf
+  /// einen Körper, der ihn verträgt (Kiviniemi et al. 2007,
+  /// doi:10.1007/s00421-007-0552-2). Nüchtern nur früh, nur locker und
+  /// höchstens [nuechternMaxMinutes] min: Bei niedriger Intensität leidet
+  /// die Leistung nüchtern nicht, bei hoher schon (Aird et al. 2018,
+  /// Metaanalyse, doi:10.1111/sms.13054); ob es die Anpassung verbessert,
+  /// ist nicht belegt (Trainingspraxis).
+  SecondSession? _second({
+    required String athleteId,
+    required CalendarDay day,
+    required DaySlot? slot,
+    required XCAthleteState state,
+    required TrainingNeedResult needs,
+    required DailyCoachingDecision main,
+    required List<CoachDay> before,
+    ObjectiveRecoveryContext? recovery,
+  }) {
+    if (slot == null || slot.secondMinutes == 0) return null;
+    final mainWorkout = main.prescribedWorkout;
+    if (mainWorkout == null || _isHardPrescription(mainWorkout)) return null;
+    if (!SecondSession.recoveryAllows(recovery?.status)) {
+      return SecondSession.dropped(
+        'Zweiteinheit heute gestrichen: Deine Erholungswerte von heute früh '
+        'sind belastet. Die Haupteinheit reicht.',
+      );
+    }
+    final def = goalRepository
+        .availabilityOf(athleteId)
+        ?.weekday(DateTime(day.year, day.month, day.day).weekday);
+    final time = def?.secondTime ?? SessionTime.midday;
+    final fasted =
+        (def?.secondFasted ?? false) &&
+        time == SessionTime.morning &&
+        slot.secondMinutes <= nuechternMaxMinutes;
+    final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
+    final availability = _availabilityOf(athleteId, day, dayStart).copyWith(
+      availableMinutes: slot.secondMinutes,
+      targetMinutes: slot.secondMinutes,
+    );
+    final secondSlot = DaySlot(
+      day: day,
+      kind: SlotKind.easy,
+      minutes: slot.secondMinutes,
+      sport: slot.secondSport,
+      reason:
+          'Zweiteinheit (${time.label}): locker, sie trägt Umfang, ohne die '
+          'Haupteinheit zu stören.',
+    );
+    final decision = _decideSlot(
+      athleteId: athleteId,
+      day: day,
+      slot: secondSlot,
+      state: state,
+      needs: needs,
+      availability: availability,
+      before: before,
+      intensityBlock: 'Doppeltag: Die Zweiteinheit ist immer locker.',
+    );
+    final p = decision.prescribedWorkout;
+    if (p == null || _isHardPrescription(p)) return null;
+    return SecondSession(
+      decision: decision,
+      time: time,
+      fasted: fasted && p.totalDurationMinutes <= nuechternMaxMinutes,
+    );
+  }
+
+  /// XC-DOPPEL-1: longest fasted session.
+  static const nuechternMaxMinutes = 60;
 
   static bool _isHardPrescription(WorkoutPrescription p) {
     final stimuli = p.intendedStimuli;
@@ -1740,8 +1911,9 @@ class CanonicalTodayService {
   static NormalizedSession _projectedSession(
     String athleteId,
     CalendarDay day,
-    WorkoutPrescription p,
-  ) {
+    WorkoutPrescription p, {
+    bool second = false,
+  }) {
     final seconds = p.totalDurationMinutes * 60;
     final z5 = p.intendedStimuli.contains(StimulusType.vo2max)
         ? math.min(seconds ~/ 4, 900)
@@ -1749,12 +1921,13 @@ class CanonicalTodayService {
     final z4 = p.intendedStimuli.contains(StimulusType.threshold)
         ? seconds ~/ 3
         : 0;
-    final start = DateTime(day.year, day.month, day.day, 10);
+    final start = DateTime(day.year, day.month, day.day, second ? 17 : 10);
+    final id = 'projected-${day.key}${second ? '-2' : ''}';
     return NormalizedSession(
-      id: 'projected-${day.key}',
+      id: id,
       athleteId: athleteId,
       source: NormalizedSessionSource.manual,
-      sourceId: 'projected-${day.key}',
+      sourceId: id,
       startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
       durationSeconds: seconds,
       movingTimeSeconds: seconds,
@@ -2352,7 +2525,11 @@ class CoachDay {
     this.doneIntensitySources = const {},
     this.slot,
     this.race = false,
+    this.second,
   });
+
+  /// XC-DOPPEL-1: die lockere Zweiteinheit eines Doppeltags.
+  final SecondSession? second;
 
   /// XC-RENNEN-2: ein weiteres Rennen (B, C) an diesem Tag.
   final bool race;
@@ -2400,12 +2577,18 @@ class CoachDay {
   /// «(45 min)» oder «(2.0 h)» am Titelende; die Dauer steht separat.
   static final _durationSuffix = RegExp(r' \((\d+ ?min|\d+[.,]?\d* ?h)\)$');
 
+  /// Minuten des Tages: Haupt- und Zweiteinheit.
   int get minutes =>
       doneMinutes ??
       specialMinutes ??
       (fixed == null
-          ? prescription?.totalDurationMinutes ?? 0
+          ? (prescription?.totalDurationMinutes ?? 0) + secondMinutes
           : (fixed!.durationSeconds / 60).round());
+
+  /// Minuten der Haupteinheit allein.
+  int get mainMinutes => minutes - secondMinutes;
+
+  int get secondMinutes => second?.minutes ?? 0;
 
   bool get isIntense {
     // Die Intensität echten Trainings steht im Zustand (Reizhistorie).
@@ -2486,4 +2669,43 @@ WorkoutPrescription fieldStepTest(XcModality modality) {
       'Diagnostik: schließt die Datenlücke «Skispezifische Schwelle».',
     ],
   );
+}
+
+/// XC-DOPPEL-1 · Die Zweiteinheit eines Doppeltags.
+class SecondSession {
+  const SecondSession({
+    required DailyCoachingDecision this.decision,
+    required this.time,
+    this.fasted = false,
+  }) : droppedReason = null;
+
+  /// Ein zweites Fenster, das heute nicht genutzt wird, mit Grund.
+  const SecondSession.dropped(String this.droppedReason)
+    : decision = null,
+      time = SessionTime.midday,
+      fasted = false;
+
+  final DailyCoachingDecision? decision;
+  final SessionTime time;
+
+  /// Nüchtern: früh vor dem Frühstück, nur locker.
+  final bool fasted;
+  final String? droppedReason;
+
+  WorkoutPrescription? get prescription => decision?.prescribedWorkout;
+  int get minutes => prescription?.totalDurationMinutes ?? 0;
+
+  /// The second session needs a body that tolerates extra volume: not with
+  /// strained or severe morning recovery values.
+  static bool recoveryAllows(ObjectiveRecoveryStatus? status) =>
+      status != ObjectiveRecoveryStatus.strained &&
+      status != ObjectiveRecoveryStatus.severe;
+
+  /// So wird eine nüchterne Einheit durchgeführt.
+  static const fastedGuidance =
+      'Nüchtern: vor dem Frühstück, nur Wasser oder ungesüßter Tee. '
+      'Durchgehend Zone 1, auch bergauf. Bei Schwindel, Zittern oder '
+      'Heißhunger sofort langsamer und etwas essen. Danach ein Frühstück mit '
+      'Kohlenhydraten und Eiweiß. Nie vor einem harten Tag oder nach einer '
+      'schlechten Nacht.';
 }

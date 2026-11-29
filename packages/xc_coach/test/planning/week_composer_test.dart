@@ -59,7 +59,10 @@ void main() {
         longMinutes: 180,
       ),
     );
-    expect(show(w), 'e60e t60r e45r r0 e120c v90s l180s e60e t60r e45r r0 e120c v90s l180s');
+    // XC-WOCHE-11: the minutes the short weekdays cannot carry lengthen the
+    // hard day (a longer easy part around the intervals), not a second
+    // long day.
+    expect(show(w), 'e60e t60r e45r r0 e120c v120s l180s e60e t60r e45r r0 e120c v120s l195s');
     for (var k = 0; k < 14; k += 7) {
       final week = w.sublist(k, k + 7);
       // Two hard days at least three days apart, the long one on snow.
