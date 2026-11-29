@@ -123,10 +123,15 @@ class PastDay {
     this.minutes, {
     this.intense = false,
     this.runningMinutes = 0,
+    this.plannedHard = false,
   });
   final CalendarDay day;
   final int minutes;
   final bool intense;
+
+  /// XC-HART-1: the week's plan had a hard session here; it counts toward
+  /// the week's hard sessions whether it was done or not.
+  final bool plannedHard;
 
   /// Davon gelaufen (XC-UMFANG-LAUF).
   final int runningMinutes;
@@ -306,6 +311,14 @@ class WeekComposer {
   /// über die Dauer, nicht über die Häufigkeit).
   static const taperEasyMaxMinutes = 60;
 
+  /// XC-SAISON-1 · Die längste lockere Einheit im Taper wächst mit dem
+  /// Taper-Umfang: ein Siebtel der Woche, 45–120 min. Mit festen 60 min
+  /// legte der Planer in der ersten Taperwoche eines 12-h-Athleten 270
+  /// statt 431 min (−58 % statt −45 %): der Taper folgte der Kappung, nicht
+  /// der Vorgabe (Bosquet et al. 2007: −41 bis −60 %).
+  static int taperEasyCap(int weekMinutes) =>
+      _round15((weekMinutes / 7).round()).clamp(45, 120);
+
   /// Unter diesem Wochenumfang eine harte Einheit, keine eigene lange.
   final int lowVolumeMinutes;
 
@@ -354,6 +367,10 @@ class WeekComposer {
     final intense = <CalendarDay>{
       for (final p in past)
         if (p.intense) p.day,
+    };
+    final plannedHard = <CalendarDay>{
+      for (final p in past)
+        if (p.plannedHard) p.day,
     };
     // Vor dem ersten bekannten Tag ist nichts bekannt – kein Ruhetag.
     final historyStart = past.isEmpty
@@ -409,6 +426,7 @@ class WeekComposer {
         intense,
         restBefore,
         runLeft,
+        plannedHard,
       );
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
@@ -434,8 +452,9 @@ class WeekComposer {
     Map<CalendarDay, int> minutes,
     Set<CalendarDay> intense,
     bool Function(CalendarDay) restBefore,
-    int? runLeft,
-  ) {
+    int? runLeft, [
+    Set<CalendarDay> plannedHard = const {},
+  ]) {
     final monday = week.first.day.weekStart;
     // Sportart je Platz; Laufen nur, solange die Laufgrenze reicht
     // (+15 min für die kürzeste Einheit).
@@ -465,7 +484,7 @@ class WeekComposer {
     for (var d = monday; d.isBefore(first); d = d.addDays(1)) {
       final m = minutes[d] ?? 0;
       spent += m;
-      if (intense.contains(d)) hardDone++;
+      if (intense.contains(d) || plannedHard.contains(d)) hardDone++;
       if (p.longMinutes > 0 &&
           m >= math.max(90, (p.longMinutes * .8).round())) {
         longDone = true;
@@ -750,6 +769,7 @@ class WeekComposer {
       minEasy,
       snowBump: !p.taper,
       cap: mediumCap,
+      taperCap: taperEasyCap(p.minutes),
     );
     final usedSports = <SlotSport, int>{};
     easy.sort((a, b) => a.day.compareTo(b.day));
@@ -898,6 +918,7 @@ class WeekComposer {
     }
 
     var out = [for (final d in week) slots[d.day]!];
+    final placed = out.fold(0, (a, s) => a + s.minutes);
     out = _breakStreaks(out, minutes, first);
     out = _breakRestRuns(
       out,
@@ -909,6 +930,7 @@ class WeekComposer {
       pick,
     );
     out = _lowFrequency(out, minutes, intense, monday, first);
+    out = _regain(out, week, placed, longDay, p, mediumCap);
     // The second session stays only where the main day is still easy:
     // the later passes can turn a day into rest or a short break session.
     return [
@@ -1300,6 +1322,60 @@ class WeekComposer {
 
   /// Höchstens [maxStreak] Trainingstage in Folge, über die Wochengrenze
   /// hinweg: der kürzeste lockere Tag der Serie wird Ruhetag.
+  /// XC-SAISON-1 · Minutes a rest day of the streak or frequency rules took
+  /// go to the week's other easy days, within the same limits as the
+  /// distribution (medium cap, very-long threshold, sport limits, the long
+  /// day's neighbours). Before, they were lost: a 420-min week came out at
+  /// 375 because the streak rule turned a 45-min Tuesday into rest.
+  List<DaySlot> _regain(
+    List<DaySlot> out,
+    List<ComposerDay> week,
+    int placed,
+    ComposerDay? longDay,
+    WeekPrescription p,
+    int? mediumCap,
+  ) {
+    var lost = placed - out.fold(0, (a, s) => a + s.minutes);
+    // The taper keeps what the rest days took: less is the point there.
+    if (lost < 15 || p.taper) return out;
+    final list = [...out];
+    final longMinutes = longDay == null
+        ? 0
+        : list.firstWhere((s) => s.day == longDay.day).minutes;
+    final cap = mediumCap ?? taperEasyCap(p.minutes);
+    final order = [
+      for (var k = 0; k < list.length; k++)
+        if (list[k].kind == SlotKind.easy &&
+            list[k].minutes > 0 &&
+            !list[k].locked)
+          k,
+    ]..sort((a, b) => list[a].minutes.compareTo(list[b].minutes));
+    for (final k in order) {
+      if (lost < 15) break;
+      final s = list[k];
+      final d = week.firstWhere((w) => w.day == s.day);
+      final beside = longDay != null && s.day.daysUntil(longDay.day).abs() == 1;
+      var limit = math.min(
+        math.min(d.availableMinutes, cap),
+        math.min(
+          WeekQuality.veryLongMinutes - 15,
+          sportCap(s.sport, ercolinaMaxMinutes),
+        ),
+      );
+      if (beside) {
+        limit = math.min(
+          limit,
+          math.max(mediumCap ?? 0, (longMinutes * neighbourShare).round()),
+        );
+      }
+      final m = math.min(limit, s.minutes + lost) ~/ 15 * 15;
+      if (m - s.minutes < 15) continue;
+      lost -= m - s.minutes;
+      list[k] = s.copyWith(minutes: m);
+    }
+    return list;
+  }
+
   List<DaySlot> _breakStreaks(
     List<DaySlot> out,
     Map<CalendarDay, int> minutes,
@@ -1516,6 +1592,7 @@ class WeekComposer {
     int minEasy, {
     bool snowBump = true,
     int? cap,
+    int taperCap = taperEasyMaxMinutes,
   }) {
     final out = <CalendarDay, int>{};
     if (days.isEmpty || budget <= 0) return out;
@@ -1525,8 +1602,12 @@ class WeekComposer {
     // day takes at most its time and the medium-session cap [cap]. Without
     // a cap (taper) shares still follow the available time: short sessions
     // where time is short keep the taper volume down.
-    int room(ComposerDay d) =>
-        cap == null ? d.availableMinutes : math.min(d.availableMinutes, cap);
+    // In the taper the easy cap is part of the room, so minutes a capped
+    // day cannot take go to the other days instead of being lost.
+    int room(ComposerDay d) => math.min(
+      d.availableMinutes,
+      cap ?? (snowBump ? d.availableMinutes : taperCap),
+    );
     var open = [...days];
     var left = budget.toDouble();
     final fixed = <CalendarDay, double>{};
@@ -1567,9 +1648,7 @@ class WeekComposer {
           snowBump ? _round15(m.round()) : math.max(m ~/ 15 * 15, floorOf(d)),
           math.max(room(d), floorOf(d)),
         ),
-        snowBump
-            ? d.availableMinutes
-            : math.max(taperEasyMaxMinutes, floorOf(d)),
+        snowBump ? d.availableMinutes : math.max(taperCap, floorOf(d)),
       );
     }
     // Die Untergrenzen dürfen das Budget nicht sprengen: zuerst kürzen die

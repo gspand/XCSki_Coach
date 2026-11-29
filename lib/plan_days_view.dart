@@ -11,6 +11,7 @@ import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'day_exception_sheet.dart';
 import 'plan_evidence.dart';
+import 'season_arc_view.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
 import 'workout_description_view.dart';
@@ -83,6 +84,8 @@ class CoachPlanView extends StatelessWidget {
     final minutes = plan.fold(0, (a, d) => a + (d.isRest ? 0 : d.minutes));
     final computed = plan.first.computedFor;
     final budget = store.ownWeeklyMinutes(athlete);
+    // XC-SAISON-1: the arc from this week to the goal.
+    final arc = store.today.seasonArc(athlete);
     return ColoredBox(
       color: c.page,
       child: LayoutBuilder(
@@ -185,6 +188,8 @@ class CoachPlanView extends StatelessWidget {
                         today: day,
                         onChanged: () => refresh(() {}),
                       ),
+                      const SizedBox(height: Gap.l),
+                      SeasonArcStrip(arc: arc, today: day),
                       for (final MapEntry(key: monday, value: days)
                           in weeks.entries) ...[
                         const SizedBox(height: Gap.l),
@@ -195,6 +200,7 @@ class CoachPlanView extends StatelessWidget {
                               ? 'Nächste Woche'
                               : 'Übernächste Woche',
                           monday: monday,
+                          purpose: arc.purposeOf(monday, short: true),
                           days: days,
                           today: day,
                           narrow: narrow,
@@ -278,6 +284,7 @@ class _WeekCard extends StatelessWidget {
     required this.history,
     required this.onSchedule,
     required this.onAlternative,
+    this.purpose,
     this.cycle,
     this.exception,
     this.recovery,
@@ -296,6 +303,9 @@ class _WeekCard extends StatelessWidget {
   final ({int day, String phase, bool predicted})? Function(CalendarDay)? cycle;
   final String label;
   final CalendarDay monday;
+
+  /// XC-SAISON-1: wozu die Woche im Bogen dient.
+  final String? purpose;
   final List<PlanDay> days;
   final CalendarDay today;
   final bool narrow;
@@ -345,6 +355,15 @@ class _WeekCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (purpose != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.xs),
+              child: Text(
+                purpose!,
+                key: Key('week-purpose-${monday.key}'),
+                style: XcType.small(c),
+              ),
+            ),
           const SizedBox(height: Gap.s),
           // Die Woche als Bild (Konzept 6.2): eine Säule je Tag, Höhe =
           // Minuten, Farbe = Platz, darüber die Minuten.

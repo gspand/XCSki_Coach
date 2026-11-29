@@ -95,17 +95,36 @@ class DeloadWeek {
     // next build (3:1, Issurin 2010). Before, the planned deload week
     // counted as a build week and the next week was a deload again
     // (replay with real data, 29.11.2026).
+    // Only a deload that was taken starts the block: a due week the
+    // athlete trained through leaves the deload due. Before, a week that
+    // would have been a deload in hindsight blocked the next one, and the
+    // season arc ran five build weeks in a row (XC-SAISON-1, 29.11.2026).
     for (var w = 1; w <= buildWeeks; w++) {
-      if (_of(
-            monday.addDays(-7 * w),
-            weeklyBudgetMinutes,
-            minutesByDay,
-          ) !=
-          null) {
+      final start = monday.addDays(-7 * w);
+      if (_of(start, weeklyBudgetMinutes, minutesByDay) != null &&
+          _weekSum(start, minutesByDay) <=
+              takenShare *
+                  [
+                    for (var k = 1; k <= buildWeeks; k++)
+                      _weekSum(start.addDays(-7 * k), minutesByDay),
+                  ].reduce((a, b) => a + b) /
+                  buildWeeks) {
         return null;
       }
     }
     return _of(monday, weeklyBudgetMinutes, minutesByDay);
+  }
+
+  /// Eine Woche gilt als genommene Entlastung, wenn sie höchstens 80 % des
+  /// Schnitts der drei Wochen davor hatte.
+  static const takenShare = 0.80;
+
+  static int _weekSum(CalendarDay start, Map<CalendarDay, int> minutesByDay) {
+    var sum = 0;
+    for (var i = 0; i < 7; i++) {
+      sum += minutesByDay[start.addDays(i)] ?? 0;
+    }
+    return sum;
   }
 
   static DeloadWeek? _of(
@@ -147,12 +166,8 @@ class DeloadWeek {
     final earliest = minutesByDay.entries
         .where((e) => e.value > 0)
         .map((e) => e.key)
-        .fold<CalendarDay?>(
-          null,
-          (a, b) => a == null || b.isBefore(a) ? b : a,
-        );
-    final known =
-        earliest != null && earliest.isBefore(beforeStart.addDays(7));
+        .fold<CalendarDay?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+    final known = earliest != null && earliest.isBefore(beforeStart.addDays(7));
     // A rise after a break is a return to the earlier level, not an
     // overload: the fatigue a deload dissipates comes from sustained load
     // (Issurin 2010; Mujika & Padilla 2000 on detraining). The four weeks
