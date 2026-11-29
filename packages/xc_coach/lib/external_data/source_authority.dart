@@ -37,43 +37,21 @@ class CanonicalActivitySignature {
   final int startedAtUtcUs;
   final int elapsedSeconds;
   final double? distanceMetres;
+
+  RecordedActivityIdentity get identity => (
+    sport: sport,
+    startedAtUtcUs: startedAtUtcUs,
+    elapsedSeconds: elapsedSeconds,
+    distanceMetres: distanceMetres,
+  );
 }
 
 class ActivityDeduplicator {
   const ActivityDeduplicator();
 
-  /// Deliberately conservative. A match needs the same sport family, a start
-  /// within five minutes, and nearly equal duration. Where both providers
-  /// expose distance, it must agree as well. A false negative is preferable to
-  /// merging two genuine back-to-back workouts.
+  /// See [isSameRecordedActivity].
   bool isSameActivity(
     CanonicalActivitySignature left,
     CanonicalActivitySignature right,
-  ) {
-    if (left.sport != right.sport) return false;
-    if ((left.startedAtUtcUs - right.startedAtUtcUs).abs() >
-        const Duration(minutes: 5).inMicroseconds) {
-      return false;
-    }
-    final longer = left.elapsedSeconds > right.elapsedSeconds
-        ? left.elapsedSeconds
-        : right.elapsedSeconds;
-    final durationTolerance = (longer * .05).round().clamp(90, 300);
-    if ((left.elapsedSeconds - right.elapsedSeconds).abs() >
-        durationTolerance) {
-      return false;
-    }
-    final leftDistance = left.distanceMetres;
-    final rightDistance = right.distanceMetres;
-    if (leftDistance != null && rightDistance != null) {
-      final longerDistance = leftDistance > rightDistance
-          ? leftDistance
-          : rightDistance;
-      final distanceTolerance = (longerDistance * .03).clamp(100, 500);
-      if ((leftDistance - rightDistance).abs() > distanceTolerance) {
-        return false;
-      }
-    }
-    return true;
-  }
+  ) => isSameRecordedActivity(left.identity, right.identity);
 }

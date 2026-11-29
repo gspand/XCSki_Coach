@@ -22,6 +22,7 @@ class StimulusHistoryEntry {
     this.frequency28d = 0,
     this.accumulatedExposureMinutes28d = 0.0,
     this.recentSessionIds = const [],
+    this.recentSessionSources = const {},
     this.confidence = 0.8,
   });
 
@@ -38,6 +39,10 @@ class StimulusHistoryEntry {
   final double accumulatedExposureMinutes28d;
 
   final List<String> recentSessionIds;
+
+  /// Herkunft der Intensitätsaussage je Einheit aus [recentSessionIds]
+  /// (Herzfrequenz, Leistung, Selbstauskunft, Plan).
+  final Map<String, Set<StimulusEvidenceSource>> recentSessionSources;
   final double confidence;
 
   int? daysSinceLastObserved({required DateTime asOf}) =>
@@ -50,13 +55,19 @@ class StimulusHistoryEntry {
     'type': type.key,
     if (lastObservedAt != null)
       'lastObservedAt': lastObservedAt!.toIso8601String(),
-    if (lastPlannedAt != null) 'lastPlannedAt': lastPlannedAt!.toIso8601String(),
+    if (lastPlannedAt != null)
+      'lastPlannedAt': lastPlannedAt!.toIso8601String(),
     if (lastVerifiedAt != null)
       'lastVerifiedAt': lastVerifiedAt!.toIso8601String(),
     if (sourceModality != null) 'sourceModality': sourceModality!.key,
     'frequency28d': frequency28d,
     'accumulatedExposureMinutes28d': accumulatedExposureMinutes28d,
     'recentSessionIds': recentSessionIds,
+    if (recentSessionSources.isNotEmpty)
+      'recentSessionSources': {
+        for (final e in recentSessionSources.entries)
+          e.key: [for (final s in e.value) s.key],
+      },
     'confidence': confidence,
   };
 
@@ -84,19 +95,26 @@ class StimulusHistoryEntry {
         frequency28d: (json['frequency28d'] as num?)?.toInt() ?? 0,
         accumulatedExposureMinutes28d:
             (json['accumulatedExposureMinutes28d'] as num?)?.toDouble() ?? 0.0,
-        recentSessionIds: (json['recentSessionIds'] as List<dynamic>?)
+        recentSessionIds:
+            (json['recentSessionIds'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
+        recentSessionSources: {
+          for (final e
+              in ((json['recentSessionSources'] as Map?) ?? const {}).entries)
+            e.key.toString(): {
+              for (final k in (e.value as List))
+                ?StimulusEvidenceSource.byKey(k.toString()),
+            },
+        },
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
       );
 }
 
 /// Gesamtzustand aller Reiz-Historien im Athletengedächtnis.
 class StimulusHistoryState {
-  const StimulusHistoryState({
-    this.entries = const {},
-  });
+  const StimulusHistoryState({this.entries = const {}});
 
   final Map<StimulusType, StimulusHistoryEntry> entries;
 

@@ -1,7 +1,6 @@
 import 'package:xc_coach/intelligence/xc_athlete_state/elite_analysis_state.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:xc_coach/app/coach_plan_service.dart'
-    show blueprintById;
+import 'package:xc_coach/app/coach_plan_service.dart' show blueprintById;
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
@@ -78,6 +77,8 @@ void main() {
       hasBike: true,
       hasRunningShoes: true,
     );
+    // Auf Schnee dauert jede Einheit mindestens 90 min (XC-SKI-90).
+    final snowDay = standardAvailability.copyWith(availableMinutes: 90);
 
     test(
       '1. Infektsymptome lösen sofort Ruhetag aus (Severe Safety Filter)',
@@ -106,15 +107,35 @@ void main() {
     );
 
     test('Kritische Einschränkung schützt auch bei guter Tagesform', () {
-      final state = builder.buildState(athleteId: athleteId, asOf: asOf, goal: goal50k,
-        subjectiveReadiness: SubjectiveReadinessState(perceivedRecovery: 10, recordedAt: asOf));
-      final needs = TrainingNeedResult(athleteId: athleteId, asOf: asOf,
-        safetyConstraints: const [SafetyConstraint(id:'clinical_hold', severity:SafetyConstraintSeverity.critical,
-          reason:'Trainingspause gemeldet',evidence:'Athletenmeldung')]);
-      final decision = decisionEngine.decide(state:state,needResult:needs,availability:standardAvailability);
-      expect(decision.actionType,CoachingActionType.restDay);
-      expect(decision.prescribedWorkout,isNull);
-      expect(decision.safetyConstraintsApplied.single.id,'clinical_hold');
+      final state = builder.buildState(
+        athleteId: athleteId,
+        asOf: asOf,
+        goal: goal50k,
+        subjectiveReadiness: SubjectiveReadinessState(
+          perceivedRecovery: 10,
+          recordedAt: asOf,
+        ),
+      );
+      final needs = TrainingNeedResult(
+        athleteId: athleteId,
+        asOf: asOf,
+        safetyConstraints: const [
+          SafetyConstraint(
+            id: 'clinical_hold',
+            severity: SafetyConstraintSeverity.critical,
+            reason: 'Trainingspause gemeldet',
+            evidence: 'Athletenmeldung',
+          ),
+        ],
+      );
+      final decision = decisionEngine.decide(
+        state: state,
+        needResult: needs,
+        availability: standardAvailability,
+      );
+      expect(decision.actionType, CoachingActionType.restDay);
+      expect(decision.prescribedWorkout, isNull);
+      expect(decision.safetyConstraintsApplied.single.id, 'clinical_hold');
     });
 
     test(
@@ -172,7 +193,7 @@ void main() {
         final decision = decisionEngine.decide(
           state: state,
           needResult: needResult,
-          availability: standardAvailability,
+          availability: snowDay,
         );
 
         // Ercolina DP muss in den abgelehnten Alternativen mit Begründung auftauchen
@@ -597,7 +618,7 @@ void main() {
         final decision = decisionEngine.decide(
           state: state,
           needResult: needResult,
-          availability: standardAvailability,
+          availability: snowDay,
         );
 
         // Bei vorhandenem Schnee und Skating-Ziel muss Skilanglauf oder Ercolina vor Rad/Lauf gewählt werden
@@ -960,14 +981,14 @@ void main() {
         );
 
         final p = family.buildPrescription(
-          availableMinutes: 60,
+          availableMinutes: 90,
           diagnostics: const DiagnosticsState(),
         );
 
         expect(p.warmupMinutes, greaterThanOrEqualTo(10));
         expect(p.workMinutes, greaterThanOrEqualTo(20));
         expect(p.cooldownMinutes, greaterThanOrEqualTo(5));
-        expect(p.totalDurationMinutes, lessThanOrEqualTo(65));
+        expect(p.totalDurationMinutes, lessThanOrEqualTo(90));
       },
     );
 

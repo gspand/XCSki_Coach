@@ -14,6 +14,7 @@ import '../load/load_calculator.dart';
 import '../load/load_models.dart';
 import '../load/stimulus_models.dart';
 import 'aerobic_threshold_hit_states.dart';
+import '../technique/technique_model.dart';
 import 'data_coverage_state.dart';
 import 'diagnostics_state.dart';
 import 'double_poling_state.dart';
@@ -46,6 +47,8 @@ class XCAthleteStateBuilder {
     SubjectiveReadinessState subjectiveReadiness =
         const SubjectiveReadinessState(),
     Set<DateTime> confirmedRestDays = const {},
+    Set<DateTime> deviceObservedRestDays = const {},
+    List<TechniqueAssessment> techniqueAssessments = const [],
     GoalContext? goal,
     DateTime? lastStravaSync,
     DateTime? lastGarminSync,
@@ -56,7 +59,9 @@ class XCAthleteStateBuilder {
     DateTime? completeTrainingHistoryThrough,
   }) {
     // Inputs may also arrive directly from an in-memory archive reader.
-    sessions = sessions.where((s) => s.eligibleForCoach).toList(growable: false);
+    sessions = sessions
+        .where((s) => s.eligibleForCoach && s.plausibleDurationForCoach)
+        .toList(growable: false);
     // 1. Diagnostik aufbauen
     final diagState = _buildDiagnosticsState(diagnostics, asOf);
     final resolvedPhysiology = _resolvePhysiology(physiology, diagState);
@@ -87,8 +92,9 @@ class XCAthleteStateBuilder {
     final loadState = _buildTrainingLoadState(
       sessions,
       asOf,
-      confirmedRestDays,
+      {...confirmedRestDays, ...deviceObservedRestDays},
       loadPhysiology,
+      athleteConfirmedRestDays: confirmedRestDays,
       hasIndividualHeartRateReference: hasIndividualHeartRateReserve,
       hasCompleteTrainingHistory: hasCompleteTrainingHistory,
       completeTrainingHistoryThrough: completeTrainingHistoryThrough,
@@ -137,6 +143,8 @@ class XCAthleteStateBuilder {
       null,
       lastGarminSync,
       lastErcolinaSession,
+      deviceObservedRestDays: deviceObservedRestDays,
+      loadState: loadState,
     );
 
     final eliteAnalysis = _buildEliteAnalysis(
@@ -164,6 +172,10 @@ class XCAthleteStateBuilder {
       performanceTrends: trendState,
       dataCoverage: coverageState,
       eliteAnalysis: eliteAnalysis,
+      technique: TechniqueProfile.from(
+        techniqueAssessments.where((a) => a.athleteId == athleteId),
+        asOf: asOf,
+      ),
       goal: goal,
     );
   }
@@ -207,6 +219,23 @@ class XCAthleteStateBuilder {
     }
 
     return DiagnosticsState(references: byModality);
+  }
+
+  /// Physiologie für die Reizklassifikation, wie sie [buildState] verwendet;
+  /// `individualMaxHr` gibt an, ob eine persönliche HFmax vorliegt (ohne sie
+  /// werden HF-Reize nicht klassifiziert).
+  ({AthletePhysiology physiology, bool individualMaxHr})
+  classificationPhysiology({
+    required AthletePhysiologyState profile,
+    required List<DiagnosticReference> diagnostics,
+    required DateTime asOf,
+  }) {
+    final diag = _buildDiagnosticsState(diagnostics, asOf);
+    final resolved = _resolvePhysiology(profile, diag);
+    return (
+      physiology: _buildAthletePhysiology(resolved, diag),
+      individualMaxHr: resolved.maxHeartRateBpm != null,
+    );
   }
 
   AthletePhysiology _buildAthletePhysiology(
@@ -269,6 +298,26 @@ class XCAthleteStateBuilder {
     final modStats = <XcModality, _MutableModalityExposure>{};
     var totalNonSki28d = 0;
 
+    // Die zwölf Monate davor (91–365 Tage) je Modalität; Schnee-Ski-
+    // Techniken zählen gemeinsam, weil die Technik früher oft unbekannt war.
+    bool snow(XcModality m) => m.isSkiing && !m.isErcolina && !m.isRollerSkiing;
+    final previous = <XcModality, List<int>>{};
+    for (final session in sessions) {
+      if (session.rawMetadata['projected'] == true ||
+          session.movingTimeSeconds < 1200 ||
+          !isRunningDoseEvidence(session)) {
+        continue;
+      }
+      final age = asOf.difference(session.startedAtLocal).inDays;
+      if (age <= 90 || age > 365) continue;
+      final key = snow(session.modality)
+          ? XcModality.skiNordicUnknown
+          : session.modality;
+      previous.putIfAbsent(key, () => []).add(session.movingTimeSeconds);
+    }
+    List<int> previousOf(XcModality m) =>
+        previous[snow(m) ? XcModality.skiNordicUnknown : m] ?? const [];
+
     for (final session in sessions) {
       final sessionDate = session.startedAtLocal;
       final ageDays = asOf.difference(sessionDate).inDays;
@@ -327,20 +376,81 @@ class XCAthleteStateBuilder {
         stat.count28d += 1;
         if (distM != null) stat.dist28d = (stat.dist28d ?? 0) + distM;
         if (elevM != null) stat.elev28d = (stat.elev28d ?? 0) + elevM;
-        if (durSec > stat.longestSec28d) stat.longestSec28d = durSec;
       }
       if (ageDays <= 90) {
         stat.duration90d += durSec;
         stat.count90d += 1;
         if (distM != null) stat.dist90d = (stat.dist90d ?? 0) + distM;
         if (elevM != null) stat.elev90d = (stat.elev90d ?? 0) + elevM;
-        if (durSec > stat.longestSec90d) stat.longestSec90d = durSec;
-        stat.durationsSec90d.add(durSec);
+        // Geplante, noch nicht absolvierte Einheiten belegen keine Dosis.
+        if (session.rawMetadata['projected'] != true) {
+          stat.recordings.add((
+            start: session.startedAtUtcUs,
+            end:
+                session.startedAtUtcUs +
+                session.durationSeconds * Duration.microsecondsPerSecond,
+            moving: durSec,
+          ));
+        }
       }
     }
 
+    // Dauer und Wiederholbarkeit gelten je Trainingsblock, nicht je
+    // Aufzeichnung. Ercolina-Einheiten bestehen oft aus vielen kurzen
+    // Aufzeichnungen (Intervalle, Neustarts, Gerätetests). Aufzeichnungen
+    // mit weniger als 20 Minuten Pause gehören zu einem Block; Blöcke unter
+    // fünf Minuten sind kein Training und tragen keine Dosis.
+    for (final stat in modStats.values) {
+      stat.recordings.sort((a, b) => a.start.compareTo(b.start));
+      ({int start, int end, int moving})? block;
+      void close() {
+        final open = block;
+        if (open == null) return;
+        // Gleichzeitige Aufzeichnungen zählen nicht doppelt.
+        final span = (open.end - open.start) ~/ Duration.microsecondsPerSecond;
+        final b = (
+          start: open.start,
+          end: open.end,
+          moving: open.moving < span ? open.moving : span,
+        );
+        if (b.moving < 300) return;
+        final age = asOf
+            .difference(
+              DateTime.fromMicrosecondsSinceEpoch(b.start, isUtc: true),
+            )
+            .inDays;
+        if (age <= 28 && b.moving > stat.longestSec28d) {
+          stat.longestSec28d = b.moving;
+        }
+        if (b.moving > stat.longestSec90d) stat.longestSec90d = b.moving;
+        stat.durationsSec90d.add(b.moving);
+      }
+
+      for (final r in stat.recordings) {
+        final current = block;
+        if (current != null &&
+            r.start - current.end <= 20 * Duration.microsecondsPerMinute) {
+          block = (
+            start: current.start,
+            end: r.end > current.end ? r.end : current.end,
+            moving: current.moving + r.moving,
+          );
+        } else {
+          close();
+          block = r;
+        }
+      }
+      close();
+    }
+
+    for (final m in XcModality.values) {
+      if (previousOf(m).isNotEmpty) {
+        modStats.putIfAbsent(m, () => _MutableModalityExposure(m));
+      }
+    }
     final immutableMap = modStats.map(
-      (k, v) => MapEntry(k, v.toImmutable(asOf: asOf)),
+      (k, v) =>
+          MapEntry(k, v.toImmutable(asOf: asOf, previousSeason: previousOf(k))),
     );
 
     return SkiSpecificExposureState(
@@ -363,7 +473,14 @@ class XCAthleteStateBuilder {
       return const DoublePolingState();
     }
 
-    final latest = dpSessions.first;
+    // Idle or aborted recordings (seconds long, a few strokes per minute)
+    // would otherwise replace the last real workout as "recent" performance.
+    final latest = dpSessions.firstWhere(
+      (s) =>
+          s.movingTimeSeconds >= 120 &&
+          (s.externalMetrics.strokeOrCadenceRate ?? 10) >= 10,
+      orElse: () => dpSessions.first,
+    );
     var totalWorkJoule28d = 0.0;
     final recentIds = <String>[];
 
@@ -440,9 +557,11 @@ class XCAthleteStateBuilder {
     required bool hasIndividualHeartRateReference,
     required bool hasCompleteTrainingHistory,
     DateTime? completeTrainingHistoryThrough,
+    Set<DateTime> athleteConfirmedRestDays = const {},
   }) {
     if (sessions.isEmpty && confirmedRestDays.isEmpty) {
-      return const TrainingLoadState();
+      // Ohne Daten ist die Abdeckung null, nicht vollständig.
+      return const TrainingLoadState(dataCoverageRatio28d: 0);
     }
 
     // Die EWMA braucht ihre gesamte Vorgeschichte. Eine 42-Tage-Zeitkonstante
@@ -507,6 +626,43 @@ class XCAthleteStateBuilder {
     var hasSrpe = false;
     var hasWork = false;
 
+    // Trainingstage ohne Herzfrequenz: Die interne Last wird aus dem
+    // persönlichen TRIMP/min-Median derselben Modalität geschätzt
+    // (mindestens drei HF-Einheiten ≥ 10 min in 180 Tagen). Ohne diese
+    // Referenz bleibt der Tag unbekannt. Die Schätzung ist eine Heuristik
+    // und wird getrennt ausgewiesen.
+    final trimpPerMinute = <XcModality, double>{};
+    {
+      final samples = <XcModality, List<double>>{};
+      for (final s in eligibleSessions) {
+        if (asOfLocal.difference(s.startedAtLocal).inDays > 180) continue;
+        final minutes = _activeMinutes(s);
+        if (minutes < 10) continue;
+        final trimp = loadCalculator
+            .calculateLoad(
+              s,
+              physiology: physiology,
+              allowGenericHeartRateReference: hasIndividualHeartRateReference,
+            )
+            .internal
+            .trimpBanister;
+        if (trimp == null || trimp <= 0) continue;
+        samples.putIfAbsent(s.modality, () => []).add(trimp / minutes);
+      }
+      for (final entry in samples.entries) {
+        if (entry.value.length < 3) continue;
+        final sorted = [...entry.value]..sort();
+        final mid = sorted.length ~/ 2;
+        trimpPerMinute[entry.key] = sorted.length.isOdd
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+    }
+    final imputedDayKeys = <String>{};
+    final unmeasuredTrainingDayKeys = <String>{};
+    // Je Tag die Sportarten, deren Last ohne Herzfrequenz blieb.
+    final hrMissingModalities = <String, Set<XcModality>>{};
+
     for (var i = 0; i < dayCount; i++) {
       final date = startDate.add(Duration(days: i));
       final key =
@@ -531,6 +687,15 @@ class XCAthleteStateBuilder {
             dayTrimp += load.internal.trimpBanister!;
             dayHasTrimp = true;
             hasTrimp = true;
+          } else if (trimpPerMinute[s.modality] case final perMin?) {
+            dayTrimp += perMin * _activeMinutes(s);
+            dayHasTrimp = true;
+            hasTrimp = true;
+            imputedDayKeys.add(key);
+            hrMissingModalities.putIfAbsent(key, () => {}).add(s.modality);
+          } else {
+            unmeasuredTrainingDayKeys.add(key);
+            hrMissingModalities.putIfAbsent(key, () => {}).add(s.modality);
           }
           if (load.perceived.srpeLoad != null) {
             daySrpe += load.perceived.srpeLoad!;
@@ -675,12 +840,66 @@ class XCAthleteStateBuilder {
         .where((input) => input.classification != DayClassification.unknownDay)
         .length;
 
+    String keyOf(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final last28Keys = last28.map((input) => keyOf(input.date)).toSet();
+    final athleteRestKeys = athleteConfirmedRestDays.map(keyOf).toSet();
+    // Gemessen: Trainingstage ganz mit HF-Last und vom Athleten bestätigte
+    // Ruhetage. Geschätzt (TRIMP/min) und abgeleitet (Uhr) zählen getrennt.
+    var measuredTraining = 0;
+    var confirmedRest = 0;
+    var derivedRest = 0;
+    for (final input in last28) {
+      final k = keyOf(input.date);
+      switch (input.classification) {
+        case DayClassification.observedTrainingDay:
+          if (!imputedDayKeys.contains(k)) measuredTraining++;
+        case DayClassification.confirmedRestDay:
+          if (athleteRestKeys.contains(k)) {
+            confirmedRest++;
+          } else {
+            derivedRest++;
+          }
+        case DayClassification.unknownDay:
+          break;
+      }
+    }
+
     return TrainingLoadState(
       banisterTrimpSeries: trimpSeries,
       srpeSeries: srpeSeries,
       workKjSeries: workSeries,
       dataCoverageRatio28d: last28.isEmpty ? 0 : knownDays28 / last28.length,
+      measuredCoverageRatio28d: last28.isEmpty
+          ? 0
+          : (measuredTraining + confirmedRest) / last28.length,
+      measuredLoadDays28d: measuredTraining,
+      derivedRestDays28d: derivedRest,
+      imputedTrimpDays28d: imputedDayKeys.intersection(last28Keys).length,
+      unmeasuredTrainingDays28d: unmeasuredTrainingDayKeys
+          .intersection(last28Keys)
+          .length,
+      trimpPerMinuteReference: {
+        for (final e in trimpPerMinute.entries) e.key.name: e.value,
+      },
+      hrMissingDaysByModality28d: () {
+        final counts = <String, int>{};
+        for (final e in hrMissingModalities.entries) {
+          if (!last28Keys.contains(e.key)) continue;
+          for (final m in e.value) {
+            counts[m.label] = (counts[m.label] ?? 0) + 1;
+          }
+        }
+        return counts;
+      }(),
     );
+  }
+
+  static double _activeMinutes(NormalizedSession s) {
+    final seconds = s.movingTimeSeconds > 0
+        ? s.movingTimeSeconds
+        : s.durationSeconds;
+    return seconds / 60.0;
   }
 
   StimulusHistoryState _buildStimulusHistory(
@@ -734,6 +953,9 @@ class XCAthleteStateBuilder {
           if (!entry.recentSessionIds.contains(s.id)) {
             entry.recentSessionIds.add(s.id);
           }
+          entry.recentSessionSources
+              .putIfAbsent(s.id, () => <StimulusEvidenceSource>{})
+              .addAll(stim.sources);
         }
       }
     }
@@ -1003,14 +1225,23 @@ class XCAthleteStateBuilder {
     List<DiagnosticReference> diagnostics,
     DateTime? lastStravaSync,
     DateTime? lastGarminSync,
-    DateTime? lastErcolinaSession,
-  ) {
+    DateTime? lastErcolinaSession, {
+    Set<DateTime> deviceObservedRestDays = const {},
+    TrainingLoadState? loadState,
+  }) {
     final confirmedDates = confirmedRestDays
         .map(
           (d) =>
               '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
         )
         .toSet();
+    final deviceDates = deviceObservedRestDays
+        .map(
+          (d) =>
+              '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+        )
+        .toSet()
+        .difference(confirmedDates);
 
     final sessionDays = <String>{};
     var recentSessionCount = 0;
@@ -1031,6 +1262,8 @@ class XCAthleteStateBuilder {
     }
 
     var unknownDays = 0;
+    var deviceRestDays = 0;
+    var confirmedInWindow = 0;
     final startDate = DateTime.utc(
       asOf.year,
       asOf.month,
@@ -1041,7 +1274,12 @@ class XCAthleteStateBuilder {
       final date = startDate.add(Duration(days: i));
       final key =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-      if (!sessionDays.contains(key) && !confirmedDates.contains(key)) {
+      if (sessionDays.contains(key)) continue;
+      if (confirmedDates.contains(key)) {
+        confirmedInWindow++;
+      } else if (deviceDates.contains(key)) {
+        deviceRestDays++;
+      } else {
         unknownDays++;
       }
     }
@@ -1052,12 +1290,16 @@ class XCAthleteStateBuilder {
       lastStravaSync: lastStravaSync,
       lastGarminSync: lastGarminSync,
       lastErcolinaSession: lastErcolinaSession,
-      hrCoverage: sessions.isNotEmpty ? hrSessions / totalSess : 1.0,
-      powerCoverage: sessions.isNotEmpty ? powerSessions / totalSess : 1.0,
+      hrCoverage: recentSessionCount > 0 ? hrSessions / totalSess : 0.0,
+      powerCoverage: recentSessionCount > 0 ? powerSessions / totalSess : 0.0,
       diagnosticsCoverage: diagnostics.isNotEmpty ? 1.0 : 0.0,
       unknownDays28d: unknownDays,
-      confirmedRestDays28d: confirmedDates.length,
+      confirmedRestDays28d: confirmedInWindow,
+      deviceObservedRestDays28d: deviceRestDays,
       observedTrainingDays28d: sessionDays.length,
+      imputedLoadDays28d: loadState?.imputedTrimpDays28d ?? 0,
+      measuredLoadDays28d: loadState?.measuredLoadDays28d ?? 0,
+      unmeasuredTrainingDays28d: loadState?.unmeasuredTrainingDays28d ?? 0,
     );
   }
 
@@ -1226,7 +1468,10 @@ class XCAthleteStateBuilder {
       physiology: physiology,
       historyStart: historyStart,
       historyEnd: historyEnd,
-      latestGarminSessionId: eligible.reversed.where((s) => s.source == NormalizedSessionSource.garmin).firstOrNull?.id,
+      latestGarminSessionId: eligible.reversed
+          .where((s) => s.source == NormalizedSessionSource.garmin)
+          .firstOrNull
+          ?.id,
       windows: [
         rolling(7, '7d', '7 Tage'),
         current28,
@@ -1404,16 +1649,7 @@ class XCAthleteStateBuilder {
       final remaining = session.movingTimeSeconds - classifiedSeconds;
       if (remaining <= 0) break;
       if (interval > remaining) interval = remaining;
-      final ratio = heartRate / maxHeartRateBpm;
-      final zone = ratio < .60
-          ? 'z1'
-          : ratio < .70
-          ? 'z2'
-          : ratio < .80
-          ? 'z3'
-          : ratio < .90
-          ? 'z4'
-          : 'z5';
+      final zone = 'z${heartRateZoneOf(heartRate, maxHeartRateBpm) + 1}';
       zones.update(zone, (value) => value + interval, ifAbsent: () => interval);
       classifiedSeconds += interval;
     }
@@ -1610,9 +1846,13 @@ class _MutableModalityExposure {
   /// 364 Minuten nebeneinander sind ein Plateau, 229 neben einem Median von
   /// 57 ist ein Ausreisser. Beides unterscheidet nur die Verteilung.
   final List<int> durationsSec90d = [];
+  final List<({int start, int end, int moving})> recordings = [];
   DateTime? lastSessionDate;
 
-  SkiModalityExposure toImmutable({DateTime? asOf}) {
+  SkiModalityExposure toImmutable({
+    DateTime? asOf,
+    List<int> previousSeason = const [],
+  }) {
     final daysSinceLast = (asOf != null && lastSessionDate != null)
         ? asOf.difference(lastSessionDate!).inDays
         : null;
@@ -1635,6 +1875,7 @@ class _MutableModalityExposure {
       longestSessionSeconds90d: longestSec90d,
       durationsSeconds90d: List.unmodifiable(durationsSec90d),
       daysSinceLastSession: daysSinceLast,
+      previousSeasonSeconds: List.unmodifiable(previousSeason),
     );
   }
 }
@@ -1649,6 +1890,7 @@ class _MutableStimulusHistoryEntry {
   int frequency28d = 0;
   double accumulatedMin28d = 0.0;
   final List<String> recentSessionIds = [];
+  final Map<String, Set<StimulusEvidenceSource>> recentSessionSources = {};
 
   StimulusHistoryEntry toImmutable() => StimulusHistoryEntry(
     type: type,
@@ -1659,5 +1901,9 @@ class _MutableStimulusHistoryEntry {
     frequency28d: frequency28d,
     accumulatedExposureMinutes28d: accumulatedMin28d,
     recentSessionIds: List.unmodifiable(recentSessionIds),
+    recentSessionSources: {
+      for (final e in recentSessionSources.entries)
+        e.key: Set.unmodifiable(e.value),
+    },
   );
 }

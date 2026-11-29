@@ -55,23 +55,47 @@ void main() {
     expect(imported.activity.samples.last.loadValue, closeTo(12.6, 0.001));
   });
 
-  test('XC ski speed stays speed and generic Nordic skiing remains unspecified', () {
-    final bytes = _activity(sport: Sport.crossCountrySkiing, records: const [
-      _Record(second: 0, speed: 3, heartRate: 142), _Record(second: 120, speed: 4, heartRate: 155),
-    ]);
-    final fit = decoder.decode(bytes, fileName: 'activity.fit');
-    final session = ExternalActivityAdapter.toNormalized(fit, athleteId: 'a');
-    expect(session.modality, XcModality.skiNordicUnknown);
-    expect(session.externalMetrics.averagePowerWatt, isNull);
-    expect(session.internalMetrics.averageHeartRateBpm, 149);
-  });
+  test(
+    'XC ski speed stays speed and generic Nordic skiing remains unspecified',
+    () {
+      final bytes = _activity(
+        sport: Sport.crossCountrySkiing,
+        records: const [
+          _Record(second: 0, speed: 3, heartRate: 142),
+          _Record(second: 120, speed: 4, heartRate: 155),
+        ],
+      );
+      final fit = decoder.decode(bytes, fileName: 'activity.fit');
+      final session = ExternalActivityAdapter.toNormalized(fit, athleteId: 'a');
+      expect(session.modality, XcModality.skiNordicUnknown);
+      expect(session.externalMetrics.averagePowerWatt, isNull);
+      expect(session.internalMetrics.averageHeartRateBpm, 149);
+    },
+  );
 
-  test('a Strava-produced FIT cannot be admitted under an independent origin', () {
-    final bytes = _activity(sport: Sport.crossCountrySkiing, manufacturer: Manufacturer.strava,
-        records: const [_Record(second: 0, speed: 3), _Record(second: 1, speed: 4)]);
-    expect(() => decoder.decode(bytes, fileName: 'ski.fit'), throwsA(isA<GarminFitDecodeException>()
-        .having((e) => e.message, 'message', contains('Strava'))));
-  });
+  test(
+    'a Strava-produced FIT cannot be admitted under an independent origin',
+    () {
+      final bytes = _activity(
+        sport: Sport.crossCountrySkiing,
+        manufacturer: Manufacturer.strava,
+        records: const [
+          _Record(second: 0, speed: 3),
+          _Record(second: 1, speed: 4),
+        ],
+      );
+      expect(
+        () => decoder.decode(bytes, fileName: 'ski.fit'),
+        throwsA(
+          isA<GarminFitDecodeException>().having(
+            (e) => e.message,
+            'message',
+            contains('Strava'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('rejects a damaged FIT checksum instead of importing partial data', () {
     final bytes = _activity(
@@ -111,7 +135,11 @@ void main() {
   });
 }
 
-Uint8List _activity({required int sport, int manufacturer = Manufacturer.garmin, required List<_Record> records}) {
+Uint8List _activity({
+  required int sport,
+  int manufacturer = Manufacturer.garmin,
+  required List<_Record> records,
+}) {
   final encoder = Encode()..open();
 
   final file = FileIdMesg()

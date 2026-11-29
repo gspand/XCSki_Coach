@@ -15,10 +15,7 @@ import '../design_system.dart';
 ///
 /// WICHTIG: KEIN künstlicher 0-100 Recovery Score!
 class LoadAndRecoverySection extends StatelessWidget {
-  const LoadAndRecoverySection({
-    super.key,
-    required this.athleteState,
-  });
+  const LoadAndRecoverySection({super.key, required this.athleteState});
 
   final XCAthleteState athleteState;
 
@@ -37,7 +34,8 @@ class LoadAndRecoverySection extends StatelessWidget {
       children: [
         const GiuliaSectionHeader(
           title: 'Belastung & Erholung',
-          subtitle: 'Kombinierte Evidenz aus Trainingshistorie und heutiger Rückmeldung',
+          subtitle:
+              'Kombinierte Evidenz aus Trainingshistorie und heutiger Rückmeldung',
         ),
         const SizedBox(height: GiuliaTokens.spacingS),
 
@@ -56,16 +54,16 @@ class LoadAndRecoverySection extends StatelessWidget {
                     Text(
                       summary.title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: summary.color,
-                            fontWeight: FontWeight.bold,
-                          ),
+                        color: summary.color,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: GiuliaTokens.spacingXs),
                     Text(
                       summary.description,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: GiuliaTokens.textPrimary,
-                          ),
+                        color: GiuliaTokens.textPrimary,
+                      ),
                     ),
                   ],
                 ),
@@ -126,13 +124,13 @@ class LoadAndRecoverySection extends StatelessWidget {
                     unit: 'Punkte',
                     valueColor: trimp != null
                         ? (trimp.loadBalance < -15.0
-                            ? GiuliaTokens.warning
-                            : GiuliaTokens.accent)
+                              ? GiuliaTokens.warning
+                              : GiuliaTokens.accent)
                         : null,
                     detail: trimp != null
                         ? (trimp.loadBalance >= 0
-                            ? 'Chronische Last übersteigt akute Last'
-                            : 'Akute Last übersteigt chronische Last')
+                              ? 'Chronische Last übersteigt akute Last'
+                              : 'Akute Last übersteigt chronische Last')
                         : 'Rein deskriptive Differenz',
                   ),
                 ),
@@ -149,17 +147,17 @@ class LoadAndRecoverySection extends StatelessWidget {
             children: [
               Text(
                 'Deine Rückmeldung heute',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: GiuliaTokens.spacingS),
               if (!subj.hasData)
                 Text(
                   'Heute noch kein Check-in erfasst (fehlende Rückmeldung wird strikt als unvollständig und nicht als erholt gewertet).',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: GiuliaTokens.textMuted,
-                      ),
+                    color: GiuliaTokens.textMuted,
+                  ),
                 )
               else
                 Wrap(
@@ -169,7 +167,8 @@ class LoadAndRecoverySection extends StatelessWidget {
                     if (subj.perceivedRecovery != null)
                       _FeedbackChip(
                         label: 'Erholung',
-                        value: '${subj.perceivedRecovery!.toStringAsFixed(1)} / 10',
+                        value:
+                            '${subj.perceivedRecovery!.toStringAsFixed(1)} / 10',
                         isWarn: subj.perceivedRecovery! <= 4.0,
                       ),
                     if (subj.sleepQuality != null)
@@ -187,7 +186,8 @@ class LoadAndRecoverySection extends StatelessWidget {
                     if (subj.upperBodySoreness != null)
                       _FeedbackChip(
                         label: 'Oberkörper (DOMS)',
-                        value: '${subj.upperBodySoreness!.toStringAsFixed(1)} / 10',
+                        value:
+                            '${subj.upperBodySoreness!.toStringAsFixed(1)} / 10',
                         isWarn: subj.upperBodySoreness! >= 6.0,
                       ),
                     if (subj.hasIllnessSymptoms)
@@ -216,9 +216,9 @@ class LoadAndRecoverySection extends StatelessWidget {
             children: [
               Text(
                 'Letzte wichtige Trainingsreize',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: GiuliaTokens.spacingS),
               _StimulusRow(
@@ -235,7 +235,8 @@ class LoadAndRecoverySection extends StatelessWidget {
               const Divider(height: 16),
               _StimulusRow(
                 title: 'Langer Ausdauerreiz (Fatigue Resistance)',
-                entry: stimuli.entries[StimulusType.fatigueResistance] ??
+                entry:
+                    stimuli.entries[StimulusType.fatigueResistance] ??
                     stimuli.entries[StimulusType.aerobicBase],
                 asOf: asOf,
               ),
@@ -269,8 +270,8 @@ class LoadAndRecoverySection extends StatelessWidget {
                           ? '${cov.unknownDays28d} Tage ohne Synchronisation'
                           : 'Hohe Datenabdeckung',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -278,8 +279,8 @@ class LoadAndRecoverySection extends StatelessWidget {
                           ? 'In den letzten 28 Tagen sind ${cov.unknownDays28d} Tage unbekannt. Sie werden nicht fälschlich als Ruhetage gewertet, reduzieren aber die Konfidenz.'
                           : 'Trainingshistorie der letzten 28 Tage ist lückenlos (${cov.observedTrainingDays28d} Trainingstage, ${cov.confirmedRestDays28d} bestätigte Ruhetage).',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: GiuliaTokens.textSecondary,
-                          ),
+                        color: GiuliaTokens.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -299,7 +300,8 @@ class LoadAndRecoverySection extends StatelessWidget {
     if (cov.unknownDays28d > 5 || trimpState == null) {
       return const _QualitativeStatus(
         title: 'Datenlage unklar',
-        description: 'Aufgrund fehlender Daten der letzten Tage ist die Belastungseinschätzung eingeschränkt.',
+        description:
+            'Aufgrund fehlender Daten der letzten Tage ist die Belastungseinschätzung eingeschränkt.',
         tone: GiuliaTokens.surface3,
         color: GiuliaTokens.textMuted,
         icon: Icons.help_outline_rounded,
@@ -309,7 +311,8 @@ class LoadAndRecoverySection extends StatelessWidget {
     if (subj.hasIllnessSymptoms || subj.hasPainSymptoms) {
       return const _QualitativeStatus(
         title: 'Hohe Belastung / Erholung priorisieren',
-        description: 'Körperliche Symptome oder Beschwerden erfordern heute gezielte Entlastung.',
+        description:
+            'Körperliche Symptome oder Beschwerden erfordern heute gezielte Entlastung.',
         tone: GiuliaTokens.surface2,
         color: GiuliaTokens.error,
         icon: Icons.warning_amber_rounded,
@@ -322,7 +325,8 @@ class LoadAndRecoverySection extends StatelessWidget {
     if (balance < -25.0 || (recovery != null && recovery <= 3.5)) {
       return const _QualitativeStatus(
         title: 'Hohe Belastung / Erholung priorisieren',
-        description: 'Die akute Trainingslast übersteigt das gewohnte Niveau deutlich oder die Erholung ist stark reduziert.',
+        description:
+            'Die akute Trainingslast übersteigt das gewohnte Niveau deutlich oder die Erholung ist stark reduziert.',
         tone: GiuliaTokens.surface2,
         color: GiuliaTokens.warning,
         icon: Icons.battery_alert_rounded,
@@ -332,7 +336,8 @@ class LoadAndRecoverySection extends StatelessWidget {
     if (balance < -10.0 || (recovery != null && recovery <= 5.5)) {
       return const _QualitativeStatus(
         title: 'Erhöhte Belastung',
-        description: 'Du befindest dich in einem fordernden Belastungsblock. Reize gezielt dosieren.',
+        description:
+            'Du befindest dich in einem fordernden Belastungsblock. Reize gezielt dosieren.',
         tone: GiuliaTokens.surface2,
         color: GiuliaTokens.warning,
         icon: Icons.trending_up_rounded,
@@ -342,7 +347,8 @@ class LoadAndRecoverySection extends StatelessWidget {
     if (balance >= 5.0 && (recovery == null || recovery >= 7.0)) {
       return const _QualitativeStatus(
         title: 'Gut erholt',
-        description: 'Ausreichende Anpassungsreserve und gute Frische für fordernde Trainingsreize vorhanden.',
+        description:
+            'Ausreichende Anpassungsreserve und gute Frische für fordernde Trainingsreize vorhanden.',
         tone: GiuliaTokens.surface1,
         color: GiuliaTokens.success,
         icon: Icons.check_circle_rounded,
@@ -351,7 +357,8 @@ class LoadAndRecoverySection extends StatelessWidget {
 
     return const _QualitativeStatus(
       title: 'Normale Trainingsbelastung',
-      description: 'Ausgewogenes Verhältnis von akuter Beanspruchung und chronischer Belastungsverträglichkeit.',
+      description:
+          'Ausgewogenes Verhältnis von akuter Beanspruchung und chronischer Belastungsverträglichkeit.',
       tone: GiuliaTokens.surface1,
       color: GiuliaTokens.accent,
       icon: Icons.fitness_center_rounded,
@@ -401,17 +408,17 @@ class _LoadMetricCard extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: GiuliaTokens.textMuted,
-                  fontWeight: FontWeight.bold,
-                ),
+              color: GiuliaTokens.textMuted,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: GiuliaTokens.textSecondary,
-                  fontSize: 11,
-                ),
+              color: GiuliaTokens.textSecondary,
+              fontSize: 11,
+            ),
           ),
           const SizedBox(height: GiuliaTokens.spacingS),
           Row(
@@ -421,25 +428,25 @@ class _LoadMetricCard extends StatelessWidget {
               Text(
                 value,
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: valueColor ?? GiuliaTokens.textPrimary,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: valueColor ?? GiuliaTokens.textPrimary,
+                ),
               ),
               const SizedBox(width: GiuliaTokens.spacingXs),
               Text(
                 unit,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: GiuliaTokens.textMuted,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: GiuliaTokens.textMuted),
               ),
             ],
           ),
           const SizedBox(height: GiuliaTokens.spacingXs),
           Text(
             detail,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: GiuliaTokens.textSecondary,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
           ),
         ],
       ),
@@ -472,15 +479,15 @@ class _FeedbackChip extends StatelessWidget {
         color: isCritical
             ? GiuliaTokens.error.withValues(alpha: 0.1)
             : (isWarn
-                ? GiuliaTokens.warning.withValues(alpha: 0.1)
-                : GiuliaTokens.surface2),
+                  ? GiuliaTokens.warning.withValues(alpha: 0.1)
+                  : GiuliaTokens.surface2),
         borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
         border: Border.all(
           color: isCritical
               ? GiuliaTokens.error.withValues(alpha: 0.3)
               : (isWarn
-                  ? GiuliaTokens.warning.withValues(alpha: 0.3)
-                  : GiuliaTokens.border),
+                    ? GiuliaTokens.warning.withValues(alpha: 0.3)
+                    : GiuliaTokens.border),
         ),
       ),
       child: Column(
@@ -490,16 +497,16 @@ class _FeedbackChip extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: GiuliaTokens.textMuted,
-                  fontSize: 10,
-                ),
+              color: GiuliaTokens.textMuted,
+              fontSize: 10,
+            ),
           ),
           Text(
             value,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                ),
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -524,8 +531,8 @@ class _StimulusRow extends StatelessWidget {
     final text = days == null
         ? 'Keine Beobachtung in den letzten 28 Tagen'
         : (days == 0
-            ? 'Heute'
-            : (days == 1 ? 'Gestern (vor 1 Tag)' : 'vor $days Tagen'));
+              ? 'Heute'
+              : (days == 1 ? 'Gestern (vor 1 Tag)' : 'vor $days Tagen'));
 
     final mod = entry?.sourceModality?.label;
 
@@ -537,16 +544,16 @@ class _StimulusRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               if (mod != null)
                 Text(
                   'Sportart: $mod',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: GiuliaTokens.textMuted,
-                      ),
+                    color: GiuliaTokens.textMuted,
+                  ),
                 ),
             ],
           ),
@@ -557,13 +564,13 @@ class _StimulusRow extends StatelessWidget {
             text,
             textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: days != null && days <= 2
-                      ? GiuliaTokens.accent
-                      : GiuliaTokens.textSecondary,
-                  fontWeight: days != null && days <= 2
-                      ? FontWeight.bold
-                      : FontWeight.normal,
-                ),
+              color: days != null && days <= 2
+                  ? GiuliaTokens.accent
+                  : GiuliaTokens.textSecondary,
+              fontWeight: days != null && days <= 2
+                  ? FontWeight.bold
+                  : FontWeight.normal,
+            ),
           ),
         ),
       ],

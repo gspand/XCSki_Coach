@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+
+import 'xc_design.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'garmin_personal.dart';
@@ -93,7 +95,7 @@ class _GiuliaGarminPanelState extends State<GiuliaGarminPanel> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xffecf2f1),
+        color: activePalette.surfaceMuted,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(

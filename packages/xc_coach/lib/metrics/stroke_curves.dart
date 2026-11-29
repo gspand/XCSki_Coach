@@ -154,8 +154,8 @@ double? averageOf(
 
 List<StrokeMetrics> _tail(List<StrokeMetrics> strokes, StrokeSelection s) =>
     s.strokes <= 0 || strokes.length <= s.strokes
-        ? strokes
-        : strokes.sublist(strokes.length - s.strokes);
+    ? strokes
+    : strokes.sublist(strokes.length - s.strokes);
 
 /// Punktweises Mittel gleich gerasterter Kurven.
 List<CurvePoint> _average(List<List<CurvePoint>> curves, int points) {

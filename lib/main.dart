@@ -5,21 +5,20 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:xc_coach/app/intelligence_factory.dart';
+import 'package:xc_coach/app/ercolina_normalization.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
-import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/database/session_repository.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
-import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
 import 'package:xc_coach/ui/analysis/unified_analysis_screen.dart';
 import 'package:xc_coach/ui/athlete/athlete_management_dialog.dart';
 import 'package:xc_coach/ui/athlete/athlete_state_view_screen.dart';
 import 'package:xc_coach/ui/design_system.dart';
 import 'package:xc_coach/ui/ercolina/training_goals_list_screen.dart';
 import 'package:xc_coach/ui/female_athlete/female_athlete_screen.dart';
-import 'package:xc_coach/ui/intelligence/giulia_coach.dart';
+import 'package:xc_coach/ui/plan/personal_rules_screen.dart';
 import 'package:xc_coach/ui/plan/plan_screen.dart';
 import 'package:xc_coach/ui/plan/plan_view_model.dart';
 import 'package:xc_coach/ui/today/today_screen.dart';
@@ -29,11 +28,21 @@ import 'package:xc_coach/database/diagnostics_repository.dart';
 import 'package:xc_coach/products/garmin_fit_import.dart';
 import 'package:xc_coach/ui/lala/lala_area.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
+import 'coach_model_screen.dart';
 import 'coach_store.dart';
 import 'dashboard.dart';
 import 'workout_header.dart';
 import 'watch_snapshot.dart';
+import 'garmin_history_job.dart';
 import 'garmin_personal.dart';
+import 'heart_rate_estimate.dart';
+import 'data_status.dart';
+import 'plan_days_view.dart';
+import 'targets_view.dart';
+import 'today_home.dart';
+import 'overview_page.dart';
+import 'diary_page.dart';
+import 'xc_design.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
 import 'package:http/http.dart' as http;
@@ -44,37 +53,201 @@ import 'month_plan.dart';
 import 'scout_screen.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
+import 'app_sidebar.dart';
+import 'garmin_cycle.dart';
+import 'provider_import.dart';
+import 'recovery_analysis.dart';
+import 'load_analysis.dart';
+import 'session_analysis.dart';
+import 'ski_technique.dart';
+
+/// Light or dark appearance, chosen in the menu and stored per device.
+final themeMode = ValueNotifier(ThemeMode.light);
 
 void main() => runApp(
-  MaterialApp(
-    title: 'XC Ski Coach',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('de', 'AT'),
-    supportedLocales: const [Locale('de', 'AT')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: giuliaLightTheme(mode: ProductMode.coach).copyWith(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff176651),
-        primary: const Color(0xff155e4c),
-        surface: Colors.white,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: Color(0xff172d29),
-        surfaceTintColor: Colors.transparent,
-      ),
-      navigationRailTheme: const NavigationRailThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: Color(0xffdcebc8),
-      ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: Color(0xffdcebc8),
-      ),
+  ValueListenableBuilder(
+    valueListenable: themeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'XC Ski Coach',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('de', 'AT'),
+      supportedLocales: const [Locale('de', 'AT')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: xcTheme(),
+      darkTheme: xcTheme(dark: true),
+      themeMode: mode,
+      builder: (context, child) => PaletteScope(child: child!),
+      home: const ArchiveStart(),
     ),
-    home: const ArchiveStart(),
   ),
 );
+
+/// The one theme of the app; previews use it too.
+ThemeData xcTheme({bool dark = false}) {
+  final x = dark ? XcColors.dark : XcColors.light;
+  final light = giuliaLightTheme(mode: ProductMode.coach);
+  // Same base for both, so switching never blends incompatible text styles.
+  final base = dark
+      ? light.copyWith(
+          brightness: Brightness.dark,
+          textTheme: light.textTheme.apply(
+            bodyColor: x.ink,
+            displayColor: x.ink,
+          ),
+          iconTheme: light.iconTheme.copyWith(color: x.ink),
+          dividerColor: x.line,
+          cardColor: x.surface,
+          canvasColor: x.surface,
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: (light.outlinedButtonTheme.style ?? const ButtonStyle())
+                .copyWith(
+                  foregroundColor: WidgetStatePropertyAll(x.ink),
+                  side: WidgetStatePropertyAll(BorderSide(color: x.line)),
+                ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: (light.textButtonTheme.style ?? const ButtonStyle())
+                .copyWith(foregroundColor: WidgetStatePropertyAll(x.accent)),
+          ),
+        )
+      : light;
+  return base.copyWith(
+    textTheme: base.textTheme.apply(fontFamily: xcFont),
+    primaryTextTheme: base.primaryTextTheme.apply(fontFamily: xcFont),
+    extensions: [x],
+    scaffoldBackgroundColor: x.page,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xff176651),
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: dark ? x.accent : const Color(0xff155e4c),
+      surface: x.surface,
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: x.surface,
+      foregroundColor: x.ink,
+      surfaceTintColor: Colors.transparent,
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: x.surface,
+      indicatorColor: dark ? x.hero : const Color(0xffdcebc8),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: x.surface,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: x.action.withValues(alpha: dark ? .25 : .7),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: x.ink,
+        ),
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: x.line, space: 1, thickness: 1),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        side: WidgetStatePropertyAll(BorderSide(color: x.line)),
+        visualDensity: VisualDensity.compact,
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 14),
+        ),
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(
+            fontFamily: xcFont,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? (dark ? x.accent.withValues(alpha: .25) : x.hero)
+              : x.surface,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? (dark ? x.ink : x.onHero)
+              : x.ink,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: const StadiumBorder(),
+        foregroundColor: x.ink,
+        backgroundColor: x.surface,
+        side: BorderSide(color: x.line),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: const StadiumBorder(),
+        backgroundColor: x.action,
+        foregroundColor: x.onAction,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: x.accent,
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontFamily: xcFont,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: StadiumBorder(side: BorderSide(color: x.line)),
+      backgroundColor: x.surface,
+      labelStyle: TextStyle(
+        fontFamily: xcFont,
+        color: x.ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: x.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: .25),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: x.line),
+      ),
+      textStyle: TextStyle(color: x.ink, fontSize: 14),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: x.hero,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: TextStyle(color: x.onHero, fontSize: 12),
+      waitDuration: const Duration(milliseconds: 400),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: x.hero,
+      contentTextStyle: TextStyle(color: x.onHero),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+  );
+}
 
 void _initializeCoachArchive((String, String?) paths) {
   initializeArchive(paths.$1, paths.$2);
@@ -211,12 +384,22 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   final garminClient = http.Client();
   static const watch = MethodChannel('at.skybase.xcski/watch');
   static const areas = [
-    ('Übersicht', Icons.dashboard_outlined),
+    ('Heute', Icons.today_outlined),
     ('Plan', Icons.calendar_month_outlined),
-    ('Verlauf', Icons.show_chart),
-    ('Trainingsbuch', Icons.menu_book_outlined),
-    ('Coach', Icons.nordic_walking),
+    ('Tagebuch', Icons.menu_book_outlined),
+    ('Analyse', Icons.insights_outlined),
   ];
+
+  /// Sections: 0 Heute, 1 Plan, 2 Verlauf, 3 Analyse, 4 Einheitenliste,
+  /// 5 Trainingsdetail, 6 Tagebuch. Navigation shows the four main areas;
+  /// detail sections highlight their parent.
+  static const _sectionOfArea = [0, 1, 6, 3];
+  int get _area => switch (section) {
+    1 => 1,
+    6 || 4 => 2,
+    3 || 2 => 3,
+    _ => 0,
+  };
 
   @override
   void initState() {
@@ -224,8 +407,74 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     final saved = s.platform.appState('xc.active');
     id = s.athletes.any((a) => a.id == saved) ? saved! : s.athletes.first.id;
     WidgetsBinding.instance.addObserver(this);
+    if (s.platform.appState('xc.ui.theme') == 'dark') {
+      themeMode.value = ThemeMode.dark;
+    }
+    // Garmin sport keys such as road_biking or skate_skiing_ws were left
+    // unknown before 0.28.0; classify stored sessions once again.
+    if (s.platform.appState('xc.sport.classification') != 'v2') {
+      try {
+        if (reclassifyStoredSports(s.db) > 0) {
+          for (final a in s.athletes) {
+            s.today.invalidate(a.id);
+          }
+        }
+        s.platform.setAppState(
+          key: 'xc.sport.classification',
+          value: 'v2',
+          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        );
+      } catch (_) {
+        // Retried on the next start; the sessions stay readable as they are.
+      }
+    }
+    // v2: heart rate from the chest strap and technique by stroke majority.
+    final renormalize =
+        s.platform.appState('xc.ercolina.normalization') != 'v2';
+    var normalized = true;
+    for (final a in s.athletes) {
+      try {
+        final report = backfillErcolinaSessions(
+          sessions: SessionRepository(s.db),
+          storage: s.storage,
+          athleteId: a.id,
+          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+          force: renormalize,
+        );
+        if (report.normalized > 0) s.today.invalidate(a.id);
+      } catch (_) {
+        // Ercolina sessions already in the book stay as they are; the next
+        // start repeats the normalization.
+        normalized = false;
+      }
+      try {
+        applyHeartRateEstimate(s, a.id);
+      } catch (_) {
+        // An estimate is optional; the coach falls back to mechanical load.
+      }
+    }
+    if (renormalize && normalized) {
+      s.platform.setAppState(
+        key: 'xc.ercolina.normalization',
+        value: 'v2',
+        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      );
+    }
+    for (final a in s.athletes) {
+      try {
+        if (syncGarminCycle(s, a.id) > 0) s.cycleChanged(a.id);
+      } catch (_) {
+        // Cycle data stays as entered; the next sync tries again.
+      }
+      try {
+        SkiTechniqueBook(s, a.id).apply();
+      } catch (_) {
+        // Techniques stay as imported; the next start applies them again.
+      }
+    }
     scheduleDay();
     startGarmin();
+    _evaluateModel();
   }
 
   @override
@@ -249,6 +498,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   void startGarmin() {
     syncTimer?.cancel();
     unawaited(syncGarmin(id));
+    // Signed in with Garmin: continue loading the full history.
+    unawaited(GarminHistoryJob.of(s, id).resume());
     syncTimer = Timer.periodic(
       const Duration(minutes: 5),
       (_) => unawaited(syncGarmin(id)),
@@ -264,7 +515,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     );
     try {
       final oldCheck = service.archive.setting('lastPushCheck');
-      final n = await service.synchronize();
+      var n = await service.synchronize();
+      if (syncGarminCycle(s, profile) > 0) s.cycleChanged(profile);
+      // A re-imported unit must keep the technique the athlete assigned.
+      n += SkiTechniqueBook(s, profile).apply();
       if (mounted && id == profile) {
         if (n > 0) {
           changed();
@@ -304,6 +558,21 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   void changed() {
     s.today.invalidate(id);
     setState(() => revision++);
+    _evaluateModel();
+  }
+
+  /// Neue Daten: Modellstand (Zustand, Limiter, Prognosestatus, Plan)
+  /// nach dem Zeichnen neu bewerten und als Tagesstand speichern.
+  void _evaluateModel() {
+    final athlete = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || athlete != id) return;
+      try {
+        s.model.evaluate(athlete);
+      } on Object catch (e) {
+        debugPrint('Modellstand nicht aktualisiert: $e');
+      }
+    });
   }
 
   void selectProfile(String value) {
@@ -382,24 +651,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
   }
 
-  void chat(AthleteSummary a) {
-    visit(
-      GiuliaCoachScreen(
-        coach: giuliaCoachFor(
-          todayFor: (id) => s.today.of(id).decision,
-          database: s.db,
-          platform: s.platform,
-          organizationId: organization,
-          userId: owner,
-        ),
-        athletes: [a],
-        questions: defaultGiuliaQuestions,
-        showCloseButton: true,
-        initialAthleteId: id,
-        storage: s.storage,
-      ),
-    );
-  }
+  void openSession(NormalizedSession session) => visit(
+    SessionAnalysisScreen(store: s, athlete: id, session: session),
+    refresh: true,
+  );
 
   Future<void> edit() async {
     if (await editAthleteDialog(
@@ -413,21 +668,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
   }
 
-  List<String> _outlook() {
-    final next =
-        s.plans
-            .planOf(id, from: day.addDays(1), to: day.addDays(7))
-            .workouts
-            .where((w) => w.isOpen)
-            .toList()
-          ..sort((a, b) => a.day.compareTo(b.day));
-    return next.isEmpty
-        ? ['Für die nächsten sieben Tage ist keine Einheit eingetragen.']
-        : [
-            for (final w in next)
-              '${w.day.day}.${w.day.month}. · ${w.goal} · ${(w.durationSeconds / 60).round()} min',
-          ];
-  }
+  List<String> _outlook() => [
+    for (final d in s.plan.days(id).skip(1).take(7))
+      '${weekdayOf(d.day).substring(0, 2)} ${d.day.day}.${d.day.month}. · ${d.title} · ${planSummary(d)}',
+  ];
 
   Future<void> sendWatch(Map<String, Object> payload) async {
     try {
@@ -460,15 +704,77 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       }
     }
     final sessions = SessionRepository(s.db);
+    void status() => visit(
+      DataStatusScreen(
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onConnect: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+      ),
+    );
     final page = switch (section) {
-      0 => SkiDashboard(
+      0 => OverviewPage(
+        key: ValueKey('home-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        today: today,
+        onWorkout: () => setState(() => section = 5),
+        onPlan: () => setState(() => section = 1),
+        onDiary: () => setState(() => section = 6),
+        onAnalysis: () => setState(() => section = 3),
+        onGoals: goals,
+        onStatus: status,
+        onDiagnostics: diagnostics,
+        onGarmin: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+        onLoad: () => visit(
+          LoadAnalysisScreen(
+            store: s,
+            athlete: id,
+            name: a.name,
+            day: day,
+            today: today,
+          ),
+        ),
+        onRecovery: () => visit(
+          RecoveryAnalysisScreen(
+            store: s,
+            athlete: id,
+            name: a.name,
+            day: day,
+            onConnect: () => visit(
+              GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+              refresh: true,
+            ),
+          ),
+        ),
+      ),
+      6 => DiaryPage(
+        key: ValueKey('diary-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onList: () => setState(() => section = 4),
+        onChanged: changed,
+        onOpenSession: openSession,
+      ),
+      3 => SkiDashboard(
         key: ValueKey('$id-$revision-${day.key}'),
         store: s,
         athlete: id,
         name: a.name,
         day: day,
         today: today,
-        onWorkout: () => setState(() => section = 4),
+        onWorkout: () => setState(() => section = 5),
         onPlan: () => setState(() => section = 1),
         onGoals: goals,
         onSchedule: (date) => visit(
@@ -476,20 +782,22 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           refresh: true,
         ),
         onChanged: changed,
+        onState: () => setState(() => section = 2),
+        onAnalysis: () => setState(() => section = 4),
+        onDiagnostics: diagnostics,
       ),
-      4 => TodayScreen(
+      5 => TodayScreen(
         key: ValueKey('$id-$revision'),
         initialState: today.state,
         initialNeeds: today.needs,
         recommendationHeader: (vm) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            WorkoutHeader(
-              workout: vm,
-              planNote: today.dayNote,
-              label: 'Coach fragen',
-              onPressed: () => chat(a),
-            ),
+            WorkoutHeader(workout: vm, planNote: today.dayNote),
+            if (s.plan.days(id).first.targets case final t?) ...[
+              const SizedBox(height: 12),
+              TrainingTargetsView(targets: t),
+            ],
             const SizedBox(height: 12),
             GarminTrainingStatus(
               archive: GarminArchive(s, id),
@@ -518,43 +826,75 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         onInputsChanged: changed,
         showAppBar: false,
         showAthleteSwitcher: false,
-        onOpenGiulia: () => chat(a),
         onOpenDevelopment: () => setState(() => section = 2),
         onNavigateToSection: (_) => setState(() => section = 2),
       ),
-      1 => PlanScreen(
-        key: ValueKey('$id-$revision'),
-        viewModel: PlanViewModel.build(
-          today: day,
-          primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
-          weekWorkouts: s.plans
-              .planOf(id, from: day.weekStart, to: day.weekStart.addDays(6))
-              .workouts,
-          availability: s.goals.availabilityOf(id),
-          observed: trainingSessions(
-            s.storage.loadNormalizedSessions(
-              id,
-              fromUtcUs: DateTime(
-                day.weekStart.year,
-                day.weekStart.month,
-                day.weekStart.day,
-              ).microsecondsSinceEpoch,
-              toUtcUs: DateTime.now().microsecondsSinceEpoch,
-              limit: null,
+      1 => CoachPlanView(
+        key: ValueKey('plan-$id-$revision-${day.key}'),
+        store: s,
+        athlete: id,
+        name: a.name,
+        day: day,
+        onSchedule: (date) => visit(
+          Schedule(store: s, athlete: a, initialDay: date),
+          refresh: true,
+        ),
+        onCalendar: () => visit(MonthPlan(store: s, athlete: a), refresh: true),
+        onWeekDetail: () => visit(
+          Scaffold(
+            appBar: AppBar(title: const Text('Wochenauswertung')),
+            body: PlanScreen(
+              key: ValueKey('$id-$revision'),
+              viewModel: PlanViewModel.build(
+                today: day,
+                primaryGoal: TrainingGoal.primary(s.goals.goalsOf(id), day),
+                weekWorkouts: s.plans
+                    .planOf(
+                      id,
+                      from: day.weekStart,
+                      to: day.weekStart.addDays(6),
+                    )
+                    .workouts,
+                availability: s.goals.availabilityOf(id),
+                observed: trainingSessions(
+                  s.storage.loadNormalizedSessions(
+                    id,
+                    fromUtcUs: DateTime(
+                      day.weekStart.year,
+                      day.weekStart.month,
+                      day.weekStart.day,
+                    ).microsecondsSinceEpoch,
+                    toUtcUs: DateTime.now().microsecondsSinceEpoch,
+                    limit: null,
+                  ),
+                ),
+                needs: today.needs,
+                state: today.state,
+                todayDecision: today.decision,
+                coachPlan: {
+                  for (final d in s.plan.days(id))
+                    d.day: (
+                      title: d.title,
+                      minutes: d.minutes,
+                      modality: d.modality ?? d.kind.label,
+                      intensity: d.intensity,
+                      rest: d.isRest,
+                      note: d.isUnplanned
+                          ? d.reason
+                          : '${d.phase ?? ''} · Coach-Plan (Version ${d.revision})',
+                    ),
+                },
+              ),
+              onEditGoal: goals,
+              showAppBar: false,
             ),
           ),
-          needs: today.needs,
-          state: today.state,
-          todayDecision: today.decision,
         ),
-        onEditGoal: goals,
-        showAppBar: false,
       ),
       2 => AthleteStateViewScreen(
         key: ValueKey(id),
         athleteState: today.state,
         athleteName: a.name,
-        onAskGiulia: () => chat(a),
         onEditProfile: edit,
       ),
       _ => UnifiedAnalysisScreen(
@@ -564,194 +904,224 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         storage: s.storage,
         sessions: sessions,
         reports: SessionReportReader(sessions),
+        onOpenSession: openSession,
       ),
     };
     final wide = MediaQuery.sizeOf(context).width >= 850;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.landscape_outlined, color: Color(0xff196752)),
-            SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'XC Ski Coach',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.7,
-                ),
-              ),
-            ),
-          ],
+    final tools = <Widget>[
+      if (section == 1)
+        IconButton(
+          tooltip: 'Monatskalender',
+          onPressed: () =>
+              visit(MonthPlan(store: s, athlete: a), refresh: true),
+          icon: const Icon(Icons.calendar_month),
         ),
-        actions: [
-          if (section == 1)
-            IconButton(
-              tooltip: 'Monatskalender',
-              onPressed: () =>
-                  visit(MonthPlan(store: s, athlete: a), refresh: true),
-              icon: const Icon(Icons.calendar_month),
-            ),
-          IconButton(
-            tooltip: 'Garmin Connect',
-            onPressed: () => visit(
-              GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+      IconButton(
+        tooltip: 'Garmin Connect',
+        onPressed: () => visit(
+          GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
+          refresh: true,
+        ),
+        icon: const Icon(Icons.watch_outlined),
+      ),
+    ];
+    final profileMenu = DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        key: const ValueKey('athlete-selector'),
+        value: id,
+        items: [
+          for (final p in profiles)
+            DropdownMenuItem(value: p.id, child: Text(p.name.split(' ').first)),
+        ],
+        onChanged: (v) {
+          if (v != null) selectProfile(v);
+        },
+      ),
+    );
+    final moreMenu = PopupMenuButton<String>(
+      tooltip: 'Profil und Daten',
+      onSelected: (v) {
+        switch (v) {
+          case 'model':
+            visit(
+              CoachModelScreen(
+                store: s,
+                athlete: id,
+                name: a.name,
+                onAthleteCreated: selectProfile,
+              ),
               refresh: true,
-            ),
-            icon: const Icon(Icons.watch_outlined),
-          ),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              key: const ValueKey('athlete-selector'),
-              value: id,
-              items: [
-                for (final p in profiles)
-                  DropdownMenuItem(
-                    value: p.id,
-                    child: Text(p.name.split(' ').first),
-                  ),
-              ],
-              onChanged: (v) {
-                if (v != null) selectProfile(v);
-              },
-            ),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Profil und Daten',
-            onSelected: (v) {
-              switch (v) {
-                case 'goals':
-                  goals();
-                case 'rules':
-                  visit(
-                    PersonalRulesScreen(
-                      athleteId: id,
-                      athleteName: a.name,
-                      repository: s.rules,
-                      goalRepository: s.goals,
-                      organizationId: organization,
-                    ),
-                    refresh: true,
-                  );
-                case 'profile':
-                  edit();
-                case 'chat':
-                  chat(a);
-                case 'sources':
-                  visit(Connections(store: s, athlete: a), refresh: true);
-                case 'watch':
-                case 'unwatch':
-                  s.platform.setAppState(
-                    key: 'xc.watch.v2.profile',
-                    value: v == 'watch' ? id : '',
-                    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
-                  );
-                  setState(() => watchKey = null);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        v == 'watch'
-                            ? 'Tagesplan von ${a.name} zur Übertragung vorgemerkt.'
-                            : 'Freigabe beendet. Die Uhr wird beim nächsten Kontakt aktualisiert.',
-                      ),
-                    ),
-                  );
-                case 'tests':
-                  diagnostics();
-                case 'schedule':
-                  visit(Schedule(store: s, athlete: a), refresh: true);
-                case 'academy':
-                  visit(
-                    Scaffold(
-                      appBar: AppBar(
-                        title: const Text('Trainingswissen'),
-                        actions: [
-                          TextButton.icon(
-                            onPressed: () => visit(const EvidenceScreen()),
-                            icon: const Icon(Icons.search),
-                            label: const Text('Quellen suchen'),
-                          ),
-                        ],
-                      ),
-                      body: const AcademyHomeScreen(),
-                    ),
-                  );
-                case 'cycle':
-                  visit(
-                    FemaleAthleteScreen(
-                      athleteId: id,
-                      femaleRepository: s.state.femaleRepository,
-                      femaleContext: s.state.buildFemaleAthleteContext(
-                        athleteId: id,
-                      ),
-                      onChanged: changed,
-                    ),
-                    refresh: true,
-                  );
-              }
-            },
-            itemBuilder: (_) => [
-              if (Platform.isIOS)
-                PopupMenuItem(
-                  value: "watch",
-                  child: Text(
-                    "Tagesplan von ${a.name.split(' ').first} auf die Uhr",
-                  ),
-                ),
-              if (Platform.isIOS &&
-                  s.platform.appState('xc.watch.v2.profile') == id)
-                const PopupMenuItem(
-                  value: 'unwatch',
-                  child: Text('Watch-Freigabe beenden'),
-                ),
-              PopupMenuItem(
-                value: 'sources',
-                child: Text('Datenquellen & Import'),
+            );
+          case 'goals':
+            goals();
+          case 'rules':
+            visit(
+              PersonalRulesScreen(
+                athleteId: id,
+                athleteName: a.name,
+                repository: s.rules,
               ),
-              PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
-              PopupMenuItem(
-                value: 'rules',
-                child: Text('Ruhetage & Trainingsregeln'),
+              refresh: true,
+            );
+          case 'profile':
+            edit();
+          case 'sources':
+            visit(Connections(store: s, athlete: a), refresh: true);
+          case 'watch':
+          case 'unwatch':
+            s.platform.setAppState(
+              key: 'xc.watch.v2.profile',
+              value: v == 'watch' ? id : '',
+              nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+            );
+            setState(() => watchKey = null);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  v == 'watch'
+                      ? 'Tagesplan von ${a.name} zur Übertragung vorgemerkt.'
+                      : 'Freigabe beendet. Die Uhr wird beim nächsten Kontakt aktualisiert.',
+                ),
               ),
-              PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
-              PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
-              PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
-              PopupMenuItem(value: 'chat', child: Text('Coach fragen')),
-              PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
-              PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
-            ],
+            );
+          case 'tests':
+            diagnostics();
+          case 'schedule':
+            visit(Schedule(store: s, athlete: a), refresh: true);
+          case 'academy':
+            visit(
+              Scaffold(
+                appBar: AppBar(
+                  title: const Text('Trainingswissen'),
+                  actions: [
+                    TextButton.icon(
+                      onPressed: () => visit(const EvidenceScreen()),
+                      icon: const Icon(Icons.search),
+                      label: const Text('Quellen suchen'),
+                    ),
+                  ],
+                ),
+                body: const AcademyHomeScreen(),
+              ),
+            );
+          case 'theme':
+            themeMode.value = themeMode.value == ThemeMode.dark
+                ? ThemeMode.light
+                : ThemeMode.dark;
+            s.platform.setAppState(
+              key: 'xc.ui.theme',
+              value: themeMode.value.name,
+              nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+            );
+          case 'cycle':
+            visit(
+              FemaleAthleteScreen(
+                athleteId: id,
+                femaleRepository: s.state.femaleRepository,
+                femaleContext: s.state.buildFemaleAthleteContext(athleteId: id),
+                onChanged: changed,
+              ),
+              refresh: true,
+            );
+        }
+      },
+      itemBuilder: (_) => [
+        if (Platform.isIOS)
+          PopupMenuItem(
+            value: "watch",
+            child: Text("Tagesplan von ${a.name.split(' ').first} auf die Uhr"),
           ),
-        ],
-      ),
-      body: Row(
-        children: [
-          if (wide)
-            NavigationRail(
-              extended: MediaQuery.sizeOf(context).width >= 1180,
-              labelType: MediaQuery.sizeOf(context).width >= 1180
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: section,
-              onDestinationSelected: (i) => setState(() => section = i),
-              destinations: [
-                for (final x in areas)
-                  NavigationRailDestination(
-                    icon: Icon(x.$2),
-                    label: Text(x.$1),
+        if (Platform.isIOS && s.platform.appState('xc.watch.v2.profile') == id)
+          const PopupMenuItem(
+            value: 'unwatch',
+            child: Text('Watch-Freigabe beenden'),
+          ),
+        PopupMenuItem(value: 'sources', child: Text('Datenquellen & Import')),
+        PopupMenuItem(
+          value: 'model',
+          child: Text('Coach-Modell & Einrichtung'),
+        ),
+        PopupMenuItem(value: 'goals', child: Text('Wettkampfziele')),
+        PopupMenuItem(value: 'rules', child: Text('Trainingsregeln & Umfang')),
+        PopupMenuItem(value: 'schedule', child: Text('Einheit planen')),
+        PopupMenuItem(value: 'tests', child: Text('Leistungsdiagnostik')),
+        PopupMenuItem(value: 'academy', child: Text('Trainingswissen')),
+        PopupMenuItem(value: 'profile', child: Text('Profil bearbeiten')),
+        PopupMenuItem(
+          value: 'theme',
+          child: Text(
+            themeMode.value == ThemeMode.dark
+                ? 'Helle Darstellung'
+                : 'Dunkle Darstellung',
+          ),
+        ),
+        if (GarminArchive(s, id).cycleApplies)
+          PopupMenuItem(value: 'cycle', child: Text('Zyklus & Befinden')),
+      ],
+    );
+    final raceGoal = TrainingGoal.primary(
+      s.goals.goalsOf(id).where((g) => g.day != null && !g.day!.isBefore(day)),
+      day,
+    );
+    final raceDay = raceGoal?.day;
+    return Scaffold(
+      appBar: wide
+          ? null
+          : AppBar(
+              title: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.landscape_outlined, color: Color(0xff196752)),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'XC Ski Coach',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.7,
+                      ),
+                    ),
                   ),
-              ],
+                ],
+              ),
+              actions: [...tools, profileMenu, moreMenu],
             ),
-          Expanded(child: page),
-        ],
-      ),
+      body: wide
+          ? Row(
+              children: [
+                XcSidebar(
+                  compact: MediaQuery.sizeOf(context).width < 1100,
+                  items: [for (final x in areas) (x.$1, x.$2)],
+                  selected: _area,
+                  onSelect: (i) => setState(() => section = _sectionOfArea[i]),
+                  profiles: [for (final p in profiles) (p.id, p.name)],
+                  profileId: id,
+                  onProfile: selectProfile,
+                  race: raceGoal == null || raceDay == null
+                      ? null
+                      : (
+                          raceGoal.name,
+                          DateTime(raceDay.year, raceDay.month, raceDay.day)
+                              .difference(
+                                DateTime(day.year, day.month, day.day),
+                              )
+                              .inDays,
+                          '${raceDay.day}.${raceDay.month}.${raceDay.year}',
+                        ),
+                  tools: [...tools, moreMenu],
+                ),
+                Expanded(child: page),
+              ],
+            )
+          : page,
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: section,
-              onDestinationSelected: (i) => setState(() => section = i),
+              selectedIndex: _area,
+              onDestinationSelected: (i) =>
+                  setState(() => section = _sectionOfArea[i]),
               destinations: [
                 for (final x in areas)
                   NavigationDestination(icon: Icon(x.$2), label: x.$1),

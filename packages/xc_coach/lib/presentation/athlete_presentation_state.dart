@@ -134,15 +134,20 @@ class AthletePresentationState {
 
     final String summarySentence;
     if (cov.unknownDays28d > 5 || trimp == null) {
-      summarySentence = 'Trainingshistorie teilweise lückenhaft – GIULIA schützt dich mit konservativen Empfehlungen.';
+      summarySentence =
+          'Trainingshistorie teilweise lückenhaft – GIULIA schützt dich mit konservativen Empfehlungen.';
     } else if (subj.hasIllnessSymptoms || subj.hasPainSymptoms) {
-      summarySentence = 'Körperliche Beschwerden erfordern heute gezielte Schonung und Regeneration.';
+      summarySentence =
+          'Körperliche Beschwerden erfordern heute gezielte Schonung und Regeneration.';
     } else if (trimp.loadBalance < -15.0) {
-      summarySentence = 'Hohe akute Belastung vorhanden – regenerative Reize oder Ruhetage priorisieren.';
+      summarySentence =
+          'Hohe akute Belastung vorhanden – regenerative Reize oder Ruhetage priorisieren.';
     } else if (trimp.loadBalance >= 5.0) {
-      summarySentence = 'Gute Frische und solide Grundfitness für anspruchsvolle Einheiten vorhanden.';
+      summarySentence =
+          'Gute Frische und solide Grundfitness für anspruchsvolle Einheiten vorhanden.';
     } else {
-      summarySentence = 'Ausgewogenes Trainingsverhältnis – Belastung und Regeneration im stabilen Fluss.';
+      summarySentence =
+          'Ausgewogenes Trainingsverhältnis – Belastung und Regeneration im stabilen Fluss.';
     }
 
     final hero = AthleteHeroPresentation(
@@ -153,8 +158,12 @@ class AthletePresentationState {
     );
 
     // 2. Belastung & Erholung (strikte Präsentation bestehender Daten)
-    final acuteStr = trimp != null ? trimp.acuteLoad.toStringAsFixed(1) : CanonicalTerminology.unknownValue;
-    final chronicStr = trimp != null ? trimp.chronicLoad.toStringAsFixed(1) : CanonicalTerminology.unknownValue;
+    final acuteStr = trimp != null
+        ? trimp.acuteLoad.toStringAsFixed(1)
+        : CanonicalTerminology.unknownValue;
+    final chronicStr = trimp != null
+        ? trimp.chronicLoad.toStringAsFixed(1)
+        : CanonicalTerminology.unknownValue;
     final balanceStr = trimp != null
         ? '${trimp.loadBalance >= 0 ? "+" : ""}${trimp.loadBalance.toStringAsFixed(1)}'
         : CanonicalTerminology.unknownValue;
@@ -163,35 +172,50 @@ class AthletePresentationState {
     final String statusDesc;
     if (cov.unknownDays28d > 5 || trimp == null) {
       statusTitle = 'Datenlage unklar';
-      statusDesc = 'Aufgrund fehlender Daten der letzten Tage ist die Belastungseinschätzung eingeschränkt.';
+      statusDesc =
+          'Aufgrund fehlender Daten der letzten Tage ist die Belastungseinschätzung eingeschränkt.';
     } else if (subj.hasIllnessSymptoms || subj.hasPainSymptoms) {
       statusTitle = 'Hohe Belastung / Erholung priorisieren';
-      statusDesc = 'Körperliche Symptome oder Beschwerden erfordern heute gezielte Entlastung.';
+      statusDesc =
+          'Körperliche Symptome oder Beschwerden erfordern heute gezielte Entlastung.';
     } else if (trimp.loadBalance < -20.0) {
       statusTitle = 'Hohe Belastung / Erholung priorisieren';
-      statusDesc = 'Die akute Trainingslast übersteigt das gewohnte Niveau deutlich.';
+      statusDesc =
+          'Die akute Trainingslast übersteigt das gewohnte Niveau deutlich.';
     } else if (trimp.loadBalance < -10.0) {
       statusTitle = 'Erhöhte Belastung';
-      statusDesc = 'Du befindest dich in einem fordernden Belastungsblock. Reize gezielt dosieren.';
+      statusDesc =
+          'Du befindest dich in einem fordernden Belastungsblock. Reize gezielt dosieren.';
     } else if (trimp.loadBalance >= 5.0) {
       statusTitle = 'Gut erholt';
-      statusDesc = 'Ausreichende Anpassungsreserve und gute Frische für fordernde Trainingsreize vorhanden.';
+      statusDesc =
+          'Ausreichende Anpassungsreserve und gute Frische für fordernde Trainingsreize vorhanden.';
     } else {
       statusTitle = 'Normale Trainingsbelastung';
-      statusDesc = 'Ausgewogenes Verhältnis von akuter Beanspruchung und chronischer Belastungsverträglichkeit.';
+      statusDesc =
+          'Ausgewogenes Verhältnis von akuter Beanspruchung und chronischer Belastungsverträglichkeit.';
     }
 
     final String checkInStr;
     if (!subj.hasData) {
-      checkInStr = 'Heute noch kein Check-in erfasst (wird als unvollständig und nicht als erholt gewertet).';
+      checkInStr =
+          'Heute noch kein Check-in erfasst (wird als unvollständig und nicht als erholt gewertet).';
     } else {
       final parts = <String>[];
-      if (subj.perceivedRecovery != null) parts.add('Erholung ${subj.perceivedRecovery!.toStringAsFixed(1)}/10');
-      if (subj.sleepQuality != null) parts.add('Schlaf ${subj.sleepQuality!.toStringAsFixed(1)}/10');
-      if (subj.legSoreness != null) parts.add('Beine ${subj.legSoreness!.toStringAsFixed(1)}/10');
-      if (subj.upperBodySoreness != null) parts.add('Oberkörper ${subj.upperBodySoreness!.toStringAsFixed(1)}/10');
-      if (subj.hasIllnessSymptoms) parts.add('Symptome: ${subj.illnessSymptoms.join(", ")}');
-      if (subj.hasPainSymptoms) parts.add('Schmerzen: ${subj.painSymptoms.join(", ")}');
+      if (subj.perceivedRecovery != null)
+        parts.add('Erholung ${subj.perceivedRecovery!.toStringAsFixed(1)}/10');
+      if (subj.sleepQuality != null)
+        parts.add('Schlaf ${subj.sleepQuality!.toStringAsFixed(1)}/10');
+      if (subj.legSoreness != null)
+        parts.add('Beine ${subj.legSoreness!.toStringAsFixed(1)}/10');
+      if (subj.upperBodySoreness != null)
+        parts.add(
+          'Oberkörper ${subj.upperBodySoreness!.toStringAsFixed(1)}/10',
+        );
+      if (subj.hasIllnessSymptoms)
+        parts.add('Symptome: ${subj.illnessSymptoms.join(", ")}');
+      if (subj.hasPainSymptoms)
+        parts.add('Schmerzen: ${subj.painSymptoms.join(", ")}');
       checkInStr = parts.join(' · ');
     }
 
@@ -200,23 +224,31 @@ class AthletePresentationState {
     void addStimulus(String title, StimulusType type) {
       final entry = stimuli.entries[type];
       if (entry == null || entry.lastObservedAt == null) {
-        recentStimuliItems.add(StimulusPresentationItem(
-          title: title,
-          lastSeenText: 'Bisher kein Reiz dokumentiert',
-          isRecent: false,
-        ));
+        recentStimuliItems.add(
+          StimulusPresentationItem(
+            title: title,
+            lastSeenText: 'Bisher kein Reiz dokumentiert',
+            isRecent: false,
+          ),
+        );
       } else {
         final daysAgo = state.asOf.difference(entry.lastObservedAt!).inDays;
-        recentStimuliItems.add(StimulusPresentationItem(
-          title: title,
-          lastSeenText: daysAgo == 0 ? 'Heute' : 'vor $daysAgo Tagen',
-          isRecent: daysAgo <= 4,
-        ));
+        recentStimuliItems.add(
+          StimulusPresentationItem(
+            title: title,
+            lastSeenText: daysAgo == 0 ? 'Heute' : 'vor $daysAgo Tagen',
+            isRecent: daysAgo <= 4,
+          ),
+        );
       }
     }
+
     addStimulus('Hochintensiver Reiz (VO2max / HIT)', StimulusType.vo2max);
     addStimulus('Schwellenreiz (LTP2 / EB)', StimulusType.threshold);
-    addStimulus('Langer Ausdauerreiz (Grundlage / Umfang)', StimulusType.aerobicBase);
+    addStimulus(
+      'Langer Ausdauerreiz (Grundlage / Umfang)',
+      StimulusType.aerobicBase,
+    );
 
     final covText = cov.unknownDays28d > 0
         ? '${cov.unknownDays28d} Tage ohne Synchronisation in den letzten 28 Tagen.'
@@ -247,8 +279,8 @@ class AthletePresentationState {
     final vo2Desc = vo2.diagnosticVo2maxEvidence != null
         ? 'VO2max: ${vo2.diagnosticVo2maxEvidence!.value.toStringAsFixed(1)} ml/kg/min (Labordiagnostik)'
         : (vo2.accumulatedZ5DurationSeconds28d > 0
-            ? '${(vo2.accumulatedZ5Minutes28d).toStringAsFixed(0)} Min. in Zone 5 (28d)'
-            : 'Keine aktuellen HIT-Messungen');
+              ? '${(vo2.accumulatedZ5Minutes28d).toStringAsFixed(0)} Min. in Zone 5 (28d)'
+              : 'Keine aktuellen HIT-Messungen');
 
     final baseDesc = state.aerobic.lowIntensityDurationSeconds28d > 0
         ? '${state.aerobic.lowIntensityHours28d.toStringAsFixed(1)} Std. Grundlagenausdauer (28d)'
@@ -273,8 +305,10 @@ class AthletePresentationState {
     final classicExp = ski.exposureOf(XcModality.skiClassic);
 
     final xcSpecificity = XcSpecificityPresentation(
-      snowExposure7d: '${((skatingExp.durationHours7d + classicExp.durationHours7d)).toStringAsFixed(1)} Std. Schnee (7d)',
-      snowExposure28d: '${((skatingExp.durationHours28d + classicExp.durationHours28d)).toStringAsFixed(1)} Std. Schnee (28d)',
+      snowExposure7d:
+          '${((skatingExp.durationHours7d + classicExp.durationHours7d)).toStringAsFixed(1)} Std. Schnee (7d)',
+      snowExposure28d:
+          '${((skatingExp.durationHours28d + classicExp.durationHours28d)).toStringAsFixed(1)} Std. Schnee (28d)',
       doublePolingPower: dp.recentSessionAveragePowerWatt != null
           ? '${dp.recentSessionAveragePowerWatt!.toStringAsFixed(0)} W Ø Ercolina Doppelstock'
           : 'Noch kein Ercolina-Profilwert',
@@ -291,13 +325,14 @@ class AthletePresentationState {
     final confLabel = cov.overallCoverageRatio >= 0.8
         ? CanonicalTerminology.confidenceHigh
         : (cov.overallCoverageRatio >= 0.5
-            ? CanonicalTerminology.confidenceModerate
-            : CanonicalTerminology.confidenceLow);
+              ? CanonicalTerminology.confidenceModerate
+              : CanonicalTerminology.confidenceLow);
 
     final diagnosticsAndCoverage = DiagnosticsAndCoveragePresentation(
       diagnosticsStatus: diagStatus,
       confidenceLabel: confLabel,
-      coverageSummary: '${cov.observedTrainingDays28d} Trainingstage · ${cov.confirmedRestDays28d} Ruhetage · ${cov.unknownDays28d} unbekannt',
+      coverageSummary:
+          '${cov.observedTrainingDays28d} Trainingstage · ${cov.confirmedRestDays28d} Ruhetage · ${cov.unknownDays28d} unbekannt',
       traceDetails: {
         'Skating LTP2': state.traceEvidenceFor('skating_threshold'),
         'Doppelstock': state.traceEvidenceFor('double_poling'),

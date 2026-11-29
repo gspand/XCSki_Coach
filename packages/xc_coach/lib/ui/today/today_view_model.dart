@@ -144,8 +144,13 @@ class TodayViewModel {
     // 1. Coach Punchline (ruhige, intelligente Coaching-Aussage)
     final String punchline;
     if (isRest) {
-      if (decision.safetyConstraintsApplied.any((c) => c.severity == SafetyConstraintSeverity.severe || c.severity == SafetyConstraintSeverity.critical)) {
-        punchline = 'Heute steht deine Gesundheit und Regeneration an erster Stelle.';
+      if (decision.safetyConstraintsApplied.any(
+        (c) =>
+            c.severity == SafetyConstraintSeverity.severe ||
+            c.severity == SafetyConstraintSeverity.critical,
+      )) {
+        punchline =
+            'Heute steht deine Gesundheit und Regeneration an erster Stelle.';
       } else {
         punchline = 'Heute darf es ruhig sein. Zeit für vollständige Erholung.';
       }
@@ -197,10 +202,13 @@ class TodayViewModel {
       hasActiveSafety = true;
     }
 
-    if (decision.femaleContext != null && decision.femaleContext!.isTrackingActive) {
+    if (decision.femaleContext != null &&
+        decision.femaleContext!.isTrackingActive) {
       final sym = decision.femaleContext!.todaysSymptoms;
       if (sym != null && sym.hasRelevantSymptoms) {
-        importantNotes.add('Zyklussymptome berücksichtigt: ${sym.describeActiveSymptoms().join(", ")}');
+        importantNotes.add(
+          'Zyklussymptome berücksichtigt: ${sym.describeActiveSymptoms().join(", ")}',
+        );
       }
     }
 
@@ -258,7 +266,9 @@ class TodayViewModel {
 
     final isErcolina = workout?.modality == XcModality.ercolinaDoublePoling;
 
-    final presentation = TodayPresentationModel.fromDecision(decision: decision);
+    final presentation = TodayPresentationModel.fromDecision(
+      decision: decision,
+    );
 
     return TodayViewModel(
       greetingName: 'Guten Morgen, $athleteName',
@@ -274,9 +284,11 @@ class TodayViewModel {
       structureText: decision.displayStructure,
       phases: phases,
       terrainGuidance: workout?.workIntensity.terrainGuidance,
-      talkTestCue: workout?.workIntensity.talkTestBreathingCues ??
+      talkTestCue:
+          workout?.workIntensity.talkTestBreathingCues ??
           'Vollständige körperliche Entspannung.',
-      effortGuidance: workout?.workIntensity.perceivedEffortGuidance ??
+      effortGuidance:
+          workout?.workIntensity.perceivedEffortGuidance ??
           workout?.workIntensity.rpeTarget ??
           'RPE 1 (Ruhe)',
       secondaryIntensityCue: secondaryCue,

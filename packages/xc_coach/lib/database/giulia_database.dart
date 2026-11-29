@@ -11,19 +11,25 @@ import 'schema.dart';
 /// archive is upgraded in place instead of being recreated. Every repository
 /// shares this connection to keep cross-entity writes transactional.
 class GiuliaDatabase {
-  GiuliaDatabase.open(String path) : raw = sqlite3.open(path) {
+  GiuliaDatabase.open(String path)
+    : raw = sqlite3.open(path),
+      isReadOnly = false {
     _prepare();
   }
 
-  GiuliaDatabase.inMemory() : raw = sqlite3.openInMemory() {
+  GiuliaDatabase.inMemory() : raw = sqlite3.openInMemory(), isReadOnly = false {
     _prepare();
   }
 
   /// Read an existing archive without migrations or write-side preparation.
   GiuliaDatabase.readOnly(String path)
-    : raw = sqlite3.open(path, mode: OpenMode.readOnly) {
+    : raw = sqlite3.open(path, mode: OpenMode.readOnly),
+      isReadOnly = true {
     _createEligibleViews();
   }
+
+  /// Opened with [GiuliaDatabase.readOnly]; nothing may be stored.
+  final bool isReadOnly;
 
   /// Bounded pages for exports. The caller supplies a stable ORDER BY and
   /// exports a completed session, so concurrent recording cannot reorder it.
@@ -124,7 +130,9 @@ class GiuliaDatabase {
           EXISTS (SELECT 1 FROM json_each(d.facts_json) fact
             WHERE (json_extract(fact.value, '\$.kind') = 'session' AND
                     (json_extract(fact.value, '\$.id') IN (SELECT session_id FROM xc_restricted_session)
-                     OR json_extract(fact.value, '\$.id') IN (SELECT id FROM main.normalized_session_record WHERE source='strava')))
+                     OR json_extract(fact.value, '\$.id') IN (SELECT id FROM main.normalized_session_record r WHERE source='strava'
+                          AND NOT EXISTS (SELECT 1 FROM main.app_state a
+                            WHERE a.key = 'xc.history.strava.' || r.athlete_id AND a.value = '1'))))
               OR (json_extract(fact.value, '\$.kind') = 'test' AND
                      json_extract(fact.value, '\$.id') IN (SELECT id FROM xc_restricted_test)));
       CREATE TEMP VIEW xc_planned_workout AS
@@ -134,14 +142,39 @@ class GiuliaDatabase {
                        WHERE d.id IN (SELECT id FROM xc_restricted_decision));
       CREATE TEMP VIEW xc_normalized_session AS
         SELECT rowid AS archive_rowid, * FROM main.normalized_session_record n
-        WHERE source IN ('manual', 'garmin', 'ercolina') AND id NOT GLOB 'strava_*' AND
+        WHERE (source = 'strava' AND EXISTS (
+            SELECT 1 FROM main.app_state a
+            WHERE a.key = 'xc.history.strava.' || n.athlete_id AND a.value = '1')
+          AND NOT EXISTS (
+            SELECT 1 FROM main.normalized_session_record o
+            WHERE o.athlete_id = n.athlete_id AND o.source IN ('garmin', 'manual', 'ercolina')
+              AND o.modality = n.modality
+              AND abs(o.started_at_utc_us - n.started_at_utc_us) <= 300000000
+              AND o.duration_seconds > 0 AND n.duration_seconds > 0
+              AND abs(o.duration_seconds - n.duration_seconds) <=
+                  max(90, min(300, round(0.05 * max(o.duration_seconds, n.duration_seconds)))))
+          -- Zeitgleiche Aufzeichnungen sind dieselbe Einheit, auch bei anderer
+          -- oder unbekannter Modalität und bei Aufteilung in Segmente: deckt
+          -- die Summe der Überlappungen mindestens die Hälfte der Strava-Dauer,
+          -- ist die Strava-Zeile eine Dublette.
+          AND (SELECT COALESCE(SUM(max(0,
+                 min(o.started_at_utc_us + o.duration_seconds * 1000000,
+                     n.started_at_utc_us + n.duration_seconds * 1000000) -
+                 max(o.started_at_utc_us, n.started_at_utc_us))), 0)
+               FROM main.normalized_session_record o
+               WHERE o.athlete_id = n.athlete_id
+                 AND o.source IN ('garmin', 'manual', 'ercolina')
+                 AND o.started_at_utc_us < n.started_at_utc_us + n.duration_seconds * 1000000
+                 AND n.started_at_utc_us < o.started_at_utc_us + o.duration_seconds * 1000000)
+              < 0.5 * n.duration_seconds * 1000000)
+        OR (source IN ('manual', 'garmin', 'ercolina') AND id NOT GLOB 'strava_*' AND
           json_extract(COALESCE(analysis_json, data_json), '\$.source') = source AND
           json_extract(COALESCE(analysis_json, data_json), '\$.rawMetadata.originalProvider') IS NOT 'strava' AND
           json_type(COALESCE(analysis_json, data_json), '\$.rawMetadata.sufferScore') IS NULL AND
           (source <> 'ercolina' OR source_id NOT IN (SELECT session_id FROM xc_restricted_session)) AND
           (source_id NOT GLOB 'fit:*' OR EXISTS (
              SELECT 1 FROM main.app_state a WHERE a.key = 'xc.fitOrigin.' || n.athlete_id || '.' || n.source_id
-               AND a.value IN ('recordingDevice','garminConnect')));
+               AND a.value IN ('recordingDevice','garminConnect'))));
     ''');
   }
 

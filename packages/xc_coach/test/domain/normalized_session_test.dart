@@ -12,62 +12,71 @@ void main() {
   group('NormalizedSession & XC Modality Taxonomy (Schritt 1)', () {
     const athleteId = 'athlete_123';
 
-    test('1. Ercolina-Einheit erzeugt ercolinaDoublePoling mit korrekter Provenance', () {
-      const recap = SessionRecap(
-        sessionId: 'ercolina_rec_42',
-        startedAtUtcUs: 1772528400000000,
-        duration: Duration(minutes: 45),
-        averagePowerWatt: 195.5,
-        strokeRatePerMinute: 42.0,
-        symmetryPercent: 98.2,
-      );
+    test(
+      '1. Ercolina-Einheit erzeugt ercolinaDoublePoling mit korrekter Provenance',
+      () {
+        const recap = SessionRecap(
+          sessionId: 'ercolina_rec_42',
+          startedAtUtcUs: 1772528400000000,
+          duration: Duration(minutes: 45),
+          averagePowerWatt: 195.5,
+          strokeRatePerMinute: 42.0,
+          symmetryPercent: 98.2,
+        );
 
-      final session = ErcolinaRecapAdapter.toNormalized(
-        recap,
-        athleteId: athleteId,
-      );
+        final session = ErcolinaRecapAdapter.toNormalized(
+          recap,
+          athleteId: athleteId,
+        );
 
-      expect(session.source, NormalizedSessionSource.ercolina);
-      expect(session.sourceId, 'ercolina_rec_42');
-      expect(session.modality, XcModality.ercolinaDoublePoling);
-      expect(session.technique, XcTechnique.doublePoling);
-      expect(session.classificationProvenance, ClassificationProvenance.explicitSourceMetadata);
-      expect(session.isIndoor, isTrue);
-      expect(session.durationSeconds, 45 * 60);
-      expect(session.externalMetrics.averagePowerWatt, 195.5);
-      expect(session.externalMetrics.workJoule, 195.5 * 45 * 60);
-      expect(session.externalMetrics.strokeOrCadenceRate, 42.0);
-      expect(session.externalMetrics.leftRightSymmetryPercent, 98.2);
-      expect(session.dataQuality.confidence, 1.0);
-      expect(session.dataQuality.hasPower, isTrue);
-      expect(session.dataQuality.hasCadenceOrStroke, isTrue);
-      expect(session.dataQuality.hasHeartRate, isFalse);
-    });
+        expect(session.source, NormalizedSessionSource.ercolina);
+        expect(session.sourceId, 'ercolina_rec_42');
+        expect(session.modality, XcModality.ercolinaDoublePoling);
+        expect(session.technique, XcTechnique.doublePoling);
+        expect(
+          session.classificationProvenance,
+          ClassificationProvenance.explicitSourceMetadata,
+        );
+        expect(session.isIndoor, isTrue);
+        expect(session.durationSeconds, 45 * 60);
+        expect(session.externalMetrics.averagePowerWatt, 195.5);
+        expect(session.externalMetrics.workJoule, 195.5 * 45 * 60);
+        expect(session.externalMetrics.strokeOrCadenceRate, 42.0);
+        expect(session.externalMetrics.leftRightSymmetryPercent, 98.2);
+        expect(session.dataQuality.confidence, 1.0);
+        expect(session.dataQuality.hasPower, isTrue);
+        expect(session.dataQuality.hasCadenceOrStroke, isTrue);
+        expect(session.dataQuality.hasHeartRate, isFalse);
+      },
+    );
 
-    test('2. Strava NordicSki ohne Technikangabe erzeugt skiNordicUnknown + technique = unknown', () {
-      final strava = StravaActivity(
-        id: 'strava_ski_1',
-        name: 'Nachmittagsrunde Loipe',
-        sportType: 'NordicSki',
-        startDateLocal: DateTime.parse('2026-10-04 14:00:00'),
-        movingTimeSeconds: 5400,
-        elapsedTimeSeconds: 5600,
-        distanceMetres: 22000.0,
-        totalElevationGainMetres: 350.0,
-        averageHeartRateBpm: 148.0,
-        maxHeartRateBpm: 168,
-      );
+    test(
+      '2. Strava NordicSki ohne Technikangabe erzeugt skiNordicUnknown + technique = unknown',
+      () {
+        final strava = StravaActivity(
+          id: 'strava_ski_1',
+          name: 'Nachmittagsrunde Loipe',
+          sportType: 'NordicSki',
+          startDateLocal: DateTime.parse('2026-10-04 14:00:00'),
+          movingTimeSeconds: 5400,
+          elapsedTimeSeconds: 5600,
+          distanceMetres: 22000.0,
+          totalElevationGainMetres: 350.0,
+          averageHeartRateBpm: 148.0,
+          maxHeartRateBpm: 168,
+        );
 
-      final session = StravaActivityAdapter.toNormalized(
-        strava,
-        athleteId: athleteId,
-      );
+        final session = StravaActivityAdapter.toNormalized(
+          strava,
+          athleteId: athleteId,
+        );
 
-      expect(session.modality, XcModality.skiNordicUnknown);
-      expect(session.technique, XcTechnique.unknown);
-      expect(session.distanceMetres, 22000.0);
-      expect(session.isIndoor, isFalse);
-    });
+        expect(session.modality, XcModality.skiNordicUnknown);
+        expect(session.technique, XcTechnique.unknown);
+        expect(session.distanceMetres, 22000.0);
+        expect(session.isIndoor, isFalse);
+      },
+    );
 
     test('3. Strava/Garmin mit belegtem Skating erzeugt skiSkating', () {
       final stravaSkating = StravaActivity(
@@ -125,62 +134,77 @@ void main() {
       );
       expect(dpSession.modality, XcModality.doublePoling);
       expect(dpSession.technique, XcTechnique.doublePoling);
-      expect(dpSession.classificationProvenance, ClassificationProvenance.titleInferred);
+      expect(
+        dpSession.classificationProvenance,
+        ClassificationProvenance.titleInferred,
+      );
     });
 
-    test('5. Rollerski ohne Technik erzeugt rollerSkiUnknown, mit Beleg spezifisch', () {
-      final rollerUnknown = StravaActivity(
-        id: 'strava_roller_1',
-        name: 'Skiroller Nachmittag',
-        sportType: 'RollerSki',
-        startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
-        movingTimeSeconds: 3600,
-        elapsedTimeSeconds: 3600,
-        distanceMetres: 15000.0,
-      );
+    test(
+      '5. Rollerski ohne Technik erzeugt rollerSkiUnknown, mit Beleg spezifisch',
+      () {
+        final rollerUnknown = StravaActivity(
+          id: 'strava_roller_1',
+          name: 'Skiroller Nachmittag',
+          sportType: 'RollerSki',
+          startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
+          movingTimeSeconds: 3600,
+          elapsedTimeSeconds: 3600,
+          distanceMetres: 15000.0,
+        );
 
-      final session = StravaActivityAdapter.toNormalized(
-        rollerUnknown,
-        athleteId: athleteId,
-      );
-      expect(session.modality, XcModality.rollerSkiUnknown);
-      expect(session.technique, XcTechnique.unknown);
-      expect(session.classificationProvenance, ClassificationProvenance.explicitSourceMetadata);
+        final session = StravaActivityAdapter.toNormalized(
+          rollerUnknown,
+          athleteId: athleteId,
+        );
+        expect(session.modality, XcModality.rollerSkiUnknown);
+        expect(session.technique, XcTechnique.unknown);
+        expect(
+          session.classificationProvenance,
+          ClassificationProvenance.explicitSourceMetadata,
+        );
 
-      final rollerSkate = StravaActivity(
-        id: 'strava_roller_2',
-        name: 'Skiroller Skating G2 Berggang',
-        sportType: 'RollerSki',
-        startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
-        movingTimeSeconds: 3600,
-        elapsedTimeSeconds: 3600,
-        distanceMetres: 15000.0,
-      );
-      final skateSession = StravaActivityAdapter.toNormalized(
-        rollerSkate,
-        athleteId: athleteId,
-      );
-      expect(skateSession.modality, XcModality.rollerSkiSkating);
-      expect(skateSession.technique, XcTechnique.skatingG2);
-      expect(skateSession.classificationProvenance, ClassificationProvenance.titleInferred);
+        final rollerSkate = StravaActivity(
+          id: 'strava_roller_2',
+          name: 'Skiroller Skating G2 Berggang',
+          sportType: 'RollerSki',
+          startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
+          movingTimeSeconds: 3600,
+          elapsedTimeSeconds: 3600,
+          distanceMetres: 15000.0,
+        );
+        final skateSession = StravaActivityAdapter.toNormalized(
+          rollerSkate,
+          athleteId: athleteId,
+        );
+        expect(skateSession.modality, XcModality.rollerSkiSkating);
+        expect(skateSession.technique, XcTechnique.skatingG2);
+        expect(
+          skateSession.classificationProvenance,
+          ClassificationProvenance.titleInferred,
+        );
 
-      final rollerDp = StravaActivity(
-        id: 'strava_roller_3',
-        name: 'Rollski DP Intervalle',
-        sportType: 'RollerSki',
-        startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
-        movingTimeSeconds: 3600,
-        elapsedTimeSeconds: 3600,
-        distanceMetres: 15000.0,
-      );
-      final dpSession = StravaActivityAdapter.toNormalized(
-        rollerDp,
-        athleteId: athleteId,
-      );
-      expect(dpSession.modality, XcModality.rollerSkiDoublePoling);
-      expect(dpSession.technique, XcTechnique.doublePoling);
-      expect(dpSession.classificationProvenance, ClassificationProvenance.titleInferred);
-    });
+        final rollerDp = StravaActivity(
+          id: 'strava_roller_3',
+          name: 'Rollski DP Intervalle',
+          sportType: 'RollerSki',
+          startDateLocal: DateTime.parse('2026-10-04 16:00:00'),
+          movingTimeSeconds: 3600,
+          elapsedTimeSeconds: 3600,
+          distanceMetres: 15000.0,
+        );
+        final dpSession = StravaActivityAdapter.toNormalized(
+          rollerDp,
+          athleteId: athleteId,
+        );
+        expect(dpSession.modality, XcModality.rollerSkiDoublePoling);
+        expect(dpSession.technique, XcTechnique.doublePoling);
+        expect(
+          dpSession.classificationProvenance,
+          ClassificationProvenance.titleInferred,
+        );
+      },
+    );
 
     test('6. Rad/Lauf wird korrekt zu cycling/running', () {
       final bike = StravaActivity(
@@ -324,97 +348,116 @@ void main() {
 
       expect(session.source, NormalizedSessionSource.garmin);
       expect(session.sourceId, 'garmin_fit_9988');
-      expect(session.classificationProvenance, ClassificationProvenance.titleInferred);
+      expect(
+        session.classificationProvenance,
+        ClassificationProvenance.titleInferred,
+      );
       expect(session.dataQuality.confidence, 0.90);
       expect(session.modality, XcModality.skiSkating);
       expect(session.externalMetrics.averagePowerWatt, 175.0);
       expect(session.internalMetrics.averageHeartRateBpm, 152.0);
     });
 
-    test('11. Deduplizierung funktioniert weiterhin korrekt mit CanonicalActivitySignature', () {
-      const deduplicator = ActivityDeduplicator();
-      const startTime = 1772532000000000;
+    test(
+      '11. Deduplizierung funktioniert weiterhin korrekt mit CanonicalActivitySignature',
+      () {
+        const deduplicator = ActivityDeduplicator();
+        const startTime = 1772532000000000;
 
-      // Garmin und Strava Aktivitäten desselben Laufs
-      const garminSignature = CanonicalActivitySignature(
-        sport: 'skiing',
-        startedAtUtcUs: startTime,
-        elapsedSeconds: 3600,
-        distanceMetres: 15000.0,
-      );
+        // Garmin und Strava Aktivitäten desselben Laufs
+        const garminSignature = CanonicalActivitySignature(
+          sport: 'skiing',
+          startedAtUtcUs: startTime,
+          elapsedSeconds: 3600,
+          distanceMetres: 15000.0,
+        );
 
-      final stravaSignature = CanonicalActivitySignature(
-        sport: 'skiing',
-        startedAtUtcUs: startTime + const Duration(seconds: 45).inMicroseconds,
-        elapsedSeconds: 3620,
-        distanceMetres: 15050.0,
-      );
+        final stravaSignature = CanonicalActivitySignature(
+          sport: 'skiing',
+          startedAtUtcUs:
+              startTime + const Duration(seconds: 45).inMicroseconds,
+          elapsedSeconds: 3620,
+          distanceMetres: 15050.0,
+        );
 
-      expect(
-        deduplicator.isSameActivity(garminSignature, stravaSignature),
-        isTrue,
-      );
+        expect(
+          deduplicator.isSameActivity(garminSignature, stravaSignature),
+          isTrue,
+        );
 
-      // Verschiedene Sportarten oder unterschiedliche Zeiten werden nicht dedupliziert
-      const bikeSignature = CanonicalActivitySignature(
-        sport: 'cycling',
-        startedAtUtcUs: startTime,
-        elapsedSeconds: 3600,
-        distanceMetres: 15000.0,
-      );
-      expect(
-        deduplicator.isSameActivity(garminSignature, bikeSignature),
-        isFalse,
-      );
-    });
+        // Verschiedene Sportarten oder unterschiedliche Zeiten werden nicht dedupliziert
+        const bikeSignature = CanonicalActivitySignature(
+          sport: 'cycling',
+          startedAtUtcUs: startTime,
+          elapsedSeconds: 3600,
+          distanceMetres: 15000.0,
+        );
+        expect(
+          deduplicator.isSameActivity(garminSignature, bikeSignature),
+          isFalse,
+        );
+      },
+    );
 
-    test('12. Bestehende historische Daten bleiben lesbar (Serialization Roundtrip)', () {
-      final original = NormalizedSession(
-        id: 'norm_sess_test_1',
-        athleteId: athleteId,
-        source: NormalizedSessionSource.strava,
-        sourceId: 'strava_777',
-        startedAtUtcUs: 1772532000000000,
-        durationSeconds: 5400,
-        movingTimeSeconds: 5200,
-        modality: XcModality.skiSkating,
-        technique: XcTechnique.skatingG4,
-        isIndoor: false,
-        title: '50 km Skating Testlauf',
-        distanceMetres: 25000.0,
-        elevationGainMetres: 420.0,
-        externalMetrics: const SessionExternalMetrics(
-          averagePowerWatt: 185.0,
-          workJoule: 962000.0,
-        ),
-        internalMetrics: const SessionInternalMetrics(
-          averageHeartRateBpm: 155.0,
-          peakHeartRateBpm: 178,
-          rpe: 7.5,
-        ),
-        dataQuality: const SessionDataQuality(
-          confidence: 0.85,
-          hasHeartRate: true,
-          hasPower: true,
-          hasGps: true,
-        ),
-        rawMetadata: {'testKey': 'testVal'},
-      );
+    test(
+      '12. Bestehende historische Daten bleiben lesbar (Serialization Roundtrip)',
+      () {
+        final original = NormalizedSession(
+          id: 'norm_sess_test_1',
+          athleteId: athleteId,
+          source: NormalizedSessionSource.strava,
+          sourceId: 'strava_777',
+          startedAtUtcUs: 1772532000000000,
+          durationSeconds: 5400,
+          movingTimeSeconds: 5200,
+          modality: XcModality.skiSkating,
+          technique: XcTechnique.skatingG4,
+          isIndoor: false,
+          title: '50 km Skating Testlauf',
+          distanceMetres: 25000.0,
+          elevationGainMetres: 420.0,
+          externalMetrics: const SessionExternalMetrics(
+            averagePowerWatt: 185.0,
+            workJoule: 962000.0,
+          ),
+          internalMetrics: const SessionInternalMetrics(
+            averageHeartRateBpm: 155.0,
+            peakHeartRateBpm: 178,
+            rpe: 7.5,
+          ),
+          dataQuality: const SessionDataQuality(
+            confidence: 0.85,
+            hasHeartRate: true,
+            hasPower: true,
+            hasGps: true,
+          ),
+          rawMetadata: {'testKey': 'testVal'},
+        );
 
-      final json = original.toJson();
-      final restored = NormalizedSession.fromJson(json);
+        final json = original.toJson();
+        final restored = NormalizedSession.fromJson(json);
 
-      expect(restored.id, original.id);
-      expect(restored.athleteId, original.athleteId);
-      expect(restored.source, original.source);
-      expect(restored.sourceId, original.sourceId);
-      expect(restored.modality, original.modality);
-      expect(restored.technique, original.technique);
-      expect(restored.distanceMetres, original.distanceMetres);
-      expect(restored.externalMetrics.averagePowerWatt, original.externalMetrics.averagePowerWatt);
-      expect(restored.internalMetrics.averageHeartRateBpm, original.internalMetrics.averageHeartRateBpm);
-      expect(restored.dataQuality.confidence, original.dataQuality.confidence);
-      expect(restored.rawMetadata['testKey'], 'testVal');
-    });
+        expect(restored.id, original.id);
+        expect(restored.athleteId, original.athleteId);
+        expect(restored.source, original.source);
+        expect(restored.sourceId, original.sourceId);
+        expect(restored.modality, original.modality);
+        expect(restored.technique, original.technique);
+        expect(restored.distanceMetres, original.distanceMetres);
+        expect(
+          restored.externalMetrics.averagePowerWatt,
+          original.externalMetrics.averagePowerWatt,
+        );
+        expect(
+          restored.internalMetrics.averageHeartRateBpm,
+          original.internalMetrics.averageHeartRateBpm,
+        );
+        expect(
+          restored.dataQuality.confidence,
+          original.dataQuality.confidence,
+        );
+        expect(restored.rawMetadata['testKey'], 'testVal');
+      },
+    );
   });
 }

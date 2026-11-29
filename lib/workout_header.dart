@@ -6,14 +6,14 @@ class WorkoutHeader extends StatelessWidget {
   const WorkoutHeader({
     super.key,
     required this.workout,
-    required this.label,
-    required this.onPressed,
+    this.label,
+    this.onPressed,
     this.planNote,
   });
   final TodayViewModel workout;
-  final String label;
+  final String? label;
   final String? planNote;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   @override
   Widget build(BuildContext context) {
     final vm = workout;
@@ -90,13 +90,19 @@ class WorkoutHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 500),
+              // FractionallySizedBox passes the reduced width to intrinsic
+              // height measurement as well; a ConstrainedBox would let the
+              // dashboard row measure one line and then lay out two.
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: compact ? 1 : .72,
                 child: Text(
                   title,
                   key: const ValueKey('daily-workout-title'),
                   style: TextStyle(
-                    fontSize: MediaQuery.sizeOf(context).width < 380 ? 24 : (compact ? 29 : 37),
+                    fontSize: MediaQuery.sizeOf(context).width < 380
+                        ? 24
+                        : (compact ? 29 : 37),
                     height: 1.03,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -1.3,
@@ -123,19 +129,21 @@ class WorkoutHeader extends StatelessWidget {
                   style: const TextStyle(color: Colors.white, fontSize: 13),
                 ),
               ],
-              const SizedBox(height: 17),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xffd9ef86),
-                  foregroundColor: const Color(0xff122829),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
+              if (label != null && onPressed != null) ...[
+                const SizedBox(height: 17),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xffd9ef86),
+                    foregroundColor: const Color(0xff122829),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
+                  onPressed: onPressed,
+                  icon: const Icon(Icons.arrow_forward, size: 16),
+                  label: Text(label!),
                 ),
-                onPressed: onPressed,
-                icon: const Icon(Icons.arrow_forward, size: 16),
-                label: Text(label),
-              ),
+              ],
             ],
           ),
         ],

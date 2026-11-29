@@ -10,7 +10,6 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
-import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/training_need/need_types.dart';
 import 'package:xc_coach/intelligence/training_need/safety_constraint.dart';
 import 'package:xc_coach/intelligence/training_need/training_need_engine.dart';
@@ -36,11 +35,13 @@ WorkoutPrescription prescription(String familyId, int available) =>
 
 const monday = CalendarDay(2026, 11, 30);
 
-const skiOutdoorMin90 = PersonalTrainingRule(
+/// Auf Schnee sind 90 min Produktstandard (XC-SKI-90); die persönliche
+/// Regel geht darüber hinaus.
+const skiOutdoorMin120 = PersonalTrainingRule(
   id: 'ski-min',
   kind: PersonalRuleKind.minDuration,
   sport: RuleSportScope.snowSkiing,
-  minutes: 90,
+  minutes: 120,
 );
 
 const rampTwoWeeks = PersonalTrainingRule(
@@ -53,27 +54,27 @@ const rampTwoWeeks = PersonalTrainingRule(
 
 void main() {
   group('Regelauswertung', () {
-    final skate60 = prescription('fam_skate_base', 60);
+    final skate90 = prescription('fam_skate_base', 90);
 
     test('ohne Regeln bleibt die Vorgabe', () {
-      final result = PersonalRuleSet.empty.evaluate(skate60, monday);
-      expect(result.targetMinutes, skate60.totalDurationMinutes);
+      final result = PersonalRuleSet.empty.evaluate(skate90, monday);
+      expect(result.targetMinutes, skate90.totalDurationMinutes);
       expect(result.applied, isEmpty);
     });
 
-    test('Skilanglauf draußen: mindestens 1,5 h', () {
+    test('Skilanglauf draußen: mindestens 2 h', () {
       final result = const PersonalRuleSet([
-        skiOutdoorMin90,
-      ]).evaluate(skate60, monday);
-      expect(skate60.totalDurationMinutes, 60);
-      expect(result.targetMinutes, 90);
-      expect(result.applied.single.summary, contains('mindestens 1,5 h'));
+        skiOutdoorMin120,
+      ]).evaluate(skate90, monday);
+      expect(skate90.totalDurationMinutes, 90);
+      expect(result.targetMinutes, 120);
+      expect(result.applied.single.summary, contains('mindestens 2 h'));
     });
 
     test('Regel für eine andere Sportart greift nicht', () {
       final ercolina = prescription('fam_ercolina_dp_endurance', 60);
       final result = const PersonalRuleSet([
-        skiOutdoorMin90,
+        skiOutdoorMin120,
       ]).evaluate(ercolina, monday);
       expect(result.applied, isEmpty);
       expect(result.targetMinutes, ercolina.totalDurationMinutes);
@@ -82,7 +83,7 @@ void main() {
     test('längere Vorgabe bleibt bei einer Mindestregel unverändert', () {
       final long = prescription('fam_skate_long', 150);
       final result = const PersonalRuleSet([
-        skiOutdoorMin90,
+        skiOutdoorMin120,
       ]).evaluate(long, monday);
       expect(result.targetMinutes, long.totalDurationMinutes);
       expect(result.changesDuration, isFalse);
@@ -90,29 +91,29 @@ void main() {
 
     test('pausierte Regel gilt nicht', () {
       final result = PersonalRuleSet([
-        skiOutdoorMin90.copyWith(enabled: false),
-      ]).evaluate(skate60, monday);
-      expect(result.targetMinutes, 60);
+        skiOutdoorMin120.copyWith(enabled: false),
+      ]).evaluate(skate90, monday);
+      expect(result.targetMinutes, 90);
       expect(const PersonalRuleSet().isEmpty, isTrue);
     });
 
     test('Wochentage und Intensität schränken die Regel ein', () {
-      final saturdayOnly = skiOutdoorMin90.copyWith(weekdays: {6});
+      final saturdayOnly = skiOutdoorMin120.copyWith(weekdays: {6});
       expect(
-        PersonalRuleSet([saturdayOnly]).evaluate(skate60, monday).targetMinutes,
-        60,
+        PersonalRuleSet([saturdayOnly]).evaluate(skate90, monday).targetMinutes,
+        90,
       );
       expect(
         PersonalRuleSet([
           saturdayOnly,
-        ]).evaluate(skate60, monday.addDays(5)).targetMinutes,
-        90,
+        ]).evaluate(skate90, monday.addDays(5)).targetMinutes,
+        120,
       );
-      final intenseOnly = skiOutdoorMin90.copyWith(
+      final intenseOnly = skiOutdoorMin120.copyWith(
         intensity: RuleIntensityScope.intense,
       );
       expect(
-        PersonalRuleSet([intenseOnly]).evaluate(skate60, monday).applied,
+        PersonalRuleSet([intenseOnly]).evaluate(skate90, monday).applied,
         isEmpty,
       );
     });
@@ -121,18 +122,18 @@ void main() {
       'mehrere Grenzen: größtes Minimum, kleinstes Maximum, Max gewinnt',
       () {
         final rules = PersonalRuleSet([
-          skiOutdoorMin90,
-          skiOutdoorMin90.copyWith().copyWith(minutes: 75),
+          skiOutdoorMin120,
+          skiOutdoorMin120.copyWith().copyWith(minutes: 100),
           const PersonalTrainingRule(
             id: 'max',
             kind: PersonalRuleKind.maxDuration,
-            minutes: 80,
+            minutes: 110,
           ),
         ]);
-        final result = rules.evaluate(skate60, monday);
-        expect(result.minMinutes, 90);
-        expect(result.maxMinutes, 80);
-        expect(result.targetMinutes, 80);
+        final result = rules.evaluate(skate90, monday);
+        expect(result.minMinutes, 120);
+        expect(result.maxMinutes, 110);
+        expect(result.targetMinutes, 110);
         expect(result.conflict, isNotNull);
       },
     );
@@ -146,10 +147,10 @@ void main() {
     });
 
     test('Einstiegsphase kürzt auch die Mindestdauer', () {
-      const rules = PersonalRuleSet([skiOutdoorMin90, rampTwoWeeks]);
-      expect(rules.evaluate(skate60, monday).targetMinutes, 65); // 63 → 65
-      expect(rules.evaluate(skate60, monday.addDays(7)).targetMinutes, 75);
-      expect(rules.evaluate(skate60, monday.addDays(14)).targetMinutes, 90);
+      const rules = PersonalRuleSet([skiOutdoorMin120, rampTwoWeeks]);
+      expect(rules.evaluate(skate90, monday).targetMinutes, 85); // 84 → 85
+      expect(rules.evaluate(skate90, monday.addDays(7)).targetMinutes, 100);
+      expect(rules.evaluate(skate90, monday.addDays(14)).targetMinutes, 120);
     });
   });
 
@@ -189,15 +190,15 @@ void main() {
       addTearDown(db.dispose);
       final repo = PersonalTrainingRuleRepository(db);
       expect(repo.rulesOf('jan').rules, isEmpty);
-      repo.save('jan', const PersonalRuleSet([skiOutdoorMin90]), nowUtcUs: 1);
+      repo.save('jan', const PersonalRuleSet([skiOutdoorMin120]), nowUtcUs: 1);
       expect(repo.rulesOf('jan').rules.single.id, 'ski-min');
       expect(repo.rulesOf('karina').rules, isEmpty);
       repo.save(
         'jan',
-        repo.rulesOf('jan').upsert(skiOutdoorMin90.copyWith(minutes: 120)),
+        repo.rulesOf('jan').upsert(skiOutdoorMin120.copyWith(minutes: 150)),
         nowUtcUs: 2,
       );
-      expect(repo.rulesOf('jan').rules.single.minutes, 120);
+      expect(repo.rulesOf('jan').rules.single.minutes, 150);
       repo.save('jan', repo.rulesOf('jan').remove('ski-min'), nowUtcUs: 3);
       expect(repo.rulesOf('jan').rules, isEmpty);
     });
@@ -207,61 +208,61 @@ void main() {
     const adjuster = PersonalRuleAdjuster();
     const diagnostics = DiagnosticsState();
 
-    test('Grundlage 60 → 90 min im Hauptteil, Ein- und Auslaufen bleiben', () {
-      final base = prescription('fam_skate_base', 60);
+    test('Grundlage 90 → 120 min im Hauptteil, Ein- und Auslaufen bleiben', () {
+      final base = prescription('fam_skate_base', 90);
       final out = adjuster.apply(
-        rules: const PersonalRuleSet([skiOutdoorMin90]),
+        rules: const PersonalRuleSet([skiOutdoorMin120]),
         prescription: base,
         day: monday,
-        availableMinutes: 120,
+        availableMinutes: 150,
+        diagnostics: diagnostics,
+        family: family('fam_skate_base'),
+      );
+      expect(out.prescription.totalDurationMinutes, 120);
+      expect(out.prescription.warmupMinutes, base.warmupMinutes);
+      expect(out.prescription.cooldownMinutes, base.cooldownMinutes);
+      expect(out.prescription.workMinutes, base.workMinutes + 30);
+      expect(out.prescription.title, isNot(contains('90 min')));
+      expect(out.reason, contains('120 statt 90 min'));
+    });
+
+    test('Zeitfenster geht vor: 90 min verfügbar bleibt 90 min', () {
+      final out = adjuster.apply(
+        rules: const PersonalRuleSet([skiOutdoorMin120]),
+        prescription: prescription('fam_skate_base', 90),
+        day: monday,
+        availableMinutes: 90,
         diagnostics: diagnostics,
         family: family('fam_skate_base'),
       );
       expect(out.prescription.totalDurationMinutes, 90);
-      expect(out.prescription.warmupMinutes, base.warmupMinutes);
-      expect(out.prescription.cooldownMinutes, base.cooldownMinutes);
-      expect(out.prescription.workMinutes, base.workMinutes + 30);
-      expect(out.prescription.title, isNot(contains('60 min')));
-      expect(out.reason, contains('90 statt 60 min'));
-    });
-
-    test('Zeitfenster geht vor: 60 min verfügbar bleibt 60 min', () {
-      final out = adjuster.apply(
-        rules: const PersonalRuleSet([skiOutdoorMin90]),
-        prescription: prescription('fam_skate_base', 60),
-        day: monday,
-        availableMinutes: 60,
-        diagnostics: diagnostics,
-        family: family('fam_skate_base'),
-      );
-      expect(out.prescription.totalDurationMinutes, 60);
-      expect(out.limitations.join(), contains('nur 60 min'));
+      expect(out.limitations.join(), contains('nur 90 min'));
       expect(out.reason, isNull);
     });
 
     test('bei Schutzeinschränkung keine Verlängerung', () {
       final out = adjuster.apply(
-        rules: const PersonalRuleSet([skiOutdoorMin90]),
-        prescription: prescription('fam_skate_base', 60),
+        rules: const PersonalRuleSet([skiOutdoorMin120]),
+        prescription: prescription('fam_skate_base', 90),
         day: monday,
-        availableMinutes: 120,
+        availableMinutes: 150,
         diagnostics: diagnostics,
         allowIncrease: false,
       );
-      expect(out.prescription.totalDurationMinutes, 60);
+      expect(out.prescription.totalDurationMinutes, 90);
       expect(out.limitations.join(), contains('ausgesetzt'));
     });
 
     test('Intervalle werden verlängert, ohne die Intervalle anzufassen', () {
       final intervals = prescription('fam_skate_thresh', 60);
       final out = adjuster.apply(
-        rules: const PersonalRuleSet([skiOutdoorMin90]),
+        rules: const PersonalRuleSet([skiOutdoorMin120]),
         prescription: intervals,
         day: monday,
-        availableMinutes: 90,
+        availableMinutes: 150,
         diagnostics: diagnostics,
       );
-      expect(out.prescription.totalDurationMinutes, 90);
+      expect(out.prescription.totalDurationMinutes, 120);
       expect(out.prescription.workMinutes, intervals.workMinutes);
       expect(
         out.prescription.structureDescription,
@@ -422,7 +423,7 @@ void main() {
         state: state,
         needResult: needEngine.evaluate(state: state),
         availability: snowOnly,
-        personalRules: const PersonalRuleSet([skiOutdoorMin90]),
+        personalRules: const PersonalRuleSet([skiOutdoorMin120]),
       );
       expect(decision.actionType, CoachingActionType.restDay);
       expect(decision.prescribedWorkout, isNull);
@@ -475,84 +476,6 @@ void main() {
           plain.prescribedWorkout!.totalDurationMinutes,
         );
       }
-    });
-
-    WeeklyVolumePlan budget(int today) => WeeklyVolumePlan(
-      weekStart: monday,
-      targetMinutes: 420,
-      factor: 0.7,
-      adjustment: VolumeAdjustment.rampUp,
-      weekBudgetMinutes: 294,
-      doneMinutes: 0,
-      todayTargetMinutes: today,
-      reason: 'Einstieg: Test.',
-    );
-
-    test('fester Ruhetag: Ruhetag mit eigener Begründung', () {
-      final state = builder.buildState(
-        athleteId: 'a',
-        asOf: asOf,
-        sessions: history(),
-      );
-      final decision = engine.decide(
-        state: state,
-        needResult: needEngine.evaluate(state: state),
-        availability: DayAvailability(
-          date: asOf,
-          availableMinutes: 0,
-          allowedModalities: const {},
-          isFixedRestDay: true,
-        ),
-      );
-      expect(decision.actionType, CoachingActionType.restDay);
-      expect(decision.coachingReason, contains('fester Ruhetag'));
-    });
-
-    test('Wochenbudget erreicht: Ruhetag', () {
-      final state = builder.buildState(
-        athleteId: 'a',
-        asOf: asOf,
-        sessions: history(),
-      );
-      final decision = engine.decide(
-        state: state,
-        needResult: needEngine.evaluate(state: state),
-        availability: snowOnly,
-        volumePlan: budget(10),
-      );
-      expect(decision.actionType, CoachingActionType.restDay);
-      expect(decision.coachingReason, contains('Umfang'));
-    });
-
-    test('Tagesanteil begrenzt die Einheit und wird begründet', () {
-      final state = builder.buildState(
-        athleteId: 'a',
-        asOf: asOf,
-        sessions: history(),
-      );
-      final needs = needEngine.evaluate(state: state);
-      final plain = engine.decide(
-        state: state,
-        needResult: needs,
-        availability: snowOnly,
-      );
-      final capped = engine.decide(
-        state: state,
-        needResult: needs,
-        availability: snowOnly,
-        volumePlan: budget(60),
-      );
-      expect(capped.prescribedWorkout, isNotNull);
-      expect(
-        capped.prescribedWorkout!.totalDurationMinutes,
-        lessThanOrEqualTo(plain.prescribedWorkout!.totalDurationMinutes),
-      );
-      expect(
-        capped.prescribedWorkout!.totalDurationMinutes,
-        lessThanOrEqualTo(60),
-      );
-      expect(capped.coachingReason, contains('Einstieg'));
-      expect(capped.backwardTrace['Wochenbudget'], isNotNull);
     });
   });
 }

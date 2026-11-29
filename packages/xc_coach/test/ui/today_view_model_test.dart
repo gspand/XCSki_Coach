@@ -44,14 +44,18 @@ void main() {
           warmupMinutes: 10,
           workMinutes: 40,
           cooldownMinutes: 10,
-          structureDescription: '10 min Einlaufen, 40 min GA1, 10 min Auslaufen',
+          structureDescription:
+              '10 min Einlaufen, 40 min GA1, 10 min Auslaufen',
           workIntensity: workInt,
           recoveryIntensity: recInt,
           intendedStimuli: [StimulusType.aerobicBase],
           primaryNeedAddressed: TrainingNeedType.aerobicBase,
           recoveryDemand: RecoveryDemand(
             cost: RecoveryCost.moderate,
-            affectedSystems: const {TrainedSystem.systemic, TrainedSystem.lowerBody},
+            affectedSystems: const {
+              TrainedSystem.systemic,
+              TrainedSystem.lowerBody,
+            },
             qualitativeDescription: 'Moderat',
           ),
         ),
@@ -76,7 +80,10 @@ void main() {
       expect(vm.modalityLabel, 'Langlauf Skating');
       expect(vm.durationMinutes, 60);
       expect(vm.qualitativeIntensity, QualitativeIntensityLevel.easy);
-      expect(vm.phases.summaryText, 'Warm-up 10m · Hauptteil 40m · Cool-down 10m');
+      expect(
+        vm.phases.summaryText,
+        'Warm-up 10m · Hauptteil 40m · Cool-down 10m',
+      );
       expect(vm.terrainGuidance, 'Flach bis leicht kupiertes Gelände');
       expect(vm.talkTestCue, contains('ganzen Sätzen'));
       expect(vm.isErcolinaStartable, isFalse);
@@ -99,11 +106,13 @@ void main() {
         decisionDate: now,
         athleteId: 'ath_1',
         actionType: CoachingActionType.restDay,
-        coachingReason: 'Athlet berichtet über Infektsymptome. Ruhe hat Vorrang.',
+        coachingReason:
+            'Athlet berichtet über Infektsymptome. Ruhe hat Vorrang.',
         safetyConstraintsApplied: const [
           SafetyConstraint(
             id: 'safety_infekt',
-            reason: 'Infektsymptome (Fieber, Halskratzen) erfordern strikte Ruhe.',
+            reason:
+                'Infektsymptome (Fieber, Halskratzen) erfordern strikte Ruhe.',
             severity: SafetyConstraintSeverity.severe,
             evidence: 'subjective_symptoms',
           ),

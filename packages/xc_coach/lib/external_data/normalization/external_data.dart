@@ -138,7 +138,8 @@ class ExternalActivity {
   });
 
   final FitFileOrigin? fitFileOrigin;
-  bool get eligibleForCoach => !provider.isStrava &&
+  bool get eligibleForCoach =>
+      !provider.isStrava &&
       (!sourceId.startsWith('fit:') || fitFileOrigin != null);
   final ExternalProvider provider;
   final String sourceId;

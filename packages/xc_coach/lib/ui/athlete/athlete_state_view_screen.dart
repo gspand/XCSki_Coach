@@ -58,23 +58,54 @@ class _TrainingDays extends StatelessWidget {
   final XCAthleteState state;
   @override
   Widget build(BuildContext context) {
-    final data=state.dataCoverage;
-    final days=[
-      (data.observedTrainingDays28d,'Training',const Color(0xff17634f)),
-      (data.confirmedRestDays28d,'Ruhe bestätigt',const Color(0xffa4c264)),
-      (data.unknownDays28d,'Offen',const Color(0xffb8c4c0)),
+    final data = state.dataCoverage;
+    final days = [
+      (data.observedTrainingDays28d, 'Training', const Color(0xff17634f)),
+      (data.confirmedRestDays28d, 'Ruhe bestätigt', const Color(0xffa4c264)),
+      (data.unknownDays28d, 'Offen', const Color(0xffb8c4c0)),
     ];
-    return Container(padding:const EdgeInsets.all(18),
-      decoration:BoxDecoration(color:const Color(0xffeff4ef),borderRadius:BorderRadius.circular(18)),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('Deine letzten 28 Tage',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
-        const SizedBox(height:12),
-        if(days.any((d)=>d.$1>0)) ClipRRect(borderRadius:BorderRadius.circular(5),child:Row(children:[
-          for(final d in days) if(d.$1>0) Expanded(flex:d.$1,child:ColoredBox(color:d.$3,child:const SizedBox(height:9)))
-        ])),
-        const SizedBox(height:10),
-        Wrap(spacing:18,runSpacing:5,children:[for(final d in days) Text('${d.$1} · ${d.$2}')]),
-      ]));
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xffeff4ef),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Deine letzten 28 Tage',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          if (days.any((d) => d.$1 > 0))
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: Row(
+                children: [
+                  for (final d in days)
+                    if (d.$1 > 0)
+                      Expanded(
+                        flex: d.$1,
+                        child: ColoredBox(
+                          color: d.$3,
+                          child: const SizedBox(height: 9),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 18,
+            runSpacing: 5,
+            children: [for (final d in days) Text('${d.$1} · ${d.$2}')],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -112,7 +143,7 @@ class _AthleteStateViewScreenState extends State<AthleteStateViewScreen> {
             // --- 1. HERO: ATHLET + ZIEL + COUNTDOWN + ZUSTANDSSATZ ---
             _HeroSection(hero: presentation.hero),
             const SizedBox(height: GiuliaTokens.spacingM),
-            _TrainingDays(state:widget.athleteState),
+            _TrainingDays(state: widget.athleteState),
             if (widget.athleteState.goal != null) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
               _GoalDetailCard(state: widget.athleteState),

@@ -31,17 +31,22 @@ class EvidenceBasedModalityClassifier {
     ClassificationProvenance provenance,
   })
   classify({required String sport, required String title}) {
-    final s = sport.trim().toLowerCase();
+    // Garmin type keys carry a '_ws' suffix for winter sports
+    // ('skate_skiing_ws'); without it they match the plain keys.
+    final s = sport.trim().toLowerCase().replaceFirst(RegExp(r'_ws$'), '');
     final t = ' ${title.trim().toLowerCase()} ';
 
-    // 1. Radsport
+    // 1. Radsport (Strava: Ride, VirtualRide …; Garmin: road_biking,
+    // mountain_biking, gravel_cycling, indoor_cycling, virtual_ride …)
     if (s == 'ride' ||
         s == 'virtualride' ||
+        s == 'virtual_ride' ||
         s == 'gravelride' ||
         s == 'mountainbikeride' ||
         s == 'ebikeride' ||
         s.contains('cycl') ||
         s.contains('bike') ||
+        s.contains('biking') ||
         s.contains('rad')) {
       return (
         modality: XcModality.cycling,
@@ -56,7 +61,9 @@ class EvidenceBasedModalityClassifier {
         s.contains('running') ||
         (s.contains('lauf') && !s.contains('langlauf')) ||
         s == 'walk' ||
-        s == 'hike') {
+        s == 'hike' ||
+        s == 'walking' ||
+        s == 'hiking') {
       return (
         modality: XcModality.running,
         technique: XcTechnique.unknown,
@@ -76,6 +83,32 @@ class EvidenceBasedModalityClassifier {
       );
     }
 
+    // 3b. Ausdauersport ohne Langlaufbezug: zählt im Umfang, nicht als
+    // Dosis einer Langlauf-Modalität (Skitour, Bergsteigen, Schwimmen …).
+    const otherEndurance = {
+      'backcountry_skiing',
+      'backcountry_skiing_snowboarding',
+      'resort_skiing_snowboarding',
+      'resort_skiing',
+      'mountaineering',
+      'lap_swimming',
+      'open_water_swimming',
+      'swimming',
+      'rowing',
+      'rowing_v2',
+      'indoor_rowing',
+      'multi_sport',
+      'snow_shoe',
+      'inline_skating',
+    };
+    if (otherEndurance.contains(s)) {
+      return (
+        modality: XcModality.other,
+        technique: XcTechnique.unknown,
+        provenance: ClassificationProvenance.explicitSourceMetadata,
+      );
+    }
+
     // 4. Langlauf / Skiroller / Ercolina
     final isRoller =
         s.contains('roller') ||
@@ -84,9 +117,12 @@ class EvidenceBasedModalityClassifier {
         t.contains('rollski');
 
     final isSnowSki =
-        s == 'skate_skiing' || s == 'classic_cross_country_skiing' ||
+        s == 'skate_skiing' ||
+        s == 'classic_cross_country_skiing' ||
         s.contains('nordicski') ||
-        s.contains('crosscountryski') || s == 'langlauf' || s == 'cross_country_skiing' ||
+        s.contains('crosscountryski') ||
+        s == 'langlauf' ||
+        s == 'cross_country_skiing' ||
         t.contains('langlauf') ||
         t.contains('loipe') ||
         t.contains('skating') ||
@@ -103,13 +139,16 @@ class EvidenceBasedModalityClassifier {
           RegExp(r'[\s_\-\.\/]dp[\s_\-\.\/]').hasMatch(t);
 
       final hasClassic =
-          s == 'classic_cross_country_skiing' || t.contains('classic') ||
+          s == 'classic_cross_country_skiing' ||
+          t.contains('classic') ||
           t.contains('klassisch') ||
           t.contains('diagonal') ||
           t.contains('diagonalschritt');
 
       final hasSkating =
-          s == 'skate_skiing' || s == 'nordicskiskating' || t.contains('skating') ||
+          s == 'skate_skiing' ||
+          s == 'nordicskiskating' ||
+          t.contains('skating') ||
           t.contains('skate') ||
           t.contains('skaten') ||
           t.contains('freie technik') ||
@@ -123,7 +162,11 @@ class EvidenceBasedModalityClassifier {
         hasSkating: hasSkating,
       );
 
-      final provenance = s != 'skate_skiing' && s != 'classic_cross_country_skiing' && s != 'nordicskiskating' && (hasDp || hasClassic || hasSkating)
+      final provenance =
+          s != 'skate_skiing' &&
+              s != 'classic_cross_country_skiing' &&
+              s != 'nordicskiskating' &&
+              (hasDp || hasClassic || hasSkating)
           ? ClassificationProvenance.titleInferred
           : ClassificationProvenance.explicitSourceMetadata;
 
@@ -189,7 +232,7 @@ class EvidenceBasedModalityClassifier {
       }
     }
 
-    // 5. Unbekannte oder sonstige Sportart
+    // 6. Unbekannte oder sonstige Sportart
     return (
       modality: XcModality.unknown,
       technique: XcTechnique.unknown,
@@ -261,9 +304,15 @@ class ErcolinaRecapAdapter {
         .round();
 
     final hasClassic = recap.hasClassicStrokes;
+    // Wechselzug only when single-arm strokes are the majority; a few
+    // alternating strokes in a double-poling session do not change it.
+    final classicStrokes =
+        recap.classicLeftStrokeCount + recap.classicRightStrokeCount;
+    final mostlyClassic =
+        hasClassic && strokeCount > 0 && classicStrokes * 2 >= strokeCount;
     final sessionTitle =
         title ??
-        (hasClassic
+        (mostlyClassic
             ? 'Ercolina Wechselzug / Diagonal'
             : 'Ercolina Doppelstock');
 
@@ -276,7 +325,7 @@ class ErcolinaRecapAdapter {
       durationSeconds: durationSec,
       movingTimeSeconds: durationSec,
       modality: XcModality.ercolinaDoublePoling,
-      technique: hasClassic ? XcTechnique.unknown : XcTechnique.doublePoling,
+      technique: mostlyClassic ? XcTechnique.unknown : XcTechnique.doublePoling,
       classificationProvenance: ClassificationProvenance.explicitSourceMetadata,
       isIndoor: true,
       title: sessionTitle,
@@ -394,7 +443,9 @@ class ExternalActivityAdapter {
       title: imported.fileName,
     );
 
-    final unit = imported.summary.loadUnit ?? imported.activity.samples.firstOrNull?.loadUnit;
+    final unit =
+        imported.summary.loadUnit ??
+        imported.activity.samples.firstOrNull?.loadUnit;
     // Older power-summary imports predate a stored unit.
     final power = unit == null || unit == 'W';
     final provider = imported.activity.provider;
@@ -418,7 +469,8 @@ class ExternalActivityAdapter {
         imported.summary.averageHeartRateBpm != null &&
         imported.summary.averageHeartRateBpm! > 0;
     final hasPower =
-        power && imported.summary.averageLoad != null &&
+        power &&
+        imported.summary.averageLoad != null &&
         imported.summary.averageLoad! > 0;
     final hasGps =
         imported.summary.distanceMetres != null &&
@@ -470,7 +522,8 @@ class ExternalActivityAdapter {
         if (imported.deviceName != null) 'deviceName': imported.deviceName,
         'recordCount': imported.recordCount,
         'decoderVersion': imported.decoderVersion,
-        if (imported.activity.fitFileOrigin != null) 'fileOrigin': imported.activity.fitFileOrigin!.name,
+        if (imported.activity.fitFileOrigin != null)
+          'fileOrigin': imported.activity.fitFileOrigin!.name,
       },
     );
   }
@@ -497,5 +550,11 @@ bool isRunningDoseEvidence(NormalizedSession session) {
   if (session.modality != XcModality.running) return true;
   final raw = session.rawMetadata['originalSportType'];
   if (raw is! String) return true;
-  return !const {'hike', 'walk', 'snowshoe'}.contains(raw.toLowerCase());
+  return !const {
+    'hike',
+    'walk',
+    'snowshoe',
+    'hiking',
+    'walking',
+  }.contains(raw.toLowerCase());
 }

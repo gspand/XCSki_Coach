@@ -49,8 +49,12 @@ class GoalDemandModel {
 
   /// Erstellt das sportwissenschaftlich fundierte Anforderungsprofil aus dem GoalContext.
   GoalDemandProfile evaluateDemand(GoalContext goal) {
-    final distKm = goal.targetDistanceKm ?? 42.0; // Fallback auf Marathon-Standard wenn unbestimmt
-    final durationHours = goal.targetDurationHours ?? (distKm / 18.0); // Plausibler Richtwert ~18 km/h
+    final distKm =
+        goal.targetDistanceKm ??
+        42.0; // Fallback auf Marathon-Standard wenn unbestimmt
+    final durationHours =
+        goal.targetDurationHours ??
+        (distKm / 18.0); // Plausibler Richtwert ~18 km/h
 
     final demands = <TrainingNeedType, NeedPriority>{};
     final rationales = <TrainingNeedType, String>{};

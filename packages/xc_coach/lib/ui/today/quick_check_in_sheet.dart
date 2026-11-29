@@ -32,10 +32,8 @@ class QuickCheckInSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => QuickCheckInSheet(
-        initialState: initialState,
-        onSave: onSave,
-      ),
+      builder: (_) =>
+          QuickCheckInSheet(initialState: initialState, onSave: onSave),
     );
   }
 
@@ -74,7 +72,9 @@ class _QuickCheckInSheetState extends State<QuickCheckInSheet> {
     _recovery = widget.initialState.perceivedRecovery ?? 7.0;
     _sleep = widget.initialState.sleepQuality ?? 7.0;
     _legs = MuscleSorenessLevel.fromScore(widget.initialState.legSoreness);
-    _upperBody = MuscleSorenessLevel.fromScore(widget.initialState.upperBodySoreness);
+    _upperBody = MuscleSorenessLevel.fromScore(
+      widget.initialState.upperBodySoreness,
+    );
     _hasPain = widget.initialState.hasPainSymptoms;
     _painLocation = widget.initialState.painSymptoms.isNotEmpty
         ? widget.initialState.painSymptoms.first
@@ -105,157 +105,173 @@ class _QuickCheckInSheetState extends State<QuickCheckInSheet> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Handle bar
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: GiuliaTokens.borderStrong,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Text(
-                'Wie fühlst du dich heute?',
-                style: text.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: GiuliaTokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingXs),
-              Text(
-                'GIULIA passt dein Training bei Bedarf an deine Tagesform an.',
-                style: text.bodyMedium?.copyWith(color: GiuliaTokens.textSecondary),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingL),
-
-              // 1. Erholung
-              _SliderSection(
-                title: 'Erholung',
-                value: _recovery,
-                minLabel: 'Erschöpft (1)',
-                maxLabel: 'Topfit (10)',
-                onChanged: (val) => setState(() => _recovery = val),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingM),
-
-              // 2. Schlaf
-              _SliderSection(
-                title: 'Schlafqualität',
-                value: _sleep,
-                minLabel: 'Schlecht (1)',
-                maxLabel: 'Ausgezeichnet (10)',
-                onChanged: (val) => setState(() => _sleep = val),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingL),
-
-              // 3. Beine & Oberkörper
-              Text(
-                'Muskuläre Frische',
-                style: text.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: GiuliaTokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingS),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MuscleSelector(
-                      label: 'Beine',
-                      current: _legs,
-                      onSelected: (val) => setState(() => _legs = val),
+              children: [
+                // Handle bar
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: GiuliaTokens.borderStrong,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(width: GiuliaTokens.spacingM),
-                  Expanded(
-                    child: _MuscleSelector(
-                      label: 'Oberkörper',
-                      current: _upperBody,
-                      onSelected: (val) => setState(() => _upperBody = val),
+                ),
+                Text(
+                  'Wie fühlst du dich heute?',
+                  style: text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: GiuliaTokens.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingXs),
+                Text(
+                  'GIULIA passt dein Training bei Bedarf an deine Tagesform an.',
+                  style: text.bodyMedium?.copyWith(
+                    color: GiuliaTokens.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingL),
+
+                // 1. Erholung
+                _SliderSection(
+                  title: 'Erholung',
+                  value: _recovery,
+                  minLabel: 'Erschöpft (1)',
+                  maxLabel: 'Topfit (10)',
+                  onChanged: (val) => setState(() => _recovery = val),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingM),
+
+                // 2. Schlaf
+                _SliderSection(
+                  title: 'Schlafqualität',
+                  value: _sleep,
+                  minLabel: 'Schlecht (1)',
+                  maxLabel: 'Ausgezeichnet (10)',
+                  onChanged: (val) => setState(() => _sleep = val),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingL),
+
+                // 3. Beine & Oberkörper
+                Text(
+                  'Muskuläre Frische',
+                  style: text.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: GiuliaTokens.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingS),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MuscleSelector(
+                        label: 'Beine',
+                        current: _legs,
+                        onSelected: (val) => setState(() => _legs = val),
+                      ),
                     ),
+                    const SizedBox(width: GiuliaTokens.spacingM),
+                    Expanded(
+                      child: _MuscleSelector(
+                        label: 'Oberkörper',
+                        current: _upperBody,
+                        onSelected: (val) => setState(() => _upperBody = val),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: GiuliaTokens.spacingL),
+
+                // 4. Schmerzen / Orthopädische Beschwerden
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: GiuliaTokens.accent,
+                  title: Text(
+                    'Schmerzen oder Beschwerden?',
+                    style: text.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: GiuliaTokens.textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _hasPain
+                        ? 'Gelenk- oder Muskelbeschwerden vorhanden'
+                        : 'Keine Beschwerden',
+                    style: text.bodySmall?.copyWith(
+                      color: GiuliaTokens.textSecondary,
+                    ),
+                  ),
+                  value: _hasPain,
+                  onChanged: (val) => setState(() => _hasPain = val),
+                ),
+                if (_hasPain) ...[
+                  const SizedBox(height: GiuliaTokens.spacingXs),
+                  TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Z. B. Leichtes Ziehen im Knie, Trizeps...',
+                      filled: true,
+                      fillColor: GiuliaTokens.surface0,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(
+                          GiuliaTokens.radiusButton,
+                        ),
+                        borderSide: const BorderSide(
+                          color: GiuliaTokens.border,
+                        ),
+                      ),
+                    ),
+                    onChanged: (val) => _painLocation = val,
                   ),
                 ],
-              ),
-              const SizedBox(height: GiuliaTokens.spacingL),
+                const SizedBox(height: GiuliaTokens.spacingS),
 
-              // 4. Schmerzen / Orthopädische Beschwerden
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                activeColor: GiuliaTokens.accent,
-                title: Text(
-                  'Schmerzen oder Beschwerden?',
-                  style: text.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: GiuliaTokens.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  _hasPain ? 'Gelenk- oder Muskelbeschwerden vorhanden' : 'Keine Beschwerden',
-                  style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
-                ),
-                value: _hasPain,
-                onChanged: (val) => setState(() => _hasPain = val),
-              ),
-              if (_hasPain) ...[
-                const SizedBox(height: GiuliaTokens.spacingXs),
-                TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Z. B. Leichtes Ziehen im Knie, Trizeps...',
-                    filled: true,
-                    fillColor: GiuliaTokens.surface0,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
-                      borderSide: const BorderSide(color: GiuliaTokens.border),
+                // 5. Krankheitssymptome / Infekt
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: GiuliaTokens.error,
+                  title: Text(
+                    'Infekt- oder Krankheitssymptome?',
+                    style: text.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: GiuliaTokens.textPrimary,
                     ),
                   ),
-                  onChanged: (val) => _painLocation = val,
+                  subtitle: Text(
+                    _hasIllness
+                        ? 'Fieber, Halskratzen, Frösteln'
+                        : 'Vollkommen gesund',
+                    style: text.bodySmall?.copyWith(
+                      color: GiuliaTokens.textSecondary,
+                    ),
+                  ),
+                  value: _hasIllness,
+                  onChanged: (val) => setState(() => _hasIllness = val),
+                ),
+                const SizedBox(height: GiuliaTokens.spacingL),
+
+                // Speichern Button
+                FilledButton(
+                  onPressed: _handleSave,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GiuliaTokens.accent,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        GiuliaTokens.radiusButton,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Angaben aktualisieren'),
                 ),
               ],
-              const SizedBox(height: GiuliaTokens.spacingS),
-
-              // 5. Krankheitssymptome / Infekt
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                activeColor: GiuliaTokens.error,
-                title: Text(
-                  'Infekt- oder Krankheitssymptome?',
-                  style: text.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: GiuliaTokens.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  _hasIllness ? 'Fieber, Halskratzen, Frösteln' : 'Vollkommen gesund',
-                  style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
-                ),
-                value: _hasIllness,
-                onChanged: (val) => setState(() => _hasIllness = val),
-              ),
-              const SizedBox(height: GiuliaTokens.spacingL),
-
-              // Speichern Button
-              FilledButton(
-                onPressed: _handleSave,
-                style: FilledButton.styleFrom(
-                  backgroundColor: GiuliaTokens.accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
-                  ),
-                ),
-                child: const Text('Angaben aktualisieren'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   void _handleSave() {
@@ -336,7 +352,10 @@ class _SliderSection extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
-              child: Text(minLabel, style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted)),
+              child: Text(
+                minLabel,
+                style: text.bodySmall?.copyWith(color: GiuliaTokens.textMuted),
+              ),
             ),
             const SizedBox(width: GiuliaTokens.spacingS),
             Flexible(
@@ -381,9 +400,18 @@ class _MuscleSelector extends StatelessWidget {
         const SizedBox(height: GiuliaTokens.spacingXs),
         SegmentedButton<MuscleSorenessLevel>(
           segments: const [
-            ButtonSegment(value: MuscleSorenessLevel.none, label: Text('Frisch')),
-            ButtonSegment(value: MuscleSorenessLevel.mild, label: Text('Normal')),
-            ButtonSegment(value: MuscleSorenessLevel.severe, label: Text('Schwer')),
+            ButtonSegment(
+              value: MuscleSorenessLevel.none,
+              label: Text('Frisch'),
+            ),
+            ButtonSegment(
+              value: MuscleSorenessLevel.mild,
+              label: Text('Normal'),
+            ),
+            ButtonSegment(
+              value: MuscleSorenessLevel.severe,
+              label: Text('Schwer'),
+            ),
           ],
           selected: {current},
           onSelectionChanged: (set) => onSelected(set.first),

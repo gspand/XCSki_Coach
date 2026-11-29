@@ -79,7 +79,9 @@ class ImportWriter {
     return diagnostics.database.transaction(() {
       if (review.activity?.eligibleForCoach == false ||
           _measurementsOf(review).any((m) => m.provider.isStrava)) {
-        throw const DiagnosticsDataException('Die Datenquelle ist für XC Ski Coach gesperrt.');
+        throw const DiagnosticsDataException(
+          'Die Datenquelle ist für XC Ski Coach gesperrt.',
+        );
       }
       _validate(review);
       if (!review.mayBeEvaluated) {
@@ -372,7 +374,8 @@ class ImportWriter {
             '${review.activity!.sourceId}.'
       else
         'Belastung nominell aus dem Protokoll — keine gemessene Aktivität.',
-      if (review.activity?.fitFileOrigin case final origin?) 'Direkte FIT-Quelle: ${origin.name}.',
+      if (review.activity?.fitFileOrigin case final origin?)
+        'Direkte FIT-Quelle: ${origin.name}.',
       if (review.clockOffset != Duration.zero)
         'Uhrenversatz ${review.clockOffset.inSeconds} s berücksichtigt.',
     ];

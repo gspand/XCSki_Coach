@@ -98,8 +98,14 @@ class DiagnosticReport {
 /// screen set the same line the same way — see [GiuliaTokens.fontFamily].
 Future<Uint8List> buildDiagnosticReportPdf(DiagnosticReport report) async {
   final theme = pw.ThemeData.withFont(
-    base: pw.Font.ttf(await rootBundle.load('packages/xc_coach/assets/fonts/Roboto-Regular.ttf')),
-    bold: pw.Font.ttf(await rootBundle.load('packages/xc_coach/assets/fonts/Roboto-Bold.ttf')),
+    base: pw.Font.ttf(
+      await rootBundle.load(
+        'packages/xc_coach/assets/fonts/Roboto-Regular.ttf',
+      ),
+    ),
+    bold: pw.Font.ttf(
+      await rootBundle.load('packages/xc_coach/assets/fonts/Roboto-Bold.ttf'),
+    ),
   );
   final document = pw.Document(
     title: 'Leistungsdiagnostik ${report.athleteName}',

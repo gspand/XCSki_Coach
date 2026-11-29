@@ -314,7 +314,8 @@ class EliteAnalysisState {
   Map<String, dynamic> toJson() => {
     'physiology': physiology.toJson(),
     if (historyStart != null) 'historyStart': historyStart!.toIso8601String(),
-    if (latestGarminSessionId != null) 'latestGarminSessionId': latestGarminSessionId,
+    if (latestGarminSessionId != null)
+      'latestGarminSessionId': latestGarminSessionId,
     if (historyEnd != null) 'historyEnd': historyEnd!.toIso8601String(),
     'windows': windows.map((window) => window.toJson()).toList(),
     'months': months.map((month) => month.toJson()).toList(),

@@ -79,6 +79,23 @@ class GiuliaIntelligenceTools {
     return value;
   }
 
+  /// Kanonischer Modellstand; ohne gespeicherten Stand eine benannte Lücke.
+  Map<String, Object?>? getAthleteModel(String athleteId) {
+    final source = data;
+    final value = source is AthleteModelDataSource
+        ? (source as AthleteModelDataSource).getAthleteModel(athleteId)
+        : null;
+    _record(
+      'getAthleteModel',
+      {'athleteId': athleteId},
+      value,
+      missing: value == null
+          ? const ['gespeicherter Modellstand (AthleteModelService)']
+          : const [],
+    );
+    return value;
+  }
+
   List<IntelligenceSession> getRecentTraining(
     String athleteId, {
     int? fromUtcUs,
@@ -487,6 +504,7 @@ class GiuliaContextBuilder {
     final intent = classify(question);
     final athlete = tools.getAthleteProfile(athleteId);
     final athleteState = tools.getAthleteState(athleteId, nowUtcUs: nowUtcUs);
+    tools.getAthleteModel(athleteId);
     IntelligenceTest? latest;
     TestComparisonContext? comparison;
     List<IntelligenceTrend> trends = const [];

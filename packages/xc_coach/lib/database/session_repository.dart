@@ -496,6 +496,46 @@ class SessionRepository {
     );
   }
 
+  /// Writes a stroke of a finished session restored from a telemetry
+  /// package. Same encoding as [appendStroke], no active recording needed.
+  void importStroke(
+    String sessionId,
+    Stroke stroke, {
+    required int ordinal,
+    required String algorithmVersion,
+    bool signedWorkAvailable = false,
+  }) {
+    database.raw.execute(
+      '''INSERT OR IGNORE INTO stroke(
+           id, session_id, ordinal, start_us, end_us, recovery_us, work_j,
+           impulse_ns, mean_power_w, peak_power_w, peak_force_n, left_work_j,
+           right_work_j, quality, algorithm_version, sides_json,
+           firmware_events_json, technique, signed_work_available
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+      [
+        '$sessionId-stroke-$ordinal',
+        sessionId,
+        ordinal,
+        stroke.startUs,
+        stroke.endUs,
+        stroke.recoveryUs,
+        stroke.workJoule,
+        stroke.impulseNewtonSecond,
+        stroke.meanPowerWatt,
+        stroke.peakPowerWatt,
+        stroke.peakForceNewton,
+        stroke.leftWorkJoule,
+        stroke.rightWorkJoule,
+        stroke.quality.name,
+        algorithmVersion,
+        _encodeStrokeSides(stroke.sides),
+        _encodeFirmwareEvents(stroke.firmwareEvents),
+        stroke.technique.name,
+        signedWorkAvailable ? 1 : 0,
+      ],
+    );
+  }
+
   /// Die Züge einer Sitzung, in der Reihenfolge, in der sie gefahren wurden.
   List<Stroke> loadStrokes(String sessionId) => database.raw
       .select(

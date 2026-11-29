@@ -38,7 +38,8 @@ class CoachCoreVersions {
     this.workoutSelectionVersion = 'v1.0.0',
   });
 
-  static const baselineCoreVersion = 'GIULIA XC Coach Core – Validation Baseline v1';
+  static const baselineCoreVersion =
+      'GIULIA XC Coach Core – Validation Baseline v1';
   static const currentCoreVersion = baselineCoreVersion;
   static const currentLoadModelVersion = 'v1.0.0';
   static const currentStimulusModelVersion = 'v1.0.0';
@@ -64,14 +65,19 @@ class CoachCoreVersions {
 
   static Map<String, String> asMap() => const CoachCoreVersions().toMap();
 
-  factory CoachCoreVersions.fromMap(Map<String, dynamic> map) => CoachCoreVersions(
-    coachCoreVersion: map['coachCoreVersion']?.toString() ?? baselineCoreVersion,
-    loadModelVersion: map['loadModelVersion']?.toString() ?? 'v1.0.0',
-    stimulusModelVersion: map['stimulusModelVersion']?.toString() ?? 'v1.0.0',
-    athleteStateModelVersion: map['athleteStateModelVersion']?.toString() ?? 'v1.0.0',
-    needEngineVersion: map['needEngineVersion']?.toString() ?? 'v1.0.0',
-    workoutSelectionVersion: map['workoutSelectionVersion']?.toString() ?? 'v1.0.0',
-  );
+  factory CoachCoreVersions.fromMap(Map<String, dynamic> map) =>
+      CoachCoreVersions(
+        coachCoreVersion:
+            map['coachCoreVersion']?.toString() ?? baselineCoreVersion,
+        loadModelVersion: map['loadModelVersion']?.toString() ?? 'v1.0.0',
+        stimulusModelVersion:
+            map['stimulusModelVersion']?.toString() ?? 'v1.0.0',
+        athleteStateModelVersion:
+            map['athleteStateModelVersion']?.toString() ?? 'v1.0.0',
+        needEngineVersion: map['needEngineVersion']?.toString() ?? 'v1.0.0',
+        workoutSelectionVersion:
+            map['workoutSelectionVersion']?.toString() ?? 'v1.0.0',
+      );
 }
 
 /// Reaktion des Athleten auf die vorgeschriebene Trainingsempfehlung.
@@ -247,7 +253,9 @@ class CoachValidationRecord {
   /// Prüft, ob ein intendierter Reiz tatsächlich enthalten ist.
   bool verifyRequiredStimulus(StimulusType requiredStimulus) {
     if (decision.prescribedWorkout == null) return false;
-    return decision.prescribedWorkout!.intendedStimuli.contains(requiredStimulus);
+    return decision.prescribedWorkout!.intendedStimuli.contains(
+      requiredStimulus,
+    );
   }
 
   /// Prüft, ob die Modalität übereinstimmt.
@@ -269,33 +277,37 @@ class CoachValidationRecord {
       'executionEvaluation': executionEvaluation?.toJson(),
       ...afterSnapshot,
     },
-    'nextDecision': {
-      'nextDayImplication': nextDayImplication,
-    },
+    'nextDecision': {'nextDayImplication': nextDayImplication},
   };
 
-  factory CoachValidationRecord.fromJson(Map<String, dynamic> json) =>
-      CoachValidationRecord(
-        scenarioId: json['scenarioId']?.toString() ?? json['id']?.toString() ?? '',
-        timestamp: json['timestamp'] != null
-            ? DateTime.parse(json['timestamp'].toString())
-            : DateTime.now(),
-        versions: json['versions'] is Map<String, dynamic>
-            ? CoachCoreVersions.fromMap(json['versions'] as Map<String, dynamic>)
-            : const CoachCoreVersions(),
-        inputSnapshot: json['before'] as Map<String, dynamic>? ?? const {},
-        decision: json['decision'] is Map<String, dynamic>
-            ? DailyCoachingDecision.fromJson(json['decision'] as Map<String, dynamic>)
-            : DailyCoachingDecision(
-                decisionDate: DateTime.now(),
-                athleteId: '',
-                actionType: CoachingActionType.restDay,
-                coachingReason: '',
-                confidence: NeedConfidence.high,
-              ),
-        nextDayImplication: (json['nextDecision'] as Map<String, dynamic>?)?['nextDayImplication']?.toString() ?? '',
-        afterSnapshot: json['after'] as Map<String, dynamic>? ?? const {},
-      );
+  factory CoachValidationRecord.fromJson(
+    Map<String, dynamic> json,
+  ) => CoachValidationRecord(
+    scenarioId: json['scenarioId']?.toString() ?? json['id']?.toString() ?? '',
+    timestamp: json['timestamp'] != null
+        ? DateTime.parse(json['timestamp'].toString())
+        : DateTime.now(),
+    versions: json['versions'] is Map<String, dynamic>
+        ? CoachCoreVersions.fromMap(json['versions'] as Map<String, dynamic>)
+        : const CoachCoreVersions(),
+    inputSnapshot: json['before'] as Map<String, dynamic>? ?? const {},
+    decision: json['decision'] is Map<String, dynamic>
+        ? DailyCoachingDecision.fromJson(
+            json['decision'] as Map<String, dynamic>,
+          )
+        : DailyCoachingDecision(
+            decisionDate: DateTime.now(),
+            athleteId: '',
+            actionType: CoachingActionType.restDay,
+            coachingReason: '',
+            confidence: NeedConfidence.high,
+          ),
+    nextDayImplication:
+        (json['nextDecision'] as Map<String, dynamic>?)?['nextDayImplication']
+            ?.toString() ??
+        '',
+    afterSnapshot: json['after'] as Map<String, dynamic>? ?? const {},
+  );
 }
 
 /// Schatten-Ausführung (Shadow Replay) für Modellvergleiche zwischen Versionen.
@@ -314,20 +326,26 @@ class ShadowReplayRunner {
     UserOverrideContext? userOverride,
     CoachCoreVersions? candidateVersions,
   }) {
-    final effectiveState = state ??
+    final effectiveState =
+        state ??
         XCAthleteState(
           athleteId: 'replay_athlete',
           asOf: baselineRecord.timestamp,
         );
-    final effectiveNeeds = needResult ??
+    final effectiveNeeds =
+        needResult ??
         TrainingNeedResult(
           asOf: baselineRecord.timestamp,
           athleteId: 'replay_athlete',
         );
-    final effectiveAvailability = availability ??
+    final effectiveAvailability =
+        availability ??
         DayAvailability(
           date: baselineRecord.timestamp,
-          availableMinutes: (baselineRecord.inputSnapshot['availableMinutes'] as num?)?.toInt() ?? 120,
+          availableMinutes:
+              (baselineRecord.inputSnapshot['availableMinutes'] as num?)
+                  ?.toInt() ??
+              120,
           hasSnow: baselineRecord.inputSnapshot['hasSnow'] == true,
           hasErcolina: baselineRecord.inputSnapshot['hasErcolina'] == true,
         );
@@ -342,9 +360,14 @@ class ShadowReplayRunner {
 
     final baseline = baselineRecord.decision;
     final actionMatches = baseline.actionType == replayedDecision.actionType;
-    final workoutMatches = baseline.prescribedWorkout?.id == replayedDecision.prescribedWorkout?.id;
-    final confidenceMatches = baseline.confidence == replayedDecision.confidence;
-    final safetyMatches = baseline.safetyConstraintsApplied.length == replayedDecision.safetyConstraintsApplied.length;
+    final workoutMatches =
+        baseline.prescribedWorkout?.id ==
+        replayedDecision.prescribedWorkout?.id;
+    final confidenceMatches =
+        baseline.confidence == replayedDecision.confidence;
+    final safetyMatches =
+        baseline.safetyConstraintsApplied.length ==
+        replayedDecision.safetyConstraintsApplied.length;
 
     return ShadowReplayDiff(
       scenarioId: baselineRecord.scenarioId,
@@ -385,7 +408,8 @@ class ShadowReplayDiff {
   final bool confidenceMatches;
   final bool safetyMatches;
 
-  bool get hasDivergence => !actionMatches || !workoutMatches || !confidenceMatches || !safetyMatches;
+  bool get hasDivergence =>
+      !actionMatches || !workoutMatches || !confidenceMatches || !safetyMatches;
 
   Map<String, dynamic> toJson() => {
     'scenarioId': scenarioId,

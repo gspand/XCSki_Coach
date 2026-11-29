@@ -159,11 +159,13 @@ class ModalityDoseModel {
     // Oberkörperdominantes Zuggerät: kein Aufprall, aber eine lokale
     // Muskelgruppe, die als Erstes ermüdet.
     XcModality.ercolinaDoublePoling => 30,
-    // Schnee und Rollski: Technik begrenzt den Umfang, nicht das Herz.
+    // Schnee: 50 min Anfahrt je Richtung, darunter lohnt es sich nicht
+    // (XC-SKI-90).
     XcModality.skiSkating ||
     XcModality.skiClassic ||
     XcModality.skiNordicUnknown ||
-    XcModality.doublePoling ||
+    XcModality.doublePoling => snowMinimumMinutes,
+    // Rollski: Technik begrenzt den Umfang, nicht das Herz.
     XcModality.rollerSkiSkating ||
     XcModality.rollerSkiClassic ||
     XcModality.rollerSkiDoublePoling ||
@@ -194,8 +196,93 @@ class ModalityDoseModel {
     return above.reduce((a, b) => a < b ? a : b);
   }
 
-  /// Die plausible Dosis für [modality].
+  /// Die plausible Dosis für [modality]: das Belegte der letzten 90 Tage,
+  /// mindestens aber der Wiedereinstieg aus den zwölf Monaten davor.
   PlausibleDose doseFor({
+    required XcModality modality,
+    required SkiModalityExposure exposure,
+    required DataCoverageState coverage,
+  }) {
+    final dose = _plausibleDose(
+      modality: modality,
+      exposure: exposure,
+      coverage: coverage,
+    );
+    // XC-SKI-90: Auf Schnee fährt der Athlet rund 50 min zur Loipe und
+    // zurück. Eine Schneeeinheit dauert darum mindestens 90 min; der Katalog
+    // füllt kürzere Reize mit ruhiger Zone 1/2 auf.
+    if (!isSnow(modality) || dose.ceilingMinutes >= snowMinimumMinutes) {
+      return dose;
+    }
+    return PlausibleDose(
+      modality: modality,
+      ceilingMinutes: snowMinimumMinutes,
+      evidence: dose.evidence,
+      confidence: dose.confidence,
+      reason:
+          '${dose.reason} Auf Schnee mindestens $snowMinimumMinutes min, '
+          'damit sich die Anfahrt lohnt.',
+      signals: [...dose.signals, 'schnee=$snowMinimumMinutes'],
+    );
+  }
+
+  /// Mindestdauer einer Einheit auf Schnee (XC-SKI-90).
+  static const snowMinimumMinutes = 90;
+
+  /// Langlauf auf Schnee, nicht Rollski oder Ercolina.
+  static bool isSnow(XcModality modality) =>
+      modality == XcModality.skiSkating ||
+      modality == XcModality.skiClassic ||
+      modality == XcModality.skiNordicUnknown ||
+      modality == XcModality.doublePoling;
+
+  PlausibleDose _plausibleDose({
+    required XcModality modality,
+    required SkiModalityExposure exposure,
+    required DataCoverageState coverage,
+  }) {
+    final recent = _recentDose(
+      modality: modality,
+      exposure: exposure,
+      coverage: coverage,
+    );
+    // Wiedereinstieg (XC-DOSIS-SAISON): Langlauf ist eine Saisonsportart,
+    // und auch Rad und Laufen haben Pausen. Wer in den zwölf Monaten davor
+    // mindestens vier Einheiten einer Dauer wiederholt hat, beginnt nicht
+    // bei der Einstiegsdosis. Plausibel sind drei Viertel der
+    // zweitlängsten Einheit, auf die nächste Stufe des Katalogs abgerundet.
+    final season = exposure.previousSeasonSeconds;
+    if (season.length < 4) return recent;
+    final sorted = [...season]..sort();
+    final second = (sorted[sorted.length - 2] / 60).round();
+    final target = (second * .75).round();
+    final steps = <int>[
+      for (final family in WorkoutFamily.standardFamilies)
+        if (family.modality == modality)
+          for (final v in family.allowedVariants)
+            if (v.totalDurationMinutes <= target) v.totalDurationMinutes,
+    ]..sort();
+    if (steps.isEmpty || steps.last <= recent.ceilingMinutes) return recent;
+    return PlausibleDose(
+      modality: modality,
+      ceilingMinutes: steps.last,
+      evidence: recent.evidence == ExposureEvidence.established
+          ? ExposureEvidence.established
+          : ExposureEvidence.limited,
+      confidence: NeedConfidence.moderate,
+      reason:
+          'Wiedereinstieg: ${season.length} ${modality.label}-Einheiten in den '
+          'zwölf Monaten davor, zweitlängste $second min. Drei Viertel davon: '
+          'bis ${steps.last} min.',
+      signals: [
+        ...recent.signals,
+        'vorher=${season.length}',
+        'vorher2=$second',
+      ],
+    );
+  }
+
+  PlausibleDose _recentDose({
     required XcModality modality,
     required SkiModalityExposure exposure,
     required DataCoverageState coverage,
@@ -218,6 +305,7 @@ class ModalityDoseModel {
     // Der Athlet macht es nicht, oder wir sehen es nur nicht. Das darf nicht
     // großzügiger ausfallen als bekannte geringe Exposition.
     if (exposure.sessionCount90d == 0 &&
+        exposure.previousSeasonSeconds.length < 4 &&
         coverage.unknownDays28d >= _unknownDaysThreshold) {
       return PlausibleDose(
         modality: modality,

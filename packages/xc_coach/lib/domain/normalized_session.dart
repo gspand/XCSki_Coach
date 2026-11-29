@@ -18,6 +18,13 @@ enum NormalizedSessionSource {
   final String label;
 }
 
+/// Athletes who explicitly released their own archived Strava history for
+/// their private training book, dashboard and coach. Read-only: new Strava
+/// rows are still never written.
+abstract final class PrivateHistoryRelease {
+  static final strava = <String>{};
+}
+
 class SessionDataQuality {
   const SessionDataQuality({
     required this.confidence,
@@ -51,7 +58,8 @@ class SessionDataQuality {
     'confidence': confidence,
     if (externalConfidence != null) 'externalConfidence': externalConfidence,
     if (internalConfidence != null) 'internalConfidence': internalConfidence,
-    if (calibrationConfidence != null) 'calibrationConfidence': calibrationConfidence,
+    if (calibrationConfidence != null)
+      'calibrationConfidence': calibrationConfidence,
     'hasHeartRate': hasHeartRate,
     'hasPower': hasPower,
     'hasCadenceOrStroke': hasCadenceOrStroke,
@@ -65,19 +73,20 @@ class SessionDataQuality {
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.8,
         externalConfidence: (json['externalConfidence'] as num?)?.toDouble(),
         internalConfidence: (json['internalConfidence'] as num?)?.toDouble(),
-        calibrationConfidence: (json['calibrationConfidence'] as num?)?.toDouble(),
+        calibrationConfidence: (json['calibrationConfidence'] as num?)
+            ?.toDouble(),
         hasHeartRate: json['hasHeartRate'] as bool? ?? false,
         hasPower: json['hasPower'] as bool? ?? false,
         hasCadenceOrStroke: json['hasCadenceOrStroke'] as bool? ?? false,
         hasGps: json['hasGps'] as bool? ?? false,
         hasDropouts: json['hasDropouts'] as bool? ?? false,
-        warnings: (json['warnings'] as List<dynamic>?)
+        warnings:
+            (json['warnings'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
       );
 }
-
 
 /// Mechanisch erbrachte Leistung (External Load).
 ///
@@ -123,7 +132,8 @@ class SessionExternalMetrics {
   final double? leftRightSymmetryPercent;
   final double? classicLeftWorkPercent;
 
-  bool get hasPower => sessionAveragePowerWatt != null && sessionAveragePowerWatt! > 0;
+  bool get hasPower =>
+      sessionAveragePowerWatt != null && sessionAveragePowerWatt! > 0;
   bool get hasWork => workJoule != null && workJoule! > 0;
 
   Map<String, dynamic> toJson() => {
@@ -151,19 +161,19 @@ class SessionExternalMetrics {
         sessionAveragePowerWatt:
             (json['sessionAveragePowerWatt'] as num?)?.toDouble() ??
             (json['averagePowerWatt'] as num?)?.toDouble(),
-        intervalAveragePowerWatt:
-            (json['intervalAveragePowerWatt'] as num?)?.toDouble(),
-        workPhaseAveragePowerWatt:
-            (json['workPhaseAveragePowerWatt'] as num?)?.toDouble(),
+        intervalAveragePowerWatt: (json['intervalAveragePowerWatt'] as num?)
+            ?.toDouble(),
+        workPhaseAveragePowerWatt: (json['workPhaseAveragePowerWatt'] as num?)
+            ?.toDouble(),
         peakPowerWatt: (json['peakPowerWatt'] as num?)?.toDouble(),
         normalizedPowerWatt: (json['normalizedPowerWatt'] as num?)?.toDouble(),
         workJoule: (json['workJoule'] as num?)?.toDouble(),
         strokeOrCadenceRate: (json['strokeOrCadenceRate'] as num?)?.toDouble(),
         strokeCount: (json['strokeCount'] as num?)?.toInt(),
-        leftRightSymmetryPercent:
-            (json['leftRightSymmetryPercent'] as num?)?.toDouble(),
-        classicLeftWorkPercent:
-            (json['classicLeftWorkPercent'] as num?)?.toDouble(),
+        leftRightSymmetryPercent: (json['leftRightSymmetryPercent'] as num?)
+            ?.toDouble(),
+        classicLeftWorkPercent: (json['classicLeftWorkPercent'] as num?)
+            ?.toDouble(),
       );
 }
 
@@ -204,7 +214,8 @@ class SessionInternalMetrics {
     averageHeartRateBpm: averageHeartRateBpm ?? this.averageHeartRateBpm,
     peakHeartRateBpm: peakHeartRateBpm ?? this.peakHeartRateBpm,
     rpe: rpe ?? this.rpe,
-    peakLactateMmolPerLitre: peakLactateMmolPerLitre ?? this.peakLactateMmolPerLitre,
+    peakLactateMmolPerLitre:
+        peakLactateMmolPerLitre ?? this.peakLactateMmolPerLitre,
     timeInHrZonesSeconds: timeInHrZonesSeconds ?? this.timeInHrZonesSeconds,
   );
 
@@ -223,13 +234,13 @@ class SessionInternalMetrics {
         averageHeartRateBpm: (json['averageHeartRateBpm'] as num?)?.toDouble(),
         peakHeartRateBpm: (json['peakHeartRateBpm'] as num?)?.toInt(),
         rpe: (json['rpe'] as num?)?.toDouble(),
-        peakLactateMmolPerLitre:
-            (json['peakLactateMmolPerLitre'] as num?)?.toDouble(),
+        peakLactateMmolPerLitre: (json['peakLactateMmolPerLitre'] as num?)
+            ?.toDouble(),
         timeInHrZonesSeconds:
             (json['timeInHrZonesSeconds'] as Map<String, dynamic>?)?.map(
-                  (k, v) => MapEntry(k, (v as num).toInt()),
-                ) ??
-                const {},
+              (k, v) => MapEntry(k, (v as num).toInt()),
+            ) ??
+            const {},
       );
 }
 
@@ -279,11 +290,20 @@ class NormalizedSession {
   final SessionDataQuality dataQuality;
   final Map<String, dynamic> rawMetadata;
 
-  /// Preserved archive markers still disqualify an accidentally relabelled row.
-  bool get eligibleForCoach => source != NormalizedSessionSource.strava &&
-      !id.startsWith('strava_') && !rawMetadata.containsKey('sufferScore') &&
-      rawMetadata['originalProvider'] != 'strava';
+  /// Preserved archive markers still disqualify an accidentally relabelled row,
+  /// unless the athlete released their own archived Strava history
+  /// ([PrivateHistoryRelease]).
+  bool get eligibleForCoach =>
+      PrivateHistoryRelease.strava.contains(athleteId) ||
+      (source != NormalizedSessionSource.strava &&
+          !id.startsWith('strava_') &&
+          !rawMetadata.containsKey('sufferScore') &&
+          rawMetadata['originalProvider'] != 'strava');
 
+  /// Schutz gegen Aufzeichnungsfehler: Eine Einheit ohne Bewegungszeit, aber
+  /// mit mehr als sechs Stunden Dauer, ist ein Gerätefehler und trägt keine Last.
+  bool get plausibleDurationForCoach =>
+      !(movingTimeSeconds <= 0 && durationSeconds > 6 * 3600);
 
   double? get distanceKm =>
       distanceMetres == null ? null : distanceMetres! / 1000.0;
@@ -294,8 +314,10 @@ class NormalizedSession {
       DateTime.fromMicrosecondsSinceEpoch(startedAtUtcUs, isUtc: true);
   DateTime get startedAt => startedAtUtc;
 
-  DateTime get startedAtLocal =>
-      DateTime.fromMicrosecondsSinceEpoch(startedAtUtcUs, isUtc: true).toLocal();
+  DateTime get startedAtLocal => DateTime.fromMicrosecondsSinceEpoch(
+    startedAtUtcUs,
+    isUtc: true,
+  ).toLocal();
 
   double? get averagePowerWatt => externalMetrics.averagePowerWatt;
   double? get rpe => internalMetrics.rpe;
@@ -331,7 +353,8 @@ class NormalizedSession {
     movingTimeSeconds: movingTimeSeconds ?? this.movingTimeSeconds,
     modality: modality ?? this.modality,
     technique: technique ?? this.technique,
-    classificationProvenance: classificationProvenance ?? this.classificationProvenance,
+    classificationProvenance:
+        classificationProvenance ?? this.classificationProvenance,
     isIndoor: isIndoor ?? this.isIndoor,
     title: title ?? this.title,
     distanceMetres: distanceMetres ?? this.distanceMetres,
@@ -340,7 +363,8 @@ class NormalizedSession {
     externalMetrics: externalMetrics ?? this.externalMetrics,
     internalMetrics: internalMetrics ?? this.internalMetrics,
     dataQuality: dataQuality ?? this.dataQuality,
-    rawMetadata: rawMetadata != null || athleteNotes != null || !eligibleForCoach
+    rawMetadata:
+        rawMetadata != null || athleteNotes != null || !eligibleForCoach
         ? {
             ...this.rawMetadata,
             if (rawMetadata != null) ...rawMetadata,
@@ -420,4 +444,3 @@ class NormalizedSession {
         rawMetadata: (json['rawMetadata'] as Map<String, dynamic>?) ?? const {},
       );
 }
-

@@ -47,13 +47,18 @@ class DayAvailability {
     this.hasBike = true,
     this.hasRunningShoes = true,
     this.preferredModality,
-    this.isFixedRestDay = false,
+    this.minuteCaps = const {},
+    this.targetMinutes,
   });
 
   final DateTime date;
 
-  /// Vom Athleten als fester Ruhetag eingetragen.
-  final bool isFixedRestDay;
+  /// Zieldauer des Tages aus Wochenbudget und Verfügbarkeit. Ein Richtwert
+  /// für ruhige Einheiten, keine Pflicht: Die Dosis begrenzt weiterhin.
+  final int? targetMinutes;
+
+  /// Personal upper limits per modality, e.g. indoor cycling at most 90 min.
+  final Map<XcModality, int> minuteCaps;
 
   /// Heute verfügbare Netto-Trainingszeit in Minuten.
   final int availableMinutes;
@@ -84,7 +89,9 @@ class DayAvailability {
         return hasSnow && environment == TrainingEnvironment.outdoorSnow;
       case XcModality.rollerSkiSkating:
       case XcModality.rollerSkiClassic:
-        return hasRollerSki && (environment == TrainingEnvironment.rollerSkiRoad || environment == TrainingEnvironment.outdoorTrailOrRoad);
+        return hasRollerSki &&
+            (environment == TrainingEnvironment.rollerSkiRoad ||
+                environment == TrainingEnvironment.outdoorTrailOrRoad);
       case XcModality.ercolinaDoublePoling:
         return hasErcolina;
       case XcModality.cycling:
@@ -107,6 +114,7 @@ class DayAvailability {
     bool? hasBike,
     bool? hasRunningShoes,
     XcModality? preferredModality,
+    int? targetMinutes,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -120,7 +128,8 @@ class DayAvailability {
       hasBike: hasBike ?? this.hasBike,
       hasRunningShoes: hasRunningShoes ?? this.hasRunningShoes,
       preferredModality: preferredModality ?? this.preferredModality,
-      isFixedRestDay: isFixedRestDay,
+      minuteCaps: minuteCaps,
+      targetMinutes: targetMinutes ?? this.targetMinutes,
     );
   }
 
@@ -136,15 +145,12 @@ class DayAvailability {
     'hasBike': hasBike,
     'hasRunningShoes': hasRunningShoes,
     'preferredModality': preferredModality?.name,
-    if (isFixedRestDay) 'isFixedRestDay': true,
   };
 }
 
 /// Vorausschauende Verfügbarkeit über die kommenden Tage (Look-Ahead Scheduling).
 class DayLookAheadContext {
-  const DayLookAheadContext({
-    required this.upcomingDays,
-  });
+  const DayLookAheadContext({required this.upcomingDays});
 
   /// Chronologisch geordnete Verfügbarkeiten der kommenden Tage (z. B. morgen bis Sonntag).
   final List<DayAvailability> upcomingDays;

@@ -260,6 +260,92 @@ void main() {
     });
 
     test(
+      '8b. Leerlauf-Aufzeichnung ersetzt nicht die letzte echte Einheit',
+      () {
+        NormalizedSession session(
+          String id, {
+          required int hoursAgo,
+          required int seconds,
+          required double watt,
+          required double rate,
+        }) => NormalizedSession(
+          id: id,
+          athleteId: athleteId,
+          source: NormalizedSessionSource.ercolina,
+          sourceId: id,
+          startedAtUtcUs: asOf
+              .subtract(Duration(hours: hoursAgo))
+              .microsecondsSinceEpoch,
+          durationSeconds: seconds,
+          movingTimeSeconds: seconds,
+          modality: XcModality.ercolinaDoublePoling,
+          isIndoor: true,
+          title: id,
+          externalMetrics: SessionExternalMetrics(
+            sessionAveragePowerWatt: watt,
+            strokeOrCadenceRate: rate,
+          ),
+        );
+
+        final state = builder.buildState(
+          athleteId: athleteId,
+          asOf: asOf,
+          sessions: [
+            session('idle', hoursAgo: 1, seconds: 68, watt: .3, rate: 2.6),
+            session('real', hoursAgo: 2, seconds: 836, watt: 90.7, rate: 41.5),
+          ],
+        );
+        expect(state.doublePoling.recentSessionAveragePowerWatt, 90.7);
+        expect(state.doublePoling.recentStrokeRate, 41.5);
+        expect(
+          state.doublePoling.recentSessionIds,
+          containsAll(['idle', 'real']),
+        );
+
+        final onlyIdle = builder.buildState(
+          athleteId: athleteId,
+          asOf: asOf,
+          sessions: [
+            session('idle', hoursAgo: 1, seconds: 68, watt: .3, rate: 2.6),
+          ],
+        );
+        expect(onlyIdle.doublePoling.recentSessionAveragePowerWatt, .3);
+      },
+    );
+
+    test('8c. Kurze Aufzeichnungen einer Einheit zählen als ein Block', () {
+      NormalizedSession part(String id, DateTime start, int seconds) =>
+          NormalizedSession(
+            id: id,
+            athleteId: athleteId,
+            source: NormalizedSessionSource.ercolina,
+            sourceId: id,
+            startedAtUtcUs: start.microsecondsSinceEpoch,
+            durationSeconds: seconds,
+            movingTimeSeconds: seconds,
+            modality: XcModality.ercolinaDoublePoling,
+            isIndoor: true,
+            title: id,
+          );
+      final evening = asOf.subtract(const Duration(days: 2));
+      final state = builder.buildState(
+        athleteId: athleteId,
+        asOf: asOf,
+        sessions: [
+          for (var i = 0; i < 5; i++)
+            part('set$i', evening.add(Duration(minutes: i * 8)), 360),
+          part('idle', asOf.subtract(const Duration(days: 1)), 70),
+        ],
+      );
+      final exposure = state.skiExposure.exposureOf(
+        XcModality.ercolinaDoublePoling,
+      );
+      expect(exposure.sessionCount90d, 6);
+      expect(exposure.longestMinutes90d, 30);
+      expect(exposure.durationsSeconds90d, [1800]);
+    });
+
+    test(
       '9. Ercolina ohne valide Kalibrierung erzeugt keine hochsichere absolute DP-Leistungsfähigkeit',
       () {
         final uncalibratedSess = NormalizedSession(

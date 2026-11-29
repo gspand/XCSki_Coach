@@ -10,6 +10,19 @@ const String normalizedStreamFeaturesKey = 'streamFeatures';
 const String heartRateSecondsByBpmKey = 'heartRateSecondsByBpm';
 const String observedPeakPowerWattKey = 'observedPeakPowerWatt';
 
+/// Upper bounds of the five heart-rate zones in % HFmax, after the
+/// Olympiatoppen intensity scale used in Nordic skiing (I1–I5).
+const heartRateZoneUpperPercent = [72, 82, 87, 92];
+
+/// Zone index 0–4 (Z1–Z5) of [bpm] for the athlete's HFmax.
+int heartRateZoneOf(num bpm, num maxHeartRateBpm) {
+  final percent = 100 * bpm / maxHeartRateBpm;
+  for (final (i, upper) in heartRateZoneUpperPercent.indexed) {
+    if (percent < upper) return i;
+  }
+  return 4;
+}
+
 /// Returns a copy of a normalized-session JSON object without its large raw
 /// streams, augmented with the two stream-derived facts currently consumed by
 /// the athlete-state builder.
@@ -134,16 +147,7 @@ Map<String, int> heartRateZonesFromStreamFeatures(
         seconds <= 0) {
       continue;
     }
-    final ratio = heartRate / maxHeartRateBpm;
-    final zone = ratio < .60
-        ? 'z1'
-        : ratio < .70
-        ? 'z2'
-        : ratio < .80
-        ? 'z3'
-        : ratio < .90
-        ? 'z4'
-        : 'z5';
+    final zone = 'z${heartRateZoneOf(heartRate, maxHeartRateBpm) + 1}';
     zones.update(zone, (value) => value + seconds, ifAbsent: () => seconds);
   }
   return Map.unmodifiable(zones);

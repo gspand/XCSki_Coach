@@ -11,6 +11,7 @@ import '../domain/xc_modality.dart';
 import '../intelligence/training_need/need_types.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import 'canonical_terminology.dart';
+import 'decision_card.dart';
 
 class DecisionWhyReason {
   const DecisionWhyReason({
@@ -64,9 +65,7 @@ class TodayPresentationModel {
     final isRest = decision.actionType == CoachingActionType.restDay;
     final isRec = decision.actionType == CoachingActionType.activeRecovery;
 
-    final actionTitle = isRest
-        ? 'Ruhetag'
-        : (workout?.title ?? 'Training');
+    final actionTitle = isRest ? 'Ruhetag' : (workout?.title ?? 'Training');
 
     final actionSubtitle = isRest
         ? 'Regeneration und Anpassung'
@@ -76,52 +75,48 @@ class TodayPresentationModel {
     final modalityLabel = isRest ? 'Erholung' : modality.label;
     final duration = workout?.totalDurationMinutes ?? 0;
 
-    final String intensityLabel;
-    if (isRest || isRec) {
-      intensityLabel = 'Sehr locker · regenerativ';
-    } else if (workout != null) {
-      final desc = workout.workIntensity.zoneLabel.toLowerCase();
-      if (desc.contains('vo2') || desc.contains('hit') || desc.contains('power')) {
-        intensityLabel = 'Sehr hart · fordernd';
-      } else if (desc.contains('schwelle') || desc.contains('eb')) {
-        intensityLabel = 'Kontrolliert hart';
-      } else if (desc.contains('kraft') || desc.contains('zügig')) {
-        intensityLabel = 'Moderat · zügig';
-      } else {
-        intensityLabel = 'Locker · kontrolliert';
-      }
-    } else {
-      intensityLabel = 'Locker · kontrolliert';
-    }
+    final intensityLabel = workoutIntensityLabel(
+      workout,
+      recovery: isRest || isRec,
+    );
 
-    final structure = workout?.structureDescription ??
-        (isRest ? 'Keine Trainingsbelastung vorgesehen.' : 'Gleichmäßiges Tempo');
+    final structure =
+        workout?.structureDescription ??
+        (isRest
+            ? 'Keine Trainingsbelastung vorgesehen.'
+            : 'Gleichmäßiges Tempo');
 
     final isErcolina = modality == XcModality.ercolinaDoublePoling;
 
     // Warum heute? Aufbereitet in max 3–4 Gründe mit Verweisen
     final reasons = <DecisionWhyReason>[];
-    reasons.add(DecisionWhyReason(
-      text: decision.coachingReason,
-      targetSectionAnchor: 'load_and_recovery',
-    ));
+    reasons.add(
+      DecisionWhyReason(
+        text: decision.coachingReason,
+        targetSectionAnchor: 'load_and_recovery',
+      ),
+    );
 
     if (decision.primaryNeed != null) {
       final needDesc = decision.primaryNeed!.reasons.isNotEmpty
           ? decision.primaryNeed!.reasons.first
           : decision.primaryNeed!.type.label;
-      reasons.add(DecisionWhyReason(
-        text: 'Bedarf: $needDesc',
-        targetSectionAnchor: 'performance',
-      ));
+      reasons.add(
+        DecisionWhyReason(
+          text: 'Bedarf: $needDesc',
+          targetSectionAnchor: 'performance',
+        ),
+      );
     }
 
     if (decision.safetyConstraintsApplied.isNotEmpty) {
       final sc = decision.safetyConstraintsApplied.first;
-      reasons.add(DecisionWhyReason(
-        text: 'Schutzregel: ${sc.reason}',
-        targetSectionAnchor: 'load_and_recovery',
-      ));
+      reasons.add(
+        DecisionWhyReason(
+          text: 'Schutzregel: ${sc.reason}',
+          targetSectionAnchor: 'load_and_recovery',
+        ),
+      );
     }
 
     final safety = [

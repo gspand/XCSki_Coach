@@ -60,7 +60,6 @@ class _DebugSyncScreenState extends State<DebugSyncScreen> {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
       backgroundColor: GiuliaTokens.surface0,
       appBar: AppBar(

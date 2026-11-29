@@ -42,18 +42,23 @@ class StravaActivity {
   double get durationHours => movingTimeSeconds / 3600.0;
 
   /// Durchschnittsgeschwindigkeit in km/h.
-  double get averageSpeedKmh => durationHours > 0 ? distanceKm / durationHours : 0.0;
+  double get averageSpeedKmh =>
+      durationHours > 0 ? distanceKm / durationHours : 0.0;
 
   /// Zuordnung zur internen [TrainingModality] von GIULIA.
   TrainingModality get modality {
     final lower = sportType.toLowerCase();
-    if (lower.contains('nordicski') || lower.contains('crosscountryski') || lower.contains('langlauf')) {
+    if (lower.contains('nordicski') ||
+        lower.contains('crosscountryski') ||
+        lower.contains('langlauf')) {
       return TrainingModality.skiSkating;
     }
     if (lower.contains('rollerski')) {
       return TrainingModality.skiSkating;
     }
-    if (lower.contains('ride') || lower.contains('cycle') || lower.contains('biking')) {
+    if (lower.contains('ride') ||
+        lower.contains('cycle') ||
+        lower.contains('biking')) {
       return lower.contains('virtual') || lower.contains('indoor')
           ? TrainingModality.bikeIndoor
           : TrainingModality.bikeOutdoor;
@@ -66,13 +71,20 @@ class StravaActivity {
   }
 
   factory StravaActivity.fromJson(Map<String, dynamic> json) {
-    final rawDate = json['start_date'] ?? json['start_date_local'];
-    final parsedDate = rawDate is String ? DateTime.tryParse(rawDate) : null;
+    // start_date ist der UTC-Zeitpunkt. start_date_local ist Ortszeit mit "Z"-Suffix
+    // und darf nie als UTC gelesen werden.
+    final rawDate = json['start_date'];
+    final parsedDate = rawDate is String
+        ? DateTime.tryParse(rawDate)?.toUtc()
+        : null;
     if (parsedDate == null || (json['id'] ?? '').toString().isEmpty) {
-      throw const FormatException('Strava-Aktivität ohne gültigen Beginn oder Kennung.');
+      throw const FormatException(
+        'Strava-Aktivität ohne gültigen UTC-Beginn (start_date) oder Kennung.',
+      );
     }
 
-    final movingTime = (json['moving_time'] as num?)?.toInt() ??
+    final movingTime =
+        (json['moving_time'] as num?)?.toInt() ??
         (json['elapsed_time'] as num?)?.toInt() ??
         0;
 
@@ -84,11 +96,13 @@ class StravaActivity {
       movingTimeSeconds: movingTime,
       elapsedTimeSeconds: (json['elapsed_time'] as num?)?.toInt() ?? movingTime,
       distanceMetres: (json['distance'] as num?)?.toDouble() ?? 0.0,
-      totalElevationGainMetres: (json['total_elevation_gain'] as num?)?.toDouble(),
+      totalElevationGainMetres: (json['total_elevation_gain'] as num?)
+          ?.toDouble(),
       averageHeartRateBpm: (json['average_heartrate'] as num?)?.toDouble(),
       maxHeartRateBpm: (json['max_heartrate'] as num?)?.toInt(),
       averageWatts: (json['average_watts'] as num?)?.toDouble(),
-      weightedAverageWatts: (json['weighted_average_watts'] as num?)?.toDouble(),
+      weightedAverageWatts: (json['weighted_average_watts'] as num?)
+          ?.toDouble(),
       sufferScore: (json['suffer_score'] as num?)?.toInt(),
     );
   }
@@ -97,15 +111,17 @@ class StravaActivity {
     'id': id,
     'name': name,
     'sport_type': sportType,
-    'start_date_local': startDateLocal.toIso8601String(),
+    'start_date': startDateLocal.toUtc().toIso8601String(),
     'moving_time': movingTimeSeconds,
     'elapsed_time': elapsedTimeSeconds,
     'distance': distanceMetres,
-    if (totalElevationGainMetres != null) 'total_elevation_gain': totalElevationGainMetres,
+    if (totalElevationGainMetres != null)
+      'total_elevation_gain': totalElevationGainMetres,
     if (averageHeartRateBpm != null) 'average_heartrate': averageHeartRateBpm,
     if (maxHeartRateBpm != null) 'max_heartrate': maxHeartRateBpm,
     if (averageWatts != null) 'average_watts': averageWatts,
-    if (weightedAverageWatts != null) 'weighted_average_watts': weightedAverageWatts,
+    if (weightedAverageWatts != null)
+      'weighted_average_watts': weightedAverageWatts,
     if (sufferScore != null) 'suffer_score': sufferScore,
   };
 }

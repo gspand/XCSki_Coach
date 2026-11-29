@@ -55,7 +55,7 @@ class TodayScreen extends StatefulWidget {
     this.onInputsChanged,
     this.femaleRepository,
     this.plannedWorkout,
-    this.athleteName = 'Jan',
+    this.athleteName = 'Athlet',
     this.athleteId = 'default',
     this.availableAthletes = const [],
     this.onSelectAthlete,
@@ -371,11 +371,7 @@ class _TodayScreenState extends State<TodayScreen> {
         );
       }
     } else {
-      OutdoorPreWorkoutSheet.show(
-        context: context,
-        viewModel: vm,
-
-      );
+      OutdoorPreWorkoutSheet.show(context: context, viewModel: vm);
     }
   }
 
@@ -485,7 +481,8 @@ class _TodayScreenState extends State<TodayScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
       children: [
-        widget.recommendationHeader?.call(vm) ?? _buildHeroGreeting(context, vm),
+        widget.recommendationHeader?.call(vm) ??
+            _buildHeroGreeting(context, vm),
         if (widget.onOpenDevelopment != null) ...[
           const SizedBox(height: GiuliaTokens.spacingM),
           AthleteLoadSnapshot(
@@ -519,7 +516,8 @@ class _TodayScreenState extends State<TodayScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
           children: [
-            widget.recommendationHeader?.call(vm) ?? _buildHeroGreeting(context, vm),
+            widget.recommendationHeader?.call(vm) ??
+                _buildHeroGreeting(context, vm),
             if (widget.onOpenDevelopment != null) ...[
               const SizedBox(height: GiuliaTokens.spacingM),
               AthleteLoadSnapshot(
@@ -723,79 +721,87 @@ class _TodayScreenState extends State<TodayScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if(widget.recommendationHeader == null)...[
-          // Row: Modality Badge & Duration
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: GiuliaTokens.accentSoft,
-                    borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
-                  ),
-                  child: Text(
-                    vm.modalityLabel.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelSmall?.copyWith(
-                      color: GiuliaTokens.accent,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.1,
+          if (widget.recommendationHeader == null) ...[
+            // Row: Modality Badge & Duration
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: GiuliaTokens.accentSoft,
+                      borderRadius: BorderRadius.circular(GiuliaTokens.radiusS),
+                    ),
+                    child: Text(
+                      vm.modalityLabel.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelSmall?.copyWith(
+                        color: GiuliaTokens.accent,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.1,
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: GiuliaTokens.spacingS),
+                if (!vm.isRestDay)
+                  Text(
+                    '${vm.durationMinutes} MIN',
+                    style: text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: GiuliaTokens.textPrimary,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: GiuliaTokens.spacingM),
+
+            // Workout Title
+            Text(
+              vm.heroTitle,
+              style: text.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: GiuliaTokens.textPrimary,
+                height: 1.15,
               ),
-              const SizedBox(width: GiuliaTokens.spacingS),
-              if (!vm.isRestDay)
-                Text(
-                  '${vm.durationMinutes} MIN',
-                  style: text.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: GiuliaTokens.textPrimary,
+            ),
+            const SizedBox(height: GiuliaTokens.spacingS),
+
+            // Qualitative Intensity Pill
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: GiuliaTokens.surface2,
+                  borderRadius: BorderRadius.circular(
+                    GiuliaTokens.radiusButton,
+                  ),
+                  border: Border.all(color: GiuliaTokens.border),
+                ),
+                child: Text(
+                  vm.qualitativeIntensity.label,
+                  style: text.bodyMedium?.copyWith(
+                    color: GiuliaTokens.textSecondary,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: GiuliaTokens.spacingM),
-
-          // Workout Title
-          Text(
-            vm.heroTitle,
-            style: text.headlineSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: GiuliaTokens.textPrimary,
-              height: 1.15,
-            ),
-          ),
-          const SizedBox(height: GiuliaTokens.spacingS),
-
-          // Qualitative Intensity Pill
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: GiuliaTokens.surface2,
-                borderRadius: BorderRadius.circular(GiuliaTokens.radiusButton),
-                border: Border.all(color: GiuliaTokens.border),
-              ),
-              child: Text(
-                vm.qualitativeIntensity.label,
-                style: text.bodyMedium?.copyWith(
-                  color: GiuliaTokens.textSecondary,
-                  fontWeight: FontWeight.w500,
-                ),
               ),
             ),
-          ),
-
-          ] else Text('Einheit im Detail',style:text.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+          ] else
+            Text(
+              'Einheit im Detail',
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+            ),
           if (widget.onOpenGiulia != null) ...[
             const SizedBox(height: GiuliaTokens.spacingS),
             Align(

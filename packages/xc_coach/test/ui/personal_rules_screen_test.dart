@@ -104,5 +104,14 @@ void main() {
     expect(rule.rampWeeks, 2);
     expect(rule.rampStartPercent, 70);
     expect(find.textContaining('Heute: 70 %'), findsOneWidget);
+
+    // Entlastungswochen abschalten: nur für dieses Profil.
+    final deload = find.byKey(const ValueKey('volume-deload'));
+    await tester.ensureVisible(deload);
+    await tester.tap(deload);
+    await tester.pumpAndSettle();
+    expect(repo.rulesOf('jan').volume.deloadWeeks, isFalse);
+    expect(repo.rulesOf('jan').volume.autoRampUp, isTrue);
+    expect(repo.rulesOf('other').volume.deloadWeeks, isTrue);
   });
 }

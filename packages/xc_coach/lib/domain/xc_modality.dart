@@ -6,15 +6,39 @@
 library;
 
 enum XcModality {
-  skiNordicUnknown('ski_nordic_unknown', 'Langlauf (Technik unbekannt)', sportGroup: 'skiing'),
+  skiNordicUnknown(
+    'ski_nordic_unknown',
+    'Langlauf (Technik unbekannt)',
+    sportGroup: 'skiing',
+  ),
   skiSkating('ski_skating', 'Langlauf Skating', sportGroup: 'skiing'),
   skiClassic('ski_classic', 'Langlauf Klassisch', sportGroup: 'skiing'),
   doublePoling('double_poling', 'Doppelstock (Schnee)', sportGroup: 'skiing'),
-  rollerSkiUnknown('roller_ski_unknown', 'Skiroller (Technik unbekannt)', sportGroup: 'skiing'),
-  rollerSkiSkating('roller_ski_skating', 'Skiroller Skating', sportGroup: 'skiing'),
-  rollerSkiClassic('roller_ski_classic', 'Skiroller Klassisch', sportGroup: 'skiing'),
-  rollerSkiDoublePoling('roller_ski_double_poling', 'Skiroller Doppelstock', sportGroup: 'skiing'),
-  ercolinaDoublePoling('ercolina_double_poling', 'Ercolina Doppelstock', sportGroup: 'skiing'),
+  rollerSkiUnknown(
+    'roller_ski_unknown',
+    'Skiroller (Technik unbekannt)',
+    sportGroup: 'skiing',
+  ),
+  rollerSkiSkating(
+    'roller_ski_skating',
+    'Skiroller Skating',
+    sportGroup: 'skiing',
+  ),
+  rollerSkiClassic(
+    'roller_ski_classic',
+    'Skiroller Klassisch',
+    sportGroup: 'skiing',
+  ),
+  rollerSkiDoublePoling(
+    'roller_ski_double_poling',
+    'Skiroller Doppelstock',
+    sportGroup: 'skiing',
+  ),
+  ercolinaDoublePoling(
+    'ercolina_double_poling',
+    'Ercolina Doppelstock',
+    sportGroup: 'skiing',
+  ),
   cycling('cycling', 'Radfahren', sportGroup: 'cycling'),
   running('running', 'Laufen', sportGroup: 'running'),
   strength('strength', 'Krafttraining', sportGroup: 'strength'),
@@ -57,7 +81,10 @@ enum XcTechnique {
 
   // Klassisch-Techniken
   classicDiagonal('diagonal_stride', 'Diagonalschritt'),
-  classicDoublePoling('classic_double_poling', 'Klassisch Doppelstock (Schnee)'),
+  classicDoublePoling(
+    'classic_double_poling',
+    'Klassisch Doppelstock (Schnee)',
+  ),
   classicDoublePoleKick('double_pole_kick', 'Doppelstock mit Zwischenschritt'),
   classicHerringbone('herringbone', 'Grätenschritt');
 
@@ -80,4 +107,3 @@ enum ClassificationProvenance {
   final String key;
   final String label;
 }
-

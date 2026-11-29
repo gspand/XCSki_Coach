@@ -56,7 +56,8 @@ class PlanGoalView {
     if (goal == null) {
       return const PlanGoalView(
         name: 'Kein Hauptziel festgelegt',
-        detail: 'Lege ein Saisonziel fest, damit GIULIA deine Wochen gezielt periodisiert.',
+        detail:
+            'Lege ein Saisonziel fest, damit GIULIA deine Wochen gezielt periodisiert.',
         countdownText: 'Ziel definieren',
         targetPaceText: null,
         isConfigured: false,
@@ -176,8 +177,9 @@ class PlanViewModel {
   /// Wenn der Plan aufgrund von Überlastung oder Ausfall für die Woche modifiziert wurde.
   final String? activeAdaptationBanner;
 
-  DayPlanItem get activeDay =>
-      days.isNotEmpty ? days[activeDayIndex.clamp(0, days.length - 1)] : days.first;
+  DayPlanItem get activeDay => days.isNotEmpty
+      ? days[activeDayIndex.clamp(0, days.length - 1)]
+      : days.first;
 
   /// Erzeugt das PlanViewModel aus den realen Zustandsobjekten.
   factory PlanViewModel.build({
@@ -191,6 +193,7 @@ class PlanViewModel {
     TrainingNeedResult? needs,
     List<String> recentAdaptationReasons = const [],
     List<String> missedWorkoutNotes = const [],
+    Map<CalendarDay, CoachPlanEntry> coachPlan = const {},
   }) {
     final goalView = PlanGoalView.fromGoal(primaryGoal, today);
 
@@ -208,7 +211,8 @@ class PlanViewModel {
       final isFuture = !isPast && !isToday;
 
       final dayAvailability = availability?.on(day);
-      final hasZeroTime = dayAvailability != null && dayAvailability.minutes == 0;
+      final hasZeroTime =
+          dayAvailability != null && dayAvailability.minutes == 0;
 
       // Vorhandene Workouts für diesen Tag
       final plannedForDay = weekWorkouts.where((w) => w.day == day).toList();
@@ -223,12 +227,17 @@ class PlanViewModel {
       String? adaptation;
       String? missed;
 
-      final measured = observed.where((s) => CalendarDay.ofLocal(s.startedAtLocal) == day).toList();
+      final measured = observed
+          .where((s) => CalendarDay.ofLocal(s.startedAtLocal) == day)
+          .toList();
       if (isPast) {
         if (measured.isNotEmpty) {
           status = DayPlanStatus.completed;
           title = measured.map((s) => s.title).join(' · ');
-          duration = (measured.fold<int>(0,(sum,s)=>sum+s.movingTimeSeconds)/60).round();
+          duration =
+              (measured.fold<int>(0, (sum, s) => sum + s.movingTimeSeconds) /
+                      60)
+                  .round();
           modality = measured.map((s) => s.modality.label).toSet().join(' / ');
           isRest = false;
         } else if (workout != null) {
@@ -308,11 +317,21 @@ class PlanViewModel {
           modality = _modalityLabel(workout.sport);
           isRest = false;
           intensity = workout.intensity;
+        } else if (coachPlan[day] case final coach?) {
+          status = DayPlanStatus.tentative;
+          title = coach.title;
+          duration = coach.minutes;
+          modality = coach.modality;
+          isRest = coach.rest;
+          intensity = coach.intensity;
+          adaptation = coach.note;
         } else {
           status = DayPlanStatus.tentative;
           title = 'Noch offen';
           duration = 0;
-          modality = dayAvailability == null ? '' : 'Zeitfenster ${dayAvailability.minutes} min';
+          modality = dayAvailability == null
+              ? ''
+              : 'Zeitfenster ${dayAvailability.minutes} min';
           isRest = false;
         }
       }
@@ -399,8 +418,11 @@ class PlanViewModel {
     required String totalHours,
     required int sessionsCount,
   }) {
-    final primaryNeed = needs?.developmentNeeds.firstOrNull ?? needs?.maintenanceNeeds.firstOrNull;
-    final title = primaryNeed?.type.label ?? 'Aerobe Basis & skispezifischer Umfang';
+    final primaryNeed =
+        needs?.developmentNeeds.firstOrNull ??
+        needs?.maintenanceNeeds.firstOrNull;
+    final title =
+        primaryNeed?.type.label ?? 'Aerobe Basis & skispezifischer Umfang';
     final buffer = StringBuffer();
 
     if (goal != null) {
@@ -410,11 +432,17 @@ class PlanViewModel {
     }
 
     if (primaryNeed != null) {
-      buffer.write('steht die Entwicklung von ${primaryNeed.type.label.toLowerCase()} im Mittelpunkt. ');
+      buffer.write(
+        'steht die Entwicklung von ${primaryNeed.type.label.toLowerCase()} im Mittelpunkt. ',
+      );
       buffer.write(primaryNeed.reasons.join(' '));
     } else {
-      buffer.write('steht die Stabilisierung der Grundlagenausdauer im Vordergrund. ');
-      buffer.write('Zukünftige Tage bleiben adaptiv und passen sich deiner tatsächlichen Belastung an.');
+      buffer.write(
+        'steht die Stabilisierung der Grundlagenausdauer im Vordergrund. ',
+      );
+      buffer.write(
+        'Zukünftige Tage bleiben adaptiv und passen sich deiner tatsächlichen Belastung an.',
+      );
     }
 
     return WeekFocusView(
@@ -429,3 +457,13 @@ class PlanViewModel {
 extension on CalendarDay {
   int get weekday => DateTime.utc(year, month, day).weekday;
 }
+
+/// Ein Tag aus dem täglich neu gerechneten Wochenplan des Coaches.
+typedef CoachPlanEntry = ({
+  String title,
+  int minutes,
+  String modality,
+  String? intensity,
+  bool rest,
+  String? note,
+});

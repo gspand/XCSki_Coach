@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'garmin_login.dart';
 import 'provider_import.dart';
 
 typedef GarminJson = Map<String, dynamic>;
@@ -31,7 +33,19 @@ class GarminArchive {
     value: value,
     nowUtcUs: DateTime.now().microsecondsSinceEpoch,
   );
-  bool get cycleEnabled => setting('cycleEnabled') == '1';
+
+  /// Cycle data is only offered for profiles that are not recorded as male.
+  bool get cycleApplies {
+    final sex = store.db.raw
+        .select('SELECT sex FROM athlete WHERE id = ?', [athlete])
+        .firstOrNull?['sex']
+        ?.toString()
+        .trim()
+        .toLowerCase();
+    return !const {'m', 'male', 'mann', 'männlich'}.contains(sex);
+  }
+
+  bool get cycleEnabled => setting('cycleEnabled') == '1' && cycleApplies;
   void setCycle(bool enabled) {
     store.db.transaction(() {
       set('cycleEnabled', enabled ? '1' : '0');
@@ -111,7 +125,11 @@ const garminSeries = <String, String>{
 class GarminSyncResult {
   int activities = 0;
   int records = 0;
+  int skippedDays = 0;
   final unavailable = <String>{};
+
+  /// Signed-in runs: days on which a data type could not be read, per type.
+  final failed = <String, int>{};
 }
 
 class GarminPersonal {
@@ -121,22 +139,61 @@ class GarminPersonal {
   String? _token;
   String? _account;
 
+  /// Garmin sign-in (see [GarminLogin]); when set, data comes from
+  /// connectapi.garmin.com like in Garmin's own app.
+  GarminSession? session;
+
+  /// Called after the tokens were renewed, to store them again.
+  Future<void> Function(GarminSession)? onSession;
+  String? _displayName;
+
+  /// Pause before each signed-in request (long history runs).
+  Duration pace = Duration.zero;
+
+  Future<void> _renew() async {
+    session = await GarminLogin.refresh(client, session!);
+    await onSession?.call(session!);
+  }
+
   Future<dynamic> _request(
     String path, {
     Map<String, String>? query,
     String? apiKey,
+    bool retried = false,
   }) async {
-    final uri = Uri.https('personal.connectapi.garmin.com', path, query);
+    final signedIn = session != null && apiKey == null;
+    if (signedIn && session!.expiresSoon) await _renew();
+    if (signedIn && pace > Duration.zero) await Future<void>.delayed(pace);
+    final uri = Uri.https(
+      signedIn ? 'connectapi.garmin.com' : 'personal.connectapi.garmin.com',
+      path,
+      query,
+    );
     final req = http.Request(apiKey == null ? 'GET' : 'POST', uri)
-      ..followRedirects = false
-      ..headers['Accept'] = apiKey == null ? 'application/json' : '*/*'
-      ..headers['Authorization'] = apiKey == null
+      ..followRedirects = false;
+    if (signedIn) {
+      req.headers.addAll(
+        GarminLogin.nativeHeaders({
+          'Authorization': 'Bearer ${session!.accessToken}',
+          'Accept': 'application/json',
+        }),
+      );
+    } else {
+      req.headers['Accept'] = apiKey == null ? 'application/json' : '*/*';
+      req.headers['Authorization'] = apiKey == null
           ? 'Bearer $_token'
           : 'ApiKey $apiKey';
+    }
     final res = await client
         .send(req)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 30));
+    if (signedIn && res.statusCode == 401 && !retried) {
+      await _renew();
+      return _request(path, query: query, retried: true);
+    }
+    // Garmin answers 400 for days or series an account never recorded.
+    if (signedIn && res.statusCode == 400) return null;
     switch (res.statusCode) {
       case 200:
       case 201:
@@ -206,13 +263,49 @@ class GarminPersonal {
       throw const GarminFailure('Garmin hat keinen Zugangstoken geliefert.');
     }
     _token = token;
+    return _resolveIdentity(day);
+  }
+
+  /// Identity of the signed-in account ([session] must be set).
+  Future<({String account, String name})> identifySession(
+    CalendarDay day,
+  ) async {
+    if (session == null) {
+      throw const GarminFailure('Bitte zuerst mit Garmin anmelden.');
+    }
+    _token = null;
+    _account = null;
+    final social = await _request('/userprofile-service/socialProfile');
+    final display = social is Map ? social['displayName'] : null;
+    if (display is! String || display.isEmpty) {
+      throw const GarminFailure('Garmin hat kein Benutzerprofil geliefert.');
+    }
+    _displayName = display;
+    final summary = await _identityData(
+      '/usersummary-service/usersummary/daily/$display',
+      {'calendarDate': day.key},
+    );
+    final id = summary is Map
+        ? summary['userProfileId'] ?? summary['userProfilePK']
+        : null;
+    if (id is int && id > 0) {
+      _account = id.toString();
+      final name = social['fullName'] ?? social['userName'] ?? display;
+      return (account: _account!, name: '$name');
+    }
+    return _resolveIdentity(day);
+  }
+
+  Future<({String account, String name})> _resolveIdentity(
+    CalendarDay day,
+  ) async {
     final settings = await _identityData(
       '/userprofile-service/userprofile/settings',
       null,
     );
     final name = settings is Map
-        ? settings['displayName'] as String? ?? ''
-        : '';
+        ? settings['displayName'] as String? ?? _displayName ?? ''
+        : _displayName ?? '';
     final summary = await _identityData(
       '/usersummary-service/v2/dailysummaries',
       {'startDate': day.addDays(-6).key, 'endDate': day.key},
@@ -273,6 +366,7 @@ class GarminPersonal {
     required bool extended,
     bool fullActivityHistory = true,
     bool checkpointActivities = false,
+    bool skipLoadedDays = false,
     void Function(String)? progress,
     bool Function()? cancelled,
   }) async {
@@ -297,6 +391,7 @@ class GarminPersonal {
       if (cancelled?.call() == true) {
         throw const GarminFailure(
           'Abruf beendet. Bereits importierte Daten sind gespeichert.',
+          499,
         );
       }
     }
@@ -324,19 +419,20 @@ class GarminPersonal {
     }
     while (true) {
       checkCancellation();
-      final items =
-          await _request(
-                '/activitylist-service/activities/search/activities',
-                query: {
-                  'start': '$offset',
-                  'limit': '99',
-                  if (!fullActivityHistory) 'startDate': start.key,
-                  'endDate': activityEnd,
-                },
-              )
-              as List;
+      final page = await _request(
+        '/activitylist-service/activities/search/activities',
+        query: {
+          'start': '$offset',
+          'limit': '99',
+          if (!fullActivityHistory) 'startDate': start.key,
+          'endDate': activityEnd,
+        },
+      );
+      // Past the last activity Garmin answers with nothing or an error body.
+      final items = page is List ? page : const [];
       checkCancellation();
       if (items.isEmpty) break;
+      var added = 0;
       archive.store.db.transaction(() {
         for (final payload in items.cast<GarminJson>()) {
           if (payload['ownerId']?.toString() != account) {
@@ -350,10 +446,29 @@ class GarminPersonal {
               'Die Garmin-Aktivitätsliste hat sich geändert. Bitte erneut abrufen.',
             );
           }
+          final NormalizedSession session;
+          try {
+            session = garminPersonalActivity(payload, archive.athlete);
+          } on FormatException {
+            // E.g. a manual entry without duration; one such activity must
+            // not end a history of thousands.
+            if (this.session == null) rethrow;
+            result.failed['activity'] = (result.failed['activity'] ?? 0) + 1;
+            continue;
+          }
+          // A unit already in the book (e.g. the FIT file from the push with
+          // HR and power streams) is richer than this list summary.
+          if (archive.store.db.raw.select(
+            'SELECT 1 FROM normalized_session_record WHERE id = ?',
+            [session.id],
+          ).isNotEmpty) {
+            continue;
+          }
           archive.store.storage.saveNormalizedSession(
-            garminPersonalActivity(payload, archive.athlete),
+            session,
             nowUtcUs: DateTime.now().microsecondsSinceEpoch,
           );
+          added++;
         }
         if (checkpointActivities) {
           archive.set(
@@ -367,7 +482,7 @@ class GarminPersonal {
         }
       });
       archive.store.today.invalidate(archive.athlete);
-      result.activities += items.length;
+      result.activities += added;
       offset += items.length;
       if (items.length < 99) break;
     }
@@ -377,23 +492,59 @@ class GarminPersonal {
         archive.set('activityCheckedThrough', activityEnd);
       });
     }
+    final total = start.daysUntil(end) + 1;
+    final failStreak = <String, int>{};
+    void skip(String series) {
+      result.failed[series] = (result.failed[series] ?? 0) + 1;
+      final streak = failStreak[series] = (failStreak[series] ?? 0) + 1;
+      // Five failed days in a row: this type is not readable for the account.
+      if (streak >= 5) result.unavailable.add(series);
+    }
+
     for (var day = end; !day.isBefore(start); day = day.addDays(-1)) {
       final d = day.key;
-      progress?.call('Gesundheitsdaten · $d');
+      if (skipLoadedDays &&
+          (archive.setting('healthChecked.$d') == '1' ||
+              const [
+                'summary',
+                'dailyV2',
+              ].any((s) => archive.read(d, s) != null))) {
+        result.skippedDays++;
+        continue;
+      }
+      progress?.call(
+        'Gesundheitsdaten · $d · Tag ${day.daysUntil(end) + 1} von $total',
+      );
       final date = {'date': d};
       final range = {'startDate': d, 'endDate': d};
+      // Signed in, Garmin's app paths carry the display name; the daily
+      // summary already holds resting HR, stress, Body Battery and steps.
+      final dn = session != null ? _displayName : null;
       final requests = <String, (String, Map<String, String>?)>{
-        'dailyV2': ('/usersummary-service/v2/dailysummaries', range),
-        'summary': (
-          '/usersummary-service/usersummary/daily',
-          {'calendarDate': d},
-        ),
-        'sleep': ('/sleep-service/sleep/dailySleep', date),
+        if (dn == null) ...{
+          'dailyV2': ('/usersummary-service/v2/dailysummaries', range),
+          'summary': (
+            '/usersummary-service/usersummary/daily',
+            {'calendarDate': d},
+          ),
+          'sleep': ('/sleep-service/sleep/dailySleep', date),
+        } else ...{
+          'summary': (
+            '/usersummary-service/usersummary/daily/$dn',
+            {'calendarDate': d},
+          ),
+          'sleep': (
+            '/wellness-service/wellness/dailySleepData/$dn',
+            {'date': d, 'nonSleepBufferMinutes': '60'},
+          ),
+          'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
+        },
         'hrv': ('/hrv-service/hrv/$d', null),
-        'battery': (
-          '/wellness-service/wellness/bodyBattery/reports/daily',
-          range,
-        ),
+        if (dn == null || extended)
+          'battery': (
+            '/wellness-service/wellness/bodyBattery/reports/daily',
+            range,
+          ),
         if (archive.cycleEnabled) ...{
           'cycle': ('/periodichealth-service/menstrualcycle/summary/$d', null),
           'cycleLog': (
@@ -402,7 +553,12 @@ class GarminPersonal {
           ),
         },
         if (extended) ...{
-          'heart': ('/wellness-service/wellness/dailyHeartRate', date),
+          'heart': (
+            dn == null
+                ? '/wellness-service/wellness/dailyHeartRate'
+                : '/wellness-service/wellness/dailyHeartRate/$dn',
+            date,
+          ),
           'oxygen': (
             '/wellness-service/wellness/daily/spo2acclimation/$d',
             null,
@@ -410,7 +566,8 @@ class GarminPersonal {
           if (day == end)
             'zones': ('/biometric-service/heartRateZones/v2', null),
           'fitnessAge': ('/fitnessage-service/fitnessage/v2/$d', null),
-          'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
+          if (dn == null)
+            'vo2': ('/metrics-service/metrics/maxmet/daily/$d/$d', null),
           'nutrition': ('/nutrition-service/food/logs/$d', null),
           'hydration': (
             '/usersummary-service/stats/hydration/daily/$d/$d',
@@ -459,6 +616,7 @@ class GarminPersonal {
             if (owner != null && owner.toString() != account) {
               throw const GarminFailure(
                 'Gesundheitsdaten gehören zu einem anderen Garmin-Konto.',
+                409,
               );
             }
             final reported =
@@ -466,7 +624,7 @@ class GarminPersonal {
                 (e.key == 'hrv' && value['hrvSummary'] is Map
                     ? value['hrvSummary']['calendarDate']
                     : null);
-            if (reported != null && reported != d) {
+            if (reported != null && !'$reported'.startsWith(d)) {
               throw const GarminFailure(
                 'Garmin hat einen abweichenden Messtag gemeldet.',
               );
@@ -475,10 +633,26 @@ class GarminPersonal {
           if (e.key.startsWith('cycle') && !archive.cycleEnabled) continue;
           archive.save(d, e.key, value);
           result.records++;
+          failStreak.remove(e.key);
         } on GarminFailure catch (error) {
-          if (error.status != 403) rethrow;
-          result.unavailable.add(e.key);
+          if (error.status == 403) {
+            result.unavailable.add(e.key);
+            continue;
+          }
+          if (session == null ||
+              const {401, 409, 429, 499}.contains(error.status)) {
+            rethrow;
+          }
+          skip(e.key);
+        } on Object {
+          // A long history run must not end on one odd day of one type.
+          if (session == null) rethrow;
+          skip(e.key);
         }
+      }
+      // Garmin may still complete today's and yesterday's summaries.
+      if (day.daysUntil(CalendarDay.ofLocal(DateTime.now())) > 2) {
+        archive.set('healthChecked.$d', '1');
       }
     }
     archive.set('lastSync', DateTime.now().toUtc().toIso8601String());

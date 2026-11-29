@@ -31,7 +31,16 @@ class SkiModalityExposure {
     this.durationsSeconds90d = const [],
     this.daysSinceLastSession,
     this.confidence = 1.0,
+    this.previousSeasonSeconds = const [],
   });
+
+  /// Einheiten dieser Modalität von vor 91 bis 365 Tagen (Schnee-Ski:
+  /// alle Techniken gemeinsam).
+  ///
+  /// Langlauf ist eine Saisonsportart: Nach dem Sommer ist die 90-Tage-
+  /// Exposition null, obwohl der Athlet im Winter davor regelmaessig drei
+  /// Stunden lief. Diese Liste traegt den Winter davor in die Dosis.
+  final List<int> previousSeasonSeconds;
 
   final XcModality modality;
 

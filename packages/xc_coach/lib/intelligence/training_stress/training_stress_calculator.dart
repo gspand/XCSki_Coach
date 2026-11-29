@@ -30,8 +30,6 @@ class TrainingStressActivity {
   final double? averageHeartRateBpm;
   final bool isErcolina;
   final double? explicitTss;
-
-
 }
 
 class TrainingStressCalculator {
@@ -73,7 +71,9 @@ class TrainingStressCalculator {
 
     // 1. Wattbasierter TSS (Ercolina oder Rad/Ski-Powermeter)
     final ftp = athleteThresholdWatt ?? defaultThresholdWatt;
-    if (activity.averageWatts != null && activity.averageWatts! > 0 && ftp > 0) {
+    if (activity.averageWatts != null &&
+        activity.averageWatts! > 0 &&
+        ftp > 0) {
       final intensityFactor = activity.averageWatts! / ftp;
       // Coggan TSS Formel: (sec * NP * IF) / (FTP * 3600) * 100
       final tss = durationHours * math.pow(intensityFactor, 2) * 100.0;
@@ -188,15 +188,16 @@ class TrainingStressCalculator {
 
     // Ramp Rate: Steigerung von CTL über die letzten 7 Tage
     final sevenDaysAgo = today.addDays(-7);
-    final pastCtl = history
-        .where((h) => h.day == sevenDaysAgo)
-        .firstOrNull
-        ?.ctl ?? 0.0;
-    final rampRateWeekly = double.parse((currentCtl - pastCtl).toStringAsFixed(1));
+    final pastCtl =
+        history.where((h) => h.day == sevenDaysAgo).firstOrNull?.ctl ?? 0.0;
+    final rampRateWeekly = double.parse(
+      (currentCtl - pastCtl).toStringAsFixed(1),
+    );
 
     // Aktuelle Formzone
     final latestTsb = currentCtl - currentAtl;
-    final currentRecord = history.lastOrNull ??
+    final currentRecord =
+        history.lastOrNull ??
         DailyTrainingStress(
           day: today,
           tss: 0,
@@ -217,7 +218,9 @@ class TrainingStressCalculator {
         final daysLeft = projCursor.daysUntil(goalDay);
         // Modelliert Tapering: In den letzten 10 Tagen sinkt das Volumen um 40-60%,
         // damit TSB am Renntag auf +10 bis +20 steigt!
-        final taperFactor = daysLeft <= 10 ? (0.4 + (daysLeft / 10.0) * 0.4) : 1.0;
+        final taperFactor = daysLeft <= 10
+            ? (0.4 + (daysLeft / 10.0) * 0.4)
+            : 1.0;
         final targetDailyTss = currentCtl * taperFactor;
 
         pAtl = pAtl + (targetDailyTss - pAtl) * kAtl;
@@ -300,9 +303,13 @@ class TrainingStressCalculator {
     }
 
     if (rampRate > 8.0) {
-      parts.add('Achtung: Belastungsanstieg (+${rampRate.round()} TSS/Woche) ist sehr steil.');
+      parts.add(
+        'Achtung: Belastungsanstieg (+${rampRate.round()} TSS/Woche) ist sehr steil.',
+      );
     } else if (rampRate > 2.0) {
-      parts.add('Der Aufbau verläuft mit +${rampRate.round()} TSS/Woche gleichmäßig.');
+      parts.add(
+        'Der Aufbau verläuft mit +${rampRate.round()} TSS/Woche gleichmäßig.',
+      );
     }
 
     if (goal != null && goal.day != null) {

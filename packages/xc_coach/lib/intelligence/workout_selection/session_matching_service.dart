@@ -11,11 +11,7 @@ import '../../domain/normalized_session.dart';
 import '../../domain/xc_modality.dart';
 import 'workout_prescription.dart';
 
-enum MatchConfidence {
-  exactMatch,
-  possibleMatch,
-  noMatch,
-}
+enum MatchConfidence { exactMatch, possibleMatch, noMatch }
 
 class SessionMatchResult {
   const SessionMatchResult({
@@ -42,17 +38,22 @@ class SessionMatchingService {
     required NormalizedSession session,
   }) {
     if (!session.eligibleForCoach) {
-      throw UnsupportedError('Die Datenquelle ist für den XC Ski Coach gesperrt.');
+      throw UnsupportedError(
+        'Die Datenquelle ist für den XC Ski Coach gesperrt.',
+      );
     }
     final reasons = <String>[];
 
     // 1. Expliziter Ercolina Template / Workout Match
-    final templateOrBlueprint = prescription.templateId ?? prescription.blueprintId;
+    final templateOrBlueprint =
+        prescription.templateId ?? prescription.blueprintId;
     if (templateOrBlueprint != null &&
         (session.sourceId == templateOrBlueprint ||
-         session.rawMetadata['blueprintId'] == templateOrBlueprint ||
-         session.rawMetadata['templateId'] == templateOrBlueprint)) {
-      reasons.add('Exakte Ercolina Workout-ID stimmt überein ($templateOrBlueprint).');
+            session.rawMetadata['blueprintId'] == templateOrBlueprint ||
+            session.rawMetadata['templateId'] == templateOrBlueprint)) {
+      reasons.add(
+        'Exakte Ercolina Workout-ID stimmt überein ($templateOrBlueprint).',
+      );
       return SessionMatchResult(
         prescription: prescription,
         observedSession: session,
@@ -65,7 +66,8 @@ class SessionMatchingService {
     final prescriptionDate = DateTime.now(); // lokales Tagesfenster
     final sessionDate = session.startedAtLocal;
 
-    final isSameDay = prescriptionDate.year == sessionDate.year &&
+    final isSameDay =
+        prescriptionDate.year == sessionDate.year &&
         prescriptionDate.month == sessionDate.month &&
         prescriptionDate.day == sessionDate.day;
 
@@ -77,16 +79,23 @@ class SessionMatchingService {
         reasons: ['Aktivität fand an einem anderen Datum statt.'],
       );
     }
-    reasons.add('Gleicher Trainingstag (${sessionDate.year}-${sessionDate.month}-${sessionDate.day}).');
+    reasons.add(
+      'Gleicher Trainingstag (${sessionDate.year}-${sessionDate.month}-${sessionDate.day}).',
+    );
 
     // 3. Modalität / Sportart prüfen
-    final modalityMatches = _isModalityCompatible(prescription.modality, session.modality);
+    final modalityMatches = _isModalityCompatible(
+      prescription.modality,
+      session.modality,
+    );
     if (!modalityMatches) {
       return SessionMatchResult(
         prescription: prescription,
         observedSession: session,
         confidence: MatchConfidence.noMatch,
-        reasons: ['Sportart/Modalität passt nicht: Vorgabe war ${prescription.modality.label}, absolviert wurde ${session.modality.label}.'],
+        reasons: [
+          'Sportart/Modalität passt nicht: Vorgabe war ${prescription.modality.label}, absolviert wurde ${session.modality.label}.',
+        ],
       );
     }
     reasons.add('Sportart ist kompatibel (${prescription.modality.label}).');
@@ -97,9 +106,12 @@ class SessionMatchingService {
     final durationDiff = (actualMin - plannedMin).abs();
     final durationRatio = plannedMin > 0 ? actualMin / plannedMin : 1.0;
 
-    final durationOk = durationDiff <= 30 || (durationRatio >= 0.65 && durationRatio <= 1.45);
+    final durationOk =
+        durationDiff <= 30 || (durationRatio >= 0.65 && durationRatio <= 1.45);
     if (!durationOk) {
-      reasons.add('Dauer weicht stark ab (geplant $plannedMin min, absolviert ${actualMin.round()} min).');
+      reasons.add(
+        'Dauer weicht stark ab (geplant $plannedMin min, absolviert ${actualMin.round()} min).',
+      );
       return SessionMatchResult(
         prescription: prescription,
         observedSession: session,
@@ -107,7 +119,9 @@ class SessionMatchingService {
         reasons: reasons,
       );
     }
-    reasons.add('Dauer liegt im plausiblen Bereich (${actualMin.round()} min von geplant $plannedMin min).');
+    reasons.add(
+      'Dauer liegt im plausiblen Bereich (${actualMin.round()} min von geplant $plannedMin min).',
+    );
 
     return SessionMatchResult(
       prescription: prescription,
@@ -126,8 +140,12 @@ class SessionMatchingService {
     // Ski-Varianten
     if (prescribed.isSnowSkiing && observed.isSnowSkiing) {
       // Wenn Skating vorgeschrieben war, aber generisches Langlauf geloggt wurde
-      if (prescribed == XcModality.skiSkating && observed == XcModality.skiNordicUnknown) return true;
-      if (prescribed == XcModality.skiClassic && observed == XcModality.skiNordicUnknown) return true;
+      if (prescribed == XcModality.skiSkating &&
+          observed == XcModality.skiNordicUnknown)
+        return true;
+      if (prescribed == XcModality.skiClassic &&
+          observed == XcModality.skiNordicUnknown)
+        return true;
       return false;
     }
 
@@ -135,10 +153,12 @@ class SessionMatchingService {
     if (prescribed.isRollerSkiing && observed.isRollerSkiing) return true;
 
     // Radsport
-    if (prescribed == XcModality.cycling && observed == XcModality.cycling) return true;
+    if (prescribed == XcModality.cycling && observed == XcModality.cycling)
+      return true;
 
     // Laufen
-    if (prescribed == XcModality.running && observed == XcModality.running) return true;
+    if (prescribed == XcModality.running && observed == XcModality.running)
+      return true;
 
     return false;
   }

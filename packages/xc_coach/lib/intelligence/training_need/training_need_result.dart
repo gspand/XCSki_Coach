@@ -75,7 +75,9 @@ class TrainingNeedResult {
     buffer.writeln('Goal:');
     if (goal != null) {
       final days = goal!.daysUntilGoal(asOf: asOf);
-      final distStr = goal!.targetDistanceKm != null ? '${goal!.targetDistanceKm!.toStringAsFixed(0)} km ' : '';
+      final distStr = goal!.targetDistanceKm != null
+          ? '${goal!.targetDistanceKm!.toStringAsFixed(0)} km '
+          : '';
       final daysStr = days != null ? ' · $days Tage' : '';
       buffer.writeln('$distStr${goal!.name}$daysStr');
     } else {
@@ -140,7 +142,9 @@ class TrainingNeedResult {
       buffer.writeln('- Keine akuten Einschränkungen gemeldet');
     } else {
       for (final sc in safetyConstraints) {
-        buffer.writeln('- [${sc.severity.label}] ${sc.reason} (Evidenz: ${sc.evidence})');
+        buffer.writeln(
+          '- [${sc.severity.label}] ${sc.reason} (Evidenz: ${sc.evidence})',
+        );
       }
     }
 
@@ -153,8 +157,9 @@ class TrainingNeedResult {
     if (goal != null) 'goal': goal!.toJson(),
     'developmentNeeds': developmentNeeds.map((n) => n.toJson()).toList(),
     'maintenanceNeeds': maintenanceNeeds.map((n) => n.toJson()).toList(),
-    'immediateOpportunities':
-        immediateOpportunities.map((n) => n.toJson()).toList(),
+    'immediateOpportunities': immediateOpportunities
+        .map((n) => n.toJson())
+        .toList(),
     'informationNeeds': informationNeeds.map((i) => i.toJson()).toList(),
     'safetyConstraints': safetyConstraints.map((c) => c.toJson()).toList(),
   };

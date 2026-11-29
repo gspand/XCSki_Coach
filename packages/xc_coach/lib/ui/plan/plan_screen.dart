@@ -314,15 +314,33 @@ class _PlanScreenState extends State<PlanScreen> {
     final text = Theme.of(context).textTheme;
 
     return Container(
-      decoration:BoxDecoration(color:const Color(0xffe7efea),borderRadius:BorderRadius.circular(16)),
-      padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),
-      child:Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,
-        spacing:16,runSpacing:4,children:[
-          Text('DIESE WOCHE',style:text.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
-          Text('${vm.weekFocus.plannedSessionsCount} Einheiten · ${vm.weekFocus.plannedHoursText}',
-              style:text.bodyMedium?.copyWith(color:const Color(0xff245b4a))),
-          if(vm.days.isNotEmpty) Text('${vm.days.first.shortDate} – ${vm.days.last.shortDate}',style:text.labelMedium),
-        ]));
+      decoration: BoxDecoration(
+        color: const Color(0xffe7efea),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 4,
+        children: [
+          Text(
+            'DIESE WOCHE',
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          Text(
+            '${vm.weekFocus.plannedSessionsCount} Einheiten · ${vm.weekFocus.plannedHoursText}',
+            style: text.bodyMedium?.copyWith(color: const Color(0xff245b4a)),
+          ),
+          if (vm.days.isNotEmpty)
+            Text(
+              '${vm.days.first.shortDate} – ${vm.days.last.shortDate}',
+              style: text.labelMedium,
+            ),
+        ],
+      ),
+    );
   }
 
   // --- 7-TAGE-ÜBERSICHT (KARTEN) ---
@@ -509,7 +527,10 @@ class _PlanScreenState extends State<PlanScreen> {
             style: text.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           if (item.decisionVersion != null)
-            Text('${item.decisionId} · ${item.decisionVersion!.substring(0,10)}', style: text.labelSmall),
+            Text(
+              '${item.decisionId} · ${item.decisionVersion!.substring(0, 10)}',
+              style: text.labelSmall,
+            ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 16,

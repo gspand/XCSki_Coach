@@ -463,12 +463,6 @@ class WeeklyAvailability {
 
   final List<WeekdayAvailability> days;
 
-  /// Minuten pro Woche, an denen Training möglich ist: ohne Ruhetage und
-  /// ohne Tage ohne Sportart.
-  int get trainableMinutesPerWeek => days
-      .where((day) => !day.restDay && day.modalities.isNotEmpty)
-      .fold(0, (sum, day) => sum + day.minutes);
-
   WeekdayAvailability weekday(int weekday) =>
       days.where((item) => item.weekday == weekday).firstOrNull ??
       WeekdayAvailability(weekday: weekday, minutes: 0, modalities: const {});

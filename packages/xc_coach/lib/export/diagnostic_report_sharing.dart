@@ -43,7 +43,11 @@ Future<bool> shareDiagnosticReport({
   if (bytes == null) return false;
 
   final name = reportFileName(athleteName, test.head.startedAtUtcUs);
-  await Share.shareXFiles([XFile.fromData(bytes, mimeType:'application/pdf',name:name)], fileNameOverrides:[name], sharePositionOrigin:origin);
+  await Share.shareXFiles(
+    [XFile.fromData(bytes, mimeType: 'application/pdf', name: name)],
+    fileNameOverrides: [name],
+    sharePositionOrigin: origin,
+  );
   return true;
 }
 
