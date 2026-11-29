@@ -9,6 +9,7 @@ import 'package:xc_coach/training/technique_focus.dart';
 import 'package:xc_coach/ui/recovery/recovery_session_screen.dart';
 import 'package:xc_coach/ui/technique/technique_session_screen.dart';
 import 'coach_store.dart';
+import 'xc_design.dart';
 
 class Schedule extends StatefulWidget {
   const Schedule({
@@ -141,7 +142,7 @@ class _ScheduleState extends State<Schedule> {
             ListTile(
               key: ValueKey('schedule-${session.id}'),
               leading: const Icon(Icons.downhill_skiing),
-              title: Text(session.name),
+              title: XcFitText(session.name),
               subtitle: Text(
                 '${session.minutes} min · ${session.drills.length} Übungen'
                 '${session.earlySeason ? ' · Saisonanfang' : ''}',
@@ -193,7 +194,7 @@ class _ScheduleState extends State<Schedule> {
             ListTile(
               key: ValueKey('schedule-${session.id}'),
               leading: Icon(recoveryIcon(session.kind)),
-              title: Text('${session.kind.label} · ${session.name}'),
+              title: XcFitText('${session.kind.label} · ${session.name}'),
               subtitle: Text(
                 'ca. ${session.minutes} min · '
                 '${session.exercises.length} Übungen',
