@@ -57,6 +57,10 @@ final _autoTitle = RegExp(
   caseSensitive: false,
 );
 
+/// Marks an assignment of another sport (a Garmin sport key) rather than a
+/// ski technique, e.g. `sport:backcountry_skiing`.
+const sportPrefix = 'sport:';
+
 class SkiTechniqueBook {
   SkiTechniqueBook(this.store, this.athlete);
   final CoachStore store;
@@ -97,6 +101,16 @@ class SkiTechniqueBook {
     final raw = store.platform.appState(_overrideKey);
     if (raw == null) return {};
     return (jsonDecode(raw) as Map).cast<String, String>();
+  }
+
+  /// The athlete says [ids] were [sport] (a Garmin sport key).
+  void assignSport(Iterable<String> ids, String sport) {
+    final map = overrides;
+    for (final id in ids) {
+      map[id] = '$sportPrefix$sport';
+    }
+    _set(_overrideKey, jsonEncode(map));
+    apply();
   }
 
   /// The athlete assigns [technique] to the sessions [ids].
@@ -155,7 +169,22 @@ class SkiTechniqueBook {
         final id = r['id'] as String;
         final sport = r['sport'] as String?;
         ({String m, String t, String p})? want;
-        if (assigned[id] case final key?) {
+        String? chosenSport;
+        if (assigned[id] case final key? when key.startsWith(sportPrefix)) {
+          // Another sport the athlete chose, e.g. ski touring: classified
+          // like a Garmin activity of that sport, so load and statistics
+          // treat it the same way.
+          chosenSport = key.substring(sportPrefix.length);
+          final c = EvidenceBasedModalityClassifier.classify(
+            sport: chosenSport,
+            title: '',
+          );
+          want = (
+            m: c.modality.key,
+            t: c.technique.key,
+            p: ClassificationProvenance.manual.key,
+          );
+        } else if (assigned[id] case final key?) {
           final m = XcModality.values.firstWhere(
             (v) => v.key == key,
             orElse: () => XcModality.skiNordicUnknown,
@@ -192,8 +221,17 @@ class SkiTechniqueBook {
         if (want == null ||
             (want.m == r['modality'] &&
                 want.t == r['technique'] &&
-                want.p == r['provenance'])) {
+                want.p == r['provenance'] &&
+                (chosenSport == null || chosenSport == sport))) {
           continue;
+        }
+        if (chosenSport != null) {
+          store.db.raw.execute(
+            r'''UPDATE normalized_session_record
+                   SET data_json = json_set(data_json, '$.rawMetadata.originalSportType', ?)
+                 WHERE id = ?''',
+            [chosenSport, id],
+          );
         }
         store.db.raw.execute(
           r'''UPDATE normalized_session_record
