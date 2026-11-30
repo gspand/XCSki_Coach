@@ -220,6 +220,8 @@ Wer regelmäßig ein- bis zweimal pro Woche trainiert, bekommt damit harte Reize
 
 In Aufbauwochen bleibt die Budgetregel wie bisher.
 
+**Serie über den Wochenwechsel (XC-WOCHE-13).** Der Echtdaten-Replay von Build 62 fand viermal zwei Ruhetage am Stück, die das Raster nicht kannte. Die Konstellation: Fünf echte Trainingstage reichen in die Woche, der Montag ist hart. Der Planer wählte den Ruhetag der Woche, bevor die Serienregel den Dienstag zum Ruhetag machte. So waren Dienstag und Mittwoch frei, obwohl das Budget Platz hatte. Jetzt wird der schon geplante Ruhetag wieder Trainingstag und übernimmt die Minuten, und der Serien-Ruhetag ist der Ruhetag der Woche. Das Raster prüft jede Woche zusätzlich mit einer Vorwoche (ohne, fünf oder sechs Trainingstage am Stück).
+
 ## 4. Einheitenkatalog
 
 Jede Einheit hat: Zweck in einem Satz, Einlaufen, Hauptteil mit Dauer und Intensität (Zone, bpm, W, mmol/L aus der eigenen Diagnostik), Pausen, Auslaufen, Hinweise zur Ausführung und zur Kontrolle, Quelle oder „Trainingspraxis“. Tests beschreiben genau, wie und was gemessen wird.

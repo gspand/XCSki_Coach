@@ -409,6 +409,23 @@ String _report(
       '${qs.map((q) => q.score).reduce(math.min)}, ${qs.length} Wochen; '
       'Planerfehler: ${list(faults)}; durch Verfügbarkeit: ${list(own)}',
     );
+    // The weeks with a planner fault, to find the constellation.
+    var shown = 0;
+    for (final w in weeks) {
+      final q = w.first.weekQuality;
+      if (q == null || q.plannerFaults.isEmpty || shown++ >= 8) continue;
+      final before = [
+        for (final d in days)
+          if (d.day.isBefore(w.first.day) &&
+              !d.day.isBefore(w.first.day.addDays(-7)))
+            d.actualMinutes,
+      ];
+      b.writeln(
+        '  - ${w.first.day.key} ${w.first.weekLabel}: '
+        '${q.plannerFaults.map((v) => v.text).join(' ')} '
+        'Vorwoche echt ${before.join('/')}',
+      );
+    }
   }
   // Where the prescribed hard sessions of each week went: proposed, or
   // lost – by recovery values, by a changed prescription, or by the

@@ -214,6 +214,34 @@ void main() {
       expect(w.where((s) => s.kind == SlotKind.long), isEmpty);
     });
   });
+  // XC-WOCHE-13: real replay Build 62 – five real training days into the
+  // week and a hard Monday: the streak rule made Tuesday rest after the
+  // week had already chosen Wednesday as its rest day. Two rest days in a
+  // row while the budget had room.
+  test('streak into the week: one rest day, not two in a row', () {
+    final days = [
+      for (var k = 0; k < 7; k++)
+        ComposerDay(
+          day: monday.addDays(k),
+          availableMinutes: k >= 5 ? 240 : 90,
+          sports: {SlotSport.running, SlotSport.cycling},
+        ),
+    ];
+    const pre = [60, 0, 60, 60, 60, 60, 60]; // the week before, Mo–Su
+    final w = composer.compose(
+      days: days,
+      past: [
+        for (var k = 1; k <= 7; k++) PastDay(monday.addDays(-k), pre[7 - k]),
+      ],
+      prescriptionOf: (_, _) =>
+          const WeekPrescription(minutes: 495, longMinutes: 165),
+    );
+    expect(w.where((s) => s.minutes == 0), hasLength(1), reason: show(w));
+    expect(w[0].kind.isHard, isTrue, reason: show(w));
+    expect(w[1].minutes, 0, reason: show(w)); // seventh day: rest
+    final total = w.fold(0, (a, s) => a + s.minutes);
+    expect(total, inInclusiveRange(465, 525), reason: show(w));
+  });
 }
 
 int _weekdayOf(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

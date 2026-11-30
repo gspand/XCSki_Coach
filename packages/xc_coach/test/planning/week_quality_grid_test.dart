@@ -20,6 +20,16 @@ const patterns = <String, List<int>>{
 
 enum Phase { build, deload, taper }
 
+/// XC-WOCHE-13: the week before, Monday to Sunday – none known, or a run
+/// of five or six real training days into Monday. The real replay
+/// (Build 62) found two rest days in a row after five real days and a hard
+/// Monday; the grid without history did not.
+const histories = <String, List<int>?>{
+  'ohne Vorwoche': null,
+  'Serie 5': [60, 0, 60, 60, 60, 60, 60],
+  'Serie 6': [0, 60, 60, 60, 60, 60, 60],
+};
+
 void main() {
   final monday = CalendarDay(2026, 11, 30);
   const volumes = [180, 300, 420, 540, 720, 900, 1200];
@@ -34,97 +44,107 @@ void main() {
         for (final snow in [true, false]) {
           for (final fill in [false, true]) {
             for (final second in [0, 30]) {
-              final days = [
-                for (var k = 0; k < 14; k++)
-                  ComposerDay(
-                    day: monday.addDays(k),
-                    availableMinutes: entry.value[k % 7],
-                    fixedRest: entry.value[k % 7] == 0,
-                    secondMinutes: entry.value[k % 7] > 0 && k % 7 < 5
-                        ? second
-                        : 0,
-                    sports: entry.value[k % 7] == 0
-                        ? const {}
-                        : {
-                            SlotSport.ercolina,
-                            SlotSport.running,
-                            SlotSport.cycling,
-                            if (snow && entry.value[k % 7] >= 90)
-                              SlotSport.snow,
-                            if (!snow) SlotSport.rollerSki,
-                          },
+              for (final history in histories.entries) {
+                final past = [
+                  if (history.value case final h?)
+                    for (var k = 0; k < 7; k++)
+                      PastDay(monday.addDays(k - 7), h[k]),
+                ];
+                final days = [
+                  for (var k = 0; k < 14; k++)
+                    ComposerDay(
+                      day: monday.addDays(k),
+                      availableMinutes: entry.value[k % 7],
+                      fixedRest: entry.value[k % 7] == 0,
+                      secondMinutes: entry.value[k % 7] > 0 && k % 7 < 5
+                          ? second
+                          : 0,
+                      sports: entry.value[k % 7] == 0
+                          ? const {}
+                          : {
+                              SlotSport.ercolina,
+                              SlotSport.running,
+                              SlotSport.cycling,
+                              if (snow && entry.value[k % 7] >= 90)
+                                SlotSport.snow,
+                              if (!snow) SlotSport.rollerSki,
+                            },
+                    ),
+                ];
+                final p = switch (phase) {
+                  Phase.build => WeekPrescription(
+                    minutes: volume,
+                    longMinutes: (volume * .28).round().clamp(90, 240),
+                    label: 'Aufbauwoche',
                   ),
-              ];
-              final p = switch (phase) {
-                Phase.build => WeekPrescription(
-                  minutes: volume,
-                  longMinutes: (volume * .28).round().clamp(90, 240),
-                  label: 'Aufbauwoche',
-                ),
-                Phase.deload => WeekPrescription(
-                  minutes: (volume * .65).round(),
-                  hard: const [SlotKind.threshold],
-                  longMinutes: (volume * .65 * .28).round().clamp(90, 180),
-                  label: 'Entlastungswoche',
-                ),
-                Phase.taper => WeekPrescription(
-                  minutes: (volume * .55).round(),
-                  hard: const [SlotKind.threshold, SlotKind.vo2max],
-                  label: 'Taper',
-                  taper: true,
-                ),
-              };
-              final composer = WeekComposer(fillWeek: fill);
-              final slots = composer.compose(
-                days: days,
-                prescriptionOf: (_, _) => p,
-              );
-              for (var w = 0; w < 2; w++) {
-                weeks++;
-                final week = slots.sublist(w * 7, w * 7 + 7);
-                final q = WeekQuality.of(
-                  slots: week,
-                  days: days.sublist(w * 7, w * 7 + 7),
-                  before: {
-                    if (w == 1)
-                      for (final s in slots.sublist(0, 7))
-                        s.day: s.totalMinutes,
-                  },
-                  intenseBefore: {
-                    if (w == 1)
-                      for (final s in slots.sublist(0, 7))
-                        if (s.kind.isHard) s.day,
-                  },
-                  budget: p.minutes,
-                  taper: p.taper,
-                  fill: fill,
+                  Phase.deload => WeekPrescription(
+                    minutes: (volume * .65).round(),
+                    hard: const [SlotKind.threshold],
+                    longMinutes: (volume * .65 * .28).round().clamp(90, 180),
+                    label: 'Entlastungswoche',
+                  ),
+                  Phase.taper => WeekPrescription(
+                    minutes: (volume * .55).round(),
+                    hard: const [SlotKind.threshold, SlotKind.vo2max],
+                    label: 'Taper',
+                    taper: true,
+                  ),
+                };
+                final composer = WeekComposer(fillWeek: fill);
+                final slots = composer.compose(
+                  days: days,
+                  past: past,
+                  prescriptionOf: (_, _) => p,
                 );
-                scores.add(q.score);
-                // XC-HART-1: never more hard days than the week asks for –
-                // two in build weeks, one in deload and taper, one under
-                // the low-volume line.
-                final hard = week.where((s) => s.kind.isHard).length;
-                final allowed = p.minutes < composer.lowVolumeMinutes
-                    ? 1
-                    : p.hard.length;
-                if (hard > allowed) {
-                  byRule['harte-tage-obergrenze'] =
-                      (byRule['harte-tage-obergrenze'] ?? 0) + 1;
-                  faults.add(
-                    '${entry.key} · $volume min · ${phase.name} · Woche '
-                    '${w + 1}: harte-tage-obergrenze $hard > $allowed\n    '
-                    '${week.join(' | ')}',
+                for (var w = 0; w < 2; w++) {
+                  weeks++;
+                  final week = slots.sublist(w * 7, w * 7 + 7);
+                  final q = WeekQuality.of(
+                    slots: week,
+                    days: days.sublist(w * 7, w * 7 + 7),
+                    before: {
+                      for (final x in past) x.day: x.minutes,
+                      if (w == 1)
+                        for (final s in slots.sublist(0, 7))
+                          s.day: s.totalMinutes,
+                    },
+                    intenseBefore: {
+                      if (w == 1)
+                        for (final s in slots.sublist(0, 7))
+                          if (s.kind.isHard) s.day,
+                    },
+                    budget: p.minutes,
+                    taper: p.taper,
+                    fill: fill,
                   );
-                }
-                for (final v in q.plannerFaults) {
-                  byRule[v.rule] = (byRule[v.rule] ?? 0) + 1;
-                  faults.add(
-                    '${entry.key} · $volume min · ${phase.name} · '
-                    '${snow ? 'Schnee' : 'ohne Schnee'} · '
-                    '${fill ? 'eigener Umfang' : 'Coach'} · '
-                    '${second == 0 ? '' : 'Doppeltage · '}Woche ${w + 1}: '
-                    '$v\n    ${week.join(' | ')}',
-                  );
+                  scores.add(q.score);
+                  // XC-HART-1: never more hard days than the week asks for –
+                  // two in build weeks, one in deload and taper, one under
+                  // the low-volume line.
+                  final hard = week.where((s) => s.kind.isHard).length;
+                  final allowed = p.minutes < composer.lowVolumeMinutes
+                      ? 1
+                      : p.hard.length;
+                  if (hard > allowed) {
+                    byRule['harte-tage-obergrenze'] =
+                        (byRule['harte-tage-obergrenze'] ?? 0) + 1;
+                    faults.add(
+                      '${entry.key} · $volume min · ${phase.name} · Woche '
+                      '${w + 1}: harte-tage-obergrenze $hard > $allowed\n    '
+                      '${week.join(' | ')}',
+                    );
+                  }
+                  for (final v in q.plannerFaults) {
+                    byRule[v.rule] = (byRule[v.rule] ?? 0) + 1;
+                    faults.add(
+                      '${entry.key} · $volume min · ${phase.name} · '
+                      '${snow ? 'Schnee' : 'ohne Schnee'} · '
+                      '${fill ? 'eigener Umfang' : 'Coach'} · '
+                      '${second == 0 ? '' : 'Doppeltage · '}${history.key} · '
+                      'Woche ${w + 1}: '
+                      '$v\n    ${week.join(' | ')}',
+                    );
+                  }
                 }
               }
             }
@@ -141,7 +161,7 @@ void main() {
       'XC-WOCHE-12 grid: $weeks weeks, mean quality '
       '${mean.toStringAsFixed(1)}, planner faults ${faults.length} $byRule',
     );
-    expect(weeks, greaterThanOrEqualTo(2000));
+    expect(weeks, greaterThanOrEqualTo(7000));
     final shown = <String, int>{};
     final sample = [
       for (final f in faults)
