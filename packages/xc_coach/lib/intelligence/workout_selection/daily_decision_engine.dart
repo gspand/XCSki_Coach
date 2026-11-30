@@ -162,14 +162,18 @@ class DailyDecisionEngine {
   /// count against the dose.
   static const intervalEasyMinutes = 15;
 
+  /// Only on the Ercolina (XC-ERCOLINA-4: «Intervalle zählen nur die
+  /// Arbeit»); elsewhere the whole session counts against the dose, as the
+  /// exposure tests ask (a runner with 40 min gets at most 50).
   static bool _isIntervalFamily(WorkoutFamily f) =>
-      const {
-        WorkoutFamilyType.thresholdIntervals,
-        WorkoutFamilyType.vo2maxIntervals,
-        WorkoutFamilyType.speedNeuromuscular,
-      }.contains(f.type) ||
-      (f.type == WorkoutFamilyType.doublePolingSpecific &&
-          f.primaryStimulus == StimulusType.doublePolingPower);
+      f.modality == XcModality.ercolinaDoublePoling &&
+      (const {
+            WorkoutFamilyType.thresholdIntervals,
+            WorkoutFamilyType.vo2maxIntervals,
+            WorkoutFamilyType.speedNeuromuscular,
+          }.contains(f.type) ||
+          (f.type == WorkoutFamilyType.doublePolingSpecific &&
+              f.primaryStimulus == StimulusType.doublePolingPower));
 
   /// [ceiling], or the athlete's own Ercolina duration (XC-ERCOLINA-4).
   static int _ownErcolina(
@@ -194,6 +198,13 @@ class DailyDecisionEngine {
   ) => doseModel
       .doseFor(modality: modality, exposure: exposure, coverage: dataCoverage)
       .ceilingMinutes;
+
+  /// XC-SPEZ-1: imitation on foot (Skigang, Sprunggang with poles).
+  static bool isImitation(WorkoutPrescription p) =>
+      p.id.startsWith('fam_run_skiwalk');
+
+  /// The margin by which imitation beats the plain run of the same need.
+  static const imitationPoints = 0.5;
 
   /// Art einer Einheit für die Abwechslungsregel XC-WOCHE-2. Lockere
   /// Grundlage, Langzeitausdauer und Regeneration dürfen sich wiederholen.
@@ -1195,6 +1206,35 @@ class DailyDecisionEngine {
 
       candidate.score = score;
       candidate.matchReasons.addAll(matchReasons);
+    }
+
+    // XC-SPEZ-1: a hard session on foot is done as imitation – the Skigang
+    // with poles uphill brings arms and trunk in, as in the diagonal stride
+    // (Sandbakk & Holmberg 2017; Solli et al. 2017). It wins the tie against
+    // the plain run of the same need, and only that: the ranking against
+    // other sports and easy sessions stays as scored. The plain run stays
+    // selectable.
+    for (final c in candidates.where(
+      (c) => !c.isRejected && isImitation(c.prescription),
+    )) {
+      final plain = candidates
+          .where(
+            (o) =>
+                !o.isRejected &&
+                !isImitation(o.prescription) &&
+                o.prescription.modality == c.prescription.modality &&
+                o.prescription.primaryNeedAddressed ==
+                    c.prescription.primaryNeedAddressed,
+          )
+          .map((o) => o.score)
+          .fold(double.negativeInfinity, math.max);
+      if (plain >= c.score) {
+        c.score = plain + imitationPoints;
+        c.matchReasons.add(
+          'Skigang mit Stöcken bergauf: Arme und Rumpf arbeiten wie im '
+          'Diagonalschritt',
+        );
+      }
     }
 
     // Sammle abgelehnte Kandidaten für Dokumentation

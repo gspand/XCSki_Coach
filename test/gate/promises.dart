@@ -18,6 +18,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_coach/intelligence/workout_selection/ercolina_focus.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
@@ -47,7 +48,11 @@ enum Promise {
     'Der Tag zeigt, was der Wochenplan vorsieht (Dauer und Art), außer '
     'Erholungswerte sprechen dagegen',
   ),
-  ride('Rad heißt, was es ist: «Rolle» an Tagen ohne Rad draußen');
+  ride('Rad heißt, was es ist: «Rolle» an Tagen ohne Rad draußen'),
+  hardSpecific(
+    'Harte Einheit ohne Schnee so spezifisch wie möglich: Rollski, Skigang '
+    'bergauf, Ercolina, erst dann Laufen',
+  );
 
   const Promise(this.text);
   final String text;
@@ -134,6 +139,9 @@ List<Broken> checkPromises(
   // Der sichtbare 14-Tage-Plan, Tag für Tag.
   final planned = <CalendarDay, _Day>{};
   final ercolinaFocusSeen = <String>{};
+  // XC-SPEZ-1: ski-specific minutes per week (snow, Rollski, Ercolina,
+  // Skigang imitation) over all planned minutes.
+  final specific = <CalendarDay, (int, int)>{};
   for (final d in plan) {
     if (d.day.isBefore(today)) continue;
     final p = d.prescription;
@@ -263,6 +271,42 @@ List<Broken> checkPromises(
           }
         }
       }
+    }
+    if (d.doneMinutes == null) {
+      final week = d.day.weekStart;
+      var (spec, total) = specific[week] ?? (0, 0);
+      for (final (w, m) in [
+        (p, d.mainMinutes),
+        (d.second?.prescription, d.secondMinutes),
+      ]) {
+        if (w == null) continue;
+        total += m;
+        if (ModalityDoseModel.isSnow(w.modality) ||
+            w.modality.isRollerSkiing ||
+            _isErc(w.modality) ||
+            DailyDecisionEngine.isImitation(w)) {
+          spec += m;
+        }
+      }
+      specific[week] = (spec, total);
+    }
+    // XC-SPEZ-1: a hard session on foot is imitation (Skigang with poles
+    // uphill), not a plain run – unless the athlete set the day himself.
+    if (d.doneMinutes == null &&
+        d.fixed == null &&
+        !(d.slot?.locked ?? false) &&
+        s.dayException(athlete, d.day) == null &&
+        (d.slot?.kind.isHard ?? false) &&
+        p != null &&
+        p.modality == XcModality.running &&
+        !DailyDecisionEngine.isImitation(p)) {
+      broken.add(
+        Broken(
+          Promise.hardSpecific,
+          'Tag ${d.day.key}',
+          '«${p.title}» statt Skigang bergauf',
+        ),
+      );
     }
     // XC-ERCOLINA-5: the easy Ercolina session rotates its focus – within
     // a calendar week no focus twice (Mac-Gate Build 70: every Ercolina
@@ -399,6 +443,15 @@ List<Broken> checkPromises(
         Broken(Promise.restRun, d.day.key, 'dritter Ruhetag am Stück'),
       );
     }
+  }
+
+  for (final e in specific.entries) {
+    final (spec, total) = e.value;
+    if (total == 0) continue;
+    log?.writeln(
+      'Skispezifisch Woche ${e.key.key}: $spec von $total min '
+      '(${(100 * spec / total).round()} %)',
+    );
   }
 
   var firstBlockThreshold = false;
