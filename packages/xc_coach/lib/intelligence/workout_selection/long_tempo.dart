@@ -2,34 +2,91 @@ import '../load/stimulus_models.dart';
 import 'specific_families.dart';
 import 'workout_prescription.dart';
 
-/// XC-TEMPO-1 · Lange Einheit mit Tempoteil: in Aufbauwochen trägt die
-/// lange Ski-Einheit in ihrer zweiten Hälfte zwei Blöcke zwischen erster
-/// und zweiter Schwelle (Zone 2 im Drei-Zonen-Modell).
+/// XC-TEMPO-1/2 · Lange Einheit mit Tempoteil. In Aufbau- und
+/// Wettkampfwochen trägt die lange Ski-Einheit Zeit zwischen erster und
+/// zweiter Schwelle (Zone 2 im Drei-Zonen-Modell), je nach Abstand zum
+/// Rennen in einer von drei Formen ([LongTempoStyle]):
+/// - Aufbau: zwei Blöcke in der zweiten Hälfte (2 × 15–25 min).
+/// - Ab sechs Wochen vor dem Rennen: progressiv, locker beginnen und mit
+///   20–40 min am Stück zwischen den Schwellen schließen («Tempo-Schluss»).
+/// - Ab drei Wochen vor dem Rennen: derselbe Schluss, die letzten 5 min
+///   über der zweiten Schwelle («harter Schluss», wie das Ende eines
+///   Rennens).
 ///
 /// Warum: Ein 50-km-Rennen läuft über zwei Stunden zwischen den Schwellen
 /// (Sandbakk & Holmberg 2017); Tempo auf ermüdeten Beinen übt genau das
 /// und die Haltbarkeit der Schwellen über lange Dauer (Maunder et al. 2021,
-/// «durability»). Spitzen-Langläufer trainieren nach Einheitenzahl
-/// pyramidal, mit einem festen Anteil mittlerer Intensität (Seiler &
-/// Kjerland 2006; Tønnessen et al. 2014); polarisiert ist im Mittel nicht
-/// besser als pyramidal (Rosenblat et al. 2019, Metaanalyse; Casado et al.
-/// 2023). Die Blocklänge (2 × 15–25 min, höchstens ein Drittel der
-/// Einheit, höchstens 50 min) ist Trainingspraxis.
+/// «durability»). Weltklasse-Langstreckenläufer laufen lange Einheiten
+/// progressiv: locker, dann mittlere Intensität, harter Schluss (Torvik,
+/// Solli & Sandbakk 2021; Fragebogen, beschreibend). Spitzen-Langläufer
+/// trainieren nach Einheitenzahl pyramidal (Seiler & Kjerland 2006;
+/// Tønnessen et al. 2014). Blocklängen, Schlusslängen und die Wochen bis
+/// zum Rennen sind Trainingspraxis.
 ///
 /// Die Einheit bleibt der lange Platz der Woche, kein harter Reiz: der Tag
 /// davor und der Tag danach sind nicht hart (der Planer legt sie nur so).
+enum LongTempoStyle {
+  blocks('_tempo'),
+  finish('_tempofin'),
+  hardFinish('_hardfin');
+
+  const LongTempoStyle(this.suffix);
+  final String suffix;
+
+  /// Die Form für eine lange Einheit [daysToRace] Tage vor dem Rennen.
+  static LongTempoStyle forDaysToRace(int? daysToRace) =>
+      daysToRace == null || daysToRace > 42
+      ? blocks
+      : daysToRace > 21
+      ? finish
+      : hardFinish;
+}
+
 extension LongTempoPrescription on WorkoutPrescription {
   static const idSuffix = '_tempo';
 
-  /// Ob diese Einheit eine lange Einheit mit Tempoteil ist.
-  bool get hasLongTempo => id.contains(idSuffix);
+  /// Minuten über der zweiten Schwelle am Ende eines harten Schlusses.
+  static const hardFinishMinutes = 5;
 
-  /// Minuten pro Tempoblock aus der ID; 0: kein Tempoteil.
-  int get longTempoBlockMinutes {
-    final i = id.indexOf(idSuffix);
-    if (i < 0) return 0;
-    return int.tryParse(id.substring(i + idSuffix.length)) ?? 0;
+  /// Ob diese Einheit eine lange Einheit mit Tempoteil ist (jede Form).
+  bool get hasLongTempo => longTempoStyle != null;
+
+  /// Die Form des Tempoteils; null: keiner.
+  LongTempoStyle? get longTempoStyle {
+    for (final s in [
+      LongTempoStyle.finish,
+      LongTempoStyle.hardFinish,
+      LongTempoStyle.blocks,
+    ]) {
+      final i = id.indexOf(s.suffix);
+      if (i >= 0 && int.tryParse(id.substring(i + s.suffix.length)) != null) {
+        return s;
+      }
+    }
+    return null;
   }
+
+  int get _tempoNumber {
+    final s = longTempoStyle;
+    if (s == null) return 0;
+    final i = id.indexOf(s.suffix);
+    return int.tryParse(id.substring(i + s.suffix.length)) ?? 0;
+  }
+
+  /// Minuten pro Tempoblock (Form «Blöcke»); 0: keine Blöcke.
+  int get longTempoBlockMinutes =>
+      longTempoStyle == LongTempoStyle.blocks ? _tempoNumber : 0;
+
+  /// Geplante Minuten zwischen den Schwellen und darüber im Tempoteil.
+  ({int mid, int high}) get longTempoZoneMinutes => switch (longTempoStyle) {
+    null => (mid: 0, high: 0),
+    LongTempoStyle.blocks => (mid: 2 * _tempoNumber, high: 0),
+    LongTempoStyle.finish => (mid: _tempoNumber, high: 0),
+    LongTempoStyle.hardFinish => (
+      mid: _tempoNumber - hardFinishMinutes,
+      high: hardFinishMinutes,
+    ),
+  };
 
   /// Blocklänge für eine lange Einheit von [minutes] Minuten; 0: zu kurz.
   static int blockFor(int minutes) {
@@ -43,8 +100,18 @@ extension LongTempoPrescription on WorkoutPrescription {
     return 2 * block * 3 <= minutes ? block : (minutes / 6).floor() ~/ 5 * 5;
   }
 
-  /// Diese lange Einheit mit zwei Tempoblöcken; andere bleiben, wie sie sind.
-  WorkoutPrescription withLongTempo() {
+  /// Länge des Tempo-Schlusses: 20–40 min, höchstens ein Viertel der
+  /// Einheit; 0: zu kurz.
+  static int finishFor(int minutes) {
+    final m = (minutes / 4 / 5).floor() * 5;
+    return m < 20 ? 0 : (m > 40 ? 40 : m);
+  }
+
+  /// Diese lange Einheit mit Tempoteil in der Form [style]; andere bleiben,
+  /// wie sie sind.
+  WorkoutPrescription withLongTempo({
+    LongTempoStyle style = LongTempoStyle.blocks,
+  }) {
     if (hasLongTempo ||
         isAssessmentWorkout ||
         !modality.isSkiing ||
@@ -64,34 +131,76 @@ extension LongTempoPrescription on WorkoutPrescription {
       return this;
     }
     final total = totalDurationMinutes;
-    final block = blockFor(total);
-    if (block < 15) return this;
-    const pause = 5;
-    final tempo = 2 * block + pause;
-    final first = ((total - tempo) * 0.55).round();
-    final last = total - tempo - first;
     final base = title.replaceFirst(RegExp(r' \(.*\)$'), '');
+    final safety = modality.isRollerSkiing ? ' $rollerSkiSafety' : '';
+    const zone2 =
+        'zwischen erster und zweiter Schwelle (Zone 2 im Drei-Zonen-Modell: '
+        '«zügig, aber stundenlang haltbar», sprechen in kurzen Sätzen, kein '
+        'Brennen in den Beinen; über der Herzfrequenz deiner ersten '
+        'Schwelle, deutlich unter der zweiten)';
+    const heavy =
+        'Fühlen sich die Beine schon vor dem Tempoteil schwer an, ihn '
+        'weglassen und ruhig zu Ende fahren.';
+    final int number, first, work, last;
+    final String newTitle, structure, note;
+    switch (style) {
+      case LongTempoStyle.blocks:
+        final block = blockFor(total);
+        if (block < 15) return this;
+        const pause = 5;
+        work = 2 * block + pause;
+        first = ((total - work) * 0.55).round();
+        last = total - work - first;
+        number = block;
+        newTitle = '$base mit Tempo (2 × $block min)';
+        structure =
+            '$first min ruhig in Zone 1, wie eine lange Einheit: gleichmäßig, '
+            'trinken und essen wie im Rennen. Dann 2 × $block min zügig '
+            '$zone2, dazwischen $pause min locker. Im Gelände wie im Rennen: '
+            'an Anstiegen das Tempo halten, nicht überziehen. $last min '
+            'locker in Zone 1 ausfahren. $heavy$safety';
+        note =
+            'Tempoteil: Haltbarkeit des Renntempos über lange Dauer '
+            '(Maunder et al. 2021; Blocklänge Trainingspraxis).';
+      case LongTempoStyle.finish:
+      case LongTempoStyle.hardFinish:
+        final fin = finishFor(total);
+        if (fin < 20) return this;
+        const cool = 10;
+        work = fin;
+        last = cool;
+        first = total - fin - cool;
+        number = fin;
+        final hard = style == LongTempoStyle.hardFinish;
+        newTitle = hard
+            ? '$base mit hartem Schluss ($fin min)'
+            : '$base mit Tempo-Schluss ($fin min)';
+        final end = hard
+            ? ', die letzten $hardFinishMinutes min davon über der zweiten '
+                  'Schwelle: Endspurt wie auf den letzten Kilometern des '
+                  'Rennens, kräftig, aber sauber in der Technik'
+            : '';
+        structure =
+            '$first min ruhig in Zone 1, gleichmäßig, trinken und essen wie '
+            'im Rennen; in der letzten halben Stunde davon allmählich '
+            'zügiger werden. Dann $fin min am Stück $zone2$end. Im Gelände '
+            'wie im Rennen: an Anstiegen das Tempo halten, nicht überziehen. '
+            '$cool min locker in Zone 1 ausfahren. $heavy$safety';
+        note =
+            'Progressive lange Einheit: locker, dann Tempo'
+            '${hard ? ', harter Schluss' : ''} (Torvik, Solli & Sandbakk '
+            '2021; Maunder et al. 2021; Längen Trainingspraxis).';
+    }
     return WorkoutPrescription(
-      id: '$id$idSuffix$block',
-      title: '$base mit Tempo (2 × $block min)',
+      id: '$id${style.suffix}$number',
+      title: newTitle,
       modality: modality,
       family: WorkoutFamilyType.longEndurance,
       totalDurationMinutes: total,
       warmupMinutes: first,
-      workMinutes: tempo,
+      workMinutes: work,
       cooldownMinutes: last,
-      structureDescription:
-          '$first min ruhig in Zone 1, wie eine lange Einheit: gleichmäßig, '
-          'trinken und essen wie im Rennen. Dann 2 × $block min zügig '
-          'zwischen erster und zweiter Schwelle (Zone 2 im Drei-Zonen-'
-          'Modell: «zügig, aber stundenlang haltbar», sprechen in kurzen '
-          'Sätzen, kein Brennen in den Beinen; über der Herzfrequenz deiner '
-          'ersten Schwelle, deutlich unter der zweiten), dazwischen $pause '
-          'min locker. Im Gelände wie im Rennen: an Anstiegen das Tempo '
-          'halten, nicht überziehen. $last min locker in Zone 1 ausfahren. '
-          'Fühlen sich die Beine schon vor dem Tempoteil schwer an, die '
-          'Blöcke weglassen und ruhig zu Ende fahren.'
-          '${modality.isRollerSkiing ? ' $rollerSkiSafety' : ''}',
+      structureDescription: structure,
       workIntensity: workIntensity,
       recoveryIntensity: recoveryIntensity,
       intendedStimuli: intendedStimuli,
@@ -111,11 +220,7 @@ extension LongTempoPrescription on WorkoutPrescription {
       regressionVariant: regressionVariant,
       isAssessmentWorkout: isAssessmentWorkout,
       testProtocol: testProtocol,
-      notes: [
-        ...notes,
-        'Tempoteil: Haltbarkeit des Renntempos über lange Dauer '
-            '(Maunder et al. 2021; Blocklänge Trainingspraxis).',
-      ],
+      notes: [...notes, note],
     );
   }
 }

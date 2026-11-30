@@ -24,6 +24,8 @@ import 'package:xc_ski_coach/plan_days_view.dart';
 
 import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intensity_model.dart';
+import 'package:xc_coach/intelligence/workout_selection/easy_sprints.dart';
+import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_ski_coach/intensity_model_page.dart';
 
 import 'promises.dart';
@@ -1207,6 +1209,66 @@ void main() {
     broken = checkPromises(s, _a, now: now, log: log);
     expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
   });
+
+  // XC-TEMPO-2 / XC-SPRINT-1 (Torvik et al. 2021): the long session turns
+  // progressive towards the race; once a week short sprints in an easy
+  // session, never on foot or on the Ercolina, never as a hard day.
+  for (final (label, at, until) in [
+    ('Dezember', now, null),
+    ('Januar', january, januaryDay),
+  ]) {
+    test('Sprints und lange Einheit mit Schluss: $label', () {
+      final s = withHistory(until: until);
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      s.setOwnWeeklyMinutes(_a, 600);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: at, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      final plan = s.today.week(_a, now: at, days: 14);
+      final days = plan.map((d) => '${d.day.key} ${d.title}').join('\n');
+      final sprints = [
+        for (final d in plan)
+          if (d.prescription?.hasSprints ?? false) d,
+      ];
+      expect(sprints, isNotEmpty, reason: days);
+      final perWeek = <CalendarDay, int>{};
+      for (final d in sprints) {
+        perWeek.update(d.day.weekStart, (n) => n + 1, ifAbsent: () => 1);
+        expect(d.isIntense, isFalse, reason: days);
+        expect(d.prescription!.modality, isNot(XcModality.running));
+        expect(d.prescription!.modality.isErcolina, isFalse);
+        expect(d.prescription!.structureDescription, contains('Sprints'));
+      }
+      expect(perWeek.values.every((n) => n == 1), isTrue, reason: days);
+      // The long session's form follows the distance to the race
+      // (30.1.2027): blocks in December, a hard finish three weeks out.
+      final styles = {
+        for (final d in plan)
+          if (d.prescription?.longTempoStyle case final st?) st,
+      };
+      if (const bool.fromEnvironment('SHOW')) {
+        // ignore: avoid_print
+        print(days);
+      }
+      if (until != null) {
+        expect(styles, contains(LongTempoStyle.hardFinish), reason: days);
+        expect(styles, isNot(contains(LongTempoStyle.blocks)), reason: days);
+      } else {
+        expect(
+          styles.difference({LongTempoStyle.blocks}),
+          isEmpty,
+          reason: days,
+        );
+      }
+    });
+  }
 
   testWidgets('Einstellungen: Intensitätsmodell wählen und verschieben', (
     tester,
