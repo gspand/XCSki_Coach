@@ -146,13 +146,27 @@ class SessionSheet {
       steps: steps,
       how: how,
       test: isTest ? _testText(description?.test ?? '') : null,
-      fits: isTest ? null : _fits(level, main?.band, words),
+      fits: isTest
+          ? null
+          : steps.any((s) => s.label == 'Tempo')
+          ? 'Im Grundteil ganze Sätze, in den Tempoteilen nur noch kurze – '
+                'und am Ende noch sauber in der Technik.'
+          : _fits(level, main?.band, words),
       why: _why(level, reason, how),
       lactate: _lactateLine(targets, main?.band),
       basis: _basis(targets, m),
     );
   }
 }
+
+/// Titel ohne Laborsprache: «E14 Progressiv I1-I5 60min» → «E14 Progressiv
+/// 60 min».
+String displayTitle(String title) => title
+    .replaceAll('Zuegig', 'Zügig')
+    .replaceAll(RegExp(r'\s*\bI[1-5](\s*[–-]\s*I[1-5])?\b'), '')
+    .replaceAllMapped(RegExp(r'(\d+)min\b'), (m) => '${m[1]} min')
+    .replaceAll(RegExp(r'\s{2,}'), ' ')
+    .trim();
 
 /// Drinnen: Ercolina, Kraft, Rolle. Dort gibt es kein Gelände und kein
 /// Einlaufen.
@@ -352,9 +366,19 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
           duration: p.repeats > 1
               ? '${p.repeats} × ${p.minutes} min'
               : '${p.minutes} min',
-          target: range(p.band),
+          target: range(p.band).isNotEmpty
+              ? range(p.band)
+              : n == 'Endspurt'
+              ? 'hart'
+              : n.toLowerCase().contains('tempo')
+              ? 'zügig'
+              : identical(p, mainPhase)
+              ? _feelOf(level)
+              : '',
           main: identical(p, mainPhase),
-          zone: n.toLowerCase().contains('tempo')
+          zone: n == 'Endspurt'
+              ? 'Zone 3'
+              : n.toLowerCase().contains('tempo')
               ? 'Zone 2'
               : identical(p, mainPhase)
               ? _zoneOf(level)
@@ -404,7 +428,11 @@ String? _testText(String t) {
 /// Zonen anderer Systeme («Zone 3, kontrolliert hart», «im Z2-Bereich»,
 /// RPE, % HFmax) aus einem Satz – der Bereich steht einmal oben.
 String _clean(String s) => s
-    .replaceAll(RegExp(r'\s*\([^)]*(Zone|RPE|HF|Z\d)[^)]*\)'), '')
+    .replaceAll(RegExp(r'\s*\([^)]*(Zone|RPE|HF|Z\d|Sätze)[^)]*\)'), '')
+    .replaceAllMapped(
+      RegExp(r', (Nach|Zwischen|Danach|Dann|Dazwischen) '),
+      (m) => '. ${m[1]} ',
+    )
     .replaceAll(RegExp(r'\s+(im|in) (Z\d|Zone \d)([–-]\d)?(-Bereich)?'), '')
     .replaceAll(RegExp(r'\bZ\d\s+'), '')
     .replaceAll(RegExp(r'\s{2,}'), ' ')
@@ -538,16 +566,15 @@ String? _why(UnitKind level, String? reason, String? how) {
     UnitKind.race || UnitKind.rest => null,
   };
   // Ein konkreter Grund aus dem Plan schlägt den allgemeinen Satz.
-  final specific = _sentencesOf(reason ?? '')
-      .map(_clean)
-      .map((s) => s.replaceAll(RegExp(r'\s*\([^)]*\)'), ''))
-      .where(
-        (s) =>
-            s.length > 12 &&
-            !_jargon.hasMatch(s) &&
-            !(how ?? '').contains(s.replaceFirst(RegExp(r'\.$'), '')),
-      )
-      .firstOrNull;
+  final specific =
+      _sentencesOf(_clean(reason ?? '').replaceAll(RegExp(r'\s*\([^)]*\)'), ''))
+          .where(
+            (s) =>
+                s.length > 12 &&
+                !_jargon.hasMatch(s) &&
+                !(how ?? '').contains(s.replaceFirst(RegExp(r'\.$'), '')),
+          )
+          .firstOrNull;
   if (specific == null) return base;
   // «Kontrolltest: alle zwei Wochen …» – nur der erste Satz.
   var s = specific.trim();

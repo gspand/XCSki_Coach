@@ -688,7 +688,7 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         XcFitText(
-                          d.title,
+                          displayTitle(d.title),
                           style: XcType.number(c).copyWith(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,

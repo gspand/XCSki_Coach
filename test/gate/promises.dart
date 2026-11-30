@@ -873,7 +873,7 @@ List<String> sessionSheetProblems(SessionSheet sheet, PlanDay d) {
       if (!seen.add(key)) out.add('Satz doppelt: «$sentence»');
     }
   }
-  final text = sheet.paragraphs.join(' ');
+  final text = [displayTitle(d.title), ...sheet.paragraphs].join(' ');
   final m = XcModality.values.where((x) => x.label == d.modality).firstOrNull;
   if (isIndoorSession(m, d.title)) {
     for (final w in indoorWrongWords.allMatches(text)) {
