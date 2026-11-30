@@ -280,6 +280,37 @@ void main() {
   }
 
   shortDose['Jans echte Woche vom Mac'] = janReal;
+  // XC-ERCOLINA-3: Jan sitzt fast täglich kurz auf der Ercolina (Mac,
+  // 30.11.2026: 206 Aufzeichnungen in 90 Tagen, Median 16 min, 30 min
+  // wiederholt). Der Plan folgt seiner Häufigkeit: zwei Ercolina-Programme
+  // pro Woche, das zweite direkt nach einer Haupteinheit.
+  shortDose['Jans echte Woche, Ercolina fast täglich'] = (s) {
+    final evening = DateTime(today.year, today.month, today.day, 18);
+    for (var d = 1; d <= 27; d++) {
+      for (var k = 0; k < 3; k++) {
+        final start = evening
+            .subtract(Duration(days: d))
+            .add(Duration(minutes: k * 9));
+        s.storage.saveNormalizedSession(
+          NormalizedSession(
+            id: 'f$d-$k',
+            athleteId: _a,
+            source: NormalizedSessionSource.manual,
+            sourceId: 'f$d-$k',
+            startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+            durationSeconds: 360,
+            movingTimeSeconds: 360,
+            modality: XcModality.ercolinaDoublePoling,
+            isIndoor: true,
+            title: 'Intervall',
+            distanceMetres: 0,
+          ),
+          nowUtcUs: 1,
+        );
+      }
+    }
+    janReal(s);
+  };
   for (final e in shortDose.entries) {
     test('Zusagen halten: ${e.key}', () {
       final s = withHistory(ercolinaMinutes: 25);

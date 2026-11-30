@@ -51,6 +51,7 @@
 library;
 
 import '../../domain/xc_modality.dart';
+import '../load/stimulus_models.dart';
 import '../training_need/need_types.dart';
 import '../xc_athlete_state/data_coverage_state.dart';
 import '../xc_athlete_state/ski_exposure_state.dart';
@@ -195,7 +196,10 @@ class ModalityDoseModel {
         if (family.modality == modality &&
             (!calmOnly ||
                 family.type == WorkoutFamilyType.easyBase ||
-                family.type == WorkoutFamilyType.longEndurance))
+                family.type == WorkoutFamilyType.longEndurance ||
+                // Ercolina Grundlage E4/E6/E7: ruhiger Doppelstock, als
+                // doppelstockspezifisch geführt (XC-ERCOLINA-3).
+                family.primaryStimulus == StimulusType.doublePolingEndurance))
           for (final variant in family.allowedVariants)
             if (variant.totalDurationMinutes > minutes)
               variant.totalDurationMinutes,
@@ -406,8 +410,8 @@ class ModalityDoseModel {
         reason: ceiling > fallback
             ? 'Die längste ${modality.label}-Einheit ($demonstrated min) steht '
                   'allein; wiederholt wurden $fallback min. Nächste Stufe: '
-                  '$ceiling min – wiederholt sie die längste, gilt sie als '
-                  'belegt.'
+                  '$ceiling min. Fährst du sie wiederholt, folgt die nächste '
+                  'Stufe.'
             : 'Die längste ${modality.label}-Einheit ($demonstrated min) steht '
                   'allein; wiederholt wurden $fallback min. Ein einzelner '
                   'Ausreißer trägt keine Dosis — auch wenn er echt war.',

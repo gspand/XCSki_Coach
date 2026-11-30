@@ -151,6 +151,21 @@ void main() {
 
       for (final family in ercolinaFamilies) {
         if (family.type == WorkoutFamilyType.activeRecovery) continue;
+        // XC-ERCOLINA-3: lockerer Doppelstock ist frei gefahren und gibt
+        // sich nicht als Geräteprogramm aus: keine Geräte-ID, kein
+        // Blueprint.
+        if (family.id == 'fam_ercolina_dp_easy') {
+          for (final variant in family.allowedVariants) {
+            expect(canonicalIds, isNot(contains(variant.id)));
+            expect(variant.templateId, isNull);
+            expect(variant.blueprintId, isNull);
+            expect(
+              variant.structureDescription,
+              contains('Ohne Geräteprogramm'),
+            );
+          }
+          continue;
+        }
         for (final variant in family.allowedVariants) {
           expect(
             canonicalIds,
@@ -189,27 +204,36 @@ void main() {
           for (final v in f.allowedVariants) v.totalDurationMinutes,
     ];
 
-    test('7./8. Laufen bietet Grundlage von 30 bis 75 min (Lücke geschlossen)',
-        () {
-      expect(
-        variantsOf(XcModality.running).toSet(),
-        // 30/45/60/75 Grundlage (Audit 29.11.2026); 50 Schwelle; 45 und 55
-        // VO2max (seit 28.11.2026).
-        {30, 45, 50, 55, 60, 75},
-        reason:
-            'Mit nur einer Grundlagenstufe (45 min) wuchs der Laufumfang im '
-            'geschlossenen Kreislauf nie. CONTENT_GAP_RUNNING geschlossen.',
-      );
-      // Die Einstiegsdosis bleibt 45 min; 30 min ist eine kürzere Option
-      // für knappe Wochen und den Taper.
-      expect(ModalityDoseModel.entryMinutesFor(XcModality.running), 45);
-    });
+    test(
+      '7./8. Laufen bietet Grundlage von 30 bis 75 min (Lücke geschlossen)',
+      () {
+        expect(
+          variantsOf(XcModality.running).toSet(),
+          // 30/45/60/75 Grundlage (Audit 29.11.2026); 50 Schwelle; 45 und 55
+          // VO2max (seit 28.11.2026).
+          {30, 45, 50, 55, 60, 75},
+          reason:
+              'Mit nur einer Grundlagenstufe (45 min) wuchs der Laufumfang im '
+              'geschlossenen Kreislauf nie. CONTENT_GAP_RUNNING geschlossen.',
+        );
+        // Die Einstiegsdosis bleibt 45 min; 30 min ist eine kürzere Option
+        // für knappe Wochen und den Taper.
+        expect(ModalityDoseModel.entryMinutesFor(XcModality.running), 45);
+      },
+    );
 
     test('9. Rad bietet Grundlage und lange Einheiten (Lücke geschlossen)', () {
       // CONTENT_GAP_CYCLING am 26.11.2026 geschlossen: Ohne Schnee und
       // Skiroller braucht ein Langlaufziel lange Einheiten auf dem Rad.
       // 55 = VO2max-Intervalle (seit 28.11.2026).
-      expect(variantsOf(XcModality.cycling).toSet(), {45, 55, 60, 90, 120, 150});
+      expect(variantsOf(XcModality.cycling).toSet(), {
+        45,
+        55,
+        60,
+        90,
+        120,
+        150,
+      });
     });
 
     test('10. Rollski ist verschreibbar, ab der Einstiegsdosis', () {
@@ -285,28 +309,37 @@ void main() {
       );
     });
 
-    test(
-      '13. Keine kurze Ercolina-Grundlage — CONTENT_GAP_ERCOLINA_BASE_SHORT',
-      () {
-        final dpBase = <int>[
-          for (final f in WorkoutFamily.standardFamilies)
-            if (f.modality == XcModality.ercolinaDoublePoling &&
-                (f.primaryStimulus == StimulusType.aerobicBase ||
-                    f.primaryStimulus == StimulusType.doublePolingEndurance))
-              for (final v in f.allowedVariants) v.totalDurationMinutes,
-        ]..sort();
-        expect(dpBase, isNotEmpty);
-        expect(
-          dpBase.first,
-          greaterThanOrEqualTo(55),
-          reason:
-              'Wer Ercolina bevorzugt und 50 min Zeit hat, bekommt an einem '
-              'Grundlagentag keine Ercolina-Grundlage: Die kuerzeste ist '
-              '\${dpBase.first} min (E4). Die Praeferenz kann deshalb nicht '
-              'erfuellt werden. CONTENT_GAP_ERCOLINA_BASE_SHORT.',
-        );
-      },
-    );
+    test('13. Ercolina-Grundlage ab 30 min in Stufen (Lücke geschlossen)', () {
+      // CONTENT_GAP_ERCOLINA_BASE_SHORT am 30.11.2026 geschlossen
+      // (XC-ERCOLINA-3): lockerer Doppelstock, frei gefahren, 30 bis
+      // 50 min. Vorher war die kürzeste Ercolina-Grundlage E4 mit 55 min,
+      // und eine Dosis von 30 min konnte nie wachsen.
+      final dpBase = <int>{
+        for (final f in WorkoutFamily.standardFamilies)
+          if (f.modality == XcModality.ercolinaDoublePoling &&
+              (f.primaryStimulus == StimulusType.aerobicBase ||
+                  f.primaryStimulus == StimulusType.doublePolingEndurance))
+            for (final v in f.allowedVariants) v.totalDurationMinutes,
+      }.toList()..sort();
+      expect(dpBase.take(6), [30, 35, 40, 45, 50, 55]);
+      // Die Dosis wächst in diesen Stufen.
+      expect(
+        ModalityDoseModel.nextVariantAbove(
+          XcModality.ercolinaDoublePoling,
+          30,
+          calmOnly: true,
+        ),
+        35,
+      );
+      expect(
+        ModalityDoseModel.nextVariantAbove(
+          XcModality.ercolinaDoublePoling,
+          45,
+          calmOnly: true,
+        ),
+        50,
+      );
+    });
 
     test(
       '14. Kein ausfuehrbares Z1-Blueprint — CONTENT_GAP_RECOVERY_BLUEPRINT',

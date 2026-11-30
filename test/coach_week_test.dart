@@ -168,7 +168,9 @@ void main() {
       final firstSnow = week.indexWhere((d) => _weekday(d.day) >= 6);
       expect(firstSnow, 2);
       for (final d in week.take(firstSnow)) {
-        expect(d.minutes, lessThan(90), reason: '${d.day.key} ${d.title}');
+        // The main session; an easy Ercolina programme directly after it
+        // (XC-ERCOLINA-3) is no long session.
+        expect(d.mainMinutes, lessThan(90), reason: '${d.day.key} ${d.title}');
       }
       final weekend = [
         for (final d in week.where((d) => _weekday(d.day) >= 6))
@@ -399,7 +401,9 @@ void main() {
       final before = s.today.of(_jan, now: now).decision;
       expect(before.prescribedWorkout, isNull);
       expect(before.actionType, CoachingActionType.restDay);
-      final options = s.today.alternatives(_jan, today, now: now);
+      // Three options: easy double poling on the Ercolina is one now
+      // (XC-ERCOLINA-3), and the test wants the bike.
+      final options = s.today.alternatives(_jan, today, now: now, count: 3);
       expect(options, isNotEmpty);
       final cycling = options
           .where((o) => o.prescribedWorkout!.modality == XcModality.cycling)
