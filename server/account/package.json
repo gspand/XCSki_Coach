@@ -1,5 +1,5 @@
 {
-  "name": "xc-account",
+  "name": "xc-sync",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13" },
