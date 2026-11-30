@@ -283,6 +283,20 @@ class WeekComposer {
   /// (ModalityDoseModel: longest observed plus one catalogue step).
   final int ercolinaMaxMinutes;
 
+  /// XC-ERCOLINA-3: Ercolina sessions a week – the athlete's own frequency
+  /// (training blocks in 28 days / 4, one or two). The second one comes
+  /// only as a programme after a main session, so no minutes are lost.
+  final int ercolinaPerWeek;
+
+  /// XC-ERCOLINA-3: why the Ercolina session has its length – the dose
+  /// model's step (30, 35, 40 … min) in one sentence, shown with the day.
+  final String? ercolinaDoseReason;
+
+  /// XC-ERCOLINA-3: the main part of a day with an Ercolina programme
+  /// directly after it – one day in two parts, not a short session on its
+  /// own (Trainingspraxis).
+  static const combinedMainMinutes = 30;
+
   /// XC-WOCHE-11: an easy day carries at most the mean session of a
   /// six-day week, between 90 and 135 min (below a very long session), before extra minutes lengthen
   /// single days. World-class XC skiers train 10–14 sessions a week; volume
@@ -318,14 +332,20 @@ class WeekComposer {
   /// Technik 20 and 25 min, E4 55 min, E6 75 min. The Ercolina runs fixed
   /// programmes, so an easy Ercolina day has one of these lengths; a 45-min
   /// Ercolina day became the 25-min technique unit and lost 20 minutes.
-  static final List<int> ercolinaEasyMinutes = [
+  ///
+  /// XC-ERCOLINA-3: plus the free easy double-poling steps 30 to 50 min
+  /// (fam_ercolina_dp_easy), which need no programme.
+  static final List<int> ercolinaEasyMinutes = {
     for (final v in WorkoutFamily.ercolinaVariantsOfTypes(const {
       'TECH',
       'LONG',
       'BASE',
     }))
       v.totalDurationMinutes,
-  ]..sort();
+    for (final f in WorkoutFamily.standardFamilies)
+      if (f.id == 'fam_ercolina_dp_easy')
+        for (final v in f.allowedVariants) v.totalDurationMinutes,
+  }.toList()..sort();
 
   /// The longest easy Ercolina programme up to [minutes] and the dose.
   int? _ercolinaUpTo(int minutes) => ercolinaEasyMinutes
@@ -345,6 +365,8 @@ class WeekComposer {
     this.minHardMinutes = 60,
     this.fillWeek = false,
     this.ercolinaMaxMinutes = 75,
+    this.ercolinaPerWeek = 1,
+    this.ercolinaDoseReason,
     this.snowMinimumMinutes = 90,
     this.lowFrequencyDays = 4,
     this.lowVolumeMinutes = 240,
@@ -560,9 +582,9 @@ class WeekComposer {
     var lost = 0;
     ComposerDay? dayOf(CalendarDay d) =>
         week.where((w) => w.day == d).firstOrNull;
-    int floorOf(DaySlot s, ComposerDay d) => s.sport == SlotSport.snow
+    int combinedFloorOf(DaySlot s, ComposerDay d) => s.sport == SlotSport.snow
         ? snowMinimumMinutes
-        : _floor(d, minEasyMinutes);
+        : math.min(combinedMainMinutes, d.availableMinutes);
 
     // 1. No two very long days in a row.
     for (var i = 1; i < out.length; i++) {
@@ -593,9 +615,14 @@ class WeekComposer {
     bool isErcolina(DaySlot s) =>
         (s.sport == SlotSport.ercolina && s.minutes > 0) ||
         (s.secondSport == SlotSport.ercolina && s.secondMinutes > 0);
-    if (!taper &&
-        !out.any(isErcolina) &&
+    final wanted = math.max(1, ercolinaPerWeek);
+    while (!taper &&
+        out.where(isErcolina).length < wanted &&
         out.where((s) => s.totalMinutes > 0).length >= 4) {
+      // The first Ercolina of the week may take a whole day; more come only
+      // as a programme after the main session, so the week keeps its
+      // minutes (XC-ERCOLINA-3).
+      final first = !out.any(isErcolina);
       final cap = math.min(75, ercolinaMaxMinutes);
       ({int k, DaySlot slot, int lost})? best;
       for (var k = 0; k < out.length; k++) {
@@ -605,47 +632,57 @@ class WeekComposer {
             s.kind != SlotKind.easy ||
             s.locked ||
             s.minutes == 0 ||
+            isErcolina(s) ||
             !d.sports.contains(SlotSport.ercolina)) {
           continue;
         }
         final options = <DaySlot>[
-          if (_ercolinaUpTo(math.min(s.minutes, cap)) case final m?)
-            DaySlot(
-              day: s.day,
-              kind: SlotKind.easy,
-              minutes: m,
-              sport: SlotSport.ercolina,
-              reason: _ercolinaReason,
-              secondMinutes: s.secondMinutes,
-              secondSport: s.secondSport,
-              secondNote: s.secondNote,
-            ),
-          // A short programme after the main session, which keeps an easy
-          // session's length (snow its 90 min).
+          if (first)
+            if (_ercolinaUpTo(math.min(s.minutes, cap)) case final m?)
+              DaySlot(
+                day: s.day,
+                kind: SlotKind.easy,
+                minutes: m,
+                sport: SlotSport.ercolina,
+                reason: ercolinaReason,
+                secondMinutes: s.secondMinutes,
+                secondSport: s.secondSport,
+                secondNote: s.secondNote,
+              ),
+          // A short programme directly after the main session: one day in
+          // two parts, the day's minutes stay (60 = 35 run + 25 Ercolina).
+          // The main part keeps at least [combinedMainMinutes] (snow its
+          // 90 min).
           if (s.secondMinutes == 0)
             for (final m in ercolinaEasyMinutes)
               if (m <= math.min(cap, maxSecondMinutes) &&
-                  (s.minutes - m) ~/ 15 * 15 >= floorOf(s, d))
+                  s.minutes - m >= combinedFloorOf(s, d))
                 s.copyWith(
-                  minutes: (s.minutes - m) ~/ 15 * 15,
+                  minutes: s.minutes - m,
                   secondMinutes: m,
                   secondSport: SlotSport.ercolina,
                 ),
         ];
         // Whole quarter hours go back to the week below; what is left over
         // is lost, so that decides first.
+        // On a tie the longer Ercolina part wins: easy double poling
+        // (30 min) carries more upper-body endurance than technique (20).
         int score(int l) => (l % 15) * 1000 + l;
+        int ercolinaOf(DaySlot o) =>
+            o.sport == SlotSport.ercolina ? o.minutes : o.secondMinutes;
         for (final o in options) {
           final l = s.totalMinutes - o.totalMinutes;
-          if (best == null || score(l) < score(best.lost)) {
+          if (best == null ||
+              score(l) < score(best.lost) ||
+              (score(l) == score(best.lost) &&
+                  ercolinaOf(o) > ercolinaOf(best.slot))) {
             best = (k: k, slot: o, lost: l);
           }
         }
       }
-      if (best != null) {
-        out[best.k] = best.slot;
-        lost += best.lost;
-      }
+      if (best == null || (!first && best.lost > 10)) break;
+      out[best.k] = best.slot;
+      lost += best.lost;
     }
 
     // The minutes either guard took go to easy days with room, then to the
@@ -675,11 +712,15 @@ class WeekComposer {
             (!hard && s.sport == SlotSport.ercolina)) {
           continue;
         }
+        // A programme after the main session shares the day's window when
+        // the day has no second window of its own.
+        final window =
+            d.availableMinutes - (d.secondMinutes > 0 ? 0 : s.secondMinutes);
         final limit = math.min(
           hard
-              ? math.min(d.availableMinutes, maxHardSlotMinutes)
+              ? math.min(window, maxHardSlotMinutes)
               : math.min(
-                  math.min(d.availableMinutes, top),
+                  math.min(window, top),
                   sportCap(s.sport, ercolinaMaxMinutes),
                 ),
           math.min(top, besideLimit(s.day)) - s.secondMinutes,
@@ -1557,7 +1598,7 @@ class WeekComposer {
       kind: SlotKind.easy,
       minutes: m,
       sport: SlotSport.ercolina,
-      reason: _ercolinaReason,
+      reason: ercolinaReason,
     );
     return left + rest;
   }
@@ -1567,8 +1608,13 @@ class WeekComposer {
       'das Renntempo im Flachen (Holmberg et al. 2005). Doppelstock- und '
       'Oberkörpertraining verbessern sie (Nilsson et al. 2004; Østerås '
       'et al. 2002); zur Ercolina selbst gibt es keine Studie, die '
-      'Wirkung ist von diesen Ergometerstudien übertragen. Einmal pro '
-      'Woche: Trainingspraxis.';
+      'Wirkung ist von diesen Ergometerstudien übertragen. Ein- bis '
+      'zweimal pro Woche, nach deiner eigenen Häufigkeit: Trainingspraxis.';
+
+  /// [_ercolinaReason] plus the dose step behind today's length.
+  String get ercolinaReason => ercolinaDoseReason == null
+      ? _ercolinaReason
+      : '$_ercolinaReason Dauer: $ercolinaDoseReason';
 
   /// Die [count] Trainingstage aus [easy], die die Ruhetage der Woche am
   /// besten verteilen. [restBefore] sagt für Tage außerhalb von [easy], ob

@@ -365,10 +365,14 @@ void main() {
         ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 100),
         120,
       );
-      // Die Ercolina-Stufen kommen jetzt aus der Geraetebibliothek: nach 45
-      // folgt E4 mit 55 Minuten, nicht eine handgeschriebene 60.
+      // Ercolina: lockerer Doppelstock in Stufen von 5 min bis 50, danach
+      // E4 aus der Geraetebibliothek mit 55 Minuten (XC-ERCOLINA-3).
       expect(
         ModalityDoseModel.nextVariantAbove(XcModality.ercolinaDoublePoling, 45),
+        50,
+      );
+      expect(
+        ModalityDoseModel.nextVariantAbove(XcModality.ercolinaDoublePoling, 50),
         55,
       );
       // Oberhalb der letzten Stufe gibt es keine — dann bleibt es beim

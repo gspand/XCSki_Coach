@@ -945,16 +945,34 @@ class CanonicalTodayService {
     fillWeek:
         (ownVolumeOf?.call(athleteId) ?? false) &&
         !personalRulesOf(athleteId).volume.autoRampUp,
-    ercolinaMaxMinutes: engine.doseModel
-        .doseFor(
-          modality: XcModality.ercolinaDoublePoling,
-          exposure: state.skiExposure.exposureOf(
-            XcModality.ercolinaDoublePoling,
-          ),
-          coverage: state.dataCoverage,
-        )
-        .ceilingMinutes,
+    ercolinaMaxMinutes: _ercolinaDoseOf(state).ceilingMinutes,
+    ercolinaDoseReason: _ercolinaDoseOf(state).reason,
+    ercolinaPerWeek: ercolinaPerWeekOf(state),
   );
+
+  /// The Ercolina dose the planner uses: its length and the reason for it.
+  PlausibleDose _ercolinaDoseOf(XCAthleteState state) =>
+      engine.doseModel.doseFor(
+        modality: XcModality.ercolinaDoublePoling,
+        exposure: state.skiExposure.exposureOf(XcModality.ercolinaDoublePoling),
+        coverage: state.dataCoverage,
+      );
+
+  /// XC-ERCOLINA-3: the athlete's own Ercolina frequency – training blocks
+  /// in 28 days over four weeks, one or two a week. Two technique
+  /// programmes fit the variety rule (the same kind at most twice in seven
+  /// days); the plan follows what the athlete does.
+  static int ercolinaPerWeekOf(XCAthleteState state) =>
+      (state.skiExposure
+                  .exposureOf(XcModality.ercolinaDoublePoling)
+                  .sessionCount28d /
+              4)
+          .round()
+          .clamp(1, 2);
+
+  /// [ercolinaPerWeekOf] for [athleteId] today.
+  int ercolinaPerWeek(String athleteId, {DateTime? now}) =>
+      ercolinaPerWeekOf(of(athleteId, now: now).state);
 
   /// Die Tage, die der Saisonbogen festlegt: Rennen, Aktivierung am Tag
   /// davor, weitere Rennen und die Regeneration danach – dieselben Regeln
@@ -1796,11 +1814,17 @@ class CanonicalTodayService {
       kind: SlotKind.easy,
       minutes: slot.secondMinutes,
       sport: slot.secondSport,
-      reason: attached
-          ? 'Direkt nach der Haupteinheit: ein kurzes, lockeres Programm, das '
-                'den Reiz der Woche setzt, ohne die Haupteinheit zu stören.'
-          : 'Zweiteinheit (${time.label}): locker, sie trägt Umfang, ohne die '
-                'Haupteinheit zu stören.',
+      reason: [
+        attached
+            ? 'Direkt nach der Haupteinheit: ein kurzes, lockeres Programm, '
+                  'das den Reiz der Woche setzt, ohne die Haupteinheit zu '
+                  'stören.'
+            : 'Zweiteinheit (${time.label}): locker, sie trägt Umfang, ohne '
+                  'die Haupteinheit zu stören.',
+        // XC-ERCOLINA-3: why the Ercolina part has its length.
+        if (slot.secondSport == SlotSport.ercolina)
+          'Ercolina-Dauer: ${_ercolinaDoseOf(state).reason}',
+      ].join(' '),
     );
     final decision = _decideSlot(
       athleteId: athleteId,

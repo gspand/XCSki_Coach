@@ -295,10 +295,15 @@ List<Broken> checkPromises(
         ),
       );
     }
+    // XC-ERCOLINA-3: as often as the athlete uses it (one or two a week;
+    // the deload week keeps one).
+    final ercolinaWanted = w.focus == BlockFocus.deload
+        ? 1
+        : s.today.ercolinaPerWeek(athlete, now: at);
     if (has.contains(Equipment.ercolina) &&
         !taper &&
         training >= 4 &&
-        !days.any((d) => d.ercolina)) {
+        days.where((d) => d.ercolina).length < ercolinaWanted) {
       final allowed = [
         for (final d in days)
           if (RegExp(
@@ -310,7 +315,8 @@ List<Broken> checkPromises(
         Broken(
           Promise.ercolina,
           where,
-          'keine Ercolina-Einheit; Ercolina möglich an: '
+          '${days.where((d) => d.ercolina).length} von $ercolinaWanted '
+          'Ercolina-Einheiten; Ercolina möglich an: '
           '${allowed.isEmpty ? 'keinem Tag' : allowed.join(', ')}',
         ),
       );

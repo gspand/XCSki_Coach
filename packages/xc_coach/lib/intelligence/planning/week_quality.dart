@@ -141,8 +141,13 @@ class WeekQuality {
         '${const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][DateTime(d.year, d.month, d.day).weekday - 1]} ${d.day}.${d.month}.';
     final restDays = slots.where((s) => s.totalMinutes == 0).length;
     int available(CalendarDay d) {
-      final a = dayOf(d)?.availableMinutes ?? 0;
       final s = byDay[d];
+      // A programme directly after the main session shares the day's window
+      // when the day has no second window of its own (XC-ERCOLINA-3).
+      final shared = s == null || (dayOf(d)?.secondMinutes ?? 0) > 0
+          ? 0
+          : s.secondMinutes;
+      final a = (dayOf(d)?.availableMinutes ?? 0) - shared;
       if (s == null) return a;
       // The one rest day of the week is no room for more training.
       if (s.totalMinutes == 0 && restDays <= 1) return 0;

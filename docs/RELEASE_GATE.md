@@ -146,3 +146,16 @@ Der erste Lauf gegen die Datenbank des Macs ließ Build 65 scheitern.
   (docs/VALIDIERUNG.md).
 - **Lesbarkeit.** Das Gate prüft, dass Einträge da sind. Wie gut sie lesbar
   sind, prüfen die Layout-Tests (test/layout) nur für Überlauf und Größe.
+
+### Mehr Ercolina (XC-ERCOLINA-3)
+
+- **Zusage nach Häufigkeit.** Das Gate erwartet so viele Ercolina-Einheiten
+  pro Woche, wie der Athlet trainiert: Blöcke der letzten 28 Tage / 4, eine
+  oder zwei (Entlastungswoche: eine). Der Fehler nennt «X von N
+  Ercolina-Einheiten» und die Tage, an denen sie möglich gewesen wäre.
+- **Neue Lage «Jans echte Woche, Ercolina fast täglich».** Jans Woche vom
+  Mac mit fast täglichen kurzen Ercolina-Einheiten: zwei Ercolina pro Woche,
+  davon eine als lockerer Doppelstock direkt nach der Haupteinheit.
+- **Raumprüfung.** Ein Programm direkt nach der Haupteinheit teilt sich das
+  Zeitfenster des Tags. «Unter eigenem Umfang» zählt diesen Tag nicht mehr
+  als Tag mit Platz.

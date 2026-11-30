@@ -722,6 +722,132 @@ class WorkoutFamily {
           'Zugweg am Doppelstockergometer.',
       allowedVariants: WorkoutFamily.ercolinaVariantsOfTypes({'TECH'}),
     ),
+    // XC-ERCOLINA-3: lockerer Doppelstock am Zuggerät, frei gefahren.
+    //
+    // Das Gerät kennt als lockere Grundlage nur E4 (55 min), E6 (75 min)
+    // und E7 (105 min). Bei einer Dosis von 30 min blieb deshalb nur die
+    // Technik (20/25 min) — die Dosis konnte nie wachsen, weil der Katalog
+    // keine ruhige Stufe zwischen 25 und 55 min hatte
+    // (CONTENT_GAP_ERCOLINA_BASE_SHORT). Lockerer Doppelstock braucht kein
+    // Programm: gleichmäßig in Zone 1, frei gefahren. Diese Varianten sind
+    // ausdrücklich keine Geräteprogramme; sie tragen deshalb keine
+    // Geräte-ID und kein Blueprint.
+    //
+    // Die Stufen 30 bis 50 min sind die Schritte des Dosismodells: Wer die
+    // Stufe wiederholt, bekommt die nächste (modality_dose.dart, Regel 4/5).
+    WorkoutFamily(
+      id: 'fam_ercolina_dp_easy',
+      name: 'Ercolina Doppelstock locker',
+      type: WorkoutFamilyType.easyBase,
+      modality: XcModality.ercolinaDoublePoling,
+      primaryStimulus: StimulusType.doublePolingEndurance,
+      primaryNeed: TrainingNeedType.doublePolingEndurance,
+      minDurationMinutes: 30,
+      maxDurationMinutes: 50,
+      recoveryCost: RecoveryCost.low,
+      affectedSystems: {TrainedSystem.upperBody, TrainedSystem.systemic},
+      isUpperBodyDominant: true,
+      description:
+          'Gleichmäßiger, lockerer Doppelstock am Zuggerät: Ausdauer und '
+          'Ökonomie des Oberkörpers ohne Intensität.',
+      allowedVariants: [
+        WorkoutVariant(
+          id: 'ercolina_free_dp_30',
+          name: 'Doppelstock locker 30 min (freies Fahren)',
+          totalDurationMinutes: 30,
+          warmupMinutes: 10,
+          workMinutes: 15,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '10 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '15 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. Alle 10 min eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
+        WorkoutVariant(
+          id: 'ercolina_free_dp_35',
+          name: 'Doppelstock locker 35 min (freies Fahren)',
+          totalDurationMinutes: 35,
+          warmupMinutes: 10,
+          workMinutes: 20,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '10 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '20 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. Alle 10 min eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
+        WorkoutVariant(
+          id: 'ercolina_free_dp_40',
+          name: 'Doppelstock locker 40 min (freies Fahren)',
+          totalDurationMinutes: 40,
+          warmupMinutes: 10,
+          workMinutes: 25,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '10 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '25 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. Alle 10 min eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
+        WorkoutVariant(
+          id: 'ercolina_free_dp_45',
+          name: 'Doppelstock locker 45 min (freies Fahren)',
+          totalDurationMinutes: 45,
+          warmupMinutes: 10,
+          workMinutes: 30,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '10 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '30 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. Alle 10 min eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
+        WorkoutVariant(
+          id: 'ercolina_free_dp_50',
+          name: 'Doppelstock locker 50 min (freies Fahren)',
+          totalDurationMinutes: 50,
+          warmupMinutes: 10,
+          workMinutes: 35,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '10 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '35 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. Alle 10 min eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
+      ],
+    ),
     // Schwelle und Z3 am Zuggeraet. Die Einheiten lagen vollstaendig auf der
     // SD-Karte und waren aus der App nicht erreichbar, weil keine Familie
     // ihren Reiztyp genannt hat: E8 (I3, 80 min), E9 (I4, 95 min),
