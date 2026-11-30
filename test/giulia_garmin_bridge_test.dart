@@ -303,7 +303,11 @@ void main() {
         if (m != null) {
           final id = m.group(1)!;
           return http.Response.bytes(
-            _package(id, id == 'jan1' ? 'own-athlete' : 'karina-puercher', _start),
+            _package(
+              id,
+              id == 'jan1' ? 'own-athlete' : 'karina-puercher',
+              _start,
+            ),
             200,
           );
         }
@@ -346,7 +350,6 @@ void main() {
         store.db.raw.select("SELECT 1 FROM session WHERE id = 'kar1'"),
         hasLength(1),
       );
-  
     },
   );
 
