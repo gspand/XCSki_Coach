@@ -537,16 +537,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
     try {
       final r = await sync.sync();
-      if (r.reload case final staged?) {
-        // Ein anderes Gerät hat das Konto neu geladen: Archiv tauschen.
-        if (widget.onReplace case final replace? when mounted) {
-          await replace(staged);
-        } else {
-          staged.discard();
-        }
-        return;
-      }
-      if ((r.received > 0 ||
+      if ((r.reloaded ||
+              r.received > 0 ||
               (r.trainings?.imported.isNotEmpty ?? false) ||
               (r.trainings?.heartRates ?? 0) > 0) &&
           mounted) {
@@ -1135,14 +1127,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             ),
             _ => null,
           },
-          account: switch ((accountSync, widget.onReplace)) {
-            (final sync?, final replace?) => () => visit(
-              AccountPage(
-                store: s,
-                sync: sync,
-                onReplace: replace,
-                onSynced: accountChanged,
-              ),
+          account: switch (accountSync) {
+            final sync? => () => visit(
+              AccountPage(store: s, sync: sync, onSynced: accountChanged),
               refresh: true,
             ),
             _ => null,

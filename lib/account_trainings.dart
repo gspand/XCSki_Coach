@@ -46,7 +46,7 @@ Future<GiuliaImportReport> importAccountTrainings(
       if (!present.containsKey(t.sessionId) && skip[t.sessionId] != t.sha256) t,
   ];
   if (todo.isEmpty) {
-    await _heartRates(store, client, all, skip, report);
+    await _heartRates(store, client, all, skip, report, owner);
     _saveSkip(store, skip);
     normalizeImportedTrainings(store, report);
     return report;
@@ -76,6 +76,13 @@ Future<GiuliaImportReport> importAccountTrainings(
       (unknown[packaged] ??= []).add(t);
       continue;
     }
+    if (owner != null && resolved != null && resolved != owner) {
+      // Training eines anderen Profils (z. B. Karina am selben iPad): das
+      // Konto ist nur für das eigene Profil da, es bleibt draußen.
+      report.otherProfile++;
+      skip[t.sessionId] = t.sha256;
+      continue;
+    }
     if (resolved == owner) ownerUsed = true;
     take(t, bytes);
   }
@@ -103,7 +110,7 @@ Future<GiuliaImportReport> importAccountTrainings(
       }
     }
   }
-  await _heartRates(store, client, all, skip, report);
+  await _heartRates(store, client, all, skip, report, owner);
   _saveSkip(store, skip);
   normalizeImportedTrainings(store, report);
   return report;
@@ -124,6 +131,7 @@ Future<void> _heartRates(
   List<AccountTraining> all,
   Map<String, String> skip,
   GiuliaImportReport report,
+  String? owner,
 ) async {
   final db = store.db.raw;
   final fresh = {for (final t in report.imported) t.session};
@@ -136,6 +144,7 @@ Future<void> _heartRates(
       t.sessionId,
     ]).firstOrNull;
     if (row == null) continue;
+    if (owner != null && row['athlete_id'] != owner) continue;
     final has = db.select(
       'SELECT 1 FROM heart_rate_sample WHERE session_id = ? LIMIT 1',
       [t.sessionId],
