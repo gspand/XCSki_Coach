@@ -45,6 +45,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Rad heißt, was es ist | An Tagen ohne Rad draußen heißt eine Rad-Einheit «Rolle …», an Tagen mit Rad draußen «Rad …» (XC-ROLLE-1). |
 | Rollski bleibt Rollski | Ein Rollski-Platz wird Rollski; ein Tag mit einer Rollski-Technik bekommt nur diese (XC-ROLLE-2). |
 | Eine Ercolina pro Tag | Nie zwei Ercolina-Einheiten an einem Tag (XC-ERCOLINA-4). |
+| Ercolina wechselt | Lockere Ercolina-Einheiten haben in einer Kalenderwoche nie denselben Inhalt (XC-ERCOLINA-5). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
 | Schwelle | Ein Block mit Schwerpunkt Schwelle hat Schwelleneinheiten. |
@@ -254,3 +255,17 @@ locker Ercolina … wir haben ja die ganzen Einheiten für die Ercolina!»
 - Lagen: «Jans echte Woche, Ercolina fast täglich, einmal 47 min», «eigene
   Ercolina-Dauer 60 min», «ohne Schnee, …», «Jans Woche, Rolle Mo–Fr, Rad
   draußen Sa/So», «Jans Woche, Rollski klassisch Di/Do, Skating Sa».
+
+### Mac-Gate Build 70 (XC-WOCHE-14, XC-ERCOLINA-5, XC-ROLLE-3)
+
+- **Jan frisch installiert:** Entlastungswoche ab 21.12. mit Ruhetag, Ruhetag,
+  Ercolina 50, Ruhetag, Ruhetag (215 von 252 min). Ohne Rad und mit
+  erschöpfter Laufgrenze blieb unter der Woche nichts. Neu bekommt einer der
+  beiden Ruhetage eine kurze lockere Einheit, wenn die Woche Zeit hat.
+  Nachgestellt im Raster `packages/xc_coach/test/planning/rest_pairs_test.dart`
+  (schlägt ohne den Fix fehl).
+- **Ercolina immer «locker»:** Inhalt wechselt jetzt; die Prüfung «Ercolina
+  wechselt» schlägt ohne den Wechsel in sechs Lagen fehl.
+- **«Rad GA» im Dezember:** Rolle und Rad draußen erlaubt heißt im Winter
+  Rolle (Unit-Test in `test/training_equipment_test.dart`).
+

@@ -30,6 +30,7 @@ import '../xc_athlete_state/ski_exposure_state.dart';
 import '../xc_athlete_state/xc_athlete_state.dart';
 import 'availability_context.dart';
 import 'daily_coaching_decision.dart';
+import 'ercolina_focus.dart';
 import 'intensity_prescription.dart';
 import 'objective_recovery.dart';
 import 'user_override_context.dart';
@@ -1387,6 +1388,9 @@ class DailyDecisionEngine {
     }
 
     if (availability.indoorRide) prescribed = prescribed.onTrainer();
+    if (availability.ercolinaFocus case final n?) {
+      prescribed = prescribed.withErcolinaFocus(n);
+    }
     backwardTrace['decision'] =
         '${prescribed.title} (${prescribed.modality.label})';
     if (primaryNeed != null) {

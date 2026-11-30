@@ -518,6 +518,13 @@ class WeekComposer {
           ),
         ),
         taper: p.taper,
+        pastMinutes: (d) => minutes[d] ?? 0,
+        budget:
+            p.minutes -
+            [
+              for (var d = monday; d.isBefore(week.first.day); d = d.addDays(1))
+                minutes[d] ?? 0,
+            ].fold(0, (a, b) => a + b),
       );
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
@@ -580,6 +587,8 @@ class WeekComposer {
     List<ComposerDay> week,
     List<DaySlot> slots, {
     required bool taper,
+    int? budget,
+    int Function(CalendarDay)? pastMinutes,
   }) {
     final out = [...slots]..sort((a, b) => a.day.compareTo(b.day));
     const top = WeekQuality.veryLongMinutes - 15;
@@ -757,6 +766,102 @@ class WeekComposer {
         lost -= m - s.minutes;
         out[k] = s.copyWith(minutes: m);
       }
+    }
+    return _restPairs(
+      out,
+      dayOf,
+      taper: taper,
+      budget: budget,
+      pastMinutes: pastMinutes,
+    );
+  }
+
+  /// Mac-Gate Build 70 (Jan frisch installiert, 30.11.2026): a deload week
+  /// came out as rest, rest, Ercolina 50, rest, rest, 37 min under its
+  /// budget. Two rest days in a row while the budget still holds a short
+  /// session break the week rule «Ruhetage nicht am Stück» (WeekQuality 4):
+  /// one of them gets a short easy session from the room left, at least
+  /// 30 min, at most [minEasyMinutes]. Trainingspraxis; frequency keeps the
+  /// adaptation (Mujika & Padilla 2000).
+  List<DaySlot> _restPairs(
+    List<DaySlot> out,
+    ComposerDay? Function(CalendarDay) dayOf, {
+    required bool taper,
+    int? budget,
+    int Function(CalendarDay)? pastMinutes,
+  }) {
+    if (budget == null || taper) return out;
+    bool trainable(DaySlot s) {
+      final d = dayOf(s.day);
+      return d != null &&
+          !s.locked &&
+          !d.fixedRest &&
+          !_snowOnly(d) &&
+          d.availableMinutes >= 30;
+    }
+
+    // Training days in a row through [day] if it trained: never more than
+    // [maxStreak], across the week boundary.
+    bool streakOk(CalendarDay day) {
+      bool trains(CalendarDay d) {
+        final s = out.where((x) => x.day == d).firstOrNull;
+        if (s != null) return s.totalMinutes >= 20;
+        return (pastMinutes?.call(d) ?? 0) >= 20;
+      }
+
+      var run = 1;
+      for (
+        var d = day.addDays(-1);
+        trains(d) && run <= maxStreak;
+        d = d.addDays(-1)
+      ) {
+        run++;
+      }
+      for (
+        var d = day.addDays(1);
+        trains(d) && run <= maxStreak;
+        d = d.addDays(1)
+      ) {
+        run++;
+      }
+      return run <= maxStreak;
+    }
+
+    for (var guard = 0; guard < 3; guard++) {
+      final room = budget - out.fold(0, (a, s) => a + s.totalMinutes);
+      if (room < 30) break;
+      int? at;
+      for (var k = 1; k < out.length && at == null; k++) {
+        final a = out[k - 1];
+        final b = out[k];
+        if (a.totalMinutes > 0 ||
+            b.totalMinutes > 0 ||
+            a.day.addDays(1) != b.day) {
+          continue;
+        }
+        // Only a pair the availability does not force (WeekQuality 4).
+        if (!trainable(a) || !trainable(b)) continue;
+        for (final c in [k, k - 1]) {
+          if (!streakOk(out[c].day)) continue;
+          at = c;
+          break;
+        }
+      }
+      if (at == null) break;
+      final d = dayOf(out[at].day)!;
+      final m = math.max(
+        30,
+        math.min(math.min(room, d.availableMinutes), minEasyMinutes) ~/ 15 * 15,
+      );
+      out[at] = DaySlot(
+        day: d.day,
+        kind: SlotKind.easy,
+        minutes: m,
+        sport: _sportFor(SlotKind.easy, d, m, const {}),
+        reason:
+            'Kurze lockere Einheit statt zwei Ruhetagen am Stück: Die Woche '
+            'hat dafür noch Zeit, und Regelmäßigkeit hält die Anpassung.',
+      );
     }
     return out;
   }

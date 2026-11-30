@@ -8,6 +8,7 @@
 /// haben kann. Eine gebrochene Zusage lässt den Build scheitern.
 library;
 
+import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/day_description.dart';
 import 'package:xc_coach/app/season_arc.dart';
 import 'package:xc_coach/app/training_equipment.dart';
@@ -17,6 +18,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/ercolina_focus.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
@@ -131,6 +133,7 @@ List<Broken> checkPromises(
       : bikeMaxes.reduce((a, b) => a < b ? a : b);
   // Der sichtbare 14-Tage-Plan, Tag für Tag.
   final planned = <CalendarDay, _Day>{};
+  final ercolinaFocusSeen = <String>{};
   for (final d in plan) {
     if (d.day.isBefore(today)) continue;
     final p = d.prescription;
@@ -200,19 +203,19 @@ List<Broken> checkPromises(
       final def = availability?.weekday(
         DateTime(d.day.year, d.day.month, d.day.day).weekday,
       );
-      final outdoor =
-          def?.modalities.contains(TrainingModality.bikeOutdoor) ?? false;
-      final trainer =
-          def?.modalities.contains(TrainingModality.bikeIndoor) ?? false;
       for (final w in [d.prescription, d.second?.prescription]) {
         if (w?.modality != XcModality.cycling) continue;
         final rolle = w!.title.startsWith('Rolle ');
-        if (outdoor && rolle || trainer && !outdoor && !rolle) {
+        final indoors = CanonicalTodayService.ridesIndoors(
+          d.day,
+          def?.modalities ?? const {},
+        );
+        if (indoors != rolle) {
           broken.add(
             Broken(
               Promise.ride,
               'Tag ${d.day.key}',
-              '«${w.title}», ${outdoor ? 'Rad draußen erlaubt' : 'nur Rolle'}',
+              '«${w.title}», ${indoors ? 'Rolle (Winter oder nur Rolle)' : 'Rad draußen'}',
             ),
           );
         }
@@ -259,6 +262,22 @@ List<Broken> checkPromises(
             );
           }
         }
+      }
+    }
+    // XC-ERCOLINA-5: the easy Ercolina session rotates its focus – within
+    // a calendar week no focus twice (Mac-Gate Build 70: every Ercolina
+    // session was «Doppelstock locker»).
+    for (final w in [p, d.second?.prescription]) {
+      if (w == null || !w.isFreeErcolinaEasy) continue;
+      final key = '${d.day.weekStart.key} ${w.id.split('_').last}';
+      if (!ercolinaFocusSeen.add(key)) {
+        broken.add(
+          Broken(
+            Promise.ercolina,
+            'Tag ${d.day.key}',
+            '«${w.title}» schon einmal in dieser Woche',
+          ),
+        );
       }
     }
     // XC-ERCOLINA-4: one Ercolina session a day – the second session of a

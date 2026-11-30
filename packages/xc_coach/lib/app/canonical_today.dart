@@ -55,6 +55,7 @@ import '../intelligence/planning/week_composer.dart';
 import '../intelligence/planning/week_quality.dart';
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
+import '../intelligence/workout_selection/ercolina_focus.dart';
 import '../intelligence/workout_selection/availability_context.dart';
 import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
@@ -1726,6 +1727,7 @@ class CanonicalTodayService {
       (m) => m != XcModality.running,
     );
     final limited = availability.copyWith(
+      ercolinaFocus: _ercolinaFocusOf(day, before),
       availableMinutes: minutes,
       targetMinutes: slot.minutes,
       allowedModalities:
@@ -2038,6 +2040,29 @@ class CanonicalTodayService {
 
   /// XC-WOCHE-2: dieselbe Einheitsart (außer Grundlage, lang, Regeneration)
   /// höchstens zweimal in sieben Tagen und nie an zwei Tagen hintereinander.
+  /// XC-ERCOLINA-5: the place of [day] in the rotation of the easy
+  /// Ercolina session – two places per calendar week, counted on from the
+  /// week before, plus the easy Ercolina sessions earlier in this week. A
+  /// date keeps its focus when the plan is computed again.
+  static int _ercolinaFocusOf(CalendarDay day, List<CoachDay> before) {
+    final monday = day.weekStart;
+    final week =
+        DateTime.utc(
+          monday.year,
+          monday.month,
+          monday.day,
+        ).difference(DateTime.utc(2026, 1, 5)).inDays ~/
+        7;
+    var n = 0;
+    for (final d in before) {
+      if (d.day.isBefore(monday) || !d.day.isBefore(day)) continue;
+      for (final p in [d.prescription, d.second?.prescription]) {
+        if (p != null && p.isFreeErcolinaEasy) n++;
+      }
+    }
+    return week * 2 + n;
+  }
+
   static Set<String> _repeatBlocked(List<CoachDay> before) {
     String? kind(CoachDay d) => switch (d.prescription) {
       final p? => DailyDecisionEngine.kindOf(p),
@@ -2866,10 +2891,19 @@ class CanonicalTodayService {
       ercolinaMinutes: ercolinaMinutesOf?.call(athleteId),
       indoorRide:
           allowed.contains(XcModality.cycling) &&
-          !(dayDef?.modalities.contains(TrainingModality.bikeOutdoor) ??
-              false) &&
-          (dayDef?.modalities.contains(TrainingModality.bikeIndoor) ?? false),
+          ridesIndoors(day, dayDef?.modalities ?? const {}),
     );
+  }
+
+  /// XC-ROLLE-3: where a ride of [day] happens. Only the Rolle listed: on
+  /// the Rolle. Both listed: on the Rolle from November to March – a
+  /// December ride outside in the Alps is not a sensible default (Mac-Gate
+  /// Build 70: «Rad GA» on a December Wednesday) – and outside from April
+  /// to October. Trainingspraxis.
+  static bool ridesIndoors(CalendarDay day, Set<TrainingModality> sports) {
+    if (!sports.contains(TrainingModality.bikeIndoor)) return false;
+    if (!sports.contains(TrainingModality.bikeOutdoor)) return true;
+    return day.month >= 11 || day.month <= 3;
   }
 
   /// XC-LIMIT-1: indoor cycling (trainer) at most 90 min by default. The
@@ -2890,7 +2924,7 @@ class CanonicalTodayService {
     Set<TrainingModality>? dayModalities,
     CalendarDay day,
   ) {
-    final caps = _defaultCaps(athleteId, dayModalities);
+    final caps = _defaultCaps(athleteId, dayModalities, day);
     for (final r in _rulesOn(athleteId, day).rules) {
       if (!r.enabled ||
           r.kind != PersonalRuleKind.maxDuration ||
@@ -2914,10 +2948,13 @@ class CanonicalTodayService {
   Map<XcModality, int> _defaultCaps(
     String athleteId,
     Set<TrainingModality>? dayModalities,
+    CalendarDay day,
   ) {
     final caps = {...?minuteCapsOf?.call(athleteId)};
+    // XC-ROLLE-3: the Rolle default holds where the ride is on the Rolle.
     if (caps.containsKey(XcModality.cycling) ||
-        (dayModalities?.contains(TrainingModality.bikeOutdoor) ?? false)) {
+        ((dayModalities?.contains(TrainingModality.bikeOutdoor) ?? false) &&
+            !ridesIndoors(day, dayModalities!))) {
       return caps;
     }
     final cycling = [

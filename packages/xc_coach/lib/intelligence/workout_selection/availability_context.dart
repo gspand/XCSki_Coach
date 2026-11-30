@@ -52,7 +52,12 @@ class DayAvailability {
     this.doseFollowsTarget = false,
     this.indoorRide = false,
     this.ercolinaMinutes,
+    this.ercolinaFocus,
   });
+
+  /// XC-ERCOLINA-5: the place of this day in the rotation of the easy
+  /// Ercolina session (locker, Technik, Diagonal, Kraftausdauer).
+  final int? ercolinaFocus;
 
   /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself; it
   /// replaces the dose from the history.
@@ -137,6 +142,7 @@ class DayAvailability {
     bool? doseFollowsTarget,
     bool? indoorRide,
     int? ercolinaMinutes,
+    int? ercolinaFocus,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -155,6 +161,7 @@ class DayAvailability {
       doseFollowsTarget: doseFollowsTarget ?? this.doseFollowsTarget,
       indoorRide: indoorRide ?? this.indoorRide,
       ercolinaMinutes: ercolinaMinutes ?? this.ercolinaMinutes,
+      ercolinaFocus: ercolinaFocus ?? this.ercolinaFocus,
     );
   }
 

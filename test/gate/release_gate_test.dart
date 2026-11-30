@@ -357,6 +357,22 @@ void main() {
     frequentErcolina(s, longest: 47);
     janReal(s);
   };
+  // Mac-Gate Build 70 (30.11.2026): Jan frisch installiert, Dosis 50 aus
+  // dem längsten Block. In der Entlastungswoche lagen vier Ruhetage, je
+  // zwei am Stück, 37 min unter dem Budget.
+  shortDose['Ercolina fast täglich, einmal 47 min, frisch installiert'] = (
+    s,
+  ) {
+    frequentErcolina(s, longest: 47);
+    s.clearEquipmentCache(_a);
+    s.today.invalidate(_a);
+  };
+  shortDose['Ercolina fast täglich, einmal 47 min, Jans Einstellungen, '
+      'dann frisch installiert'] = (s) {
+    frequentErcolina(s, longest: 47);
+    janReal(s);
+    resetToFreshInstall(s, _a);
+  };
   // Die eigene Ercolina-Dauer (Trainingsgeräte) ersetzt die Dosis.
   shortDose['Jans echte Woche, eigene Ercolina-Dauer 60 min'] = (s) {
     frequentErcolina(s);
