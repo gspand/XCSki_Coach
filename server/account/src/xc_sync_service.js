@@ -7,6 +7,10 @@
 //             starting point for a new device. `seq` says which change batches
 //             it already contains; `epoch` changes only when a device replaced
 //             the account data, which tells every other device to reload.
+//   parts     a large snapshot comes in parts of a few MB (PUT /xc/sync/snapshot
+//             with X-XC-Upload and X-XC-Part), each retried on its own; a commit
+//             (POST /xc/sync/snapshot) joins them. Same path as the one-piece
+//             upload, so the proxy's size and time limits for it apply.
 //   batches   small, ordered change sets (gzip JSON lines). A device may only
 //             append when it has applied everything before (base == head), so
 //             the order on the server is the order every device applies.
@@ -16,7 +20,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { Transform } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
 
 import { decryptStream, encryptStream } from "./blob_crypto.js";
@@ -31,6 +35,10 @@ const DISK_RESERVE = 10 * 1024 ** 3;
 const MAX_ACCOUNT_BATCH_BYTES = 2 * 1024 ** 3;
 const MAX_ACCOUNT_BATCHES = 20000;
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const UPLOAD_ID = /^[0-9a-f]{32}$/;
+const MAX_PART = 32 * 1024 ** 2;
+const MAX_PARTS = 4096;
+const PART_KEEP_S = 24 * 3600;
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -88,6 +96,11 @@ export class XcSyncService {
         generation INTEGER NOT NULL DEFAULT 0, snap_seq INTEGER, snap_schema INTEGER,
         snap_bytes INTEGER, snap_sha256 TEXT, snap_device TEXT, snap_s INTEGER
       );
+      CREATE TABLE IF NOT EXISTS xc_sync_part (
+        account_id TEXT NOT NULL, upload_id TEXT NOT NULL, part INTEGER NOT NULL,
+        bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, created_s INTEGER NOT NULL,
+        PRIMARY KEY (account_id, upload_id, part)
+      );
       CREATE TABLE IF NOT EXISTS xc_sync_batch (
         account_id TEXT NOT NULL,
         seq INTEGER NOT NULL, schema INTEGER NOT NULL, bytes INTEGER NOT NULL,
@@ -105,6 +118,77 @@ export class XcSyncService {
   }
 
   close() { this.db.close(); }
+
+  partFile(accountId, uploadId, part) { return path.join(this.dir(accountId), `part-${uploadId}-${part}.xce`); }
+
+  /** Teile, die seit [PART_KEEP_S] liegen, gehören zu aufgegebenen Uploads. */
+  async dropStaleParts(accountId) {
+    const old = this.db.prepare("SELECT upload_id, part FROM xc_sync_part WHERE account_id=? AND created_s<?")
+      .all(accountId, this.clock() - PART_KEEP_S);
+    for (const r of old) {
+      this.db.prepare("DELETE FROM xc_sync_part WHERE account_id=? AND upload_id=? AND part=?").run(accountId, r.upload_id, r.part);
+      await fsp.rm(this.partFile(accountId, r.upload_id, r.part), { force: true });
+    }
+  }
+
+  async dropUpload(accountId, uploadId) {
+    const parts = this.db.prepare("SELECT part FROM xc_sync_part WHERE account_id=? AND upload_id=?").all(accountId, uploadId);
+    this.db.prepare("DELETE FROM xc_sync_part WHERE account_id=? AND upload_id=?").run(accountId, uploadId);
+    for (const { part } of parts) await fsp.rm(this.partFile(accountId, uploadId, part), { force: true });
+  }
+
+  /** Ein Teil eines großen Schnappschusses. Gleicher Teil nochmals (nach
+   * einem Abbruch wiederholt) ersetzt den vorigen. */
+  async putPart(accountId, req) {
+    const uploadId = String(req.headers["x-xc-upload"] || "");
+    const part = Number(req.headers["x-xc-part"]);
+    const want = String(req.headers["x-xc-sha256"] || "");
+    if (!UPLOAD_ID.test(uploadId) || !Number.isInteger(part) || part < 0 || part >= MAX_PARTS || !/^[0-9a-f]{64}$/.test(want)) {
+      throw new HttpError(400, "invalid_headers");
+    }
+    await this.dropStaleParts(accountId);
+    const used = this.db.prepare("SELECT COALESCE(SUM(bytes),0) AS b FROM xc_sync_part WHERE account_id=?").get(accountId);
+    if (used.b >= MAX_SNAPSHOT) throw new HttpError(413, "too_large");
+    const target = this.partFile(accountId, uploadId, part);
+    const up = await this.store(req, target, MAX_PART);
+    if (up.sha256 !== want) { await fsp.rm(up.partial, { force: true }); throw new HttpError(422, "checksum_mismatch"); }
+    try {
+      this.tx(() => {
+        this.db.prepare("INSERT OR REPLACE INTO xc_sync_part VALUES (?,?,?,?,?,?)")
+          .run(accountId, uploadId, part, up.bytes, up.sha256, this.clock());
+        fs.renameSync(up.partial, target);
+      });
+    } catch (e) { await fsp.rm(up.partial, { force: true }); throw e; }
+    return { part, bytes: up.bytes };
+  }
+
+  /** Fügt die Teile 0..n-1 zum Schnappschuss zusammen (wie ein PUT in einem Stück). */
+  async commitParts(accountId, req) {
+    const uploadId = String(req.headers["x-xc-upload"] || "");
+    const count = Number(req.headers["x-xc-parts"]);
+    if (!UPLOAD_ID.test(uploadId) || !Number.isInteger(count) || count < 1 || count > MAX_PARTS) {
+      throw new HttpError(400, "invalid_headers");
+    }
+    const rows = this.db.prepare("SELECT part, bytes FROM xc_sync_part WHERE account_id=? AND upload_id=? ORDER BY part")
+      .all(accountId, uploadId);
+    const parts = rows.map((r) => r.part);
+    if (parts.length !== count || parts.some((p, i) => p !== i)) {
+      throw new HttpError(409, "parts_missing", { parts });
+    }
+    const self = this;
+    async function* joined() {
+      for (let i = 0; i < count; i++) {
+        const plain = fs.createReadStream(self.partFile(accountId, uploadId, i)).pipe(decryptStream(self.key));
+        for await (const chunk of plain) yield chunk;
+      }
+    }
+    const body = Readable.from(joined());
+    body.headers = { ...req.headers, "content-length": String(rows.reduce((n, r) => n + r.bytes, 0)) };
+    req.resume();
+    const result = await this.putSnapshot(accountId, body);
+    await this.dropUpload(accountId, uploadId);
+    return result;
+  }
 
   /** 507, wenn nach [incoming] Bytes weniger als die Reserve frei bliebe. */
   async ensureSpace(incoming) {
@@ -126,6 +210,7 @@ export class XcSyncService {
     this.tx(() => {
       this.db.prepare("DELETE FROM xc_sync_batch WHERE account_id=?").run(accountId);
       this.db.prepare("DELETE FROM xc_sync_head WHERE account_id=?").run(accountId);
+      this.db.prepare("DELETE FROM xc_sync_part WHERE account_id=?").run(accountId);
     });
     await fsp.rm(this.dir(accountId), { recursive: true, force: true });
   }
@@ -301,6 +386,8 @@ export class XcSyncService {
       if (!accountId || !ACCOUNT_ID.test(String(accountId))) throw new HttpError(401, "not_signed_in");
       const m = req.method;
       if (m === "GET" && apiPath === "/xc/sync/state") return send(res, 200, this.state(accountId)), true;
+      if (m === "PUT" && apiPath === "/xc/sync/snapshot" && req.headers["x-xc-upload"]) return send(res, 200, await this.putPart(accountId, req)), true;
+      if (m === "POST" && apiPath === "/xc/sync/snapshot" && req.headers["x-xc-upload"]) return send(res, 200, await this.commitParts(accountId, req)), true;
       if (m === "PUT" && apiPath === "/xc/sync/snapshot") return send(res, 200, await this.putSnapshot(accountId, req)), true;
       if (m === "GET" && apiPath === "/xc/sync/snapshot") return await this.download(accountId, res, "snapshot"), true;
       if (m === "POST" && apiPath === "/xc/sync/batches") return send(res, 200, await this.postBatch(accountId, req)), true;

@@ -30,6 +30,10 @@ const _localTables = {
   'sync_outbox',
   'athlete_state_refresh_queue',
   'audit_log',
+  // Rohe Ercolina-Gerätedaten (auf dem Mac 2/3 des Archivs). Sie liegen
+  // schon als GIULIA-Training am Konto; jedes Gerät holt sie von dort
+  // (account_trainings.dart), statt sie ein zweites Mal hochzuladen.
+  'raw_device_frame',
 };
 
 /// Stammdaten ohne Besitzer: sie gehen mit jedem Profil mit.
@@ -242,6 +246,7 @@ class SyncLog {
         "(SELECT value FROM $metaTable WHERE key = 'applying') IS NOT '1'";
     db.execute('BEGIN');
     try {
+      final wanted = <String>{};
       for (final t in _tables()) {
         String key(String row) =>
             'json_array(${t.key.map((c) => '$row.${_q(c)}').join(', ')})';
@@ -273,10 +278,19 @@ class SyncLog {
               'AFTER DELETE ON ${_q(t.name)} WHEN $whenOld BEGIN ${record('OLD')} END',
         };
         for (final MapEntry(:key, :value) in triggers.entries) {
+          wanted.add(key);
           if (!existing.contains(key)) {
             db.execute('CREATE TRIGGER ${_q(key)} $value');
           }
         }
+      }
+      // Tabellen, die nicht mehr abgeglichen werden: Trigger weg, offene
+      // Einträge ebenso.
+      for (final stale in existing.difference(wanted)) {
+        db.execute('DROP TRIGGER IF EXISTS ${_q(stale)}');
+      }
+      for (final t in _localTables) {
+        db.execute('DELETE FROM $changeTable WHERE tbl = ?', [t]);
       }
       db.execute('COMMIT');
     } catch (_) {

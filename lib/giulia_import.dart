@@ -28,6 +28,9 @@ class GiuliaImportReport {
   /// Herzfrequenzwerte, die vom Konto dazukamen.
   int heartRates = 0;
 
+  /// Einheiten, deren rohe Gerätedaten vom Konto ergänzt wurden.
+  int deviceFrames = 0;
+
   /// Trainings eines anderen Profils am selben Konto, nicht übernommen.
   int otherProfile = 0;
   final rejected = <String>[];
@@ -359,32 +362,73 @@ void importTelemetryPackage(
         'session_id': sessionId,
       });
     }
-    ordinal = 0;
-    for (final frame in _rows(package, 'raw_device_frames')) {
-      final schema = frame['schema_id'];
-      if (!_keptDeviceFrameSchemas.contains(schema)) continue;
-      if (frame['device_id'] != deviceId) {
-        throw const FormatException('Rohdaten eines anderen Geräts im Paket.');
-      }
-      _insert(store, 'raw_device_frame', {
-        'session_id': sessionId,
-        'ordinal': ordinal++,
-        'device_id': deviceId,
-        'received_at_monotonic_us': frame['received_at_monotonic_us'],
-        'payload': _hexBytes(frame['raw_payload_hex'] as String),
-        'decoder_version': frame['decoder_version'],
-        'source_channel': frame['source_channel'],
-        'decode_valid': frame['decode_valid'] == true ? 1 : 0,
-        'failure_code': frame['failure_code'],
-        'decoded_device_time_us': frame['decoded_device_time_us'],
-        'decoded_sequence': frame['decoded_sequence'],
-        'stream_epoch': frame['stream_epoch'],
-        'schema_id': schema,
-        'envelope_flags': frame['envelope_flags'],
-      });
-    }
+    _insertFrames(store, package, sessionId, deviceId);
   });
   report.imported.add((athlete: athleteId!, session: sessionId));
+}
+
+int _insertFrames(
+  CoachStore store,
+  Map<String, Object?> package,
+  String sessionId,
+  String? deviceId,
+) {
+  var ordinal = 0;
+  for (final frame in _rows(package, 'raw_device_frames')) {
+    final schema = frame['schema_id'];
+    if (!_keptDeviceFrameSchemas.contains(schema)) continue;
+    if (frame['device_id'] != deviceId) {
+      throw const FormatException('Rohdaten eines anderen Geräts im Paket.');
+    }
+    _insert(store, 'raw_device_frame', {
+      'session_id': sessionId,
+      'ordinal': ordinal++,
+      'device_id': deviceId,
+      'received_at_monotonic_us': frame['received_at_monotonic_us'],
+      'payload': _hexBytes(frame['raw_payload_hex'] as String),
+      'decoder_version': frame['decoder_version'],
+      'source_channel': frame['source_channel'],
+      'decode_valid': frame['decode_valid'] == true ? 1 : 0,
+      'failure_code': frame['failure_code'],
+      'decoded_device_time_us': frame['decoded_device_time_us'],
+      'decoded_sequence': frame['decoded_sequence'],
+      'stream_epoch': frame['stream_epoch'],
+      'schema_id': schema,
+      'envelope_flags': frame['envelope_flags'],
+    });
+  }
+  return ordinal;
+}
+
+/// Rohe Gerätedaten zu einer Einheit, die schon hier ist (über den
+/// Konto-Abgleich gekommen, ohne Rohdaten): aus dem GIULIA-Paket ergänzt.
+/// Gibt die Zahl der Frames zurück; 0, wenn die Einheit schon welche hat.
+int importDeviceFrames(CoachStore store, String sessionId, List<int> gz) {
+  final package = _object(jsonDecode(utf8.decode(gzip.decode(gz))));
+  if (package['export_format'] != 'giulia.raw-session.v2' ||
+      _object(package['stored_session'])['id'] != sessionId) {
+    throw const FormatException('Paket gehört nicht zu dieser Einheit.');
+  }
+  final db = store.db.raw;
+  final row = db.select('SELECT device_id FROM session WHERE id = ?', [
+    sessionId,
+  ]).firstOrNull;
+  if (row == null) return 0;
+  if (db.select('SELECT 1 FROM raw_device_frame WHERE session_id = ? LIMIT 1', [
+    sessionId,
+  ]).isNotEmpty) {
+    return 0;
+  }
+  var count = 0;
+  store.db.transaction(() {
+    count = _insertFrames(
+      store,
+      package,
+      sessionId,
+      row['device_id'] as String?,
+    );
+  });
+  return count;
 }
 
 /// Imports every `.db` archive and every `data.bin` package below [paths],

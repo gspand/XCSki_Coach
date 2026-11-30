@@ -51,7 +51,8 @@ void _set(CoachStore s, String key, String value) =>
 
 /// Ein Gerät: Archivdatei, offene App-Verbindung, eigener Schlüsselbund.
 class _Device {
-  _Device(this.dir, this.base) {
+  _Device(this.dir, this.base, {http.Client? client})
+    : http_ = client ?? http.Client() {
     Directory(dir).createSync(recursive: true);
     if (!File(path).existsSync()) initializeArchive(path, null);
     store = CoachStore(GiuliaDatabase.open(path));
@@ -59,7 +60,7 @@ class _Device {
   final String dir;
   final String base;
   final vault = MemoryTokenVault();
-  final http.Client http_ = http.Client();
+  final http.Client http_;
   late CoachStore store;
   String get path => '$dir/$archiveFileName';
   AccountClient get client => AccountClient(http_, base: base, vault: vault);
@@ -283,10 +284,15 @@ void main() {
       addTearDown(mac.close);
       await old.client.register('alt@example.com', 'geheim123');
       // Wie Build 85: ganzes Archiv, Schema ohne Profil-Kennzeichen.
-      await old.client.putSnapshot(
-        Stream.value(gzip.encode(utf8.encode('ganzes Archiv'))),
+      final legacy = gzip.encode(utf8.encode('ganzes Archiv'));
+      const id = '0123456789abcdef0123456789abcdef';
+      await old.client.putPart(id, 0, legacy);
+      await old.client.commitParts(
+        id,
+        1,
         coversSeq: 0,
         schema: 36,
+        sha256: crypto.sha256.convert(legacy).toString(),
       );
       _session(mac.store, 'm1', _now);
       _session(mac.store, 'mk', _now, athlete: 'karina-puercher');
@@ -353,45 +359,35 @@ void main() {
   );
 
   test(
-    'Hochladen lässt sich abbrechen; am Konto bleibt nichts liegen',
+    'Hochladen in Teilen: Abbruch eines Teils wird wiederholt, Abbrechen jederzeit',
     () async {
       if (!available) return markTestSkipped('Node 22 fehlt');
-      final mac = _Device('${dir.path}/abbruch', base);
+      final parts = AccountSync.partBytes;
+      final delays = AccountSync.retryDelays;
+      AccountSync.partBytes = 4096;
+      AccountSync.retryDelays = const [Duration.zero, Duration.zero];
+      addTearDown(() {
+        AccountSync.partBytes = parts;
+        AccountSync.retryDelays = delays;
+      });
+      final flaky = _Flaky();
+      final mac = _Device('${dir.path}/teile', base, client: flaky);
       addTearDown(mac.close);
-      _session(mac.store, 'c1', _now);
-      await mac.client.register('abbruch@example.com', 'geheim123');
+      for (var i = 0; i < 60; i++) {
+        _session(mac.store, 't$i', _now.subtract(Duration(days: i)));
+        _set(
+          mac.store,
+          'xc.pref.own-athlete.n$i',
+          base64.encode(List.generate(200, (_) => Random().nextInt(256))),
+        );
+      }
+      await mac.client.register('teile@example.com', 'geheim123');
 
-      // Mitten im Senden: der Strom bleibt offen, dann wird abgebrochen.
-      final body = StreamController<List<int>>();
-      body.add(List.filled(64 * 1024, 7));
-      final abort = Completer<void>();
-      var sent = 0;
-      final put = mac.client.putSnapshot(
-        body.stream,
-        coversSeq: 0,
-        schema: AccountSync.profileFormat + 1,
-        abort: abort.future,
-        sent: (b) => sent = b,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(sent, 64 * 1024);
-      abort.complete();
-      await expectLater(
-        put,
-        throwsA(
-          isA<AccountFailure>().having((e) => e.code, 'code', 'cancelled'),
-        ),
-      );
-      await body.close();
-      expect((await mac.client.state()).snapshot, isNull);
-
-      // Über AccountSync: Abbrechen vor dem Senden, dann normal hochladen.
+      // Abbrechen vor dem Senden: am Konto liegt nichts.
       final sync = mac.sync;
-      final steps = <String>[];
       await expectLater(
         sync.upload(
           progress: (step, _) {
-            steps.add(step);
             if (step == 'Hochladen') unawaited(AccountSync.cancel());
           },
         ),
@@ -403,15 +399,74 @@ void main() {
       expect(sync.linkedAccount, isNull);
       expect((await mac.client.state()).snapshot, isNull);
 
-      steps.clear();
+      // Teil 1 bricht zweimal ab, die Antwort auf Teil 2 geht einmal
+      // verloren: alles wird wiederholt, der Stand kommt vollständig an.
+      flaky.failPart['1'] = 2;
+      flaky.loseAnswer['2'] = 1;
+      final steps = <String>[];
       await sync.upload(progress: (step, _) => steps.add(step));
       expect(sync.linkedAccount, isNotNull);
-      expect(steps.any((s) => s.startsWith('Hochladen · ')), isTrue);
-      expect((await mac.client.state()).snapshot, isNotNull);
+      expect(flaky.failPart['1'], 0);
+      expect(steps.any((s) => s.contains('neuer Versuch')), isTrue);
+      expect(
+        steps.where((s) => s.startsWith('Hochladen · ')).length,
+        greaterThan(3),
+      );
+      expect(sync.lastError, contains('Versuch'));
+      final phone = _Device('${dir.path}/teile-phone', base);
+      addTearDown(phone.close);
+      await phone.client.login('teile@example.com', 'geheim123');
+      await phone.sync.download();
+      expect(_own(phone.store), 60);
+      expect(
+        _state(phone.store, 'xc.pref.own-athlete.n7'),
+        _state(mac.store, 'xc.pref.own-athlete.n7'),
+      );
 
-      // Abmelden geht auch, wenn gerade nichts läuft, und trennt das Gerät.
-      await sync.signOut();
-      expect(sync.linkedAccount, isNull);
+      // Dauerhaft weg: nach den Wiederholungen eine klare Meldung, und
+      // Abbrechen während des Wartens geht sofort.
+      flaky.failPart['0'] = 99;
+      AccountSync.retryDelays = const [Duration(minutes: 10)];
+      final waiting = sync.upload(
+        replace: true,
+        progress: (step, _) {
+          if (step.contains('neuer Versuch')) unawaited(AccountSync.cancel());
+        },
+      );
+      await expectLater(
+        waiting,
+        throwsA(
+          isA<AccountFailure>().having((e) => e.code, 'code', 'cancelled'),
+        ),
+      );
+      expect((await phone.client.state()).snapshot!.sha256, isNotEmpty);
     },
   );
+}
+
+/// Netz mit Aussetzern: wirft bei bestimmten Teilen, oder lässt die
+/// Antwort verloren gehen, nachdem der Server den Teil schon hat.
+class _Flaky extends http.BaseClient {
+  final inner = http.Client();
+  final failPart = <String, int>{};
+  final loseAnswer = <String, int>{};
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final part = request.headers['X-XC-Part'];
+    if (part != null && (failPart[part] ?? 0) > 0) {
+      failPart[part] = failPart[part]! - 1;
+      throw http.ClientException('Verbindung weg');
+    }
+    final res = await inner.send(request);
+    if (part != null && (loseAnswer[part] ?? 0) > 0) {
+      loseAnswer[part] = loseAnswer[part]! - 1;
+      await res.stream.drain<void>();
+      throw http.ClientException('Antwort verloren');
+    }
+    return res;
+  }
+
+  @override
+  void close() => inner.close();
 }
