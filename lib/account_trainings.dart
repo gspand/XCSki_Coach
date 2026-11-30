@@ -47,6 +47,7 @@ Future<GiuliaImportReport> importAccountTrainings(
   ];
   if (todo.isEmpty) {
     await _heartRates(store, client, all, skip, report, owner);
+    await _deviceFrames(store, client, all, skip, report, owner);
     _saveSkip(store, skip);
     normalizeImportedTrainings(store, report);
     return report;
@@ -111,9 +112,64 @@ Future<GiuliaImportReport> importAccountTrainings(
     }
   }
   await _heartRates(store, client, all, skip, report, owner);
+  await _deviceFrames(store, client, all, skip, report, owner);
   _saveSkip(store, skip);
   normalizeImportedTrainings(store, report);
   return report;
+}
+
+/// Rohe Gerätedaten werden zwischen Geräten nicht abgeglichen (sie liegen
+/// schon am Konto): eigene Einheiten ohne Rohdaten holen sie hier aus dem
+/// GIULIA-Paket, einige je Lauf.
+const framesPerRun = 10;
+
+Future<void> _deviceFrames(
+  CoachStore store,
+  AccountClient client,
+  List<AccountTraining> all,
+  Map<String, String> skip,
+  GiuliaImportReport report,
+  String? owner,
+) async {
+  final db = store.db.raw;
+  final fresh = {for (final t in report.imported) t.session};
+  var fetched = 0;
+  for (final t in [
+    ...all,
+  ]..sort((a, b) => b.startedUs.compareTo(a.startedUs))) {
+    if (fetched >= framesPerRun) break;
+    if (skip['r:${t.sessionId}'] == t.sha256) continue;
+    if (fresh.contains(t.sessionId)) {
+      // Eben mit dem ganzen Paket übernommen, Rohdaten inklusive.
+      skip['r:${t.sessionId}'] = t.sha256;
+      continue;
+    }
+    final row = db.select('SELECT athlete_id FROM session WHERE id = ?', [
+      t.sessionId,
+    ]).firstOrNull;
+    if (row == null) continue;
+    if (owner != null && row['athlete_id'] != owner) continue;
+    final has = db.select(
+      'SELECT 1 FROM raw_device_frame WHERE session_id = ? LIMIT 1',
+      [t.sessionId],
+    ).isNotEmpty;
+    if (!has) {
+      fetched++;
+      try {
+        if (importDeviceFrames(
+              store,
+              t.sessionId,
+              await client.trainingData(t),
+            ) >
+            0) {
+          report.deviceFrames++;
+        }
+      } on FormatException catch (e) {
+        report.rejected.add('${t.sessionId}: ${e.message}');
+      }
+    }
+    skip['r:${t.sessionId}'] = t.sha256;
+  }
 }
 
 void _saveSkip(CoachStore store, Map<String, String> skip) =>

@@ -111,6 +111,7 @@ class _AccountPageState extends State<AccountPage> {
       final result = await KeepAwake.during(action);
       if (current()) setState(() => message = result);
     } on AccountFailure catch (e) {
+      if (e.code != 'cancelled') sync.recordError(e.message);
       if (current()) {
         setState(() {
           message = e.message;
@@ -126,6 +127,7 @@ class _AccountPageState extends State<AccountPage> {
         });
       }
     } catch (e) {
+      sync.recordError('$e');
       if (current()) {
         setState(() {
           message = 'Das hat nicht geklappt: $e';

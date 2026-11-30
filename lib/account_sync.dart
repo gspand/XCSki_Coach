@@ -23,8 +23,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:xc_coach/database/schema.dart';
 
@@ -249,13 +252,11 @@ class AccountSync {
           );
           progress('Hochladen', null);
           _checkCancelled();
-          final done = await client.putSnapshot(
-            source.stream,
+          final done = await _putInParts(
+            source,
             coversSeq: state.headSeq,
-            schema: profileFormat + giuliaSchemaVersion,
             replace: replace,
-            abort: _abortTrigger,
-            sent: (b) => progress('Hochladen · ${megabytes(b)}', null),
+            progress: progress,
           );
           if (done.sha256 != await source.sha256) {
             throw const AccountFailure(
@@ -266,13 +267,156 @@ class AccountSync {
           log.setMeta('epoch', '${done.epoch}');
           log.setMeta('cursor', '${done.seq}');
           log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
-        } catch (_) {
+        } catch (e) {
           // Ohne Kontostand gilt das Gerät als nicht verbunden.
           log.setMeta('account', null);
           log.setMeta('profile', null);
+          recordError('Hochladen: $e');
           rethrow;
         }
       });
+
+  /// Größe eines Teils beim Hochladen. Klein genug, dass ein Teil auch über
+  /// eine langsame Leitung in einer Minute durch ist, und dass ein Abbruch
+  /// höchstens diesen Teil kostet.
+  static int partBytes = 8 << 20;
+
+  /// Wie oft ein Teil nach einem Verbindungsfehler wiederholt wird, und
+  /// wie lange davor gewartet wird.
+  static List<Duration> retryDelays = const [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+    Duration(seconds: 60),
+    Duration(seconds: 60),
+  ];
+
+  /// Der Schnappschuss in Teilen: jeder Teil wird bei einem Abbruch
+  /// wiederholt, bereits angekommene Teile bleiben am Server. Erst das
+  /// Zusammenfügen macht ihn zum Stand des Kontos.
+  Future<({int epoch, int seq, String sha256})> _putInParts(
+    ArchiveStream source, {
+    required int coversSeq,
+    required bool replace,
+    required SyncProgress progress,
+  }) async {
+    final rnd = Random.secure();
+    final upload = [
+      for (var i = 0; i < 16; i++)
+        rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final parts = StreamIterator(source.stream);
+    final buffer = BytesBuilder(copy: false);
+    var count = 0;
+    var sent = 0;
+    Future<void> flush() async {
+      final all = buffer.takeBytes();
+      final bytes = all.length > partBytes
+          ? Uint8List.sublistView(all, 0, partBytes)
+          : all;
+      if (all.length > partBytes) {
+        buffer.add(Uint8List.sublistView(all, partBytes));
+      }
+      final step = 'Hochladen · ${megabytes(sent)}';
+      await _retrying(
+        step,
+        progress,
+        () => client.putPart(upload, count, bytes, abort: _abortTrigger),
+      );
+      count++;
+      sent += bytes.length;
+      progress('Hochladen · ${megabytes(sent)}', null);
+    }
+
+    try {
+      while (await parts.moveNext()) {
+        buffer.add(parts.current);
+        while (buffer.length >= partBytes) {
+          await flush();
+        }
+      }
+      while (buffer.length > 0 || count == 0) {
+        await flush();
+      }
+    } finally {
+      await parts.cancel();
+    }
+    final sha = await source.sha256;
+    progress('Zusammenfügen am Server', null);
+    final before = await _retrying(
+      'Zusammenfügen am Server',
+      progress,
+      client.state,
+    );
+    return _retrying('Zusammenfügen am Server', progress, () async {
+      try {
+        return await client.commitParts(
+          upload,
+          count,
+          coversSeq: coversSeq,
+          schema: profileFormat + giuliaSchemaVersion,
+          sha256: sha,
+          replace: replace,
+          abort: _abortTrigger,
+        );
+      } on AccountFailure catch (e) {
+        // Die Antwort ging verloren, zusammengefügt war es aber schon.
+        if (e.status != 409) rethrow;
+        final now = await client.state();
+        final snap = now.snapshot;
+        if (snap != null &&
+            snap.sha256 == sha &&
+            snap.generation != before.snapshot?.generation) {
+          return (epoch: now.epoch, seq: snap.seq, sha256: sha);
+        }
+        rethrow;
+      }
+    });
+  }
+
+  /// Wiederholt [work] nach Verbindungsfehlern und Serverfehlern (5xx),
+  /// nicht nach Abbruch oder einer klaren Absage des Servers.
+  Future<T> _retrying<T>(
+    String step,
+    SyncProgress progress,
+    Future<T> Function() work,
+  ) async {
+    for (var attempt = 0; ; attempt++) {
+      _checkCancelled();
+      try {
+        return await work();
+      } on AccountFailure catch (e) {
+        final transient =
+            e.code != 'cancelled' &&
+            (e.status == 0 || (e.status >= 500 && e.status != 507));
+        if (!transient || attempt >= retryDelays.length) rethrow;
+        final wait = retryDelays[attempt];
+        recordError('$step: $e (Versuch ${attempt + 1})');
+        progress(
+          '$step · Verbindung unterbrochen, neuer Versuch in '
+          '${wait.inSeconds} s',
+          null,
+        );
+        await Future.any([Future<void>.delayed(wait), ?_abortTrigger]);
+      }
+    }
+  }
+
+  /// Letzter Fehler beim Abgleich, nur auf diesem Gerät, zum Nachsehen.
+  void recordError(String message) {
+    debugPrint('Konto-Abgleich: $message');
+    if (!log.installed) return;
+    log.setMeta(
+      'error',
+      '${DateTime.now().toUtc().toIso8601String()} $message',
+    );
+  }
+
+  /// Letzter gespeicherter Fehler (Zeitpunkt UTC und Text).
+  String? get lastError => log.installed ? log.meta('error') : null;
 
   /// Übernimmt den Stand des Kontos für das geöffnete Profil. Nur dessen
   /// Zeilen werden ersetzt; andere Profile auf dem Gerät bleiben, wie sie
@@ -296,10 +440,14 @@ class AccountSync {
     final file = File('$_dir/xc-coach.konto-download.gz');
     try {
       progress('Herunterladen', 0);
-      await client.downloadSnapshot(
-        file,
-        progress: (f) => progress('Herunterladen', f),
-        abort: _abortTrigger,
+      await _retrying(
+        'Herunterladen',
+        progress,
+        () => client.downloadSnapshot(
+          file,
+          progress: (f) => progress('Herunterladen', f),
+          abort: _abortTrigger,
+        ),
       );
       _checkCancelled();
       progress('Prüfsumme', null);

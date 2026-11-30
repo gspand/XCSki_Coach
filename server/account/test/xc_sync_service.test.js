@@ -130,3 +130,42 @@ test("snapshot, ordered batches, stale and epoch guards, replace, isolation, del
     assert.equal(s.fake.sync.db.prepare("SELECT COUNT(*) n FROM xc_sync_batch").get().n, 0);
   } finally { await s.stop(); }
 });
+
+test("snapshot in parts: retried part, missing part, commit, cleanup", async () => {
+  const s = await start();
+  try {
+    const mac = await s.device("jan@example.com");
+    const other = await s.device("eve@example.com");
+    const whole = crypto.randomBytes(5 * 1024 * 1024 + 3);
+    const parts = [whole.subarray(0, 2 * 1024 * 1024), whole.subarray(2 * 1024 * 1024, 4 * 1024 * 1024), whole.subarray(4 * 1024 * 1024)];
+    const id = crypto.randomBytes(16).toString("hex");
+    const part = (token, n, body, extra = {}) => s.call("PUT", "/xc/sync/snapshot", { token, body,
+      headers: { "x-xc-upload": id, "x-xc-part": String(n), "x-xc-sha256": sha(body), ...extra } });
+    const commit = (token, n, extra = {}) => s.call("POST", "/xc/sync/snapshot", { token,
+      headers: { "x-xc-upload": id, "x-xc-parts": String(n), "x-xc-covers-seq": "0", "x-xc-schema": "100040", "x-xc-device": "Mac", ...extra } });
+
+    assert.equal((await part(mac, 0, parts[0], { "x-xc-sha256": sha("x") })).status, 422);
+    assert.deepEqual((await part(mac, 0, parts[0])).data, { part: 0, bytes: parts[0].length });
+    // Wiederholt (Antwort ging verloren): ersetzt, nicht doppelt.
+    assert.equal((await part(mac, 0, parts[0])).status, 200);
+    assert.equal((await part(mac, 2, parts[2])).status, 200);
+    const gap = await commit(mac, 3);
+    assert.equal(gap.status, 409);
+    assert.deepEqual(gap.data, { error: "parts_missing", parts: [0, 2] });
+    // Ein anderes Konto sieht die Teile nicht.
+    assert.equal((await commit(other, 3)).status, 409);
+    assert.equal((await part(mac, 1, parts[1])).status, 200);
+    const done = await commit(mac, 3);
+    assert.equal(done.status, 200);
+    assert.equal(done.data.sha256, sha(whole));
+    assert.equal(done.data.bytes, whole.length);
+    const down = await s.call("GET", "/xc/sync/snapshot", { token: mac });
+    assert.deepEqual(down.data, whole);
+    assert.equal(down.headers.get("x-xc-schema"), "100040");
+    const jan = [...s.fake.users.values()].find(u => u.email === "jan@example.com").id;
+    assert.deepEqual(fs.readdirSync(path.join(s.dir, "xc-sync", jan)), ["snapshot.xce"]);
+    assert.equal(s.fake.sync.db.prepare("SELECT COUNT(*) n FROM xc_sync_part").get().n, 0);
+    // Ohne Teile-Header bleibt der alte Weg unverändert.
+    assert.equal((await s.call("PUT", "/xc/sync/snapshot", { token: mac, body: Buffer.from("x") })).status, 400);
+  } finally { await s.stop(); }
+});

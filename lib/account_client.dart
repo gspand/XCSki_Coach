@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -240,10 +241,16 @@ class AccountClient {
     Map<String, String> headers = const {},
     bool auth = true,
     Duration timeout = const Duration(seconds: 45),
+    Future<void>? abort,
   }) async {
-    final req = http.Request(method, Uri.parse('$base$path'))
-      ..headers.addAll(await _headers(auth: auth))
-      ..headers.addAll(headers);
+    final req =
+        http.AbortableRequest(
+            method,
+            Uri.parse('$base$path'),
+            abortTrigger: abort,
+          )
+          ..headers.addAll(await _headers(auth: auth))
+          ..headers.addAll(headers);
     if (json != null) {
       req.headers['Content-Type'] = 'application/json';
       req.body = jsonEncode(json);
@@ -261,6 +268,8 @@ class AccountClient {
       throw const AccountFailure(
         'Der Server antwortet nicht. Bitte später erneut versuchen.',
       );
+    } on http.RequestAbortedException {
+      throw accountCancelled;
     } on SocketException {
       throw const AccountFailure('Keine Verbindung zum Server.');
     } on http.ClientException {
@@ -441,64 +450,55 @@ class AccountClient {
     timeout: const Duration(minutes: 5),
   )).bodyBytes;
 
-  /// Lädt das ganze Archiv als gzip-Strom hoch. Der Server meldet die
-  /// Prüfsumme dessen, was ankam; der Aufrufer vergleicht sie.
-  Future<({int epoch, int seq, String sha256})> putSnapshot(
-    Stream<List<int>> body, {
+  /// Ein Teil eines großen Schnappschusses (XC-KONTO-6). Derselbe Teil
+  /// nochmals ersetzt den vorigen; so lässt sich jeder Teil wiederholen.
+  Future<void> putPart(
+    String upload,
+    int part,
+    List<int> bytes, {
+    Future<void>? abort,
+  }) async {
+    await _send(
+      'PUT',
+      '/xc/sync/snapshot',
+      body: bytes,
+      headers: {
+        'X-XC-Upload': upload,
+        'X-XC-Part': '$part',
+        'X-XC-Sha256': crypto.sha256.convert(bytes).toString(),
+      },
+      timeout: const Duration(minutes: 5),
+      abort: abort,
+    );
+  }
+
+  /// Fügt die Teile 0..[parts]−1 am Server zum Schnappschuss zusammen.
+  Future<({int epoch, int seq, String sha256})> commitParts(
+    String upload,
+    int parts, {
     required int coversSeq,
     required int schema,
+    required String sha256,
     bool replace = false,
     Future<void>? abort,
-    void Function(int bytes)? sent,
   }) async {
-    var bytes = 0;
-    final counted = body.map((c) {
-      bytes += c.length;
-      sent?.call(bytes);
-      return c;
-    });
-    final req =
-        http.AbortableStreamedRequest(
-            'PUT',
-            Uri.parse('$base/xc/sync/snapshot'),
-            abortTrigger: abort,
-          )
-          ..headers.addAll(await _headers())
-          ..headers.addAll({
-            'Content-Type': 'application/octet-stream',
-            'X-XC-Covers-Seq': '$coversSeq',
-            'X-XC-Schema': '$schema',
-            'X-XC-Device': deviceLabel(),
-            if (replace) 'X-XC-Replace': '1',
-          });
-    final sending = client.send(req);
-    Object? sourceError;
-    final feeding = req.sink
-        .addStream(counted)
-        .catchError((Object e) => sourceError = e)
-        .whenComplete(req.sink.close);
-    final http.Response res;
-    try {
-      res = await http.Response.fromStream(await sending);
-    } on http.RequestAbortedException {
-      throw accountCancelled;
-    } on SocketException {
-      throw const AccountFailure(
-        'Die Verbindung ist beim Hochladen abgebrochen.',
-      );
-    } on http.ClientException {
-      throw const AccountFailure(
-        'Die Verbindung ist beim Hochladen abgebrochen.',
-      );
-    }
-    await feeding;
-    if (sourceError != null) {
-      throw AccountFailure('Das Archiv ließ sich nicht lesen: $sourceError');
-    }
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      await _fail(res.statusCode, res.bodyBytes);
-    }
-    final j = _json(res);
+    final j = _json(
+      await _send(
+        'POST',
+        '/xc/sync/snapshot',
+        headers: {
+          'X-XC-Upload': upload,
+          'X-XC-Parts': '$parts',
+          'X-XC-Covers-Seq': '$coversSeq',
+          'X-XC-Schema': '$schema',
+          'X-XC-Sha256': sha256,
+          'X-XC-Device': deviceLabel(),
+          if (replace) 'X-XC-Replace': '1',
+        },
+        timeout: const Duration(minutes: 10),
+        abort: abort,
+      ),
+    );
     return (
       epoch: j['epoch'] as int,
       seq: j['seq'] as int,
