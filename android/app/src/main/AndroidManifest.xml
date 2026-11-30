@@ -32,6 +32,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="xcski" android:host="garmin" android:path="/callback" />
+                <data android:scheme="xcski" android:host="account" android:path="/callback" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

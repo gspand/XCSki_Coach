@@ -1,8 +1,10 @@
 /// Das gemeinsame Konto von GIULIA und XC Ski Coach (XC-KONTO-1).
 ///
-/// Ein Konto, zwei Apps: der GIULIA-Server führt Konten mit E-Mail und
-/// Passwort. Jede Anmeldung bekommt einen eigenen Geräteschlüssel, der im
-/// Schlüsselbund des Geräts liegt; der Server speichert nur seinen Hash.
+/// Ein Konto, zwei Apps: XC meldet sich mit dem GIULIA-Konto an. Wie GIULIA
+/// holt sich das Gerät einen Installations-Schlüssel (`POST /install`), und
+/// die Anmeldung verknüpft diesen Schlüssel mit dem Konto. Der Schlüssel
+/// liegt im Schlüsselbund; der Server speichert nur seinen Hash. Nach dem
+/// Abmelden wird er verworfen, beim nächsten Anmelden gibt es einen neuen.
 library;
 
 import 'dart:async';
@@ -25,8 +27,26 @@ class AccountFailure implements Exception {
 
 class AccountInfo {
   const AccountInfo(this.id, this.email);
+  AccountInfo.fromUser(Map<String, Object?> u)
+    : id = u['id'] as String,
+      email = u['email'] as String? ?? '';
   final String id;
   final String email;
+}
+
+/// Ein Training, das GIULIA für dieses Konto hochgeladen hat.
+class AccountTraining {
+  AccountTraining(Map<String, Object?> j)
+    : installation = j['installation_id'] as String,
+      upload = j['upload_id'] as String,
+      sessionId = j['session_id'] as String,
+      startedUs = j['started_at_utc_us'] as int? ?? 0,
+      sha256 = j['sha256'] as String? ?? '';
+  final String installation;
+  final int startedUs;
+  final String upload;
+  final String sessionId;
+  final String sha256;
 }
 
 /// Hält den Geräteschlüssel; im Test ein Speicher im Arbeitsspeicher.
@@ -134,28 +154,57 @@ class AccountClient {
   static String _message(int status, String code) => switch (code) {
     'invalid_credentials' => 'E-Mail oder Passwort stimmt nicht.',
     'email_taken' =>
-      'Für diese E-Mail gibt es schon ein Konto (auch aus GIULIA). Bitte anmelden.',
+      'Für diese E-Mail gibt es schon ein GIULIA-Konto. Bitte anmelden.',
     'invalid_email' => 'Bitte eine gültige E-Mail-Adresse eingeben.',
-    'weak_password' => 'Das Passwort braucht mindestens 8 Zeichen.',
-    'too_many_attempts' =>
+    'password_too_short' => 'Das Passwort braucht mindestens 8 Zeichen.',
+    'password_too_long' => 'Das Passwort darf höchstens 200 Zeichen haben.',
+    'too_many_attempts' || 'too_many_requests' || 'too_many_installations' =>
       'Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.',
+    'too_many_registrations' =>
+      'Von diesem Gerät wurden schon zu viele Konten angelegt.',
+    'registration_closed' => 'Neue Konten sind gerade nicht möglich.',
+    'confirmation_mismatch' => 'Die Bestätigung stimmt nicht.',
+    'provider_not_configured' || 'unknown_provider' =>
+      'Diese Anmeldung ist am Server noch nicht eingerichtet. Bitte mit '
+          'E-Mail anmelden.',
+    'email_unverified' =>
+      'Die E-Mail dieses Kontos ist beim Anbieter nicht bestätigt.',
+    'login_expired' || 'foreign_or_expired_login' =>
+      'Die Anmeldung hat zu lange gedauert. Bitte erneut versuchen.',
+    'provider_rejected' ||
+    'invalid_id_token' => 'Der Anbieter hat die Anmeldung nicht bestätigt.',
+    'provider_unreachable' =>
+      'Der Anbieter ist gerade nicht erreichbar. Bitte später erneut versuchen.',
     'unauthorized' => 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.',
     'checksum_mismatch' =>
       'Die Übertragung war unvollständig. Bitte erneut versuchen.',
     'too_large' => 'Die Daten sind zu groß für die Übertragung.',
+    'quota_exceeded' =>
+      'Am Konto ist der Platz für Änderungen voll. Bitte unter Konto & '
+          'Abgleich «Dieses Gerät aufs Konto laden» wählen.',
+    'insufficient_storage' =>
+      'Der Server hat gerade zu wenig Platz. Bitte später erneut versuchen.',
     _ =>
       status == 404
-          ? 'Der Konto-Dienst ist auf dem Server noch nicht verfügbar.'
+          ? 'Dieser Dienst ist auf dem Server noch nicht verfügbar.'
           : status >= 500
           ? 'Der Server ist gerade nicht erreichbar. Bitte später erneut versuchen.'
           : 'Der Server hat die Anfrage abgelehnt (HTTP $status).',
   };
 
-  Never _fail(int status, List<int> body) {
+  Future<Never> _fail(int status, List<int> body) async {
     var code = '';
     try {
       code = (jsonDecode(utf8.decode(body)) as Map)['error'] as String? ?? '';
     } catch (_) {}
+    // GIULIA: der Schlüssel ist unbekannt oder mit keinem Konto mehr
+    // verknüpft (Abmeldung auf einem anderen Gerät, Passwort geändert,
+    // Konto gelöscht). Für die App heißt beides: nicht angemeldet.
+    if (status == 401 &&
+        const {'not_signed_in', 'invalid_installation'}.contains(code)) {
+      await vault.delete();
+      code = 'unauthorized';
+    }
     throw AccountFailure(_message(status, code), status: status, code: code);
   }
 
@@ -210,7 +259,7 @@ class AccountClient {
       throw const AccountFailure('Keine Verbindung zum Server.');
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _fail(res.statusCode, res.bodyBytes);
+      await _fail(res.statusCode, res.bodyBytes);
     }
     return res;
   }
@@ -218,27 +267,78 @@ class AccountClient {
   Map<String, Object?> _json(http.Response r) =>
       jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, Object?>;
 
+  /// Der Installations-Schlüssel dieses Geräts; beim ersten Mal vom Server.
+  Future<void> _installation() async {
+    if (await vault.read() != null) return;
+    final r = _json(await _send('POST', '/install', auth: false));
+    await vault.write(r['token'] as String);
+  }
+
   Future<AccountInfo> _signIn(
     String path,
     String email,
     String password,
   ) async {
-    final r = _json(
-      await _send(
-        'POST',
-        path,
-        auth: false,
-        json: {
-          'email': email,
-          'password': password,
-          'product': 'xc',
-          'device': deviceLabel(),
-        },
-      ),
-    );
-    await vault.write(r['token'] as String);
-    final a = r['account'] as Map<String, Object?>;
-    return AccountInfo(a['id'] as String, a['email'] as String);
+    await _installation();
+    try {
+      final r = _json(
+        await _send(
+          'POST',
+          path,
+          json: {'email': email.trim(), 'password': password},
+        ),
+      );
+      return AccountInfo.fromUser(r['user'] as Map<String, Object?>);
+    } catch (_) {
+      // Ein Schlüssel ohne Konto zählt nicht als angemeldet.
+      await vault.delete();
+      rethrow;
+    }
+  }
+
+  /// Anmelden mit Apple oder Google über GIULIAs Konto. Die Anmeldung
+  /// läuft im System-Browser; der Server prüft das ID-Token selbst und
+  /// schickt über `xcski://account/callback` zurück in die App.
+  Future<AccountInfo> signInWith(
+    String provider,
+    Future<Uri> Function(Uri authorization) browser,
+  ) async {
+    await _installation();
+    try {
+      final start = _json(
+        await _send(
+          'POST',
+          '/account/oauth/start',
+          json: {'provider': provider, 'app': 'xc'},
+        ),
+      );
+      final back = await browser(
+        Uri.parse(start['authorization_url'] as String),
+      );
+      final q = back.queryParameters;
+      if (q['error'] != null || q['code'] == null) {
+        throw const AccountFailure(
+          'Die Anmeldung wurde abgebrochen.',
+          code: 'canceled',
+        );
+      }
+      if (q['state'] != start['state']) {
+        throw const AccountFailure(
+          'Die Anmeldung passt nicht zu dieser Anfrage. Bitte erneut versuchen.',
+        );
+      }
+      final r = _json(
+        await _send(
+          'POST',
+          '/account/oauth/complete',
+          json: {'state': q['state'], 'code': q['code']},
+        ),
+      );
+      return AccountInfo.fromUser(r['user'] as Map<String, Object?>);
+    } catch (_) {
+      await vault.delete();
+      rethrow;
+    }
   }
 
   Future<AccountInfo> register(String email, String password) =>
@@ -247,10 +347,9 @@ class AccountClient {
   Future<AccountInfo> login(String email, String password) =>
       _signIn('/account/login', email, password);
 
-  Future<AccountInfo> me() async {
-    final a = _json(await _send('GET', '/account'))['account'] as Map;
-    return AccountInfo(a['id'] as String, a['email'] as String);
-  }
+  Future<AccountInfo> me() async => AccountInfo.fromUser(
+    _json(await _send('GET', '/account/me'))['user'] as Map<String, Object?>,
+  );
 
   Future<void> logout() async {
     try {
@@ -264,13 +363,32 @@ class AccountClient {
   Future<void> changePassword(String current, String next) => _send(
     'POST',
     '/account/password',
-    json: {'password': current, 'new_password': next},
+    json: {'current_password': current, 'new_password': next},
   );
 
   Future<void> deleteAccount(String password) async {
     await _send('POST', '/account/delete', json: {'password': password});
     await vault.delete();
   }
+
+  // ------------------------------------------------------------ trainings
+
+  /// Alle Trainings, die GIULIA-Geräte dieses Kontos hochgeladen haben.
+  Future<List<AccountTraining>> trainings() async => [
+    for (final t
+        in (_json(await _send('GET', '/account/trainings'))['trainings']
+                as List)
+            .cast<Map<String, Object?>>())
+      AccountTraining(t),
+  ];
+
+  /// Das Trainingspaket (gzip, `giulia.raw-session.v2`).
+  Future<List<int>> trainingData(AccountTraining t) async => (await _send(
+    'GET',
+    '/account/trainings/${Uri.encodeComponent(t.installation)}/'
+        '${Uri.encodeComponent(t.upload)}/data',
+    timeout: const Duration(minutes: 3),
+  )).bodyBytes;
 
   // ---------------------------------------------------------------- sync
 
@@ -346,7 +464,7 @@ class AccountClient {
       throw AccountFailure('Das Archiv ließ sich nicht lesen: $sourceError');
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      _fail(res.statusCode, res.bodyBytes);
+      await _fail(res.statusCode, res.bodyBytes);
     }
     final j = _json(res);
     return (
@@ -365,7 +483,7 @@ class AccountClient {
       ..headers.addAll(await _headers());
     final res = await client.send(req);
     if (res.statusCode != 200) {
-      _fail(res.statusCode, await res.stream.toBytes());
+      await _fail(res.statusCode, await res.stream.toBytes());
     }
     final total = int.tryParse(res.headers['x-xc-bytes'] ?? '') ?? 0;
     final sink = file.openWrite();

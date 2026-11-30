@@ -99,7 +99,7 @@ void main() {
     );
     final ready = Completer<void>();
     server.stdout.transform(utf8.decoder).listen((l) {
-      if (l.contains('account service') && !ready.isCompleted) ready.complete();
+      if (l.contains('giulia fake') && !ready.isCompleted) ready.complete();
     });
     server.stderr.transform(utf8.decoder).listen(stderr.write);
     await ready.future.timeout(const Duration(seconds: 20));

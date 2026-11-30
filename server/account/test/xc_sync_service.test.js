@@ -1,27 +1,21 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { AccountService } from "../src/account_service.js";
 import { decryptStream, encryptStream } from "../src/blob_crypto.js";
+import { serveFake } from "../src/fake_giulia.js";
 
 const key = crypto.randomBytes(32);
 const sha = b => crypto.createHash("sha256").update(b).digest("hex");
 
 async function start() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xc-account-"));
-  const service = new AccountService({ dataDir: dir, key });
-  const server = http.createServer(async (req, res) => {
-    const p = new URL(req.url, "http://x").pathname.replace(/^\/giulia\/api/, "");
-    if (!(await service.handle(req, res, p))) { res.writeHead(404); res.end(); }
-  });
-  await new Promise(r => server.listen(0, "127.0.0.1", r));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xc-sync-"));
+  const { fake, server } = await serveFake({ dataDir: dir, key });
   const base = `http://127.0.0.1:${server.address().port}/giulia/api`;
   const call = async (method, p, { token, json, body, headers = {} } = {}) => {
     const h = { ...headers };
@@ -33,8 +27,15 @@ async function start() {
     try { data = JSON.parse(buf.toString()); } catch { data = buf; }
     return { status: res.status, data, headers: res.headers };
   };
-  const stop = async () => { await new Promise(r => server.close(r)); service.close(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { service, call, stop, dir };
+  /** A new installation signed in to [email] (registered on first use). */
+  const device = async (email, password = "geheim123") => {
+    const token = (await call("POST", "/install")).data.token;
+    const r = await call("POST", "/account/login", { token, json: { email, password } });
+    if (r.status === 401) await call("POST", "/account/register", { token, json: { email, password } });
+    return token;
+  };
+  const stop = async () => { await new Promise(r => server.close(r)); fake.sync.close(); fs.rmSync(dir, { recursive: true, force: true }); };
+  return { fake, call, device, stop, dir };
 }
 
 test("blob crypto round trip, tamper and truncation fail", async () => {
@@ -53,45 +54,25 @@ test("blob crypto round trip, tamper and truncation fail", async () => {
   assert.equal((await dec(Buffer.concat(empty))).length, 0);
 });
 
-test("register, login, wrong password, one account for both apps", async () => {
+test("sync needs a signed-in GIULIA installation", async () => {
   const s = await start();
   try {
-    const r = await s.call("POST", "/account/register", { json: { email: " Jan@Example.com ", password: "geheim123", product: "xc", device: "Mac" } });
-    assert.equal(r.status, 201);
-    assert.equal(r.data.account.email, "jan@example.com");
-    assert.equal((await s.call("POST", "/account/register", { json: { email: "jan@example.com", password: "anders1234" } })).status, 409);
-    assert.equal((await s.call("POST", "/account/register", { json: { email: "x@y.at", password: "kurz" } })).status, 400);
-    assert.equal((await s.call("POST", "/account/login", { json: { email: "jan@example.com", password: "falsch!!" } })).status, 401);
-    assert.equal((await s.call("POST", "/account/login", { json: { email: "nobody@example.com", password: "geheim123" } })).status, 401);
-    const g = await s.call("POST", "/account/login", { json: { email: "JAN@example.com", password: "geheim123", product: "giulia", device: "iPad" } });
-    assert.equal(g.status, 200);
-    assert.equal(g.data.account.id, r.data.account.id);
-    assert.equal((await s.call("GET", "/account", { token: g.data.token })).data.account.email, "jan@example.com");
-    assert.equal((await s.call("GET", "/account", { token: "xa_" + "A".repeat(43) })).status, 401);
-    // Only hashes are stored.
-    const stored = s.service.db.prepare("SELECT token_hash FROM device_session").all().map(x => x.token_hash);
-    assert.ok(!stored.includes(g.data.token));
-    assert.ok(!s.service.db.prepare("SELECT password FROM account").get().password.includes("geheim123"));
-    assert.equal((await s.call("POST", "/account/logout", { token: g.data.token })).status, 204);
-    assert.equal((await s.call("GET", "/account", { token: g.data.token })).status, 401);
-    assert.equal((await s.call("GET", "/account", { token: r.data.token })).status, 200);
-  } finally { await s.stop(); }
-});
-
-test("login is throttled after ten attempts", async () => {
-  const s = await start();
-  try {
-    await s.call("POST", "/account/register", { json: { email: "a@b.at", password: "geheim123" } });
-    for (let i = 0; i < 10; i++) await s.call("POST", "/account/login", { json: { email: "a@b.at", password: "falsch!!" } });
-    assert.equal((await s.call("POST", "/account/login", { json: { email: "a@b.at", password: "geheim123" } })).status, 429);
+    assert.equal((await s.call("GET", "/xc/sync/state")).status, 401);
+    const token = (await s.call("POST", "/install")).data.token;
+    assert.equal((await s.call("GET", "/xc/sync/state", { token })).status, 401);
+    await s.call("POST", "/account/register", { token, json: { email: "a@b.at", password: "geheim123" } });
+    assert.equal((await s.call("GET", "/xc/sync/state", { token })).status, 200);
+    await s.call("POST", "/account/logout", { token });
+    assert.equal((await s.call("GET", "/xc/sync/state", { token })).status, 401);
+    assert.equal((await s.call("GET", "/xc/sync/elsewhere", { token })).status, 401);
   } finally { await s.stop(); }
 });
 
 test("snapshot, ordered batches, stale and epoch guards, replace, isolation, delete", async () => {
   const s = await start();
   try {
-    const mac = (await s.call("POST", "/account/register", { json: { email: "jan@example.com", password: "geheim123", device: "Mac" } })).data.token;
-    const other = (await s.call("POST", "/account/register", { json: { email: "eve@example.com", password: "geheim123" } })).data.token;
+    const mac = await s.device("jan@example.com");
+    const other = await s.device("eve@example.com");
     let st = (await s.call("GET", "/xc/sync/state", { token: mac })).data;
     assert.equal(st.snapshot, null);
     const batch = (token, base, epoch, body, extra = {}) => s.call("POST", "/xc/sync/batches", { token, body,
@@ -106,10 +87,11 @@ test("snapshot, ordered batches, stale and epoch guards, replace, isolation, del
     assert.equal(first.status, 200);
     assert.deepEqual(first.data, { epoch: 1, generation: 1, seq: 0, sha256: sha(snap), bytes: snap.length });
     // Encrypted at rest.
-    const onDisk = fs.readFileSync(path.join(s.dir, "xc-sync", s.service.db.prepare("SELECT id FROM account WHERE email='jan@example.com'").get().id, "snapshot.xce"));
+    const jan = [...s.fake.users.values()].find(u => u.email === "jan@example.com").id;
+    const onDisk = fs.readFileSync(path.join(s.dir, "xc-sync", jan, "snapshot.xce"));
     assert.ok(!onDisk.includes(snap.subarray(1000, 1064)));
 
-    const iphone = (await s.call("POST", "/account/login", { json: { email: "jan@example.com", password: "geheim123", device: "iPhone" } })).data.token;
+    const iphone = await s.device("jan@example.com");
     const down = await s.call("GET", "/xc/sync/snapshot", { token: iphone });
     assert.equal(down.status, 200);
     assert.deepEqual(down.data, snap);
@@ -141,22 +123,10 @@ test("snapshot, ordered batches, stale and epoch guards, replace, isolation, del
     assert.equal((await batch(mac, 2, 1, Buffer.from("alt"))).data.error, "epoch_changed");
     assert.equal((await batch(mac, 2, 2, Buffer.from("drei"))).data.seq, 3);
 
-    assert.equal((await s.call("POST", "/account/delete", { token: mac, json: { password: "falsch!!" } })).status, 401);
-    assert.equal((await s.call("POST", "/account/delete", { token: mac, json: { password: "geheim123" } })).status, 204);
+    // Deleting the GIULIA account removes the synced data through the hook.
+    assert.equal((await s.call("POST", "/account/delete", { token: mac, json: { password: "geheim123" } })).status, 200);
     assert.equal((await s.call("GET", "/xc/sync/state", { token: iphone })).status, 401);
-    assert.equal((await s.call("POST", "/account/login", { json: { email: "jan@example.com", password: "geheim123" } })).status, 401);
-    assert.equal(fs.readdirSync(path.join(s.dir, "xc-sync")).length, 0);
-  } finally { await s.stop(); }
-});
-
-test("password change signs out the other devices", async () => {
-  const s = await start();
-  try {
-    const a = (await s.call("POST", "/account/register", { json: { email: "a@b.at", password: "geheim123" } })).data.token;
-    const b = (await s.call("POST", "/account/login", { json: { email: "a@b.at", password: "geheim123" } })).data.token;
-    assert.equal((await s.call("POST", "/account/password", { token: a, json: { password: "geheim123", new_password: "neuesPasswort" } })).status, 204);
-    assert.equal((await s.call("GET", "/account", { token: a })).status, 200);
-    assert.equal((await s.call("GET", "/account", { token: b })).status, 401);
-    assert.equal((await s.call("POST", "/account/login", { json: { email: "a@b.at", password: "neuesPasswort" } })).status, 200);
+    assert.deepEqual(fs.readdirSync(path.join(s.dir, "xc-sync")), []);
+    assert.equal(s.fake.sync.db.prepare("SELECT COUNT(*) n FROM xc_sync_batch").get().n, 0);
   } finally { await s.stop(); }
 });

@@ -23,9 +23,11 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:xc_coach/database/schema.dart';
 
 import 'account_client.dart';
+import 'account_trainings.dart';
 import 'archive_backup.dart';
 import 'archive_stream.dart';
 import 'coach_store.dart';
+import 'giulia_import.dart';
 import 'sync_log.dart';
 
 /// Was nach der Anmeldung zu tun ist.
@@ -54,8 +56,12 @@ class SyncResult {
     this.touched = const {},
     this.reload,
     this.needsSetup = false,
+    this.trainings,
   });
   final int received;
+
+  /// Was vom Konto an GIULIA-Trainings neu ins Trainingsbuch kam.
+  final GiuliaImportReport? trainings;
   final int sent;
   final Set<String> touched;
 
@@ -105,11 +111,16 @@ class AccountSync {
     required this.store,
     required this.archivePath,
     required this.client,
+    this.owner,
   });
 
   final CoachStore store;
   final String archivePath;
   final AccountClient client;
+
+  /// Das eigene Profil auf diesem Gerät; bekommt GIULIA-Trainings eines
+  /// hier noch unbekannten GIULIA-Profils ([importAccountTrainings]).
+  final String? owner;
 
   static bool _running = false;
   static bool get running => _running;
@@ -265,6 +276,7 @@ class AccountSync {
         var received = 0;
         var sent = 0;
         final touched = <String>{};
+        GiuliaImportReport? trainings;
         for (var round = 0; round < 4; round++) {
           final state = await client.state();
           final cursor = _meta('cursor');
@@ -301,16 +313,39 @@ class AccountSync {
             );
             received += records.length;
           }
+          // Nach dem Holen: was ein anderes Gerät schon übernommen hat, ist
+          // jetzt da und wird nicht doppelt geladen. Neues geht gleich mit.
+          if (round == 0) {
+            progress('Trainings', null);
+            trainings = await _trainings();
+          }
           final stale = await _push(state.epoch, (n) => sent += n, progress);
           if (!stale) {
             log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
-            return SyncResult(received: received, sent: sent, touched: touched);
+            return SyncResult(
+              received: received,
+              sent: sent,
+              touched: touched,
+              trainings: trainings,
+            );
           }
         }
         throw const AccountFailure(
           'Andere Geräte senden gerade viel. Bitte gleich erneut abgleichen.',
         );
       });
+
+  /// GIULIA-Trainings des Kontos. Ein Fehler hier hält den Abgleich der
+  /// übrigen Daten nicht auf; der nächste Lauf versucht es wieder.
+  Future<GiuliaImportReport?> _trainings() async {
+    try {
+      final r = await importAccountTrainings(store, client, owner: owner);
+      return r.imported.isEmpty && r.rejected.isEmpty ? null : r;
+    } on AccountFailure catch (e) {
+      if (e.code == 'unauthorized') rethrow;
+      return null;
+    }
+  }
 
   /// Sendet offene Änderungen; true, wenn ein anderes Gerät schneller war.
   Future<bool> _push(
