@@ -94,6 +94,9 @@ List<Broken> checkPromises(
   final arc = s.today.seasonArc(athlete, now: at);
   final plan = s.today.week(athlete, now: at, days: 14);
   final has = s.equipment(athlete);
+  log?.writeln(
+    'Ercolina-Dosis: ${s.today.ercolinaDoseReport(athlete, now: at)}',
+  );
   // Where the equipment comes from: the own switch or the history.
   final explicit = s.equipmentSettings(athlete).explicit;
   final sessions = s.equipmentSessions(athlete, now: at);
@@ -116,7 +119,7 @@ List<Broken> checkPromises(
     final p = d.prescription;
     log?.writeln(
       'Plan ${d.day.key}: Platz ${d.slot?.kind.name} ${d.slot?.minutes} '
-      '${d.slot?.sport?.name} → ${p?.modality.name} ${d.minutes} min '
+      '${d.slot?.sport?.name} → ${p?.modality.name} ${d.mainMinutes} min '
       '«${d.title}»'
       '${d.second?.prescription == null ? '' : ' + Zweiteinheit ${d.second!.prescription!.modality.name} ${d.secondMinutes} min «${d.second!.prescription!.title}»'}'
       '${d.slot?.locked ?? false ? ' [fest]' : ''} '
