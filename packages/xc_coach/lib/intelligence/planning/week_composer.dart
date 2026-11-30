@@ -1002,6 +1002,15 @@ class WeekComposer {
 
     var prev = out;
     out = _breakStreaks(out, minutes, first);
+    out = _moveRestBeside(
+      prev,
+      out,
+      week,
+      minutes,
+      first,
+      pick,
+      (d) => seconds[d]?.minutes ?? 0,
+    );
     after('Serie', prev, out);
     prev = out;
     out = _breakRestRuns(
@@ -1474,6 +1483,121 @@ class WeekComposer {
       if (m - s.minutes < 15) continue;
       lost -= m - s.minutes;
       list[k] = s.copyWith(minutes: m);
+    }
+    // XC-WOCHE-13: what the easy days cannot carry goes, as in XC-WOCHE-11,
+    // to the hard days (a longer easy part around the intervals) and then
+    // to the long session, at most a third of the week.
+    void grow(int k, int limit) {
+      final s = list[k];
+      final m = math.min(limit, s.minutes + lost) ~/ 15 * 15;
+      if (m - s.minutes < 15) return;
+      lost -= m - s.minutes;
+      list[k] = s.copyWith(minutes: m);
+    }
+
+    for (var k = 0; k < list.length && lost >= 15; k++) {
+      final s = list[k];
+      if (!s.kind.isHard || s.locked) continue;
+      final d = week.firstWhere((w) => w.day == s.day);
+      grow(k, math.min(d.availableMinutes, maxHardSlotMinutes));
+    }
+    if (longDay != null && lost >= 15) {
+      final k = list.indexWhere((s) => s.day == longDay.day);
+      if (k >= 0 && list[k].kind == SlotKind.long) {
+        grow(
+          k,
+          math.min(
+            longDay.availableMinutes,
+            math.max(90, (p.minutes / 3).round()),
+          ),
+        );
+      }
+    }
+    return list;
+  }
+
+  /// XC-WOCHE-13 · Macht die Serienregel einen Tag zum Ruhetag, wird ein
+  /// schon geplanter Ruhetag wieder Trainingstag und übernimmt die Minuten –
+  /// zuerst der Nachbar, sonst ein anderer der Woche. Der Serien-Ruhetag ist
+  /// dann der Ruhetag der Woche. Vorher wählte der Planer den
+  /// Ruhetag der Woche, bevor die Serienregel den Tag davor zum Ruhetag
+  /// machte: nach fünf echten Trainingstagen und einem harten Montag waren
+  /// Dienstag und Mittwoch frei (Echtdaten-Replay Build 62, viermal in
+  /// 64 Wochen). Hält die neue Woche die Serienregel nicht, bleibt es wie
+  /// vorher.
+  List<DaySlot> _moveRestBeside(
+    List<DaySlot> before,
+    List<DaySlot> now,
+    List<ComposerDay> week,
+    Map<CalendarDay, int> minutes,
+    CalendarDay first,
+    SlotSport? Function(SlotKind, ComposerDay, int, Map<SlotSport, int>) pick,
+    int Function(CalendarDay) secondOn,
+  ) {
+    var list = [...now];
+    for (var j = 0; j < list.length; j++) {
+      final removed = before[j];
+      if (removed.minutes < 20 || list[j].minutes > 0) continue;
+      // The neighbours first, then the other rest days of the week: the
+      // streak rest is the week's rest day now.
+      final order = [
+        for (var k = 0; k < list.length; k++)
+          if (k != j) k,
+      ]..sort((a, b) => (a - j).abs().compareTo((b - j).abs()));
+      for (final k in order) {
+        final rest = list[k];
+        final day = week.where((w) => w.day == rest.day).firstOrNull;
+        if (rest.minutes > 0 ||
+            rest.locked ||
+            before[k].minutes > 0 ||
+            day == null ||
+            day.fixedRest ||
+            day.availableMinutes < 30) {
+          continue;
+        }
+        // The day's second session goes with it: it is dropped where the
+        // main day becomes rest.
+        final want = removed.minutes + secondOn(removed.day);
+        final kind = removed.kind == SlotKind.long
+            ? SlotKind.long
+            : SlotKind.easy;
+        final sport = day.sports.contains(removed.sport)
+            ? removed.sport
+            : pick(kind, day, math.min(want, day.availableMinutes), const {});
+        final m =
+            math.min(
+              want,
+              math.min(
+                day.availableMinutes,
+                kind == SlotKind.easy
+                    ? math.min(
+                        sportCap(sport, ercolinaMaxMinutes),
+                        WeekQuality.veryLongMinutes - 15,
+                      )
+                    : 1 << 20,
+              ),
+            ) ~/
+            15 *
+            15;
+        if (m < 30) continue;
+        final trial = [...list];
+        trial[k] = DaySlot(
+          day: rest.day,
+          kind: kind,
+          minutes: m,
+          sport: sport,
+          reason: kind == SlotKind.long
+              ? removed.reason
+              : 'Lockerer Tag: trägt den Umfang des Tags, der nach der '
+                    'Serie Ruhetag wurde; so bleibt es bei einem Ruhetag.',
+        );
+        if (_breakStreaks(trial, minutes, first).every(
+          (s) => trial.any((t) => t.day == s.day && t.minutes == s.minutes),
+        )) {
+          list = trial;
+          break;
+        }
+      }
     }
     return list;
   }
