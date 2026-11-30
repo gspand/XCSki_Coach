@@ -115,8 +115,7 @@ void main() {
     expect(s.how, startsWith('Im Wechsel: 5 min Diagonal-Armzug'));
     expect(s.fits, contains('141 bpm'));
     expect(s.lactate, isNull, reason: 'Tabellenwert, keine eigene Messung');
-    expect(s.basis, contains('HFmax 190 bpm'));
-    expect(s.basis, contains('Ercolina Doppelstock'));
+    expect(s.basis, isNull, reason: 'HFmax-Schätzung steht unter Studien');
     expect(s.summary, '35 min · 127–141 bpm');
   });
 
@@ -138,6 +137,119 @@ void main() {
       expect(s.basis, 'Bereiche aus deinem Radtest vom 12.10.2026.');
     },
   );
+
+  test('Ercolina: übertragener Puls aus dem Lauftest ist so benannt', () {
+    final s = _sheet(
+      _targets(
+        sources: const [
+          'Puls übertragen aus deinem Lauftest vom 12.10.2026 (LT1 150, LT2 '
+              '170 bpm), 5 % tiefer: der Oberkörper erreicht einen tieferen '
+              'Höchstpuls. Übertragen, nicht gemessen.',
+          'Lauftest 12.10.2026: LTP1 150 bpm / 2,0 mmol/L, LTP2 170 bpm / '
+              '4,0 mmol/L.',
+        ],
+      ),
+    );
+    expect(
+      s.basis,
+      'Puls aus deinem Lauftest vom 12.10.2026 übertragen, 5 % tiefer. Eine '
+      'Laktatprobe mit Puls auf diesem Gerät macht ihn genau.',
+    );
+  });
+
+  test('Ercolina-Programm mit Stufen: jede Stufe eine Zeile mit eigener '
+      'Zone, kein I1–I5', () {
+    TargetPhase stage(int pct, int min, int lo, int hi) => TargetPhase(
+      name: 'Abschnitt ($pct % Schwelle)',
+      minutes: min,
+      band: TargetBand(
+        hrLow: lo,
+        hrHigh: hi,
+        wattLow: pct - 5,
+        wattHigh: pct + 5,
+      ),
+    );
+    final s = SessionSheet.of(
+      description: _diagonal,
+      targets: TrainingTargets(
+        phases: [
+          const TargetPhase(
+            name: 'Einrollen',
+            minutes: 10,
+            band: TargetBand(hrLow: 110, hrHigh: 125),
+          ),
+          stage(78, 15, 130, 145),
+          stage(88, 15, 140, 152),
+          stage(97, 10, 150, 160),
+          stage(105, 5, 160, 168),
+          const TargetPhase(
+            name: 'Ausrollen',
+            minutes: 5,
+            band: TargetBand(hrLow: 110, hrHigh: 125),
+          ),
+        ],
+        steering: '',
+        deviations: const [],
+        sources: const [],
+      ),
+      unit: UnitKind.threshold,
+      modality: 'Ercolina Doppelstock',
+      title: 'E14 Progressiv I1-I5 60min',
+      minutes: 60,
+    );
+    expect(
+      [for (final x in s.steps) '${x.label} ${x.duration} ${x.zone}'],
+      [
+        'Einrollen 10 min null',
+        'Zügig 15 min Zone 2',
+        'Zügig 15 min Zone 2',
+        'Zügig 10 min Zone 2',
+        'Schwelle 5 min Zone 3',
+        'Ausrollen 5 min null',
+      ],
+    );
+    expect(s.steps[2].target, '83–93 W · 140–152 bpm');
+    expect(s.steps.where((x) => x.main), hasLength(1));
+    expect(displayTitle('E14 Progressiv I1-I5 60min'), 'E14 Progressiv 60 min');
+  });
+
+  test('Build 78: kein Thema doppelt, keine Zone aus der Bibliothek', () {
+    SessionSheet long(String main, String place) => SessionSheet.of(
+      description: WorkoutDescription(
+        goal: 'Langzeitausdauer',
+        warmup: '10 min einlaufen',
+        main: main,
+        intensity: '',
+        pauses: '',
+        cooldown: '10 min ausgleiten',
+        place: place,
+      ),
+      targets: null,
+      unit: UnitKind.long,
+      modality: 'Langlauf Skating',
+      title: 'Skating Langzeitausdauer mit Tempo (2 × 25 min)',
+      minutes: 180,
+    );
+    final tempo = long(
+      '100 min ruhig in Zone 1, wie eine lange Einheit: gleichmäßig, trinken '
+          'und essen wie im Rennen. Dann 2 × 25 min zügig, dazwischen 5 min '
+          'locker. Im Gelände wie im Rennen: an Anstiegen das Tempo halten, '
+          'nicht überziehen.',
+      'Skatingski und Skatingstöcke, Loipe; Pulsgurt oder Uhr. Kupiert; '
+          'Verpflegung alle 20–30 min',
+    );
+    expect(tempo.how, isNot(contains('Verpflegung')));
+    expect(tempo.how, isNot(contains('Kupiert')));
+    expect(tempo.how, contains('trinken und essen'));
+    final classic = long(
+      '160 min Zone 2 für maximale Ermüdungsresistenz',
+      'Klassikski, gespurte Loipe; Pulsgurt oder Uhr. Kupiert; Verpflegung '
+          'alle 20–30 min',
+    );
+    expect(classic.how, isNot(contains('Zone')));
+    expect(classic.how, startsWith('Gleichmäßig für maximale'));
+    expect(classic.how, contains('Verpflegung alle 20–30 min'));
+  });
 
   testWidgets('Bild der aufgeklappten Einheit (XC_SHEET_OUT)', (tester) async {
     final out = Platform.environment['XC_SHEET_OUT'];

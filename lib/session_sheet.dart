@@ -154,7 +154,7 @@ class SessionSheet {
           : _fits(level, main?.band, words),
       why: _why(level, reason, how),
       lactate: _lactateLine(targets, main?.band),
-      basis: _basis(targets, m),
+      basis: _basis(targets),
     );
   }
 }
@@ -236,10 +236,25 @@ int? _percentOf(String name) =>
 /// «Abschnitt (65 % Schwelle)» → «Locker», «Zügig», «Schwelle», «Hart».
 String _blockLabel(String name) => switch (_percentOf(name)) {
   null => 'Block',
-  < 80 => 'Locker',
+  < 76 => 'Locker',
   < 100 => 'Zügig',
   < 115 => 'Schwelle',
   _ => 'Hart',
+};
+
+/// Zone einer Programmstufe aus %FTP, wie die Zonenzählung des Plans
+/// (planned_zones.dart: unter 76 % Zone 1, 76–99 % Zone 2, ab 100 % Zone 3).
+String? _blockZone(String name) => switch (_percentOf(name)) {
+  null => null,
+  < 76 => 'Zone 1',
+  < 100 => 'Zone 2',
+  _ => 'Zone 3',
+};
+
+/// Ohne Watt und Puls: die Stufe in Prozent der Schwelle, wie am Gerät.
+String _blockTarget(String name) => switch (_percentOf(name)) {
+  null => '',
+  final pc => '$pc % der Schwelle',
 };
 
 String _watt(TargetBand b) => b.wattLow == null || b.wattHigh == null
@@ -291,7 +306,7 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
       middle.length > 1 &&
       middle.every(
         (p) =>
-            p.name.startsWith('Abschnitt') && (_percentOf(p.name) ?? 100) < 80,
+            p.name.startsWith('Abschnitt') && (_percentOf(p.name) ?? 100) < 76,
       )) {
     int? lo(int? Function(TargetBand) f) => middle
         .map((p) => f(p.band))
@@ -349,9 +364,13 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
           duration: p.repeats > 1
               ? '${p.repeats} × ${p.minutes} min'
               : '${p.minutes} min',
-          target: range(p.band).isEmpty ? _feelOf(level) : range(p.band),
+          target: range(p.band).isNotEmpty
+              ? range(p.band)
+              : _blockTarget(n).isNotEmpty
+              ? _blockTarget(n)
+              : _feelOf(level),
           main: true,
-          zone: _zoneOf(level),
+          zone: _blockZone(n) ?? _zoneOf(level),
         ),
         // Abschnitte eines Ercolina-Protokolls und Teile, die neue Einheiten
         // mitbringen (z. B. Tempoteil der langen Einheit): eigener Bereich.
@@ -372,6 +391,8 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
               ? 'hart'
               : n.toLowerCase().contains('tempo')
               ? 'zügig'
+              : _blockTarget(n).isNotEmpty
+              ? _blockTarget(n)
               : identical(p, mainPhase)
               ? _feelOf(level)
               : '',
@@ -380,9 +401,8 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
               ? 'Zone 3'
               : n.toLowerCase().contains('tempo')
               ? 'Zone 2'
-              : identical(p, mainPhase)
-              ? _zoneOf(level)
-              : null,
+              : _blockZone(n) ??
+                    (identical(p, mainPhase) ? _zoneOf(level) : null),
         ),
       },
   ];
@@ -434,7 +454,13 @@ String _clean(String s) => s
       (m) => '. ${m[1]} ',
     )
     .replaceAll(RegExp(r'\s+(im|in) (Z\d|Zone \d)([–-]\d)?(-Bereich)?'), '')
-    .replaceAll(RegExp(r'\bZ\d\s+'), '')
+    // «160 min Zone 2 für …» aus der Bibliothek (fünf Zonen): die Zone des
+    // Drei-Zonen-Modells steht im Ablauf, hier bleibt nur «gleichmäßig».
+    .replaceAllMapped(
+      RegExp(r'(\d+\s*min) (Z\d|Zone \d)\b'),
+      (m) => '${m[1]} gleichmäßig',
+    )
+    .replaceAll(RegExp(r'\s*\b(Zone \d|Z\d)\b(-Bereich)?'), '')
     .replaceAll(RegExp(r'\s{2,}'), ' ')
     .trim();
 
@@ -494,10 +520,22 @@ String? _how(WorkoutDescription d, bool indoor, bool isTest) {
     if (!out.contains(s)) out.add(s);
     if (out.length == 3) break;
   }
-  // Ort und Gelände: draußen ein Satz, drinnen nichts.
+  // Ort und Gelände: draußen ein Satz, drinnen nichts. Was der Hauptteil
+  // schon sagt (Verpflegung, Gelände), steht nicht noch einmal da.
   final place = d.place.split('. ');
   if (!indoor && !isTest && place.length > 1) {
-    var p = place.skip(1).join('. ').trim();
+    final said = out.join(' ');
+    var p = place
+        .skip(1)
+        .join('. ')
+        .split(RegExp(r';\s*'))
+        .map((x) => x.trim())
+        .where(
+          (x) =>
+              x.isNotEmpty &&
+              !sheetTopics.any((t) => t.hasMatch(x) && t.hasMatch(said)),
+        )
+        .join('; ');
     if (!RegExp(r'[.!?]$').hasMatch(p)) p = '$p.';
     if (p.length > 4 && !out.contains(p)) out.add(_cap(p));
   }
@@ -594,18 +632,33 @@ String? _lactateLine(TrainingTargets? t, TargetBand? band) {
       '${when == null ? '' : ', Probe $when'}.';
 }
 
-String? _basis(TrainingTargets? t, XcModality? m) {
+/// Themen, die in einer Einheit nur einmal vorkommen sollen: «trinken und
+/// essen wie im Rennen» und «Verpflegung alle 20–30 min» sagen dasselbe.
+final sheetTopics = [
+  RegExp(r'Verpflegung|\bessen\b|trinken|Riegel', caseSensitive: false),
+  RegExp(r'Gelände|Terrain|kupiert|wellig|Anstieg', caseSensitive: false),
+];
+
+/// Woher die Bereiche kommen – nur wenn sie aus eigenen Messungen stammen.
+/// Die Schätzung aus der HFmax steht unter «Studien · Werte», nicht in der
+/// Einheit (Build 78: der Hinweis las sich wie «keine Diagnostik», obwohl
+/// es Tests gibt).
+String? _basis(TrainingTargets? t) {
   if (t == null) return null;
   final src = t.sources;
-  final hfmax = src
-      .map((s) => RegExp(r'HFmax (\d+) bpm').firstMatch(s))
+  if (src.any((s) => RegExp(r'HFmax (\d+) bpm').hasMatch(s))) return null;
+  final moved = src
+      .map(
+        (s) => RegExp(
+          r'^Puls übertragen aus deinem (\w+) vom (\d+\.\d+\.\d+).*?(\d+) % tiefer',
+        ).firstMatch(s),
+      )
       .nonNulls
       .firstOrNull;
-  if (hfmax != null) {
-    final estimated = src.any((s) => s.contains('geschätzt'));
-    return 'Puls aus deiner ${estimated ? 'geschätzten ' : ''}HFmax '
-        '${hfmax[1]} bpm – für ${m?.label ?? 'diese Sportart'} ist noch keine '
-        'eigene Schwelle gemessen.';
+  if (moved != null) {
+    return 'Puls aus deinem ${moved[1]} vom ${moved[2]} übertragen, '
+        '${moved[3]} % tiefer. Eine Laktatprobe mit Puls auf diesem Gerät '
+        'macht ihn genau.';
   }
   if (src.any((s) => s.contains('Keine HFmax'))) {
     return 'Noch keine HFmax und keine Schwelle bekannt: nach Gefühl steuern.';
