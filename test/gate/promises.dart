@@ -59,6 +59,10 @@ enum Promise {
   raceTechnique(
     'Rennvorbereitung in der Renntechnik des Ziels: harte Ski-Tage der '
     'letzten acht Wochen, Renntempo und Generalprobe',
+  ),
+  weekMatchesDays(
+    'Die Wochenzeile und die Tage sagen dasselbe: die lange Einheit nicht '
+    'über ihrer Obergrenze, weniger harte Einheiten nur mit genanntem Grund',
   );
 
   const Promise(this.text);
@@ -85,6 +89,7 @@ class _Day {
     required this.second,
     required this.running,
     this.snow = false,
+    this.slotMinutes = 0,
   });
   final CalendarDay day;
   final int minutes;
@@ -93,6 +98,9 @@ class _Day {
   final int second;
   final bool running;
   final bool snow;
+
+  /// Minuten des Platzes (Haupteinheit), wie der Wochenplan ihn legt.
+  final int slotMinutes;
 }
 
 /// Set to see the engine's trace per day in the log.
@@ -192,6 +200,7 @@ List<Broken> checkPromises(
       second: d.secondMinutes,
       running: p?.modality == XcModality.running,
       snow: p != null && ModalityDoseModel.isSnow(p.modality),
+      slotMinutes: d.slot?.minutes ?? 0,
     );
     // XC-GATE-3: the day fits its time window; a programme directly after
     // the main session shares it when the day has no second window.
@@ -560,11 +569,15 @@ List<Broken> checkPromises(
             second: x.secondMinutes,
             running: x.sport == SlotSport.running,
             snow: x.sport == SlotSport.snow,
+            slotMinutes: x.minutes,
           ),
     ];
     log?.writeln(
-      '$where ${w.minutes}→${w.plannedMinutes} min ${w.focus.name} hard=${w.hardCount} (${w.hard?.reason}) '
-      'lang=${w.prescription.longMinutes}: '
+      '$where ${w.minutes}→${w.plannedMinutes} min ${w.focus.name} '
+      'hart ${days.where((d) => d.kind?.isHard ?? false).length} von '
+      '${w.hardCount}${w.hard?.reason == null ? '' : ' (${w.hard!.reason})'} '
+      'lang=${w.prescription.longMinutes}'
+      '${w.prescription.longMax == null ? '' : ' (höchstens ${w.prescription.longMax})'}: '
       '${days.map((d) => '${d.day.day}.${d.kind?.name ?? '-'}${d.minutes}${d.ercolina ? 'E' : ''}${d.second > 0 ? '+${d.second}' : ''}').join(' ')}',
     );
     if (firstBlock != null &&
@@ -585,6 +598,36 @@ List<Broken> checkPromises(
       (v) => v.byAvailability && v.rule == 'zwei-lange-am-stueck',
     )) {
       broken.add(Broken(Promise.rules, where, '${v.rule}: ${v.text}'));
+    }
+    // XC-TAPER-2 (Koordinator, 30.11.2026: Kopf «lang=135», Tag
+    // «17.long240»): no later pass may lift the long session above the
+    // week's cap.
+    final longMax = w.prescription.longMax;
+    for (final d in days) {
+      if (longMax == null || d.kind != SlotKind.long) continue;
+      if (d.slotMinutes > longMax) {
+        broken.add(
+          Broken(
+            Promise.weekMatchesDays,
+            '$where, ${d.day.key}',
+            'lange Einheit ${d.slotMinutes} min, Woche höchstens $longMax',
+          ),
+        );
+      }
+    }
+    // Fewer hard sessions than the week prescribes only with the planner's
+    // reason (Abstand, Zeit, Häufigkeit …), which the week line names.
+    if (full && days.length == 7) {
+      final placed = days.where((d) => d.kind?.isHard ?? false).length;
+      if (placed < w.hardCount && w.hard?.reason == null) {
+        broken.add(
+          Broken(
+            Promise.weekMatchesDays,
+            where,
+            '$placed von ${w.hardCount} harten Einheiten ohne Grund',
+          ),
+        );
+      }
     }
     if (!full || days.length < 7) continue;
     final taper = w.focus == BlockFocus.taper;

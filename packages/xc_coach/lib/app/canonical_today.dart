@@ -1002,6 +1002,7 @@ class CanonicalTodayService {
             },
             budget: e.value.minutes,
             taper: e.value.taper,
+            longMax: e.value.longMax,
             fill: composer.fillWeek,
             minHardGapDays: composer.minHardGapDays,
             ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
@@ -1306,6 +1307,7 @@ class CanonicalTodayService {
           },
           budget: p.minutes,
           taper: p.taper,
+          longMax: p.longMax,
           fill: composer.fillWeek,
           minHardGapDays: composer.minHardGapDays,
           ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
@@ -1550,14 +1552,13 @@ class CanonicalTodayService {
     // Bosquet et al. 2007: taper of 8–14 days). The race-length cap is
     // Trainingspraxis.
     final raceSeconds = state.goal?.targetDurationSeconds;
+    int? longMax;
     if (longMinutes > 0 &&
         raceDay != null &&
         raceSeconds != null &&
         monday.addDays(6).daysUntil(raceDay) <= 14) {
-      longMinutes = math.min(
-        longMinutes,
-        math.max(90, ((raceSeconds / 60) / 15).round() * 15),
-      );
+      longMax = math.max(90, ((raceSeconds / 60) / 15).round() * 15);
+      longMinutes = math.min(longMinutes, longMax);
     }
     return WeekPrescription(
       minutes: minutes,
@@ -1567,6 +1568,7 @@ class CanonicalTodayService {
       taper: label == 'Taper',
       deload: label == 'Entlastungswoche',
       rehearsal: rehearsal,
+      longMax: longMax,
       limit: label == 'Taper' ? 'Taper, Umfang −45 %' : limit,
     );
   }
