@@ -175,7 +175,15 @@ class WeekPrescription {
     this.rehearsal = false,
     this.longMax,
     this.limit = '',
+    this.midFirst = false,
   });
+
+  /// XC-TEMPO-4: time between the thresholds matters more than VO₂max this
+  /// week (pyramidal model, more than three weeks to the race). A VO₂max
+  /// session that would sit right before the long session becomes a
+  /// threshold session: the long session after it cannot carry its tempo
+  /// part, and the week would miss its middle zone.
+  final bool midFirst;
 
   /// XC-TAPER-2: upper limit of the long session that no later pass (own
   /// volume, regain) may lift; null: none.
@@ -1460,6 +1468,28 @@ class WeekComposer {
           minutes: hard.minutes,
           sport: hard.sport,
           reason: hard.reason,
+        );
+      }
+    }
+
+    // XC-TEMPO-4: a VO₂max session still right before the long session
+    // becomes a threshold session (see [WeekPrescription.midFirst]).
+    if (p.midFirst && longDay != null) {
+      final before = longDay.day.addDays(-1);
+      final h = slots[before];
+      if (h != null && h.kind == SlotKind.vo2max && !h.locked) {
+        slots[before] = DaySlot(
+          day: before,
+          kind: SlotKind.threshold,
+          minutes: h.minutes,
+          sport: h.sport,
+          reason:
+              'Schwelle statt VO₂max: Die lange Einheit folgt am nächsten '
+              'Tag und kann nach harten Intervallen kein Tempo tragen. Für '
+              'ein langes Rennen zählt die Zeit zwischen den Schwellen mehr '
+              '(Sandbakk & Holmberg 2017); die kurzen harten Intervalle '
+              'kommen in einer Woche mit anderem Abstand und in den letzten '
+              'drei Wochen vor dem Rennen.',
         );
       }
     }
