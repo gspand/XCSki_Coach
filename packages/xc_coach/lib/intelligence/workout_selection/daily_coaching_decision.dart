@@ -75,6 +75,24 @@ class DailyCoachingDecision {
   /// Vollständiger Rückwärts-Trace: Entscheidung -> Bedarf -> Evidenz -> Quelle.
   final Map<String, String> backwardTrace;
 
+  /// The same decision with [sentence] in front of its reason.
+  DailyCoachingDecision withLeadingReason(String sentence) =>
+      DailyCoachingDecision(
+        decisionDate: decisionDate,
+        athleteId: athleteId,
+        actionType: actionType,
+        prescribedWorkout: prescribedWorkout,
+        primaryNeed: primaryNeed,
+        secondaryNeeds: secondaryNeeds,
+        coachingReason: '$sentence $coachingReason',
+        safetyConstraintsApplied: safetyConstraintsApplied,
+        rejectedAlternatives: rejectedAlternatives,
+        dataLimitations: dataLimitations,
+        confidence: confidence,
+        backwardTrace: backwardTrace,
+        femaleContext: femaleContext,
+      );
+
   /// Erzeugt die strukturierte, sportwissenschaftlich fundierte «Heute-Karte» auf Deutsch.
   String toHeuteCardText() {
     final buffer = StringBuffer();

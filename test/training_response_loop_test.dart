@@ -24,31 +24,41 @@ void main() {
   // Letzter echter intensiver Tag: drei Tage vor heute.
   final lastHard = today.addDays(-3);
 
-  NormalizedSession session(String id, CalendarDay d, int minutes, double hr,
-          {Map<String, int> zones = const {}}) =>
-      NormalizedSession(
-        id: id,
-        athleteId: _jan,
-        source: NormalizedSessionSource.manual,
-        sourceId: id,
-        startedAtUtcUs:
-            DateTime(d.year, d.month, d.day, 7).toUtc().microsecondsSinceEpoch,
-        durationSeconds: minutes * 60,
-        movingTimeSeconds: minutes * 60,
-        modality: XcModality.running,
-        isIndoor: false,
-        title: id,
-        internalMetrics: SessionInternalMetrics(
-          averageHeartRateBpm: hr,
-          peakHeartRateBpm: (hr + 12).round(),
-          timeInHrZonesSeconds: zones,
-        ),
-      );
+  NormalizedSession session(
+    String id,
+    CalendarDay d,
+    int minutes,
+    double hr, {
+    Map<String, int> zones = const {},
+  }) => NormalizedSession(
+    id: id,
+    athleteId: _jan,
+    source: NormalizedSessionSource.manual,
+    sourceId: id,
+    startedAtUtcUs: DateTime(
+      d.year,
+      d.month,
+      d.day,
+      7,
+    ).toUtc().microsecondsSinceEpoch,
+    durationSeconds: minutes * 60,
+    movingTimeSeconds: minutes * 60,
+    modality: XcModality.running,
+    isIndoor: false,
+    title: id,
+    internalMetrics: SessionInternalMetrics(
+      averageHeartRateBpm: hr,
+      peakHeartRateBpm: (hr + 12).round(),
+      timeInHrZonesSeconds: zones,
+    ),
+  );
 
   /// 120 Tage Historie: jeden 7. Tag intensiv (HF-Zone 5), sonst 40 min
   /// locker. [slowRecovery]: HRV am nächsten und übernächsten Morgen nach
   /// intensiven Tagen deutlich unter der Basis.
-  CoachStore build({required bool slowRecovery}) {
+  /// [tonight]: this morning's HRV against the usual 60 ms; null: no
+  /// measurement last night (XC-ERHOLUNG-3).
+  CoachStore build({required bool slowRecovery, double? tonight = 1.0}) {
     final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     final us = now.microsecondsSinceEpoch;
     for (final a in [_jan, _karina]) {
@@ -58,7 +68,10 @@ void main() {
             WeekdayAvailability(
               weekday: weekday,
               minutes: 60,
-              modalities: {TrainingModality.running, TrainingModality.bikeIndoor},
+              modalities: {
+                TrainingModality.running,
+                TrainingModality.bikeIndoor,
+              },
             ),
         ]),
         organizationId: organization,
@@ -98,15 +111,23 @@ void main() {
       if (i == 1) continue;
       s.storage.saveNormalizedSession(
         hard.contains(d)
-            ? session('hard${d.key}', d, 45, 172,
-                zones: const {'z3': 600, 'z4': 600, 'z5': 1200})
+            ? session(
+                'hard${d.key}',
+                d,
+                45,
+                172,
+                zones: const {'z3': 600, 'z4': 600, 'z5': 1200},
+              )
             : session('easy${d.key}', d, 40, 135),
         nowUtcUs: us,
       );
     }
     for (var i = 0; i <= 120; i++) {
       final d = today.addDays(-i);
-      final factor = !slowRecovery
+      if (i == 0 && tonight == null) continue;
+      final factor = i == 0
+          ? tonight!
+          : !slowRecovery
           ? 1.0
           : hard.contains(d.addDays(-1))
           ? 0.8
@@ -134,7 +155,8 @@ void main() {
 
   test('slow recovery after hard days is learned and changes the plan', () {
     final fast = build(slowRecovery: false);
-    final slow = build(slowRecovery: true);
+    // Without a measurement last night the learned spacing holds.
+    final slow = build(slowRecovery: true, tonight: null);
     addTearDown(fast.db.dispose);
     addTearDown(slow.db.dispose);
 
@@ -155,6 +177,10 @@ void main() {
     final fastWeek = fast.today.week(_jan, now: now, days: 14);
     final slowToday = slowWeek.first.decision!;
     expect(slowToday.backwardTrace['Wochenplanung'], contains('XC-REAKTION-1'));
+    expect(
+      slowToday.backwardTrace['Wochenplanung'],
+      contains('Ohne HRV der letzten Nacht gilt dein geplanter dritter'),
+    );
     expect(slowWeek.first.isIntense, isFalse);
     expect(
       fastWeek.first.decision?.backwardTrace['Wochenplanung'] ?? '',
@@ -169,16 +195,54 @@ void main() {
         if (d.isIntense) d.day,
     ];
     for (var i = 1; i < intense.length; i++) {
-      expect(intense[i - 1].daysUntil(intense[i]), greaterThanOrEqualTo(4),
-          reason: '${intense[i - 1].key} → ${intense[i].key}');
+      expect(
+        intense[i - 1].daysUntil(intense[i]),
+        greaterThanOrEqualTo(4),
+        reason: '${intense[i - 1].key} → ${intense[i].key}',
+      );
     }
+    expect([
+      for (final d in fastWeek)
+        if (d.reason.contains('XC-REAKTION-1')) d,
+    ], isEmpty);
+  });
+
+  // XC-ERHOLUNG-3 (Jan, 30.11.2026: «ist eine fixe Tage Regel gut? sollten
+  // wir nicht auf die Erholungsdaten schauen?»): the learned third easy day
+  // is the planning assumption; this morning's data decide.
+  test('a recovered night releases the hard day after two easy days', () {
+    final s = build(slowRecovery: true);
+    addTearDown(s.db.dispose);
     expect(
-      [
-        for (final d in fastWeek)
-          if (d.reason.contains('XC-REAKTION-1')) d,
-      ],
-      isEmpty,
+      s.today.responseProfile(_jan, now: now).intenseNeedsThirdEasyDay,
+      isTrue,
     );
+    final week = s.today.week(_jan, now: now, days: 14);
+    final first = week.first;
+    expect(first.isIntense, isTrue, reason: first.reason);
+    expect(first.slot?.reason, contains('Heute freigegeben'));
+    // One visible sentence says why.
+    expect(first.reason, startsWith('Heute freigegeben: Nach 2 lockeren'));
+    // The next hard day keeps the athlete's own spacing from today on.
+    final intense = [
+      for (final d in week)
+        if (d.isIntense) d.day,
+    ];
+    for (var i = 1; i < intense.length; i++) {
+      expect(
+        intense[i - 1].daysUntil(intense[i]),
+        greaterThanOrEqualTo(4),
+        reason: '${intense[i - 1].key} → ${intense[i].key}',
+      );
+    }
+  });
+
+  test('a low night keeps the third easy day and says why', () {
+    final s = build(slowRecovery: true, tonight: 0.7);
+    addTearDown(s.db.dispose);
+    final first = s.today.week(_jan, now: now, days: 14).first;
+    expect(first.isIntense, isFalse);
+    expect(first.reason, startsWith('Heute nicht freigegeben: HRV nachts'));
   });
 
   test('the learned response is persisted per athlete and does not leak', () {
@@ -188,8 +252,11 @@ void main() {
 
     final slow = build(slowRecovery: true);
     addTearDown(slow.db.dispose);
-    expect(karinaPlan(slow), karinaBefore,
-        reason: 'Jans Erholungsreaktion ändert Karinas Plan nicht');
+    expect(
+      karinaPlan(slow),
+      karinaBefore,
+      reason: 'Jans Erholungsreaktion ändert Karinas Plan nicht',
+    );
     expect(slow.today.responseProfile(_karina, now: now).nights, 0);
 
     final snap = slow.model.evaluate(_jan, now: now);

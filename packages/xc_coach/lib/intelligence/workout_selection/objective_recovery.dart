@@ -89,7 +89,7 @@ class ObjectiveRecoveryContext {
       final z = sd <= 0 ? 0.0 : (math.log(hrv.today) - mean) / sd;
       signals.add(
         ObjectiveRecoverySignal(
-          label: 'HRV nachts',
+          label: hrvLabel,
           isHrv: true,
           value: '${hrv.today.round()} ms',
           baseline: '${math.exp(mean).round()} ms',
@@ -153,15 +153,18 @@ class ObjectiveRecoveryContext {
   /// Levels with nightly HRV and its trend merged into one HRV signal:
   /// the worse of the two, one step worse when both are below the baseline.
   List<RecoverySignalLevel> get _levels {
-    final hrv = [for (final s in signals) if (s.isHrv) s.level];
-    final other = [for (final s in signals) if (!s.isHrv) s.level];
+    final hrv = [
+      for (final s in signals)
+        if (s.isHrv) s.level,
+    ];
+    final other = [
+      for (final s in signals)
+        if (!s.isHrv) s.level,
+    ];
     if (hrv.isEmpty) return other;
     final flagged = hrv.where((l) => l != RecoverySignalLevel.normal).length;
     final worst = hrv.reduce((a, b) => a.index >= b.index ? a : b);
-    return [
-      ...other,
-      flagged >= 2 ? RecoverySignalLevel.veryLow : worst,
-    ];
+    return [...other, flagged >= 2 ? RecoverySignalLevel.veryLow : worst];
   }
 
   int _count(RecoverySignalLevel level) =>
@@ -177,6 +180,18 @@ class ObjectiveRecoveryContext {
     if (veryLow == 1 || low >= 2) return ObjectiveRecoveryStatus.strained;
     return ObjectiveRecoveryStatus.normal;
   }
+
+  /// XC-ERHOLUNG-3 · Die Nacht spricht für eine harte Einheit: HRV der
+  /// Nacht gemessen und jedes Signal (HRV, 7-Tage-Trend, Ruhepuls, Schlaf)
+  /// im eigenen Normalbereich. Ohne HRV der Nacht gibt es keine Freigabe;
+  /// dann gilt der geplante Abstand. HRV-gesteuertes Training legt harte
+  /// Einheiten auf Tage mit HRV im Normalbereich (Kiviniemi et al. 2007,
+  /// 2010; Vesterinen et al. 2016; Javaloyes et al. 2019).
+  bool get releasesHard =>
+      signals.any((s) => s.isHrv && s.label == hrvLabel) &&
+      signals.every((s) => s.level == RecoverySignalLevel.normal);
+
+  static const hrvLabel = 'HRV nachts';
 
   List<ObjectiveRecoverySignal> get flagged => [
     for (final s in signals)
@@ -198,9 +213,10 @@ class ObjectiveRecoveryContext {
     if (nights.length < trendMinimumNights) return null;
     final before = series.sublist(0, series.length - trendDays);
     final base = [
-      for (final v in before.length > trendBaselineDays
-          ? before.sublist(before.length - trendBaselineDays)
-          : before)
+      for (final v
+          in before.length > trendBaselineDays
+              ? before.sublist(before.length - trendBaselineDays)
+              : before)
         if (v != null && v > 0) math.log(v),
     ];
     if (base.length < trendMinimumBaseline) return null;

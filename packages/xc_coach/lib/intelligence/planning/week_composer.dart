@@ -89,9 +89,16 @@ class ComposerDay {
     this.exception = false,
     this.secondMinutes = 0,
     this.noSportMinutes = 0,
+    this.recovered = false,
   });
 
   final CalendarDay day;
+
+  /// XC-ERHOLUNG-3: heute früh gemessen erholt (HRV der Nacht und ihr
+  /// Trend, Ruhepuls und Schlaf im eigenen Normalbereich). Dann gilt für
+  /// diesen Tag der Standardabstand ([WeekComposer.standardHardGapDays]),
+  /// nicht der persönliche längere Abstand der Vorschau.
+  final bool recovered;
 
   /// XC-GATE-1: eingetragene Zeit, die keine Sportart füllen kann (nur Ski
   /// und unter 90 min); [availableMinutes] ist dann 0.
@@ -463,7 +470,18 @@ class WeekComposer {
 
   /// Abstand zwischen harten Tagen in Tagen: 3 = zwei lockere Tage
   /// dazwischen (Walther et al. 2025: 3,6 Tage in der Vorbereitung).
+  /// Ein größerer Wert ist die Planungsannahme für die Vorschau; ein Tag,
+  /// der heute früh gemessen erholt ist ([ComposerDay.recovered]), braucht
+  /// nur [standardHardGapDays] (XC-ERHOLUNG-3).
   final int minHardGapDays;
+
+  /// Der Standardabstand: zwei lockere Tage zwischen harten Tagen.
+  static const standardHardGapDays = 3;
+
+  /// XC-ERHOLUNG-3: der Abstand, den [d] braucht.
+  int gapFor(ComposerDay d) => d.recovered
+      ? math.min(minHardGapDays, standardHardGapDays)
+      : minHardGapDays;
 
   /// Höchstens so viele Trainingstage in Folge (XC-WOCHE-1).
   final int maxStreak;
@@ -1253,7 +1271,7 @@ class WeekComposer {
       for (final d in free)
         if (!slots.containsKey(d.day) &&
             d.availableMinutes >= minHardMinutes &&
-            _gapOk(d.day, isIntense))
+            _gapOk(d, isIntense))
           d,
     ];
     // A long day before this one: this week's long slot or a long real or
@@ -1457,7 +1475,7 @@ class WeekComposer {
                       d.day.daysUntil(longDay!.day) != -1 &&
                       d.availableMinutes >= hard.minutes &&
                       (hard.sport == null || d.sports.contains(hard.sport)) &&
-                      _gapOk(d.day, isIntense),
+                      _gapOk(d, isIntense),
                 )
                 .toList()
               ..sort((a, b) => b.day.compareTo(a.day));
@@ -1492,6 +1510,25 @@ class WeekComposer {
               'drei Wochen vor dem Rennen.',
         );
       }
+    }
+
+    // XC-ERHOLUNG-3: a hard day released by this morning's recovery data
+    // says so in one sentence.
+    for (final d in free) {
+      final s = slots[d.day];
+      if (!d.recovered || s == null || !s.kind.isHard || s.locked) continue;
+      final last = [
+        for (var k = 1; k < minHardGapDays; k++)
+          if (isIntense(d.day.addDays(-k))) k,
+      ];
+      if (last.isEmpty) continue;
+      slots[d.day] = DaySlot(
+        day: d.day,
+        kind: s.kind,
+        minutes: s.minutes,
+        sport: s.sport,
+        reason: '${releasedReason(last.first - 1)} ${s.reason}',
+      );
     }
 
     // 4./5. Lockere Tage und Ruhetage.
@@ -2461,14 +2498,24 @@ class WeekComposer {
     return list;
   }
 
-  bool _gapOk(CalendarDay day, bool Function(CalendarDay) isIntense) {
-    for (var k = 1; k < minHardGapDays; k++) {
+  bool _gapOk(ComposerDay d, bool Function(CalendarDay) isIntense) {
+    final day = d.day;
+    for (var k = 1; k < gapFor(d); k++) {
       if (isIntense(day.addDays(-k)) || isIntense(day.addDays(k))) {
         return false;
       }
     }
     return true;
   }
+
+  /// XC-ERHOLUNG-3 · Warum heute hart, obwohl die Vorschau noch einen
+  /// lockeren Tag mehr vorsah.
+  static const releasedPrefix = 'Heute freigegeben:';
+  static String releasedReason(int easyDays) =>
+      '$releasedPrefix Nach $easyDays lockeren Tagen liegen HRV der '
+      'Nacht und ihr Trend, Ruhepuls und Schlaf in deinem Normalbereich, '
+      'darum entfällt der zusätzliche lockere Tag (HRV-gesteuertes '
+      'Training: Vesterinen et al. 2016, Javaloyes et al. 2019).';
 
   /// Die beste Kombination aus [count] harten Tagen.
   List<ComposerDay> _pickHard(
@@ -2517,7 +2564,8 @@ class WeekComposer {
         for (var k = from; k < sorted.length; k++) {
           final d = sorted[k];
           if (chosen.isNotEmpty &&
-              chosen.last.day.daysUntil(d.day) < minHardGapDays) {
+              chosen.last.day.daysUntil(d.day) <
+                  math.max(gapFor(chosen.last), gapFor(d))) {
             continue;
           }
           var add = dayScore(d);
