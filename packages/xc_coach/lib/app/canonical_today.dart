@@ -31,6 +31,7 @@ library;
 import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
+import 'untracked_training.dart';
 import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
@@ -76,6 +77,7 @@ import 'season_arc.dart';
 import 'week_review.dart';
 import 'week_volume.dart';
 
+export 'untracked_training.dart';
 export 'week_volume.dart';
 
 /// Die heutige Entscheidung samt der Eingaben, aus denen sie entstand.
@@ -194,7 +196,12 @@ class CanonicalTodayService {
     this.dayOverrideOf,
     this.equipmentOf,
     this.ercolinaMinutesOf,
+    this.untrackedOf,
   });
+
+  /// XC-OHNEUHR-1: a period trained without a watch, with its estimated
+  /// minutes per week; it counts like training for tolerance and re-entry.
+  final UntrackedTraining? Function(String athleteId)? untrackedOf;
 
   /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself
   /// (Trainingsgeräte › Ercolina-Dauer). The coach recommends, the athlete
@@ -460,6 +467,7 @@ class CanonicalTodayService {
     var assessmentPlanned =
         first.decision.actionType == CoachingActionType.diagnosticSession;
     final sides = sideRaces(athleteId, raceDay);
+    final rehearsalWeek = rehearsalWeekOf(athleteId, raceDay);
     for (var i = 0; i < days; i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
@@ -514,6 +522,31 @@ class CanonicalTodayService {
           .workouts
           .where((w) => w.isOpen)
           .firstOrNull;
+      // XC-GENERALPROBE-1: the long session of the rehearsal week.
+      final rehearsalGoal = rehearsalWeek == day.weekStart
+          ? _mainRaceGoal(athleteId, raceDay)
+          : null;
+      if (rehearsalGoal != null &&
+          fixed == null &&
+          slots[i].kind == SlotKind.long &&
+          !(i == 0 && doneToday >= trainedTodayMinutes)) {
+        final probe = SideRaceDay(
+          rehearsalGoal,
+          SideRaceRole.rehearsal,
+          planned: slots[i].minutes,
+        );
+        result.add(
+          CoachDay(
+            day: day,
+            phase: phase,
+            special: probe.title,
+            specialMinutes: probe.minutes,
+            note: probe.note,
+            slot: slots[i],
+          ),
+        );
+        continue;
+      }
       if (i == 0 && doneToday >= trainedTodayMinutes) {
         result.add(
           CoachDay(
@@ -692,6 +725,49 @@ class CanonicalTodayService {
     }
     return out;
   }
+
+  /// XC-GENERALPROBE-1 · Die Generalprobe liegt drei Wochen vor dem
+  /// Hauptrennen: die lange Einheit der Kalenderwoche, in der der Tag
+  /// 21 Tage vor dem Rennen liegt, mit Blöcken im Renntempo in der
+  /// Renntechnik, Material und Verpflegung wie im Rennen. Danach bleiben
+  /// elf Tage Rennvorbereitung, die letzten zehn der Taper (Bosquet et al.
+  /// 2007). Ein weiteres Rennen 14–28 Tage vor dem Hauptrennen ist selbst
+  /// die Generalprobe. Lage und Inhalt sind Trainingspraxis.
+  static const rehearsalDaysBefore = 21;
+
+  /// Die wettkampfspezifischen acht Wochen vor dem Rennen.
+  static const racePaceDays = 56;
+
+  /// Montag der Generalprobe-Woche, oder `null`.
+  CalendarDay? rehearsalWeekOf(String athleteId, CalendarDay? mainRace) {
+    if (mainRace == null) return null;
+    final races = [
+      for (final g in goalRepository.goalsOf(athleteId))
+        if (g.kind == GoalKind.race && g.day != null && g.day != mainRace)
+          g.day!,
+    ];
+    return rehearsalWeek(mainRace, races);
+  }
+
+  static CalendarDay? rehearsalWeek(
+    CalendarDay mainRace,
+    Iterable<CalendarDay> otherRaces,
+  ) {
+    for (final r in otherRaces) {
+      final before = r.daysUntil(mainRace);
+      if (before >= 14 && before <= 28) return null;
+    }
+    return mainRace.addDays(-rehearsalDaysBefore).weekStart;
+  }
+
+  /// Das Hauptziel als Rennziel (für Texte der Generalprobe).
+  TrainingGoal? _mainRaceGoal(String athleteId, CalendarDay? mainRace) =>
+      mainRace == null
+      ? null
+      : goalRepository
+            .goalsOf(athleteId)
+            .where((g) => g.kind == GoalKind.race && g.day == mainRace)
+            .firstOrNull;
 
   final Map<String, List<DaySlot>> _slotMemo = {};
 
@@ -1248,7 +1324,8 @@ class CanonicalTodayService {
             'Entlastungswoche' => BlockFocus.deload,
             'Taper' || 'Regenerationswoche' => BlockFocus.taper,
             'Einstiegswoche' => BlockFocus.entry,
-            'Wettkampfspezifische Woche' => BlockFocus.specific,
+            'Wettkampfspezifische Woche' ||
+            'Generalprobe-Woche' => BlockFocus.specific,
             _ when p.hard.where((h) => h == SlotKind.threshold).length >= 2 =>
               BlockFocus.threshold,
             _ => BlockFocus.base,
@@ -1406,6 +1483,10 @@ class CanonicalTodayService {
     }
     final mid = phases[3];
     final hasRace = phases.contains(CoachPhase.race);
+    final rehearsal =
+        raceDay != null &&
+        rehearsalWeekOf(athleteId, raceDay) == monday &&
+        phases.every((p) => p == CoachPhase.specific);
     final onlyRecovery =
         phases.every((p) => p == CoachPhase.recovery || p == CoachPhase.open) &&
         phases.contains(CoachPhase.recovery);
@@ -1429,6 +1510,17 @@ class CanonicalTodayService {
       hard = hasRace ? const [] : const [SlotKind.vo2max];
       label = 'Taper';
       longShare = 0;
+    } else if (rehearsal) {
+      // XC-GENERALPROBE-1: the long session carries race-pace blocks; it
+      // replaces the threshold session, one VO₂max session stays (none in
+      // a deload week: the rehearsal is its intensity).
+      hard = deload != null && minutes <= deload.minutes
+          ? const []
+          : const [SlotKind.vo2max];
+      label = deload != null && minutes <= deload.minutes
+          ? 'Entlastungswoche'
+          : 'Generalprobe-Woche';
+      longShare = .35;
     } else if (deload != null && minutes <= deload.minutes) {
       hard = const [SlotKind.threshold];
       label = 'Entlastungswoche';
@@ -1453,6 +1545,7 @@ class CanonicalTodayService {
       label: label,
       taper: label == 'Taper',
       deload: label == 'Entlastungswoche',
+      rehearsal: rehearsal,
       limit: label == 'Taper' ? 'Taper, Umfang −45 %' : limit,
     );
   }
@@ -1663,9 +1756,23 @@ class CanonicalTodayService {
     XCAthleteState state,
     DayAvailability a,
     SlotSport? sport,
-    List<CoachDay> before,
-  ) {
+    List<CoachDay> before, {
+    bool raceTechnique = false,
+  }) {
     final goal = state.goal?.modality;
+    // XC-RENNTECHNIK-1: hard days of the last eight weeks before the race
+    // are skied in the race technique of the goal (specificity, Sandbakk &
+    // Holmberg 2017); the wish for classic alternates the other days.
+    final want = DailyDecisionEngine.isClassicTechnique(goal);
+    if (raceTechnique && want != null) {
+      final match = switch (sport) {
+        SlotSport.snow => want ? XcModality.skiClassic : XcModality.skiSkating,
+        SlotSport.rollerSki =>
+          want ? XcModality.rollerSkiClassic : XcModality.rollerSkiSkating,
+        _ => null,
+      };
+      if (match != null && a.isModalityFeasible(match)) return match;
+    }
     switch (sport) {
       case null:
         return null;
@@ -1728,6 +1835,12 @@ class CanonicalTodayService {
     );
     final limited = availability.copyWith(
       ercolinaFocus: _ercolinaFocusOf(day, before),
+      // A Rollski slot on a day that also has snow is a road session: the
+      // snow environment made Rollski infeasible, and the slot became an
+      // Ercolina or snow session (gate, January with Rollski and snow).
+      environment: slot.sport == SlotSport.rollerSki
+          ? TrainingEnvironment.outdoorTrailOrRoad
+          : null,
       availableMinutes: minutes,
       targetMinutes: slot.minutes,
       allowedModalities:
@@ -1738,12 +1851,17 @@ class CanonicalTodayService {
           ? others.toSet()
           : null,
     );
+    final toRace = state.goal?.daysUntilGoal(
+      asOf: DateTime(day.year, day.month, day.day),
+    );
     final modality = _slotModality(
       athleteId,
       state,
       limited,
       slot.sport,
       before,
+      raceTechnique:
+          hard && toRace != null && toRace > 0 && toRace <= racePaceDays,
     );
     final focus = switch (slot.kind) {
       SlotKind.threshold => TrainingNeedType.threshold,
@@ -2378,6 +2496,16 @@ class CanonicalTodayService {
       if (only != null && !only.contains(s.modality)) continue;
       final d = CalendarDay.ofLocal(s.startedAtLocal);
       minutes[d] = (minutes[d] ?? 0) + s.movingTimeSeconds ~/ 60;
+    }
+    // XC-OHNEUHR-1: training without a watch counts for the total, not for
+    // one sport (it is unknown which).
+    final untracked = only == null ? untrackedOf?.call(athleteId) : null;
+    if (untracked != null) {
+      for (var k = 1; k <= days; k++) {
+        final d = today.addDays(-k);
+        final extra = untracked.minutesOn(d);
+        if (extra > 0) minutes[d] = (minutes[d] ?? 0) + extra;
+      }
     }
     return minutes;
   }
@@ -3084,7 +3212,7 @@ enum CoachPhase {
 
 /// Ein Tag im Wochenplan des Coaches.
 /// XC-RENNEN-2 · Was ein weiteres Rennen (B, C) an einem Tag bedeutet.
-enum SideRaceRole { race, activation, recovery }
+enum SideRaceRole { race, activation, recovery, rehearsal }
 
 /// Ein Tag rund um ein weiteres Rennen.
 ///
@@ -3096,10 +3224,36 @@ enum SideRaceRole { race, activation, recovery }
 /// harte Einheit seines Tages und zählt zu den harten Reizen der Woche;
 /// der Wochenplaner hält den Abstand zu weiteren harten Tagen.
 class SideRaceDay {
-  const SideRaceDay(this.goal, this.role);
+  const SideRaceDay(this.goal, this.role, {this.planned});
 
   final TrainingGoal goal;
   final SideRaceRole role;
+
+  /// XC-GENERALPROBE-1: die Minuten der langen Einheit, die die
+  /// Generalprobe trägt.
+  final int? planned;
+
+  /// Blöcke im Renntempo der Generalprobe: drei Blöcke (unter 90 min zwei)
+  /// zu höchstens 20 min, 5 min locker dazwischen, 15 min Auslaufen. Die
+  /// Zeit davor ist ruhiges Einlaufen: Die Blöcke liegen in der zweiten
+  /// Hälfte, mit Vorermüdung wie im Rennen.
+  static ({int n, int block, int warm, int cool}) rehearsalBlocks(int total) {
+    const pause = 5, cool = 15, minWarm = 20;
+    final n = total >= 90 ? 3 : 2;
+    final block = math.max(
+      5,
+      math.min(
+        20,
+        ((total - minWarm - cool - (n - 1) * pause) / n / 5).floor() * 5,
+      ),
+    );
+    return (
+      n: n,
+      block: block,
+      warm: total - cool - n * block - (n - 1) * pause,
+      cool: cool,
+    );
+  }
 
   bool get _minor => goal.priority == GoalPriority.c;
   String get _letter => goal.priority.name.toUpperCase();
@@ -3117,12 +3271,21 @@ class SideRaceDay {
     SideRaceRole.race => raceMinutes,
     SideRaceRole.activation => 25,
     SideRaceRole.recovery => CanonicalTodayService.recoveryMinutes,
+    SideRaceRole.rehearsal => planned ?? 90,
+  };
+
+  /// Die Renntechnik des Ziels, wie sie im Ziel eingestellt ist.
+  String get _technique => switch (goal.modality) {
+    TrainingModality.skiClassic => 'klassisch',
+    TrainingModality.skiSkating => 'Skating',
+    final m => m.label,
   };
 
   String get title => switch (role) {
     SideRaceRole.race => 'Rennen ($_letter): ${goal.name}',
     SideRaceRole.activation => 'Aktivierung vor dem Rennen',
     SideRaceRole.recovery => 'Regeneration nach dem Rennen',
+    SideRaceRole.rehearsal => 'Generalprobe ${goal.name} ($_technique)',
   };
 
   /// Kurzer Grund für den Wochenplan.
@@ -3132,6 +3295,9 @@ class SideRaceDay {
     SideRaceRole.recovery =>
       'Regeneration nach dem $_letter-Rennen: höchstens '
           '${CanonicalTodayService.recoveryMinutes} min locker.',
+    SideRaceRole.rehearsal =>
+      'Generalprobe drei Wochen vor ${goal.name}: Renntempo, Material und '
+          'Verpflegung wie im Rennen.',
   };
 
   String get note => switch (role) {
@@ -3152,7 +3318,28 @@ class SideRaceDay {
     SideRaceRole.recovery =>
       'Locker bewegen, höchstens '
           '${CanonicalTodayService.recoveryMinutes} min, kein intensiver Reiz.',
+    SideRaceRole.rehearsal => _rehearsalNote,
   };
+
+  String get _rehearsalNote {
+    final b = rehearsalBlocks(minutes);
+    return 'Generalprobe für ${goal.name}: die lange Einheit der Woche, '
+        '$_technique wie im Rennen – auf Schnee, ohne Schnee auf Rollski in '
+        'derselben Technik. Ziel: Renntempo, Technik, Material und '
+        'Verpflegung einmal unter Rennbedingungen zusammen prüfen. Alles wie '
+        'am Renntag: Frühstück und Startzeit, Rennski und Wachs, Kleidung, '
+        'Getränk und Gels. ${b.warm} min ruhig in Zone 1–2 wie die erste '
+        'Rennhälfte, darin drei Steigerungen über 20 s. Dann ${b.n} × '
+        '${b.block} min im geplanten Renntempo (zwischen erster und zweiter '
+        'Schwelle: zügig, aber stundenlang haltbar, sprechen in kurzen '
+        'Sätzen), dazwischen je 5 min locker. Alle 20 min trinken oder ein '
+        'Gel wie im Rennen. ${b.cool} min locker auslaufen. Danach notieren: '
+        'Tempo und Puls je Block, wie Ski und Wachs liefen, was der Magen '
+        'vertrug. Drei Wochen vor dem Rennen bleibt Zeit, Material oder '
+        'Verpflegung zu ändern; danach beginnt die Rennvorbereitung, ab zehn '
+        'Tagen vorher der Taper (Bosquet et al. 2007). Lage und Inhalt der '
+        'Generalprobe sind Trainingspraxis.';
+  }
 }
 
 class CoachDay {

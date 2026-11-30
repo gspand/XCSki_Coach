@@ -1277,5 +1277,7 @@ class WorkoutFamily {
     skiWalkThresholdFamily(),
     skiWalkVo2Family(),
     ...racePaceFamilies(),
+    classicVo2Family(),
+    ...sharpeningFamilies(),
   ];
 }

@@ -18,6 +18,7 @@ class TrainingGoalResult {
   const TrainingGoalResult({required this.goal, required this.availability});
 
   final TrainingGoal goal;
+
   /// Unverändert zurück; die Zeiten stehen in Einstellungen › Trainingswoche.
   final WeeklyAvailability? availability;
 }
@@ -113,7 +114,12 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     if (source == null || _kind != GoalKind.race || day == null) return null;
     if (km == null || km <= 0) return null;
     return source(
-      TrainingGoal(name: _name.text, day: day, modality: _modality, distanceKm: km),
+      TrainingGoal(
+        name: _name.text,
+        day: day,
+        modality: _modality,
+        distanceKm: km,
+      ),
       widget.availability ?? WeeklyAvailability.fallback,
       _parseClock(_time.text),
     );
@@ -122,7 +128,8 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   GoalFeasibilityVerdict? _checkFeasibility() {
     final dist = double.tryParse(_distance.text.replaceAll(',', '.'));
     final seconds = _parseClock(_time.text);
-    if (dist == null || dist <= 0 || seconds == null || seconds <= 0) return null;
+    if (dist == null || dist <= 0 || seconds == null || seconds <= 0)
+      return null;
     return const GoalFeasibilityEngine().evaluate(
       modality: _modality,
       distanceKm: dist,
@@ -131,7 +138,10 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
     );
   }
 
-  Widget _buildFeasibilityCard(BuildContext context, GoalFeasibilityVerdict verdict) {
+  Widget _buildFeasibilityCard(
+    BuildContext context,
+    GoalFeasibilityVerdict verdict,
+  ) {
     final isIssue = verdict.status.isIssue;
     final color = switch (verdict.status) {
       FeasibilityStatus.realistic => GiuliaTokens.success,
@@ -172,7 +182,10 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: color.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(8),
@@ -255,9 +268,20 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
           const SizedBox(height: GiuliaTokens.spacingM),
           DropdownButtonFormField<TrainingModality>(
             initialValue: _modality,
-            decoration: const InputDecoration(labelText: 'Sportart'),
+            decoration: InputDecoration(
+              labelText: _kind == GoalKind.race ? 'Renntechnik' : 'Sportart',
+              helperText: _kind == GoalKind.race
+                  ? 'Bestimmt in den letzten acht Wochen die Technik der '
+                        'harten Tage, das Renntempo und die Generalprobe.'
+                  : null,
+              helperMaxLines: 3,
+            ),
             items: [
-              for (final modality in {TrainingModality.skiSkating, TrainingModality.skiClassic, _modality})
+              for (final modality in {
+                TrainingModality.skiSkating,
+                TrainingModality.skiClassic,
+                _modality,
+              })
                 DropdownMenuItem(value: modality, child: Text(modality.label)),
             ],
             onChanged: (value) =>
@@ -328,23 +352,20 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
                 setState(() => _priority = value.first),
           ),
           const SizedBox(height: GiuliaTokens.spacingXs),
-          Text(
-            switch (_priority) {
-              GoalPriority.a =>
-                'Hauptziel: Aufbau, wettkampfspezifische Wochen und Taper '
-                    'laufen auf dieses Rennen zu. Bei mehreren A-Zielen zählt '
-                    'das nächste.',
-              GoalPriority.b =>
-                'Wichtiges Rennen: Der Coach plant es als harte Einheit der '
-                    'Woche, am Vortag nur eine kurze Aktivierung, am Tag danach '
-                    'locker. Die Saison richtet sich weiter nach dem Hauptziel.',
-              GoalPriority.c =>
-                'Trainingsrennen: aus dem Training heraus, ohne Pause davor. '
-                    'Es ersetzt die harte Einheit dieser Tage; davor und danach '
-                    'bleibt es locker.',
-            },
-            style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary),
-          ),
+          Text(switch (_priority) {
+            GoalPriority.a =>
+              'Hauptziel: Aufbau, wettkampfspezifische Wochen und Taper '
+                  'laufen auf dieses Rennen zu. Bei mehreren A-Zielen zählt '
+                  'das nächste.',
+            GoalPriority.b =>
+              'Wichtiges Rennen: Der Coach plant es als harte Einheit der '
+                  'Woche, am Vortag nur eine kurze Aktivierung, am Tag danach '
+                  'locker. Die Saison richtet sich weiter nach dem Hauptziel.',
+            GoalPriority.c =>
+              'Trainingsrennen: aus dem Training heraus, ohne Pause davor. '
+                  'Es ersetzt die harte Einheit dieser Tage; davor und danach '
+                  'bleibt es locker.',
+          }, style: text.bodySmall?.copyWith(color: GiuliaTokens.textSecondary)),
           if (_error != null) ...[
             const SizedBox(height: GiuliaTokens.spacingM),
             Text(

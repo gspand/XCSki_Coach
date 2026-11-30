@@ -392,7 +392,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: Gap.s),
               DropdownButtonFormField<TrainingModality>(
                 initialValue: _goalModality,
-                decoration: const InputDecoration(labelText: 'Technik'),
+                decoration: const InputDecoration(
+                  labelText: 'Renntechnik',
+                  helperText:
+                      'Bestimmt vor dem Rennen die Technik der harten Tage, '
+                      'das Renntempo und die Generalprobe.',
+                  helperMaxLines: 3,
+                ),
                 items: [
                   for (final m in const [
                     TrainingModality.skiSkating,

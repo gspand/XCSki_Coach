@@ -163,18 +163,29 @@ void main() {
         if (dense &&
             w.focus != BlockFocus.taper &&
             !w.quality.violations.any((v) => v.byAvailability)) {
+          // The rehearsal week (XC-GENERALPROBE-1) has one hard session
+          // less; with only the weekend for long days the day beside the
+          // rehearsal stays short (neighbour rule, XC-GATE-2).
           expect(
             w.plannedMinutes,
-            greaterThanOrEqualTo(w.minutes * .85 - 15),
+            greaterThanOrEqualTo(
+              w.minutes * (w.prescription.rehearsal ? .75 : .85) - 15,
+            ),
             reason: 'zu wenig ${w.monday.key}\n$text',
           );
         }
       }
-      // Build weeks carry intensity: two hard sessions.
+      // Build weeks carry intensity: two hard sessions; in the rehearsal
+      // week the rehearsal (long session with race-pace blocks) is one of
+      // them (XC-GENERALPROBE-1).
       if (w.focus == BlockFocus.threshold ||
           w.focus == BlockFocus.base ||
           w.focus == BlockFocus.specific) {
-        expect(w.hardCount, 2, reason: '${w.monday.key}\n$text');
+        expect(
+          w.hardCount + (w.prescription.rehearsal ? 1 : 0),
+          2,
+          reason: '${w.monday.key}\n$text',
+        );
       }
       // The ramp (XC-UMFANG-2): a week is at most 1.3 × the mean of the
       // four weeks before it (floor 150 min, quarter-hour rounding).
