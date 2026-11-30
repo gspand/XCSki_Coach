@@ -1332,6 +1332,37 @@ class WeekComposer {
       budget -= minutesHard;
     }
 
+    // XC-GENERALPROBE-1: after a race-like effort the hard days start
+    // later; when that puts one directly before the long day, the long
+    // session moves to a free day that is not after a hard one and offers
+    // its sport (the rule «lang-nach-hart», week_quality).
+    if (longDay != null && isIntense(longDay.day.addDays(-1))) {
+      final long = slots[longDay.day]!;
+      final moved =
+          free
+              .where(
+                (d) =>
+                    !slots.containsKey(d.day) &&
+                    d.availableMinutes >= long.minutes &&
+                    !isIntense(d.day.addDays(-1)) &&
+                    (long.sport == null || d.sports.contains(long.sport)),
+              )
+              .toList()
+            ..sort((a, b) => b.day.compareTo(a.day));
+      if (moved.isNotEmpty) {
+        final to = moved.first;
+        slots.remove(longDay.day);
+        slots[to.day] = DaySlot(
+          day: to.day,
+          kind: SlotKind.long,
+          minutes: long.minutes,
+          sport: long.sport,
+          reason: long.reason,
+        );
+        longDay = to;
+      }
+    }
+
     // 4./5. Lockere Tage und Ruhetage.
     var easy = [
       for (final d in free)

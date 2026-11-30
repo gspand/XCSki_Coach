@@ -273,6 +273,11 @@ void main() {
           .toList();
       for (var i = 1; i < builds.length; i++) {
         if (builds[i].focus != builds[i - 1].focus) continue;
+        // XC-TAPER-2: the last long session before the taper is at most
+        // as long as the race.
+        if (race != null && builds[i].monday.addDays(6).daysUntil(race) <= 14) {
+          continue;
+        }
         expect(
           builds[i].prescription.longMinutes,
           greaterThanOrEqualTo(builds[i - 1].prescription.longMinutes - 15),
