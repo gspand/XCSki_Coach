@@ -340,7 +340,9 @@ class AccountSync {
   Future<GiuliaImportReport?> _trainings() async {
     try {
       final r = await importAccountTrainings(store, client, owner: owner);
-      return r.imported.isEmpty && r.rejected.isEmpty ? null : r;
+      return r.imported.isEmpty && r.rejected.isEmpty && r.heartRates == 0
+          ? null
+          : r;
     } on AccountFailure catch (e) {
       if (e.code == 'unauthorized') rethrow;
       return null;

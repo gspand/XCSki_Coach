@@ -41,9 +41,13 @@ class AccountTraining {
       upload = j['upload_id'] as String,
       sessionId = j['session_id'] as String,
       startedUs = j['started_at_utc_us'] as int? ?? 0,
-      sha256 = j['sha256'] as String? ?? '';
+      sha256 = j['sha256'] as String? ?? '',
+      healthSha256 = j['health_sha256'] as String? ?? '';
   final String installation;
   final int startedUs;
+
+  /// Leer, wenn GIULIA zu dieser Einheit keine Herzfrequenz hochgeladen hat.
+  final String healthSha256;
   final String upload;
   final String sessionId;
   final String sha256;
@@ -388,6 +392,15 @@ class AccountClient {
     '/account/trainings/${Uri.encodeComponent(t.installation)}/'
         '${Uri.encodeComponent(t.upload)}/data',
     timeout: const Duration(minutes: 3),
+  )).bodyBytes;
+
+  /// Die Herzfrequenz einer Einheit (gzip, `giulia.health.v1`). GIULIA lädt
+  /// sie getrennt hoch, nur mit Einwilligung des Sportlers.
+  Future<List<int>> trainingHealth(AccountTraining t) async => (await _send(
+    'GET',
+    '/account/trainings/${Uri.encodeComponent(t.installation)}/'
+        '${Uri.encodeComponent(t.upload)}/health',
+    timeout: const Duration(minutes: 2),
   )).bodyBytes;
 
   // ---------------------------------------------------------------- sync

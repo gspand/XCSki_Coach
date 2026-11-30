@@ -225,7 +225,9 @@ class _AccountPageState extends State<AccountPage> {
     }
     final t = r.trainings;
     final fresh = t?.imported.length ?? 0;
-    if (r.received > 0 || fresh > 0) widget.onSynced?.call();
+    if (r.received > 0 || fresh > 0 || (t?.heartRates ?? 0) > 0) {
+      widget.onSynced?.call();
+    }
     final giulia = [
       if (fresh > 0)
         '$fresh ${fresh == 1 ? 'Training' : 'Trainings'} von GIULIA übernommen',
