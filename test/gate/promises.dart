@@ -8,6 +8,8 @@
 /// haben kann. Eine gebrochene Zusage lässt den Build scheitern.
 library;
 
+import 'dart:math' as math;
+
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/day_description.dart';
 import 'package:xc_coach/app/season_arc.dart';
@@ -18,6 +20,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_coach/intelligence/workout_selection/ercolina_focus.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
@@ -52,6 +55,10 @@ enum Promise {
   hardSpecific(
     'Harte Einheit ohne Schnee so spezifisch wie möglich: Rollski, Skigang '
     'bergauf, Ercolina, erst dann Laufen',
+  ),
+  raceTechnique(
+    'Rennvorbereitung in der Renntechnik des Ziels: harte Ski-Tage der '
+    'letzten acht Wochen, Renntempo und Generalprobe',
   );
 
   const Promise(this.text);
@@ -136,6 +143,28 @@ List<Broken> checkPromises(
   final int? bikeMax = bikeMaxes.isEmpty
       ? null
       : bikeMaxes.reduce((a, b) => a < b ? a : b);
+  // XC-RENNTECHNIK-1: the race technique of the goal.
+  final goal = s.today.of(athlete, now: at).state.goal;
+  final raceClassic = DailyDecisionEngine.isClassicTechnique(goal?.modality);
+  final raceDate = goal?.raceDate;
+  final raceDay = raceDate == null
+      ? null
+      : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+  // XC-GENERALPROBE-1: the long session of the rehearsal week.
+  final rehearsalWeek = s.today.rehearsalWeekOf(athlete, raceDay);
+  final probes = [
+    for (final d in plan)
+      if (d.special?.startsWith('Generalprobe') ?? false) d.day,
+  ];
+  if (probes.length > 1 || probes.any((d) => d.weekStart != rehearsalWeek)) {
+    broken.add(
+      Broken(
+        Promise.raceTechnique,
+        'Generalprobe',
+        '${probes.join(', ')}, Woche ${rehearsalWeek?.key}',
+      ),
+    );
+  }
   // Der sichtbare 14-Tage-Plan, Tag für Tag.
   final planned = <CalendarDay, _Day>{};
   final ercolinaFocusSeen = <String>{};
@@ -231,8 +260,10 @@ List<Broken> checkPromises(
     }
     // XC-ROLLE-2: the week planned Rollski there – the day is skied on
     // roller skis, not turned into a ride (Ercolina made the day «indoor»).
+    // A field test runs where it measures (snow in the race technique).
     if (d.doneMinutes == null &&
         d.slot?.sport == SlotSport.rollerSki &&
+        d.decision?.actionType != CoachingActionType.diagnosticSession &&
         !(d.prescription?.modality.isRollerSkiing ?? true)) {
       broken.add(
         Broken(
@@ -289,6 +320,59 @@ List<Broken> checkPromises(
         }
       }
       specific[week] = (spec, total);
+    }
+    // XC-RENNTECHNIK-1: race pace always, and every hard ski day of the
+    // last eight weeks, in the race technique – where the day allows it.
+    if (raceClassic != null &&
+        raceDay != null &&
+        p != null &&
+        d.doneMinutes == null &&
+        d.fixed == null &&
+        s.dayException(athlete, d.day) == null) {
+      final technique = DailyDecisionEngine.isClassicTechnique(p.modality);
+      final toRace = d.day.daysUntil(raceDay);
+      final racePace = p.id.startsWith('fam_racepace_');
+      final hardInWindow =
+          (d.slot?.kind.isHard ?? false) &&
+          toRace > 0 &&
+          toRace <= CanonicalTodayService.racePaceDays;
+      final def = availability?.weekday(
+        DateTime(d.day.year, d.day.month, d.day.day).weekday,
+      );
+      final match = ModalityDoseModel.isSnow(p.modality)
+          ? (raceClassic
+                ? TrainingModality.skiClassic
+                : TrainingModality.skiSkating)
+          : (raceClassic
+                ? TrainingModality.rollerSkiClassic
+                : TrainingModality.rollerSkiSkating);
+      final possible = def == null || def.modalities.contains(match);
+      if (technique != null &&
+          technique != raceClassic &&
+          (racePace || (hardInWindow && possible))) {
+        broken.add(
+          Broken(
+            Promise.raceTechnique,
+            'Tag ${d.day.key}',
+            '«${p.title}», das Rennen ist '
+                '${raceClassic ? 'klassisch' : 'Skating'}',
+          ),
+        );
+      }
+    }
+    if (d.day.weekStart == rehearsalWeek &&
+        d.slot?.kind == SlotKind.long &&
+        d.doneMinutes == null &&
+        d.fixed == null &&
+        !(d.special?.startsWith('Generalprobe') ?? false)) {
+      broken.add(
+        Broken(
+          Promise.raceTechnique,
+          'Tag ${d.day.key}',
+          'lange Einheit der Generalprobe-Woche ohne Generalprobe '
+              '(«${d.title}»)',
+        ),
+      );
     }
     // XC-SPEZ-1: a hard session on foot is imitation (Skigang with poles
     // uphill), not a plain run – unless the athlete set the day himself.
@@ -530,12 +614,17 @@ List<Broken> checkPromises(
     }
     // XC-ERCOLINA-3: as often as the athlete uses it (one or two a week;
     // the deload week keeps one).
+    // The rehearsal day carries no second session (XC-GENERALPROBE-1).
     final ercolinaWanted = w.focus == BlockFocus.deload
         ? 1
-        : WeekComposer.ercolinaWantedOf(
-            s.today.ercolinaPerWeek(athlete, now: at),
-            training,
-            snowDays: days.where((d) => d.snow && d.minutes > 0).length,
+        : math.max(
+            1,
+            WeekComposer.ercolinaWantedOf(
+                  s.today.ercolinaPerWeek(athlete, now: at),
+                  training,
+                  snowDays: days.where((d) => d.snow && d.minutes > 0).length,
+                ) -
+                (w.prescription.rehearsal ? 1 : 0),
           );
     if (has.contains(Equipment.ercolina) &&
         !taper &&
@@ -573,7 +662,10 @@ List<Broken> checkPromises(
         training >= 4) {
       // Weniger nur mit einem genannten Grund des Planers (XC-HART-2:
       // Abstand, Häufigkeit, Zeit, Budget).
-      final hard = days.where((d) => d.kind?.isHard ?? false).length;
+      // XC-GENERALPROBE-1: the rehearsal is the second stimulus.
+      final hard =
+          days.where((d) => d.kind?.isHard ?? false).length +
+          (w.prescription.rehearsal ? 1 : 0);
       if (hard < 2 && w.hard?.reason == null) {
         broken.add(Broken(Promise.hard, where, '$hard harte Einheit(en)'));
       }

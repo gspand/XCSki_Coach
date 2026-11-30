@@ -407,3 +407,121 @@ WorkoutFamily _racePace(
     ],
   );
 }
+
+/// XC-RENNTECHNIK-1 · VO₂max im Diagonalschritt auf Schnee: ohne sie lief
+/// jeder VO₂max-Tag auf Schnee Skating, auch vor einem klassischen Rennen.
+WorkoutFamily classicVo2Family() => WorkoutFamily(
+  id: 'fam_classic_vo2',
+  name: 'Klassisch VO₂max bergauf',
+  type: WorkoutFamilyType.vo2maxIntervals,
+  modality: XcModality.skiClassic,
+  primaryStimulus: StimulusType.vo2max,
+  primaryNeed: TrainingNeedType.vo2max,
+  minDurationMinutes: 90,
+  maxDurationMinutes: 100,
+  recoveryCost: RecoveryCost.high,
+  affectedSystems: {
+    TrainedSystem.systemic,
+    TrainedSystem.lowerBody,
+    TrainedSystem.upperBody,
+  },
+  secondaryStimuli: [StimulusType.technique],
+  description:
+      'Bergauf-Intervalle im Diagonalschritt: die größte Muskelmasse im '
+      'klassischen Stil, nahe an der höchsten Sauerstoffaufnahme '
+      '(Sandbakk & Holmberg 2017).',
+  allowedVariants: [
+    for (final n in const [4, 5])
+      WorkoutVariant(
+        id: '${n}x4',
+        name: 'Klassisch VO₂max ($n × 4 min bergauf)',
+        totalDurationMinutes: n == 4 ? 90 : 100,
+        warmupMinutes: 25,
+        workMinutes: n * 4 + (n - 1) * 3,
+        cooldownMinutes: (n == 4 ? 90 : 100) - 25 - n * 4 - (n - 1) * 3,
+        structureDescription:
+            '25 min einlaufen in Zone 1–2, darin drei Steigerungen über 20 s. '
+            'Dann $n × 4 min bergauf im Diagonalschritt sehr hart (Zone 4: '
+            'sprechen geht nicht mehr, das Tempo bleibt über alle $n gleich), '
+            'dazwischen je 3 min locker zurück. '
+            '${(n == 4 ? 90 : 100) - 25 - n * 4 - (n - 1) * 3} min ruhig in '
+            'Zone 1–2 auslaufen.',
+        progressionVariant: n == 4 ? '5 × 4 min' : '6 × 4 min',
+        regressionVariant: n == 4 ? '4 × 3 min' : '4 × 4 min',
+        terrainGuidance:
+            'Gleichmäßiger Anstieg 5–9 %, auf dem man diagonal läuft, nicht '
+            'grätscht; gut gespurt.',
+      ),
+  ],
+);
+
+/// XC-SCHAERFE-1 · Kurze Intervalle (30/15) für die letzten fünf Wochen vor
+/// dem Rennen, in der Sportart des Tages. 3 Serien × 13 × (30 s sehr hart /
+/// 15 s locker), 3 min zwischen den Serien: gleich viel oder mehr VO₂max-
+/// und Leistungsgewinn als 4 × 5 min bei gleichem Aufwand (Rønnestad et al.
+/// 2015, 2020, bei Radfahrern). Die Übertragung auf Skilanglauf und die
+/// Lage vor dem Rennen sind Trainingspraxis.
+List<WorkoutFamily> sharpeningFamilies() => [
+  _sharpening(XcModality.skiSkating, 'Skating', snow: true),
+  _sharpening(XcModality.skiClassic, 'Klassisch', snow: true),
+  _sharpening(XcModality.rollerSkiSkating, 'Rollski Skating', snow: false),
+  _sharpening(XcModality.rollerSkiClassic, 'Rollski Klassisch', snow: false),
+];
+
+WorkoutFamily _sharpening(
+  XcModality modality,
+  String label, {
+  required bool snow,
+}) {
+  final total = snow ? 90 : 60;
+  final warm = snow ? 20 : 15;
+  const work = 35;
+  final cool = total - warm - work;
+  final classic =
+      modality == XcModality.skiClassic ||
+      modality == XcModality.rollerSkiClassic;
+  return WorkoutFamily(
+    id: 'fam_${modality.key}_vo2short',
+    name: '$label kurze Intervalle 30/15',
+    type: WorkoutFamilyType.vo2maxIntervals,
+    modality: modality,
+    primaryStimulus: StimulusType.vo2max,
+    primaryNeed: TrainingNeedType.vo2max,
+    minDurationMinutes: total,
+    maxDurationMinutes: total,
+    recoveryCost: RecoveryCost.high,
+    affectedSystems: {
+      TrainedSystem.systemic,
+      TrainedSystem.lowerBody,
+      TrainedSystem.upperBody,
+    },
+    secondaryStimuli: [StimulusType.technique],
+    description:
+        'Kurze Intervalle vor dem Rennen: viel Zeit nahe der höchsten '
+        'Sauerstoffaufnahme bei hohem Tempo, mit weniger Ermüdung als lange '
+        'Intervalle.',
+    allowedVariants: [
+      WorkoutVariant(
+        id: '3x13',
+        name: '$label kurze Intervalle (3 × 13 × 30/15 s)',
+        totalDurationMinutes: total,
+        warmupMinutes: warm,
+        workMinutes: work,
+        cooldownMinutes: cool,
+        structureDescription:
+            '$warm min einlaufen in Zone 1–2, darin drei Steigerungen über '
+            '20 s. Dann 3 Serien zu je 13 × (30 s sehr hart / 15 s locker), '
+            'zwischen den Serien 3 min locker. Die 30 s sind das schnellste '
+            'Tempo, das sich über alle 13 gleich halten lässt – kein Sprint, '
+            'gegen Ende jeder Serie atmet man sehr schwer. '
+            '${classic ? 'Im Diagonalschritt, an steileren Stellen auch Doppelstock mit Zwischenschritt. ' : 'Im 1:1 (Eins-eins), an steileren Stellen 2:1. '}'
+            '$cool min locker auslaufen.${snow ? '' : ' $rollerSkiSafety'}',
+        progressionVariant: '3 × 15 × 30/15 s',
+        regressionVariant: '2 × 13 × 30/15 s',
+        terrainGuidance:
+            'Leichter, gleichmäßiger Anstieg 2–5 % oder flache Runde mit '
+            'wenig Abfahrt, damit die 15 s Pause wirklich locker sind.',
+      ),
+    ],
+  );
+}

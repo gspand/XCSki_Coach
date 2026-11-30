@@ -172,12 +172,17 @@ class WeekPrescription {
     this.label = '',
     this.taper = false,
     this.deload = false,
+    this.rehearsal = false,
     this.limit = '',
   });
 
   /// Entlastungswoche: der Umfang sinkt, die eine harte Einheit bleibt
   /// (XC-HART-3).
   final bool deload;
+
+  /// XC-GENERALPROBE-1: die lange Einheit dieser Woche ist die Generalprobe
+  /// für das Hauptrennen.
+  final bool rehearsal;
 
   /// Was den Umfang setzt, für Begründungen, z. B. «dein Wochenbudget» oder
   /// «die Steigerungsgrenze (1,3 × dein Schnitt)».
@@ -483,6 +488,7 @@ class WeekComposer {
           label: p.label,
           taper: p.taper,
           deload: p.deload,
+          rehearsal: p.rehearsal,
           limit: p.limit,
         );
       }
@@ -532,7 +538,11 @@ class WeekComposer {
             (s.sport == SlotSport.running ? s.minutes : 0) +
             (s.secondSport == SlotSport.running ? s.secondMinutes : 0);
         if (run > 0) running[s.day] = run;
-        if (s.kind.isHard || (s.locked && _lockedIntense(week, s.day))) {
+        // XC-GENERALPROBE-1: the rehearsal (long with race-pace blocks)
+        // keeps the next hard day at a distance like a hard day.
+        if (s.kind.isHard ||
+            (s.locked && _lockedIntense(week, s.day)) ||
+            (p.rehearsal && s.kind == SlotKind.long)) {
           intense.add(s.day);
         }
       }
@@ -1097,7 +1107,10 @@ class WeekComposer {
 
     // Zeitachse inklusive dieser Woche, für Abstände und Serien.
     bool isIntense(CalendarDay d) =>
-        intense.contains(d) || (slots[d]?.kind.isHard ?? false);
+        intense.contains(d) ||
+        (slots[d]?.kind.isHard ?? false) ||
+        // XC-GENERALPROBE-1: the rehearsal keeps hard days at a distance.
+        (p.rehearsal && slots[d]?.kind == SlotKind.long);
 
     // 2. Lange Einheit.
     ComposerDay? longDay;
@@ -1154,10 +1167,13 @@ class WeekComposer {
         kind: SlotKind.long,
         minutes: longMinutes,
         sport: pick(SlotKind.long, longDay, longMinutes, const {}),
-        reason:
-            'Lange Einheit der Woche auf dem Tag mit der meisten Zeit'
-            '${longDay.snow ? ' und Schnee' : ''}: Grundlage und '
-            'Ermüdungsresistenz für die zweite Rennhälfte.',
+        reason: p.rehearsal
+            ? 'Generalprobe drei Wochen vor dem Rennen: lange Einheit mit '
+                  'Blöcken im Renntempo, Material und Verpflegung wie im '
+                  'Rennen.'
+            : 'Lange Einheit der Woche auf dem Tag mit der meisten Zeit'
+                  '${longDay.snow ? ' und Schnee' : ''}: Grundlage und '
+                  'Ermüdungsresistenz für die zweite Rennhälfte.',
       );
       budget -= longMinutes;
     }
@@ -1238,6 +1254,17 @@ class WeekComposer {
     if (n > 1 &&
         daysWith(n, tight ? 70 : snowMinimumMinutes) <= lowFrequencyDays) {
       hardDays = hardDays.take(1).toList();
+      hardReason ??= 'Häufigkeit';
+    }
+    // XC-GENERALPROBE-1: the rehearsal is the one intense session of a
+    // week with few training days (XC-WOCHE-9).
+    if (p.rehearsal &&
+        longDay != null &&
+        hardDays.isNotEmpty &&
+        (lowVolume ||
+            daysWith(hardDays.length, tight ? 70 : snowMinimumMinutes) <=
+                lowFrequencyDays)) {
+      hardDays = const [];
       hardReason ??= 'Häufigkeit';
     }
     // XC-ERCOLINA-4: the second hard session of a week without snow or

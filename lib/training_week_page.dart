@@ -234,6 +234,91 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
     );
   }
 
+  /// XC-OHNEUHR-1: a period trained without a watch counts like training
+  /// for the volume limit and the re-entry after a break.
+  Widget _untrackedSection() {
+    final u = s.untracked(id);
+    String date(CalendarDay d) => '${d.day}.${d.month}.${d.year}';
+    return XcSection(
+      title: 'Ohne Uhr trainiert',
+      footer:
+          'Eine Zeit ohne Aufzeichnung sieht sonst wie eine Pause aus: Der '
+          'Coach hielte deine Belastbarkeit für klein und plante einen '
+          'Wiedereinstieg. Eingetragen zählt sie wie Training, an sechs Tagen '
+          'pro Woche gleich viel. Die Sportart bleibt offen.',
+      children: [
+        XcSettingTile(
+          key: const ValueKey('untracked-period'),
+          icon: Icons.watch_off_outlined,
+          title: u == null ? 'Zeitraum eintragen' : 'Zeitraum',
+          value: u == null ? 'Keiner' : '${date(u.from)} – ${date(u.to)}',
+          onTap: _pickUntracked,
+        ),
+        if (u != null) ...[
+          XcStepperRow(
+            title: 'Stunden pro Woche ohne Uhr',
+            value: hoursText(u.minutesPerWeek),
+            valueKey: 'untracked-hours',
+            onMinus: u.minutesPerWeek <= 60
+                ? null
+                : () => _setUntracked(u, u.minutesPerWeek - 60),
+            onPlus: u.minutesPerWeek >= 25 * 60
+                ? null
+                : () => _setUntracked(u, u.minutesPerWeek + 60),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('untracked-remove'),
+              onPressed: () {
+                s.setUntracked(id, null);
+                _replan();
+              },
+              child: const Text('Zeitraum entfernen'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  void _setUntracked(UntrackedTraining u, int minutesPerWeek) {
+    s.setUntracked(
+      id,
+      UntrackedTraining(from: u.from, to: u.to, minutesPerWeek: minutesPerWeek),
+    );
+    _replan();
+  }
+
+  Future<void> _pickUntracked() async {
+    final u = s.untracked(id);
+    DateTime at(CalendarDay d) => DateTime(d.year, d.month, d.day);
+    final last = at(today.addDays(-1));
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: at(today.addDays(-365)),
+      lastDate: last,
+      initialDateRange: u == null
+          ? null
+          : DateTimeRange(
+              start: at(u.from),
+              end: at(u.to).isAfter(last) ? last : at(u.to),
+            ),
+      helpText: 'Ohne Uhr trainiert',
+    );
+    if (range == null) return;
+    s.setUntracked(
+      id,
+      UntrackedTraining(
+        from: CalendarDay.ofLocal(range.start),
+        to: CalendarDay.ofLocal(range.end),
+        // A start value; the athlete sets his own below.
+        minutesPerWeek: u?.minutesPerWeek ?? s.ownWeeklyMinutes(id) ?? 8 * 60,
+      ),
+    );
+    _replan();
+  }
+
   Future<void> _editDay(WeekdayAvailability day) async {
     final result = await editAvailabilityDay(context, day);
     if (result != null) _saveDay(result);
@@ -451,6 +536,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
           ],
         ),
         _bikeSection(availability),
+        _untrackedSection(),
         XcSection(
           title: 'Vorlieben',
           children: [

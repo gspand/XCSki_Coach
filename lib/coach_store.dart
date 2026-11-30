@@ -278,6 +278,21 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-OHNEUHR-1: a period trained without a watch (Trainingswoche ›
+  /// Ohne Uhr trainiert); null: none.
+  UntrackedTraining? untracked(String athlete) =>
+      UntrackedTraining.decode(platform.appState('xc.pref.$athlete.untracked'));
+
+  void setUntracked(String athlete, UntrackedTraining? value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.untracked',
+      value: value?.encode() ?? '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    _sollMemo.remove(athlete);
+    today.invalidate(athlete);
+  }
+
   final _cycleCache = <String, (DateTime, CycleContext)>{};
 
   /// Forget the cached cycle context after new cycle data.
@@ -443,6 +458,7 @@ class CoachStore {
       return XcModality.values.where((m) => m.key == key).firstOrNull;
     },
     classicPreferredOf: classicPreferred,
+    untrackedOf: untracked,
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,

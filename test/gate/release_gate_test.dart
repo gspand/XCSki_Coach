@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
@@ -33,13 +36,19 @@ void main() {
 
   /// Jans Lage: zwölf Wochen Historie mit Ski, Laufen und Ercolina, fast
   /// alles locker; Ziel Steiralauf.
-  CoachStore withHistory({bool ercolina = true, int ercolinaMinutes = 60}) {
+  CoachStore withHistory({
+    bool ercolina = true,
+    int ercolinaMinutes = 60,
+    CalendarDay? until,
+    TrainingModality technique = TrainingModality.skiSkating,
+  }) {
+    final today = until ?? CalendarDay.ofLocal(now);
     final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     s.goals.saveGoal(
       TrainingGoal(
         name: 'Steiralauf',
         day: const CalendarDay(2027, 1, 30),
-        modality: TrainingModality.skiSkating,
+        modality: technique,
         distanceKm: 50,
         targetSeconds: 8520,
       ),
@@ -360,9 +369,7 @@ void main() {
   // Mac-Gate Build 70 (30.11.2026): Jan frisch installiert, Dosis 50 aus
   // dem längsten Block. In der Entlastungswoche lagen vier Ruhetage, je
   // zwei am Stück, 37 min unter dem Budget.
-  shortDose['Ercolina fast täglich, einmal 47 min, frisch installiert'] = (
-    s,
-  ) {
+  shortDose['Ercolina fast täglich, einmal 47 min, frisch installiert'] = (s) {
     frequentErcolina(s, longest: 47);
     s.clearEquipmentCache(_a);
     s.today.invalidate(_a);
@@ -708,6 +715,96 @@ void main() {
       expect(find.byKey(const ValueKey('plan-equipment-hint')), findsNothing);
     },
   );
+
+  // XC-RENNTECHNIK-1, XC-GENERALPROBE-1, XC-SCHAERFE-1: drei Wochen und
+  // vier Tage vor dem Steiralauf (30.01.2027), Jans Woche mit Schnee.
+  final january = DateTime(2027, 1, 5, 20);
+  final januaryDay = CalendarDay.ofLocal(january);
+  final raceWeeks = <String, (TrainingModality, Set<TrainingModality>)>{
+    'Januar, klassisches Rennen, Jans Woche mit Klassisch': (
+      TrainingModality.skiClassic,
+      {...janSports, TrainingModality.skiClassic},
+    ),
+    'Januar, Skating-Rennen, Jans Woche mit Klassisch': (
+      TrainingModality.skiSkating,
+      {...janSports, TrainingModality.skiClassic},
+    ),
+    'Januar, klassisches Rennen, Rollski und Ski': (
+      TrainingModality.skiClassic,
+      {
+        ...janSports,
+        TrainingModality.skiClassic,
+        TrainingModality.rollerSkiSkating,
+        TrainingModality.rollerSkiClassic,
+      },
+    ),
+  };
+  for (final e in raceWeeks.entries) {
+    test('Zusagen halten: ${e.key}', () {
+      final s = withHistory(until: januaryDay, technique: e.value.$1);
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: e.value.$2);
+      final log = StringBuffer();
+      gateTrace = true;
+      final broken = checkPromises(s, _a, now: january, log: log);
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      final plan = s.today.week(_a, now: january, days: 14);
+      // Die Generalprobe ist die lange Einheit der Woche drei Wochen vor dem
+      // Rennen (Jans langer Tag: Sonntag, 10.01.).
+      final probe = plan.singleWhere(
+        (d) => d.special?.startsWith('Generalprobe') ?? false,
+      );
+      expect(probe.day, const CalendarDay(2027, 1, 10));
+      expect(probe.specialMinutes, greaterThanOrEqualTo(90));
+      expect(
+        probe.special,
+        contains(
+          e.value.$1 == TrainingModality.skiClassic ? 'klassisch' : 'Skating',
+        ),
+      );
+      expect(probe.note, contains('Renntempo'));
+      // Fünf Wochen vor dem Rennen: VO₂max als kurze Intervalle.
+      for (final d in plan) {
+        final p = d.prescription;
+        if (p == null || p.family != WorkoutFamilyType.vo2maxIntervals) {
+          continue;
+        }
+        if (!p.modality.isSkiing || p.modality.isErcolina) continue;
+        expect(
+          DailyDecisionEngine.isSharpening(p.id),
+          isTrue,
+          reason: '${d.day.key}: ${p.title}\n$log',
+        );
+      }
+    });
+  }
+
+  // XC-OHNEUHR-1: Jan trainierte Aug–Okt 2026 ohne Uhr. Ohne Eintrag sieht
+  // die Lücke wie eine Pause aus (Einstiegswoche ohne harte Reize); mit
+  // Eintrag gilt sie als Training.
+  test('Ohne Uhr trainiert: die Lücke zählt als Training', () {
+    final s = withHistory(until: today.addDays(-35));
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    bool hardThisWeek() => s.today
+        .week(_a, now: now, days: 7)
+        .any((d) => d.slot?.kind.isHard ?? false);
+    expect(hardThisWeek(), isFalse, reason: 'Lücke ohne Eintrag: Einstieg');
+    s.setUntracked(
+      _a,
+      UntrackedTraining(
+        from: today.addDays(-35),
+        to: today.addDays(-1),
+        minutesPerWeek: 600,
+      ),
+    );
+    expect(hardThisWeek(), isTrue, reason: 'Lücke eingetragen');
+    final log = StringBuffer();
+    final broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+  });
 
   testWidgets('Einstellungen: Geräte, Woche, Diagnostik und Regeln sichtbar', (
     tester,

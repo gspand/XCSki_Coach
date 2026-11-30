@@ -46,6 +46,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Rollski bleibt Rollski | Ein Rollski-Platz wird Rollski; ein Tag mit einer Rollski-Technik bekommt nur diese (XC-ROLLE-2). |
 | Eine Ercolina pro Tag | Nie zwei Ercolina-Einheiten an einem Tag (XC-ERCOLINA-4). |
 | Harte Einheit spezifisch | Eine harte Einheit zu Fuß ist Skigang oder Sprunggang bergauf, kein flacher Lauf, außer der Athlet hat den Tag selbst gesetzt (XC-SPEZ-1). Der Bericht nennt je Woche den Anteil skispezifischer Minuten (Schnee, Rollski, Ercolina, Imitation). |
+| Renntechnik | Harte Ski-Tage der letzten acht Wochen und jedes Renntempo laufen in der Renntechnik des Ziels, wo der Tag sie erlaubt; die lange Einheit der Generalprobe-Woche ist die Generalprobe, und es gibt höchstens eine (XC-RENNTECHNIK-1, XC-GENERALPROBE-1). Lagen «Januar, klassisches Rennen / Skating-Rennen / Rollski und Ski» prüfen dazu: Generalprobe So 10.01., VO₂max als 30/15 (XC-SCHAERFE-1). «Ohne Uhr trainiert» macht aus einer Lücke von fünf Wochen wieder eine Woche mit harten Reizen (XC-OHNEUHR-1). |
 | Ercolina wechselt | Lockere Ercolina-Einheiten haben in einer Kalenderwoche nie denselben Inhalt (XC-ERCOLINA-5). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |

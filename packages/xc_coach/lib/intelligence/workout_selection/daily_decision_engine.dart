@@ -206,6 +206,30 @@ class DailyDecisionEngine {
   /// The margin by which imitation beats the plain run of the same need.
   static const imitationPoints = 0.5;
 
+  /// XC-RENNTECHNIK-1: skating or classic of a ski modality, null for
+  /// anything else.
+  static bool? isClassicTechnique(XcModality? m) => switch (m) {
+    XcModality.skiClassic || XcModality.rollerSkiClassic => true,
+    XcModality.skiSkating || XcModality.rollerSkiSkating => false,
+    _ => null,
+  };
+
+  /// Race pace is practised in the race technique of the goal; without a
+  /// goal technique every technique fits.
+  static bool sameTechnique(XcModality session, XcModality? goal) {
+    final want = isClassicTechnique(goal);
+    return want == null || isClassicTechnique(session) == want;
+  }
+
+  /// XC-SCHAERFE-1: short intervals (30/15) for the last weeks before the
+  /// race.
+  static bool isSharpening(String familyOrPrescriptionId) =>
+      familyOrPrescriptionId.contains('_vo2short');
+
+  /// Days before the race from which short intervals replace the long
+  /// VO₂max form: the last five weeks, until five days before.
+  static const sharpeningDays = 35;
+
   /// Art einer Einheit für die Abwechslungsregel XC-WOCHE-2. Lockere
   /// Grundlage, Langzeitausdauer und Regeneration dürfen sich wiederholen.
   /// Calm Doppelstock-Grundlage on the Ercolina (E4, E6) counts as
@@ -501,7 +525,14 @@ class DailyDecisionEngine {
     for (final family in WorkoutFamily.standardFamilies) {
       if (family.type == WorkoutFamilyType.activeRecovery) continue;
       if (family.primaryStimulus == StimulusType.raceSpecific &&
-          !racePaceWindow) {
+          (!racePaceWindow ||
+              !sameTechnique(family.modality, state.goal?.modality))) {
+        continue;
+      }
+      if (isSharpening(family.id) &&
+          (daysToRace == null ||
+              daysToRace < 5 ||
+              daysToRace > sharpeningDays)) {
         continue;
       }
 
@@ -1233,6 +1264,34 @@ class DailyDecisionEngine {
         c.matchReasons.add(
           'Skigang mit Stöcken bergauf: Arme und Rumpf arbeiten wie im '
           'Diagonalschritt',
+        );
+      }
+    }
+
+    // XC-SCHAERFE-1: in the last five weeks before the race the VO₂max
+    // session comes as short intervals (30/15) in the same sport: the same
+    // or a larger VO₂max effect at lower strain than 4–5 × 4 min
+    // (Rønnestad et al. 2015, 2020, in cyclists; the transfer to skiing and
+    // the placement before the race are Trainingspraxis). Ties only: the
+    // ranking against other sessions stays as scored.
+    for (final c in candidates.where(
+      (c) => !c.isRejected && isSharpening(c.prescription.id),
+    )) {
+      final long = candidates
+          .where(
+            (o) =>
+                !o.isRejected &&
+                !isSharpening(o.prescription.id) &&
+                o.prescription.modality == c.prescription.modality &&
+                o.prescription.family == WorkoutFamilyType.vo2maxIntervals,
+          )
+          .map((o) => o.score)
+          .fold(double.negativeInfinity, math.max);
+      if (long >= c.score) {
+        c.score = long + imitationPoints;
+        c.matchReasons.add(
+          'Noch $daysToRace Tage bis zum Rennen: kurze Intervalle schärfen '
+          'die Spitze bei weniger Ermüdung',
         );
       }
     }
