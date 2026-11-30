@@ -159,10 +159,17 @@ class DailyDecisionEngine {
 
   /// Art einer Einheit für die Abwechslungsregel XC-WOCHE-2. Lockere
   /// Grundlage, Langzeitausdauer und Regeneration dürfen sich wiederholen.
+  /// Calm Doppelstock-Grundlage on the Ercolina (E4, E6) counts as
+  /// Grundlage: for an athlete whose weekdays only allow the Ercolina, the
+  /// third easy Ercolina day of a week became the 25-min technique unit
+  /// (Release-Gate, 30.11.2026).
   static String? kindOf(WorkoutPrescription p) => switch (p.family) {
     WorkoutFamilyType.easyBase ||
     WorkoutFamilyType.longEndurance ||
     WorkoutFamilyType.activeRecovery => null,
+    WorkoutFamilyType.doublePolingSpecific
+        when p.primaryNeedAddressed == TrainingNeedType.doublePolingEndurance =>
+      null,
     _ => '${p.family.name}/${p.primaryNeedAddressed.name}',
   };
 
@@ -1272,9 +1279,12 @@ class DailyDecisionEngine {
     // – the unit fills the day's share of it, not only the longest library
     // step. Not for tests and device programmes (fixed protocol) and not
     // under a moderate or stronger safety constraint.
+    // XC-GATE-1: also without own volume, the unit fills the minutes the
+    // week plan gave the day, within the dose of the sport – the easy part
+    // grows, the intervals stay. Before, a 75-min threshold day showed the
+    // 50-min library unit and the week lost 25 min (Release-Gate).
     final stretchTarget = availability.targetMinutes;
-    if (availability.doseFollowsTarget &&
-        stretchTarget != null &&
+    if (stretchTarget != null &&
         !prescribed.isAssessmentWorkout &&
         prescribed.blueprintId == null &&
         !safetyConstraints.any(
@@ -1283,6 +1293,18 @@ class DailyDecisionEngine {
       final cap = availability.minuteCaps[prescribed.modality];
       var target = math.min(stretchTarget, effectiveAvailableMinutes);
       if (cap != null) target = math.min(target, cap);
+      if (!availability.doseFollowsTarget) {
+        target = math.min(
+          target,
+          doseModel
+              .doseFor(
+                modality: prescribed.modality,
+                exposure: state.skiExposure.exposureOf(prescribed.modality),
+                coverage: state.dataCoverage,
+              )
+              .ceilingMinutes,
+        );
+      }
       if (target >= prescribed.totalDurationMinutes + 10) {
         final before = prescribed.totalDurationMinutes;
         prescribed = PersonalRuleAdjuster(intensityResolver: intensityResolver)
@@ -1299,12 +1321,14 @@ class DailyDecisionEngine {
               diagnostics: state.diagnostics,
             );
         if (prescribed.totalDurationMinutes > before) {
-          backwardTrace['Eigener Wochenumfang'] =
+          backwardTrace[availability.doseFollowsTarget
+                  ? 'Eigener Wochenumfang'
+                  : 'Wochenplan'] =
               '$before -> ${prescribed.totalDurationMinutes} min';
           coachingReason =
               '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} '
               '${prescribed.totalDurationMinutes} statt $before min für '
-              'deinen eigenen Wochenumfang.';
+              '${availability.doseFollowsTarget ? 'deinen eigenen Wochenumfang' : 'die Minuten, die der Wochenplan diesem Tag gibt'}.';
         }
       }
     }

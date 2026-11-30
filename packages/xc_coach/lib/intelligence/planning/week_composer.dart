@@ -31,6 +31,7 @@ library;
 import 'dart:math' as math;
 
 import '../../domain/training_plan.dart';
+import '../workout_selection/workout_family.dart';
 import 'week_quality.dart';
 
 /// Der Platz eines Tages in der Woche.
@@ -87,9 +88,14 @@ class ComposerDay {
     this.locked,
     this.exception = false,
     this.secondMinutes = 0,
+    this.noSportMinutes = 0,
   });
 
   final CalendarDay day;
+
+  /// XC-GATE-1: eingetragene Zeit, die keine Sportart füllen kann (nur Ski
+  /// und unter 90 min); [availableMinutes] ist dann 0.
+  final int noSportMinutes;
 
   /// XC-DOPPEL-1: das zweite Zeitfenster des Tages (Früh, Mittag, Abend)
   /// aus der Trainingswoche; 0: kein zweites Fenster.
@@ -308,6 +314,30 @@ class WeekComposer {
   /// XC-ERCOLINA-1: the shortest Ercolina programme (E1 Technik).
   static const minErcolinaMinutes = 25;
 
+  /// XC-ERCOLINA-2: the easy Ercolina programmes the device knows (SD card):
+  /// Technik 20 and 25 min, E4 55 min, E6 75 min. The Ercolina runs fixed
+  /// programmes, so an easy Ercolina day has one of these lengths; a 45-min
+  /// Ercolina day became the 25-min technique unit and lost 20 minutes.
+  static final List<int> ercolinaEasyMinutes = [
+    for (final v in WorkoutFamily.ercolinaVariantsOfTypes(const {
+      'TECH',
+      'LONG',
+      'BASE',
+    }))
+      v.totalDurationMinutes,
+  ]..sort();
+
+  /// The longest easy Ercolina programme up to [minutes] and the dose.
+  int? _ercolinaUpTo(int minutes) => ercolinaEasyMinutes
+      .where((m) => m <= minutes && m <= math.min(75, ercolinaMaxMinutes))
+      .lastOrNull;
+
+  /// An easy Ercolina programme that fills [minutes] (at most 10 min short).
+  int? _ercolinaFit(int minutes) => switch (_ercolinaUpTo(minutes)) {
+    final m? when m >= minutes - 10 => m,
+    _ => null,
+  };
+
   const WeekComposer({
     this.minEasyMinutes = 45,
     this.minHardGapDays = 3,
@@ -446,15 +476,18 @@ class WeekComposer {
         );
         runLeft = cap - spent;
       }
-      final slots = _composeWeek(
+      final slots = _ercolinaPrograms(
         week,
-        p,
-        minutes,
-        intense,
-        restBefore,
-        runLeft,
-        plannedHard,
-        onHard,
+        _composeWeek(
+          week,
+          p,
+          minutes,
+          intense,
+          restBefore,
+          runLeft,
+          plannedHard,
+          onHard,
+        ),
       );
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
@@ -469,6 +502,86 @@ class WeekComposer {
       result.addAll(slots);
     }
     return result;
+  }
+
+  /// XC-ERCOLINA-2: an easy Ercolina session has the length of a device
+  /// programme. The passes after the sport choice change minutes; a slot
+  /// that no programme fills gets the next sport of the day, else the
+  /// longest programme that fits. Before, a 45-min Ercolina day became the
+  /// 25-min technique unit (Release-Gate, 30.11.2026).
+  List<DaySlot> _ercolinaPrograms(List<ComposerDay> week, List<DaySlot> slots) {
+    final used = <SlotSport, int>{
+      for (final s in slots)
+        if (s.sport != null && s.kind == SlotKind.easy) s.sport!: 1,
+    };
+    bool fits(DaySlot s) =>
+        s.sport == SlotSport.ercolina &&
+        (s.kind.isHard || _ercolinaFit(s.minutes) != null);
+    var kept =
+        slots.any(fits) ||
+        slots.any((s) => s.secondSport == SlotSport.ercolina);
+    final out = <DaySlot>[];
+    for (final s in slots) {
+      final x = _ercolinaProgram(week, s, used, last: !kept);
+      if (x.sport == SlotSport.ercolina && x.minutes > 0) kept = true;
+      out.add(x);
+    }
+    return out;
+  }
+
+  DaySlot _ercolinaProgram(
+    List<ComposerDay> week,
+    DaySlot s,
+    Map<SlotSport, int> used, {
+    bool last = false,
+  }) {
+    var out = s;
+    final d = week.where((w) => w.day == s.day).firstOrNull;
+    if (d != null &&
+        s.sport == SlotSport.ercolina &&
+        !s.kind.isHard &&
+        !s.locked &&
+        s.minutes > 0 &&
+        _ercolinaFit(s.minutes) == null) {
+      // The next programme up, when the day has the time (45 → E4 55).
+      final up = ercolinaEasyMinutes
+          .where(
+            (m) =>
+                m > s.minutes &&
+                m <= s.minutes + 15 &&
+                m <= d.availableMinutes &&
+                m <= math.min(75, ercolinaMaxMinutes),
+          )
+          .firstOrNull;
+      final down = _ercolinaUpTo(s.minutes);
+      if (up != null) {
+        out = out.copyWith(minutes: up);
+      } else if (last && down != null) {
+        // The week's only Ercolina keeps its place as the longest
+        // programme that fits; the rest of the day is not planned.
+        out = out.copyWith(minutes: down);
+      } else if (_sportFor(
+            s.kind,
+            ComposerDay(
+              day: d.day,
+              availableMinutes: d.availableMinutes,
+              sports: {...d.sports}..remove(SlotSport.ercolina),
+            ),
+            s.minutes,
+            used,
+          )
+          case final other?
+          when other != SlotSport.snow || s.minutes >= snowMinimumMinutes) {
+        out = out.copyWith(sport: other);
+      } else if (down != null) {
+        out = out.copyWith(minutes: down);
+      }
+    }
+    if (out.secondSport == SlotSport.ercolina &&
+        _ercolinaFit(out.secondMinutes) == null) {
+      out = out.copyWith(secondMinutes: _ercolinaUpTo(out.secondMinutes) ?? 0);
+    }
+    return out;
   }
 
   static bool _lockedIntense(List<ComposerDay> week, CalendarDay day) =>
@@ -1105,12 +1218,11 @@ class WeekComposer {
       if (d.secondMinutes < minSecondMinutes || d.locked != null) continue;
       final s = slots[d.day];
       if (s == null || s.kind != SlotKind.easy || s.minutes == 0) continue;
-      final want = math.min(d.secondMinutes, maxSecondMinutes);
+      var want = math.min(d.secondMinutes, maxSecondMinutes);
+      final erc = _ercolinaFit(want);
       final sports = d.sports;
       SlotSport? sport;
-      if (!ercolina &&
-          sports.contains(SlotSport.ercolina) &&
-          want <= ercolinaMaxMinutes) {
+      if (!ercolina && sports.contains(SlotSport.ercolina) && erc != null) {
         sport = SlotSport.ercolina;
       } else if (s.sport != SlotSport.running &&
           sports.contains(SlotSport.running) &&
@@ -1118,8 +1230,7 @@ class WeekComposer {
         sport = SlotSport.running;
       } else if (sports.contains(SlotSport.cycling)) {
         sport = SlotSport.cycling;
-      } else if (sports.contains(SlotSport.ercolina) &&
-          want <= ercolinaMaxMinutes) {
+      } else if (sports.contains(SlotSport.ercolina) && erc != null) {
         sport = SlotSport.ercolina;
       } else if (sports.contains(SlotSport.rollerSki)) {
         sport = SlotSport.rollerSki;
@@ -1128,6 +1239,7 @@ class WeekComposer {
         sport = SlotSport.running;
       }
       if (sport == null) continue;
+      if (sport == SlotSport.ercolina) want = erc!;
       // Budget: open minutes first, then the main session of the day.
       var main = s.minutes;
       if (left < want) {
@@ -1170,7 +1282,13 @@ class WeekComposer {
   }) {
     bool has(SlotSport? s) => s == SlotSport.ercolina;
     if (taper) return left;
-    if (slots.values.any((s) => has(s.sport)) ||
+    // An easy Ercolina slot no device programme fills does not count: the
+    // programme pass gives it another sport (XC-ERCOLINA-2).
+    if (slots.values.any(
+          (s) =>
+              has(s.sport) &&
+              (s.kind.isHard || _ercolinaFit(s.minutes) != null),
+        ) ||
         seconds.values.any((s) => has(s.sport))) {
       return left;
     }
@@ -1199,12 +1317,14 @@ class WeekComposer {
       for (final s in easy) {
         if (seconds.containsKey(s.day)) continue;
         final d = dayOf(s.day)!;
-        final m = (cap / 15).ceil() * 15;
+        final dose = _ercolinaUpTo(cap);
+        if (dose == null) break;
+        final m = (dose / 15).ceil() * 15;
         final main = s.minutes - m;
         if (main < _floor(d, minEasy)) continue;
         slots[s.day] = s.copyWith(minutes: main);
-        seconds[s.day] = (minutes: cap, sport: SlotSport.ercolina);
-        return left + m - cap;
+        seconds[s.day] = (minutes: dose, sport: SlotSport.ercolina);
+        return left + m - dose;
       }
       // No day long enough to split: the shortest easy day becomes the
       // Ercolina session at its dose; the rest goes back to the week. Before,
@@ -1213,7 +1333,8 @@ class WeekComposer {
     }
     final whole = cap >= minEasy;
     final pick = easy.first;
-    final m = math.min(pick.minutes, cap);
+    final m = _ercolinaUpTo(math.min(pick.minutes, cap));
+    if (m == null) return left;
     final rest = pick.minutes - m;
     // The minutes Ercolina does not carry go back to the week; the other
     // easy days need room for them.
@@ -1783,8 +1904,11 @@ class WeekComposer {
       // wenn nichts anderes geht (Laufumfang steigt wie ein Laufprogramm).
       // Ercolina only up to its dose: above it the day's unit was cut to
       // the dose and the rest of the day was lost (60 → 25 min).
+      // An easy Ercolina day has the length of a device programme.
       if (s == SlotSport.ercolina) {
-        return minutes <= math.min(75, ercolinaMaxMinutes);
+        return kind.isHard
+            ? minutes <= math.min(75, ercolinaMaxMinutes)
+            : _ercolinaFit(minutes) != null;
       }
       if (s == SlotSport.running && !kind.isHard) return minutes <= 75;
       return true;
@@ -1795,7 +1919,12 @@ class WeekComposer {
           if (s != SlotSport.running) s,
       ];
     }
-    if (options.isEmpty) return d.sports.isEmpty ? null : d.sports.first;
+    // No sport fits the minutes: the Ercolina (its programme pass finds the
+    // nearest device programme), else the first sport of the day.
+    if (options.isEmpty) {
+      if (d.sports.contains(SlotSport.ercolina)) return SlotSport.ercolina;
+      return d.sports.isEmpty ? null : d.sports.first;
+    }
     double score(SlotSport s) {
       final base = switch (kind) {
         SlotKind.long => switch (s) {

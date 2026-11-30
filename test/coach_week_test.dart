@@ -96,9 +96,11 @@ void main() {
     final relaxed = store(raceInDays: 65);
     addTearDown(relaxed.db.dispose);
     final normal = relaxed.today.week(_jan, now: now);
-    for (var i = 1; i < 4; i++) {
-      expect(week[i].minutes, lessThanOrEqualTo(normal[i].minutes));
-    }
+    // The taper days together are shorter than the same days of a normal
+    // week (which day rests may differ).
+    int sum(List<CoachDay> w) =>
+        w.skip(1).take(3).fold(0, (a, d) => a + d.minutes);
+    expect(sum(week), lessThanOrEqualTo(sum(normal)));
   });
 
   test('a workout entered by the athlete stays fixed in the week', () {

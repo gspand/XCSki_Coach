@@ -41,7 +41,7 @@ const _equipmentSports = {
 const dayMinuteChoices = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
 /// Ohne gespeicherte Verfügbarkeit: jeden Tag eine Stunde mit den Sportarten
-/// des Profils (sonst Skating und Klassisch), am Wochenende zwei.
+/// des Profils (sonst Skating, Klassisch und Laufen), am Wochenende zwei.
 WeeklyAvailability defaultAvailability(Set<TrainingModality> sports) =>
     WeeklyAvailability([
       for (var d = 1; d <= 7; d++)
@@ -49,7 +49,11 @@ WeeklyAvailability defaultAvailability(Set<TrainingModality> sports) =>
           weekday: d,
           minutes: d >= 6 ? 120 : 60,
           modalities: sports.isEmpty
-              ? const {TrainingModality.skiSkating, TrainingModality.skiClassic}
+              ? const {
+                  TrainingModality.skiSkating,
+                  TrainingModality.skiClassic,
+                  TrainingModality.running,
+                }
               : sports,
           longDay: d == 7,
         ),
@@ -88,7 +92,9 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
   CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
 
   void _replan() {
-    s.today.invalidate(id);
+    s
+      ..clearEquipmentCache(id)
+      ..today.invalidate(id);
     setState(() {});
   }
 

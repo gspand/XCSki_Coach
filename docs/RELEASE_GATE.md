@@ -1,0 +1,91 @@
+# Release-Gate (XC-GATE-1)
+
+Jan, 30.11.2026: «sowas darf nicht passieren, wir bauen den besten
+Langlauftrainer der Welt!» Die Ercolina war als erledigt gemeldet, kam aber auf
+seinem Gerät nicht. Die Prüfung lief mit Einstellungen, die er nicht hat. Seit
+XC-GATE-1 prüft ein Gate jede Zusage am **sichtbaren** Plan, also an dem, was
+Heute und Plan zeigen. Geprüft wird jede Einstellungslage, die eine
+Installation haben kann. Bricht eine Zusage, scheitert der Build.
+
+## Aufruf
+
+```sh
+tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
+```
+
+1. `test/gate/release_gate_test.dart` prüft zehn synthetische Lagen mit Jans
+   Historie (Ski, Laufen, Ercolina):
+   - frische Installation ohne Verfügbarkeit;
+   - Onboarding-Vorgabe mit und ohne Geräte;
+   - nur Ski eingetragen;
+   - Jans Woche mit «Coach entscheidet»;
+   - Jans Woche mit 10 h oder 12 h eigenem Umfang, ohne Steigerungsgrenze;
+   - Mittagsfenster;
+   - Jans Einstellungen, danach frisch installiert.
+
+   Dazu prüft es die Einstellungsseite (Diagnostik, Trainingswoche,
+   Trainingsgeräte, Regeln).
+2. `test/gate/real_gate_test.dart` prüft die echte Historie.
+   - Grundlage ist eine Kopie der Coach-Datenbank des Macs. Jedes Profil wird
+     einmal mit den eigenen Einstellungen geprüft und einmal wie frisch
+     installiert (Historie da, keine Einstellungen).
+   - Ohne lesbare Datenbank scheitert das Gate.
+   - `XC_GATE_SKIP_REAL=1` überspringt diesen Teil ausdrücklich und meldet das.
+   - Die Kopie wird gelöscht. Der Bericht (`build/release_gate.md`) enthält nur
+     Wochen, Tage, Minuten und Zusagen.
+
+## Die Zusagen (`test/gate/promises.dart`)
+
+| Zusage | Prüfung am Plan |
+|---|---|
+| Bauregeln | keine Planerfehler in irgendeiner Woche des Saisonbogens (XC-WOCHE-12) |
+| Ruhetage | nie drei Ruhetage am Stück, auch über den Wochenwechsel. Ausnahme: Die Verfügbarkeit erzwingt sie, und die Woche nennt den Hebel. |
+| Eigener Umfang | Die Vorgabe ist der eigene Umfang (außer Taper und eingeschalteter Entlastungswoche). Der Plan legt ihn, außer die Verfügbarkeit begrenzt, und die Woche sagt es. |
+| Ercolina | Wer eine hat (Einstellung oder Historie), bekommt in jeder normalen Woche eine Einheit. Ausnahmen: Taper und weniger als vier Trainingstage. |
+| Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
+| Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
+| Schwelle | Ein Block mit Schwerpunkt Schwelle hat Schwelleneinheiten. |
+| Doppeltage | Tragen die Hauptzeiten den Umfang nicht und ist ein zweites Fenster eingetragen, gibt es Zweiteinheiten. |
+| Beschreibung | Jede Einheit hat Ziel, Aufwärmen, Hauptteil und Ausklang. |
+| Skispezifisch | keine Woche nur aus kurzen Läufen |
+| Tag wie geplant | Der Tag zeigt Dauer und Art, die der Wochenplan ihm gibt (höchstens 15 min weniger, hart bleibt hart). Ausnahmen: Erholungswerte, Dosis der Sportart, Testprotokoll. |
+
+## Was das Gate beim ersten Lauf fand und was behoben ist
+
+- **Ercolina-Tage, die das Gerät nicht kann.** Die Ercolina spielt feste
+  Programme von der SD-Karte ab: Technik 20 und 25 min, E4 55 min, E6 75 min.
+  - Ein 45-min-Ercolina-Tag wurde zur 25-min-Technikeinheit, oder die Woche
+    verlor die Ercolina ganz.
+  - Behoben durch XC-ERCOLINA-2: Ein lockerer Ercolina-Tag hat die Länge
+    eines Programms.
+- **Dritter Ercolina-Tag als Technik.** Lockere Doppelstock-Grundlage zählte
+  als «dieselbe Einheitsart» (höchstens zweimal in sieben Tagen). Sie zählt
+  jetzt wie Grundlage.
+- **Ohne gespeicherte Woche** plante der Coach sieben Ercolina-Stunden ohne
+  lange Einheit. Die Trainingswoche zeigte dabei Ski mit 60 und 120 min. Jetzt
+  plant er die Woche, die die Seite zeigt.
+- **Onboarding-Vorgabe nur Ski.** Ski plant der Coach erst ab 90 min, also
+  blieben die 60-min-Wochentage leer: Der Planer gab ihnen Minuten, der Tag
+  zeigte Ruhetag.
+  - Laufen ist jetzt Teil der Vorgabe.
+  - Tage, die keine Sportart füllen kann, sind für den Planer keine
+    Trainingstage.
+  - Der Hebel der Woche sagt, was fehlt: Laufen oder ein Gerät eintragen.
+- **Harte Tage kürzer als geplant.** Ein 75-min-Schwellentag zeigte die
+  50-min-Bibliothekseinheit. Die Einheit füllt jetzt den Tag im lockeren Teil,
+  innerhalb der Dosis der Sportart. Die Intervalle bleiben gleich.
+
+## Was das Gate nicht automatisch prüfen kann
+
+- **Das iPhone selbst.** Das Gate liest die Datenbank des Macs. Was auf dem
+  iPhone gespeichert ist (Einstellungen, ein anderer Garmin-Stand), sieht es
+  nicht. Die Lage «frisch installiert» deckt den häufigsten Unterschied ab.
+- **Den Morgen.** Erholungswerte (HRV, Ruhepuls, Schlaf) ändern einen Tag erst
+  am Tag selbst. Das Gate prüft den Plan, wie er heute aussieht.
+- **Schnee.** Der Plan nimmt Schnee aus den Skieinheiten der letzten 14 Tage
+  an. Ob morgen wirklich Schnee liegt, weiß das Gate nicht.
+- **Wirkung.** Das Gate prüft Regeln und Zusagen, nicht ob das Training
+  physiologisch wirkt. Das prüft der Replay gegen die echte Historie
+  (docs/VALIDIERUNG.md).
+- **Lesbarkeit.** Das Gate prüft, dass Einträge da sind. Wie gut sie lesbar
+  sind, prüfen die Layout-Tests (test/layout) nur für Überlauf und Größe.
