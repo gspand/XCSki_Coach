@@ -141,6 +141,7 @@ void main() {
         actions: SettingsActions(
           goals: () async {},
           trainingWeek: () async {},
+          equipment: () async {},
           strength: () async {},
           rules: () async {},
           diagnostics: () async {},

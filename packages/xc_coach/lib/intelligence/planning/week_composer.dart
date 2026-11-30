@@ -1206,8 +1206,12 @@ class WeekComposer {
         seconds[s.day] = (minutes: cap, sport: SlotSport.ercolina);
         return left + m - cap;
       }
-      return left;
+      // No day long enough to split: the shortest easy day becomes the
+      // Ercolina session at its dose; the rest goes back to the week. Before,
+      // the week then had no Ercolina at all (Jan, 30.11.2026). Only when
+      // the other easy days hold the rest: the week's volume goes first.
     }
+    final whole = cap >= minEasy;
     final pick = easy.first;
     final m = math.min(pick.minutes, cap);
     final rest = pick.minutes - m;
@@ -1219,7 +1223,7 @@ class WeekComposer {
       if (s.day == pick.day) continue;
       room += (dayOf(s.day)?.availableMinutes ?? 0) - s.minutes;
     }
-    if (rest - room > 30 && !fillWeek) return left;
+    if (whole ? rest - room > 30 && !fillWeek : rest > room) return left;
     slots[pick.day] = DaySlot(
       day: pick.day,
       kind: SlotKind.easy,
@@ -1227,7 +1231,11 @@ class WeekComposer {
       sport: SlotSport.ercolina,
       reason:
           'Doppelstock auf der Ercolina: Die Ausdauer des Oberkörpers trägt '
-          'das Renntempo im Flachen. Einmal pro Woche (Trainingspraxis).',
+          'das Renntempo im Flachen (Holmberg et al. 2005). Doppelstock- und '
+          'Oberkörpertraining verbessern sie (Nilsson et al. 2004; Østerås '
+          'et al. 2002); zur Ercolina selbst gibt es keine Studie, die '
+          'Wirkung ist von diesen Ergometerstudien übertragen. Einmal pro '
+          'Woche: Trainingspraxis.',
     );
     return left + rest;
   }
@@ -1773,7 +1781,11 @@ class WeekComposer {
       if (s == SlotSport.snow) return minutes >= snowMinimumMinutes;
       // Doppelstock allein trägt keine langen Einheiten; lange Läufe nur,
       // wenn nichts anderes geht (Laufumfang steigt wie ein Laufprogramm).
-      if (s == SlotSport.ercolina) return minutes <= 75;
+      // Ercolina only up to its dose: above it the day's unit was cut to
+      // the dose and the rest of the day was lost (60 → 25 min).
+      if (s == SlotSport.ercolina) {
+        return minutes <= math.min(75, ercolinaMaxMinutes);
+      }
       if (s == SlotSport.running && !kind.isHard) return minutes <= 75;
       return true;
     }).toList();

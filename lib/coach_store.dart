@@ -5,6 +5,7 @@ import 'package:xc_coach/app/athlete_onboarding.dart';
 import 'package:xc_coach/app/athlete_state_service.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
@@ -101,6 +102,72 @@ class CoachStore {
       value: modality?.key ?? '',
       nowUtcUs: DateTime.now().microsecondsSinceEpoch,
     );
+    today.invalidate(athlete);
+  }
+
+  /// XC-GERAET-1: sessions on each piece of equipment in the last
+  /// [Equipment.evidenceDays] days.
+  Map<Equipment, int> equipmentSessions(String athlete, {DateTime? now}) {
+    final since = (now ?? DateTime.now())
+        .subtract(const Duration(days: Equipment.evidenceDays))
+        .toUtc()
+        .microsecondsSinceEpoch;
+    final counts = <String, int>{
+      for (final r in db.raw.select(
+        'SELECT modality, COUNT(*) AS n FROM normalized_session_record '
+        'WHERE athlete_id = ? AND started_at_utc_us >= ? GROUP BY modality',
+        [athlete, since],
+      ))
+        r['modality'] as String: r['n'] as int,
+    };
+    return {
+      for (final e in Equipment.values)
+        e: [
+          for (final m in XcModality.values)
+            if (e.provenBy(m)) counts[m.key] ?? 0,
+        ].fold(0, (a, b) => a + b),
+    };
+  }
+
+  EquipmentSettings equipmentSettings(String athlete) =>
+      EquipmentSettings.decode(
+        platform.appState(EquipmentSettings.keyOf(athlete)),
+      );
+
+  /// The equipment the plan uses: the own setting, else the history. The
+  /// planner asks once per day of the horizon; the answer holds a minute.
+  Set<Equipment> equipment(String athlete) {
+    final hit = _equipment[athlete];
+    final now = DateTime.now();
+    if (hit != null && now.difference(hit.at).inSeconds < 60) return hit.has;
+    final settings = equipmentSettings(athlete);
+    final sessions = equipmentSessions(athlete);
+    // A weekday that lists the device counts as having it, too.
+    final listed = <TrainingModality>{
+      for (final d in goals.availabilityOf(athlete)?.days ?? const [])
+        if (!d.restDay) ...d.modalities,
+    };
+    final has = {
+      for (final e in Equipment.values)
+        if (settings.has(
+          e,
+          (sessions[e] ?? 0) + (listed.contains(e.trainingModality) ? 1 : 0),
+        ))
+          e,
+    };
+    _equipment[athlete] = (at: now, has: has);
+    return has;
+  }
+
+  final _equipment = <String, ({DateTime at, Set<Equipment> has})>{};
+
+  void setEquipment(String athlete, Equipment e, bool on) {
+    platform.setAppState(
+      key: EquipmentSettings.keyOf(athlete),
+      value: equipmentSettings(athlete).withValue(e, on).encode(),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    _equipment.remove(athlete);
     today.invalidate(athlete);
   }
 
@@ -349,6 +416,18 @@ class CoachStore {
     classicPreferredOf: classicPreferred,
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
+    equipmentOf: (athlete) {
+      final has = equipment(athlete);
+      return (
+        on: {for (final e in has) ...e.modalities},
+        // Without the trainer the bike still goes outside: only Ercolina
+        // and roller skis leave the week.
+        off: {
+          for (final e in Equipment.values)
+            if (!has.contains(e) && e != Equipment.indoorBike) ...e.modalities,
+        },
+      );
+    },
     profileModalitiesOf: (athlete) => {
       for (final sport in AthleteProfileRepository(db).load(athlete).sports)
         ...switch (sport) {

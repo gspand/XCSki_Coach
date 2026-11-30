@@ -29,6 +29,14 @@ const weekdayNames = [
   'Sonntag',
 ];
 
+/// XC-GERAET-1: Sportarten, die ein Trainingsgerät für die ganze Woche
+/// setzt (Einstellungen › Trainingsgeräte), nicht der einzelne Wochentag.
+const _equipmentSports = {
+  TrainingModality.ercolina,
+  TrainingModality.rollerSki,
+  TrainingModality.bikeIndoor,
+};
+
 /// Zeiten, die man für einen Tag wählen kann.
 const dayMinuteChoices = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
@@ -706,13 +714,21 @@ class _DaySheetState extends State<_DaySheet> {
                 runSpacing: Gap.s,
                 children: [
                   for (final t in TrainingModality.values)
-                    FilterChip(
-                      label: Text(t.label),
-                      selected: sports.contains(t),
-                      onSelected: (on) =>
-                          setState(() => on ? sports.add(t) : sports.remove(t)),
-                    ),
+                    if (!_equipmentSports.contains(t))
+                      FilterChip(
+                        label: Text(t.label),
+                        selected: sports.contains(t),
+                        onSelected: (on) => setState(
+                          () => on ? sports.add(t) : sports.remove(t),
+                        ),
+                      ),
                 ],
+              ),
+              const SizedBox(height: Gap.xs),
+              Text(
+                'Ercolina, Rollski und Rad-Rolle gelten für jeden '
+                'Trainingstag: Einstellungen › Trainingsgeräte.',
+                style: XcType.small(c),
               ),
               const SizedBox(height: Gap.xs),
               Text(
