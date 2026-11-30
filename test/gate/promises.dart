@@ -80,6 +80,10 @@ enum Promise {
   zones(
     'Eine normale Woche erreicht die Verteilung des Intensitätsmodells: '
     'Mitte −3 bis +5 Punkte, oben −2 bis +3 Punkte',
+  ),
+  onePlan(
+    'Ein Plan: 14-Tage-Plan und Saisonbogen bilden eine Folge, harte Tage '
+    'liegen über die Grenze hinweg mindestens drei Tage auseinander',
   );
 
   const Promise(this.text);
@@ -687,6 +691,28 @@ List<Broken> checkPromises(
   }
 
   var firstBlockThreshold = false;
+  // XC-PLAN-3 (Jan, 30.11.2026: «was soll das????» zu zwei Planwegen): die
+  // Tage des Plans und die Wochen des Bogens danach sind eine Folge; ihre
+  // harten Tage halten den Abstand auch über die Grenze.
+  final hardDays = <CalendarDay>[
+    for (final d in planned.values)
+      if ((d.kind?.isHard ?? false) && !d.locked && d.minutes > 0) d.day,
+    for (final w in arc.weeks)
+      for (final x in w.slots)
+        if (!planned.containsKey(x.day) && x.kind.isHard && !x.locked) x.day,
+  ]..sort();
+  for (var k = 1; k < hardDays.length; k++) {
+    final gap = hardDays[k - 1].daysUntil(hardDays[k]);
+    if (gap < 3) {
+      broken.add(
+        Broken(
+          Promise.onePlan,
+          hardDays[k].key,
+          'harter Tag $gap Tage nach ${hardDays[k - 1].key}',
+        ),
+      );
+    }
+  }
   final firstBlock = arc.blocks.firstOrNull;
   for (final w in arc.weeks) {
     if (w.monday.isBefore(today.weekStart)) continue;

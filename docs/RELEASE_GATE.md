@@ -53,6 +53,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Lauftoleranz | XC-LAUFHART-1: mit rund einem Lauf pro Woche keine harte Einheit zu Fuß; mit Schalter aus nie; Zusagen halten auch mit mehr Laufen. Paket-Test: Regel je Woche und Schalter. |
 | Sprints und lange Einheit | XC-SPRINT-1/XC-TEMPO-2, Lagen Dezember und Januar: Sprints genau einmal pro Woche, nie hart, nie zu Fuß oder auf der Ercolina; im Dezember nur Tempoblöcke, im Januar der harte Schluss in der letzten langen Einheit. Alle Zusagen halten. |
 | Verteilung erreicht | Zusage «zones» in jeder Lage: Eine normale, ganz sichtbare Woche (keine Entlastung, kein Taper, keine Generalprobe, kein Rennen, keine harte Einheit mit genanntem Grund ausgefallen) erreicht den Richtwert des Modells, Mitte −3 bis +5 Punkte, oben −2 bis +3 (die Untergrenze oben nur in Wochen mit VO₂max-Tag). Zusage «weekMatchesDays»: nie mehr harte Einheiten als vorgesehen; Renntag und feste Tage zählen nicht mit. |
+| Ein Plan | Zusage «onePlan»: Die Tage des 14-Tage-Plans und die Wochen des Saisonbogens danach sind eine Folge aus einem Planer; harte Tage liegen auch über die Grenze mindestens drei Tage auseinander. |
 | Ercolina wechselt | Lockere Ercolina-Einheiten haben in einer Kalenderwoche nie denselben Inhalt (XC-ERCOLINA-5). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |

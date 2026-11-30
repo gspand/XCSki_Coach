@@ -373,6 +373,7 @@ class CanonicalTodayService {
     _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _seasonMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _controlMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _tempoMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _sprintMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -891,7 +892,8 @@ class CanonicalTodayService {
   /// XC-PLAN-2 · Die Plätze der nächsten [planHorizonDays] Tage ab heute:
   /// Wochenvorgabe aus dem Saisonmodell (Umfang, harte Reize, lange
   /// Einheit), verteilt von oben nach unten durch den [WeekComposer].
-  /// Heute und der Ausblick lesen dieselben Plätze.
+  /// Heute und der Ausblick lesen dieselben Plätze. Sie sind der Anfang
+  /// des einen Saisonplans ([_season]), aus dem auch der Saisonbogen liest.
   List<DaySlot> slotsOf(
     String athleteId,
     DateTime moment,
@@ -901,6 +903,39 @@ class CanonicalTodayService {
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     final cached = _slotMemo[key];
     if (cached != null) return cached;
+    final season = _season(athleteId, moment, state);
+    final end = today.addDays(horizonDaysFrom(today));
+    final slots = [
+      for (final s in season.slots)
+        if (s.day.isBefore(end)) s,
+    ];
+    _slotMemo[key] = slots;
+    _prescriptionMemo[key] = season.prescriptions;
+    _qualityMemo[key] = [
+      for (final e in season.quality.entries)
+        if (e.key.isBefore(end)) (monday: e.key, quality: e.value),
+    ];
+    if (season.hard[today.weekStart] case final t?) _hardTraceMemo[key] = t;
+    _weekHardMemo[key] = season.hard;
+    return slots;
+  }
+
+  final Map<String, _Season> _seasonMemo = {};
+
+  /// XC-PLAN-3 · Ein Plan für die ganze Saison: alle Tage von heute bis
+  /// zum Ende der Rennwoche (ohne Rennen acht Wochen, mindestens der
+  /// Planhorizont) in einem Durchgang durch denselben [WeekComposer], mit
+  /// denselben festen Tagen. Der 14-Tage-Plan und der Saisonbogen sind
+  /// Ausschnitte davon; vorher rechneten sie getrennt und widersprachen
+  /// sich (Release-Gate auf echten Daten, 30.11.2026).
+  ///
+  /// Für den Abstand harter Tage zählen nur echte harte Einheiten und der
+  /// Plan selbst. Ein früher vorgeschlagener, nicht trainierter harter Tag
+  /// zählt nicht: Er ist nicht passiert.
+  _Season _season(String athleteId, DateTime moment, XCAthleteState state) {
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    if (_seasonMemo[key] case final cached?) return cached;
     final raceDate = state.goal?.raceDate;
     final raceDay = raceDate == null
         ? null
@@ -910,43 +945,17 @@ class CanonicalTodayService {
     final doneToday = _doneToday(athleteId, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final availability = _weeklyOf(athleteId);
-    // XC-HART-1 · A hard session the coach proposed on a day that passed
-    // is used, done or not: what the athlete was shown that day (the
-    // stored day decision). Before, each morning replanned the week's two
-    // hard sessions from today, so a skipped session came back the next
-    // day and the next – up to seven proposed hard days a week (real-data
-    // replay, 29.11.2026: 3.1 per week for an athlete with 0.2–0.5). A hard
-    // slot the day turned easy (recovery values, cycle, spacing) was not
-    // proposed and stays open. A missed key session is dropped, not
-    // stacked (Seiler 2010: hard days stay spaced; Trainingspraxis). The
-    // days before Monday count for the spacing across the week boundary.
-    final weekStart = today.weekStart;
-    final lookBack = weekStart.isBefore(today.addDays(-3))
-        ? weekStart
-        : today.addDays(-3);
-    final plannedHard = <CalendarDay>{
-      for (final d
-          in storage?.proposedDays(
-                athleteId,
-                fromUtcUs: DateTime(
-                  lookBack.year,
-                  lookBack.month,
-                  lookBack.day,
-                ).toUtc().microsecondsSinceEpoch,
-                toUtcUs: DateTime(
-                  today.year,
-                  today.month,
-                  today.day,
-                ).toUtc().microsecondsSinceEpoch,
-                hard: _isHardPrescription,
-              ) ??
-              const <CalendarDay>{})
-        d,
-    };
+    final lastMonday = raceDay == null || raceDay.isBefore(today)
+        ? today.weekStart.addDays(7 * 7)
+        : raceDay.weekStart;
+    final span = math.max(
+      horizonDaysFrom(today),
+      today.daysUntil(lastMonday.addDays(7)),
+    );
     final days = <ComposerDay>[];
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
-    for (var i = 0; i < horizonDaysFrom(today); i++) {
+    for (var i = 0; i < span; i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
       final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
@@ -1036,76 +1045,141 @@ class CanonicalTodayService {
       days: 91,
       only: const {XcModality.running},
     );
+    // XC-HART-1: a hard session the plan showed on a day that passed.
+    // Trained that day (20 min or more): it counts as a hard day, also when
+    // the watch data cannot show it (no heart-rate reference). Not trained:
+    // it counts toward this calendar week's hard sessions (dropped, not
+    // stacked onto the next mornings), never for the spacing – no hard work
+    // happened. Proposals before this week and the last three days do not
+    // act on the plan.
+    final lookBack = today.weekStart.isBefore(today.addDays(-3))
+        ? today.weekStart
+        : today.addDays(-3);
+    final shownHard =
+        storage?.proposedDays(
+          athleteId,
+          fromUtcUs: DateTime(
+            lookBack.year,
+            lookBack.month,
+            lookBack.day,
+          ).toUtc().microsecondsSinceEpoch,
+          toUtcUs: DateTime(
+            today.year,
+            today.month,
+            today.day,
+          ).toUtc().microsecondsSinceEpoch,
+          hard: _isHardPrescription,
+        ) ??
+        const <CalendarDay>{};
+    final trainedHard = {
+      for (final d in shownHard)
+        if ((realBefore[d] ?? 0) >= 20) d,
+    };
+    final missed = {
+      for (final d in shownHard)
+        if (!trainedHard.contains(d) &&
+            !realIntense.containsKey(d) &&
+            !d.isBefore(today.weekStart))
+          d,
+    };
     final past = [
       for (final e in realBefore.entries)
         PastDay(
           e.key,
           e.value,
-          // A proposed hard day keeps its spacing too: the next hard
-          // session comes after the easy days that would have followed it.
           intense:
-              realIntense.containsKey(e.key) || plannedHard.contains(e.key),
+              realIntense.containsKey(e.key) || trainedHard.contains(e.key),
           runningMinutes: realRunning[e.key] ?? 0,
-          plannedHard: plannedHard.contains(e.key),
+          missedHard: missed.contains(e.key),
         ),
-      for (final d in plannedHard)
-        if (!realBefore.containsKey(d))
-          PastDay(d, 0, intense: true, plannedHard: true),
+      for (final d in missed)
+        if (!realBefore.containsKey(d)) PastDay(d, 0, missedHard: true),
     ];
-    // Weeks known as training weeks also count when the watch saw a rest
-    // day with 0 minutes (no entry): the composer reads missing days as 0.
     final composer = _composerFor(athleteId, state, response);
     final prescriptions = <CalendarDay, WeekPrescription>{};
+    final hard = <CalendarDay, HardTrace>{};
+    // The threshold focus is chosen per block: at its start, kept to its
+    // deload, closed after three weeks with two threshold sessions.
+    var thresholdWeeks = 0;
+    bool? blockThreshold;
     final slots = composer.compose(
       days: days,
       past: past,
-      prescriptionOf: (monday, minutes) =>
-          prescriptions[monday] = weekPrescription(
-            athleteId,
-            monday: monday,
-            minutesSoFar: minutes,
-            raceDay: raceDay,
-            state: state,
-            lockedSpecial: lockedSpecial,
-            realKnownBefore: today,
-          ),
-      onHard: (t) {
-        _hardTraceMemo[key] ??= t;
-        (_weekHardMemo[key] ??= {})[t.monday] = t;
+      prescriptionOf: (monday, minutes) {
+        blockThreshold ??= thresholdGap(state) && thresholdWeeks < 3;
+        final p = weekPrescription(
+          athleteId,
+          monday: monday,
+          minutesSoFar: minutes,
+          raceDay: raceDay,
+          state: state,
+          lockedSpecial: lockedSpecial,
+          realKnownBefore: today,
+          thresholdFocus: blockThreshold,
+        );
+        if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {
+          thresholdWeeks++;
+        }
+        if (p.label != 'Aufbauwoche') blockThreshold = null;
+        return prescriptions[monday] = p;
       },
+      onHard: (t) => hard[t.monday] ??= t,
     );
-    _slotMemo[key] = slots;
-    _prescriptionMemo[key] = prescriptions;
+    // Real and planned days on one time line, as the composer saw them.
+    final minutesAll = <CalendarDay, int>{
+      for (final p in past) p.day: p.minutes,
+      for (final s in slots) s.day: s.totalMinutes,
+    };
+    final intenseAll = <CalendarDay>{
+      for (final p in past)
+        if (p.intense) p.day,
+      for (final s in slots)
+        if (s.kind.isHard ||
+            (s.kind == SlotKind.long &&
+                (prescriptions[s.day.weekStart]?.rehearsal ?? false)) ||
+            (s.locked &&
+                (days.firstWhere((d) => d.day == s.day).locked?.intense ??
+                    false)))
+          s.day,
+    };
     // XC-WOCHE-12: each calendar week checked against the construction
     // rules; what the availability forces is told to the athlete.
-    _qualityMemo[key] = [
+    final quality = <CalendarDay, WeekQuality>{
       for (final e in prescriptions.entries)
-        (
-          monday: e.key,
-          quality: WeekQuality.of(
-            slots: [
-              for (final s in slots)
-                if (s.day.weekStart == e.key) s,
-            ],
-            days: [
-              for (final d in days)
-                if (d.day.weekStart == e.key) d,
-            ],
-            before: {for (final p in past) p.day: p.minutes},
-            intenseBefore: {
-              for (final p in past)
-                if (p.intense) p.day,
-            },
-            budget: e.value.minutes,
-            taper: e.value.taper,
-            longMax: e.value.longMax,
-            fill: composer.fillWeek,
-            minHardGapDays: composer.minHardGapDays,
-            ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
-          ),
+        e.key: WeekQuality.of(
+          slots: [
+            for (final s in slots)
+              if (s.day.weekStart == e.key) s,
+          ],
+          days: [
+            for (final d in days)
+              if (d.day.weekStart == e.key) d,
+          ],
+          before: {
+            for (final m in minutesAll.entries)
+              if (m.key.isBefore(e.key)) m.key: m.value,
+          },
+          intenseBefore: {
+            for (final d in intenseAll)
+              if (d.isBefore(e.key)) d,
+          },
+          budget: e.value.minutes,
+          taper: e.value.taper,
+          longMax: e.value.longMax,
+          fill: composer.fillWeek,
+          minHardGapDays: composer.minHardGapDays,
+          ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
         ),
-    ];
-    return slots;
+    };
+    return _seasonMemo[key] = (
+      slots: slots,
+      prescriptions: prescriptions,
+      quality: quality,
+      hard: hard,
+      minutes: minutesAll,
+      lastMonday: lastMonday,
+      raceDay: raceDay,
+    );
   }
 
   /// The week composer with the athlete's settings: one place for the
@@ -1182,46 +1256,6 @@ class CanonicalTodayService {
   int ercolinaPerWeek(String athleteId, {DateTime? now}) =>
       ercolinaPerWeekOf(of(athleteId, now: now).state);
 
-  /// Die Tage, die der Saisonbogen festlegt: Rennen, Aktivierung am Tag
-  /// davor, weitere Rennen und die Regeneration danach – dieselben Regeln
-  /// wie im 14-Tage-Plan ([slotsOf]).
-  LockedDay? _seasonLock(
-    CalendarDay day,
-    CalendarDay? raceDay,
-    XCAthleteState state,
-    SideRaceDay? side,
-    DayAvailability a,
-  ) {
-    final phase = CoachPhase.on(day, raceDay);
-    if (phase == CoachPhase.race) {
-      final seconds = state.goal?.targetDurationSeconds;
-      return LockedDay(
-        minutes: seconds == null ? 120 : (seconds / 60).round(),
-        intense: true,
-        reason: 'Wettkampf',
-      );
-    }
-    if (raceDay != null && day.daysUntil(raceDay) == 1) {
-      return const LockedDay(minutes: 25, reason: 'Aktivierung');
-    }
-    if (side != null) {
-      return LockedDay(
-        minutes: side.role == SideRaceRole.recovery
-            ? math.min(side.minutes, a.availableMinutes)
-            : side.minutes,
-        intense: side.role == SideRaceRole.race,
-        reason: side.reason,
-      );
-    }
-    if (phase == CoachPhase.recovery) {
-      return LockedDay(
-        minutes: math.min(recoveryMinutes, a.availableMinutes),
-        reason: 'Regeneration nach dem Wettkampf',
-      );
-    }
-    return null;
-  }
-
   final Map<String, HardTrace> _hardTraceMemo = {};
   final Map<String, Map<CalendarDay, HardTrace>> _weekHardMemo = {};
 
@@ -1251,180 +1285,38 @@ class CanonicalTodayService {
     final raceDay = raceDate == null
         ? null
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
-    final slots = slotsOf(athleteId, moment, state);
-    final quality = {
-      for (final q in planQuality(athleteId, now: moment)) q.monday: q.quality,
-    };
-    final response = responseProfile(athleteId, now: moment);
-    final composer = _composerFor(athleteId, state, response);
-    final minutes = <CalendarDay, int>{
-      ..._realMinutesBefore(athleteId, today, days: 91),
-      for (final s in slots) s.day: s.totalMinutes,
-    };
-    final intense = <CalendarDay>{
-      ...realIntenseDays(athleteId, state, today, moment).keys,
-      for (final s in slots)
-        if (s.kind.isHard ||
-            (s.kind == SlotKind.long &&
-                s.day.weekStart == rehearsalWeekOf(athleteId, raceDay)))
-          s.day,
-    };
-    final availability = _weeklyOf(athleteId);
-    final sides = sideRaces(athleteId, raceDay);
+    final season = _season(athleteId, moment, state);
     final horizonEnd = today.addDays(horizonDaysFrom(today));
-    final lastMonday = raceDay == null
-        ? today.weekStart.addDays(7 * 7)
-        : raceDay.weekStart;
-    // The threshold focus closes after three weeks with two threshold
-    // sessions (the same rule [thresholdGap] reads from real sessions).
-    var thresholdWeeks = 0;
-    bool? blockThreshold;
     final weeks = <SeasonWeek>[];
     for (
       var monday = today.weekStart;
-      !lastMonday.isBefore(monday) && weeks.length < 52;
+      !season.lastMonday.isBefore(monday) && weeks.length < 52;
       monday = monday.addDays(7)
     ) {
-      // A week counts as planned when the 14-day plan holds all of it; a
-      // week the horizon cuts is composed whole and keeps the planned days.
+      final p = season.prescriptions[monday];
+      if (p == null) continue;
+      // A week counts as planned when the 14-day plan holds all of it.
       final planned = monday.addDays(6).isBefore(horizonEnd);
-      // The focus is chosen per block: at its start, kept to its deload.
-      blockThreshold ??= thresholdGap(state) && thresholdWeeks < 3;
-      final lockedSpecial = <CalendarDay, int>{
-        for (var k = 0; k < 7; k++)
-          if (_seasonLock(
-                monday.addDays(k),
-                raceDay,
-                state,
-                sides[monday.addDays(k)],
-                _availabilityOf(
-                  athleteId,
-                  monday.addDays(k),
-                  DateTime(
-                    monday.addDays(k).year,
-                    monday.addDays(k).month,
-                    monday.addDays(k).day,
-                    7,
-                  ).toUtc(),
-                ),
-              )
-              case final l?)
-            monday.addDays(k): l.minutes,
-      };
-      final p = weekPrescription(
-        athleteId,
-        monday: monday,
-        minutesSoFar: {
-          for (final e in minutes.entries)
-            if (e.key.isBefore(monday)) e.key: e.value,
-        },
-        raceDay: raceDay,
-        state: state,
-        lockedSpecial: lockedSpecial,
-        realKnownBefore: today,
-        thresholdFocus: blockThreshold,
-      );
-      final WeekQuality q;
       var plannedMinutes = 0;
-      HardTrace? hard;
-      var weekSlots = const <DaySlot>[];
-      if (planned) {
-        for (var k = 0; k < 7; k++) {
-          plannedMinutes += minutes[monday.addDays(k)] ?? 0;
-        }
-        q = quality[monday] ?? const WeekQuality([]);
-      } else {
-        final days = <ComposerDay>[
-          for (var k = 0; k < 7; k++)
-            () {
-              final d = monday.addDays(k);
-              final a = _availabilityOf(
-                athleteId,
-                d,
-                DateTime(d.year, d.month, d.day, 7).toUtc(),
-              );
-              final def = availability?.weekday(
-                DateTime(d.year, d.month, d.day).weekday,
-              );
-              final locked = _seasonLock(d, raceDay, state, sides[d], a);
-              return ComposerDay(
-                day: d,
-                availableMinutes: _trainable(a, locked != null),
-                noSportMinutes:
-                    a.availableMinutes - _trainable(a, locked != null),
-                sports: _slotSports(a),
-                fixedRest: def?.restDay ?? false,
-                locked: locked,
-                secondMinutes: def != null && def.hasSecond
-                    ? def.secondMinutes
-                    : 0,
-              );
-            }(),
-        ];
-        final past = [
-          for (final e in minutes.entries)
-            if (e.key.isBefore(monday) && !e.key.isBefore(monday.addDays(-91)))
-              PastDay(e.key, e.value, intense: intense.contains(e.key)),
-        ];
-        final week = composer.compose(
-          days: days,
-          past: past,
-          prescriptionOf: (_, _) => p,
-          onHard: (t) => hard ??= t,
-        );
-        weekSlots = week;
-        final inPlan = {for (final s in slots) s.day};
-        for (final s in week) {
-          if (inPlan.contains(s.day)) {
-            plannedMinutes += minutes[s.day] ?? 0;
-            continue;
-          }
-          minutes[s.day] = s.totalMinutes;
-          plannedMinutes += s.totalMinutes;
-          // XC-GENERALPROBE-1: the rehearsal counts as intense for the
-          // spacing of the next week's hard days, as in the composer.
-          if (s.kind.isHard ||
-              (p.rehearsal && s.kind == SlotKind.long) ||
-              (s.locked &&
-                  (days.firstWhere((d) => d.day == s.day).locked?.intense ??
-                      false))) {
-            intense.add(s.day);
-          }
-        }
-        q = WeekQuality.of(
-          slots: week,
-          days: days,
-          before: {
-            for (final e in minutes.entries)
-              if (e.key.isBefore(monday)) e.key: e.value,
-          },
-          intenseBefore: {
-            for (final d in intense)
-              if (d.isBefore(monday)) d,
-          },
-          budget: p.minutes,
-          taper: p.taper,
-          longMax: p.longMax,
-          fill: composer.fillWeek,
-          minHardGapDays: composer.minHardGapDays,
-          ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
-        );
+      for (var k = 0; k < 7; k++) {
+        plannedMinutes += season.minutes[monday.addDays(k)] ?? 0;
       }
-      if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {
-        thresholdWeeks++;
-      }
-      if (p.label != 'Aufbauwoche') blockThreshold = null;
       final mid = CoachPhase.on(monday.addDays(3), raceDay);
       weeks.add(
         SeasonWeek(
           monday: monday,
           prescription: p,
           phase: mid.label,
-          quality: q,
+          quality: season.quality[monday] ?? const WeekQuality([]),
           planned: planned,
           plannedMinutes: plannedMinutes,
-          slots: weekSlots,
-          hard: planned ? (_weekHardMemo[key] ?? const {})[monday] : hard,
+          slots: planned
+              ? const <DaySlot>[]
+              : [
+                  for (final s in season.slots)
+                    if (s.day.weekStart == monday) s,
+                ],
+          hard: season.hard[monday],
           focus: switch (p.label) {
             'Entlastungswoche' => BlockFocus.deload,
             'Taper' || 'Regenerationswoche' => BlockFocus.taper,
@@ -4196,3 +4088,15 @@ const _rollerSki = {
   XcModality.rollerSkiClassic,
   XcModality.rollerSkiDoublePoling,
 };
+
+/// XC-PLAN-3: der eine Saisonplan, aus dem 14-Tage-Plan und Saisonbogen
+/// lesen.
+typedef _Season = ({
+  List<DaySlot> slots,
+  Map<CalendarDay, WeekPrescription> prescriptions,
+  Map<CalendarDay, WeekQuality> quality,
+  Map<CalendarDay, HardTrace> hard,
+  Map<CalendarDay, int> minutes,
+  CalendarDay lastMonday,
+  CalendarDay? raceDay,
+});
