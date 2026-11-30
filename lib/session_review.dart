@@ -275,8 +275,8 @@ class SessionReview {
                 : '${mins(split.hard)} über deiner ersten Schwelle',
             switch (intensityTone) {
               ReviewTone.good =>
-                'Genau so wirkt eine lockere Einheit: viel Zeit unter LT1 '
-                    '(${split.lt1} bpm) baut die aerobe Grundlage, ohne müde zu machen.',
+                'Genau so wirkt eine lockere Einheit: viel Zeit in Zone 1 '
+                    '(unter ${split.lt1} bpm) baut die aerobe Grundlage, ohne müde zu machen.',
               ReviewTone.note =>
                 '${mins(split.hard)} lagen über LT1 (${split.lt1} bpm), meist '
                     'an Anstiegen. Das ist im Gelände normal; bergauf kürzere '

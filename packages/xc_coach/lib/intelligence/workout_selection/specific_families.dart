@@ -104,7 +104,7 @@ List<WorkoutFamily> _rollerSki(bool classic) {
             workMinutes: m - 20,
             cooldownMinutes: 10,
             structureDescription:
-                '10 min locker einrollen. ${m - 20} min ruhig in Zone 2, '
+                '10 min locker einrollen. ${m - 20} min ruhig in Zone 1, '
                 'alle 20–30 min trinken oder essen wie im Rennen; die letzte '
                 'halbe Stunde bewusst sauber in der Technik bleiben. 10 min '
                 'locker ausrollen. $rollerSkiSafety',

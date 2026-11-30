@@ -436,7 +436,7 @@ class WorkoutFamily {
           workMinutes: 100,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min ruhiges Einlaufen, 100 min gleichmäßiges Gleiten in Zone 2 mit Fokus auf konstante Ökonomie und regelmäßige Verpflegung, 10 min lockeres Ausgleiten.',
+              '10 min ruhiges Einlaufen, 100 min gleichmäßiges Gleiten in Zone 1 mit Fokus auf konstante Ökonomie und regelmäßige Verpflegung, 10 min lockeres Ausgleiten.',
           progressionVariant: '150 min Z2',
           regressionVariant: '90 min Z2',
           terrainGuidance:
@@ -450,7 +450,7 @@ class WorkoutFamily {
           workMinutes: 130,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min ruhiges Einlaufen, 130 min gleichmäßiges Gleiten in Zone 2 mit Fokus auf Durability und Verpflegungsstrategie, 10 min lockeres Ausgleiten.',
+              '10 min ruhiges Einlaufen, 130 min gleichmäßiges Gleiten in Zone 1 mit Fokus auf Durability und Verpflegungsstrategie, 10 min lockeres Ausgleiten.',
           progressionVariant: '180 min Z2',
           regressionVariant: '120 min Z2',
           terrainGuidance: 'Kupiertes Terrain mit striktem Bergauf-Pacing.',
@@ -463,7 +463,7 @@ class WorkoutFamily {
           workMinutes: 160,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min ruhiges Einlaufen, 160 min gleichmäßiges Gleiten in Zone 2 zur maximalen Ermüdungsresistenz, 10 min lockeres Ausgleiten.',
+              '10 min ruhiges Einlaufen, 160 min gleichmäßiges Gleiten in Zone 1 (locker), Haltbarkeit über lange Dauer, 10 min lockeres Ausgleiten.',
           regressionVariant: '150 min Z2',
           terrainGuidance: 'Kupiertes Terrain; Verpflegung alle 20–30 min.',
         ),
@@ -492,7 +492,7 @@ class WorkoutFamily {
           workMinutes: 70,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min Einlaufen, 70 min gleichmäßig in Zone 2 mit sauberer Technik, alle 20–30 min trinken, 10 min Auslaufen.',
+              '10 min Einlaufen, 70 min gleichmäßig in Zone 1 mit sauberer Technik, alle 20–30 min trinken, 10 min Auslaufen.',
           terrainGuidance:
               'Kupierte Spur; Anstiege mit hoher Frequenz locker nehmen.',
         ),
@@ -560,7 +560,7 @@ class WorkoutFamily {
           workMinutes: 70,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min Einlaufen, 70 min gleichmäßig in Zone 2, alle 20–30 min trinken, 10 min Auslaufen.',
+              '10 min Einlaufen, 70 min gleichmäßig in Zone 1, alle 20–30 min trinken, 10 min Auslaufen.',
           terrainGuidance: 'Kupierte Spur; Anstiege bewusst ruhig.',
         ),
       ],
@@ -589,7 +589,7 @@ class WorkoutFamily {
           workMinutes: 100,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min Einlaufen, 100 min gleichmäßig in Zone 2 mit Verpflegung wie im Rennen, 10 min Ausgleiten.',
+              '10 min Einlaufen, 100 min gleichmäßig in Zone 1 mit Verpflegung wie im Rennen, 10 min Ausgleiten.',
           progressionVariant: '150 min Z2',
           regressionVariant: '90 min Z2',
           terrainGuidance:
@@ -603,7 +603,7 @@ class WorkoutFamily {
           workMinutes: 130,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min Einlaufen, 130 min Zone 2; ab der zweiten Stunde Verpflegung üben, 10 min Ausgleiten.',
+              '10 min Einlaufen, 130 min Zone 1; ab der zweiten Stunde Verpflegung üben, 10 min Ausgleiten.',
           progressionVariant: '180 min Z2',
           regressionVariant: '120 min Z2',
           terrainGuidance: 'Kupiert mit striktem Bergauf-Pacing.',
@@ -616,7 +616,7 @@ class WorkoutFamily {
           workMinutes: 160,
           cooldownMinutes: 10,
           structureDescription:
-              '10 min Einlaufen, 160 min Zone 2 für maximale Ermüdungsresistenz, 10 min Ausgleiten.',
+              '10 min Einlaufen, 160 min Zone 1 (locker), Haltbarkeit über lange Dauer, 10 min Ausgleiten.',
           regressionVariant: '150 min Z2',
           terrainGuidance: 'Kupiert; Verpflegung alle 20–30 min.',
         ),
@@ -1205,7 +1205,7 @@ class WorkoutFamily {
           workMinutes: 75,
           cooldownMinutes: 5,
           structureDescription:
-              '90 min gleichmäßig in Zone 2, alle 20–30 min trinken und essen.',
+              '90 min gleichmäßig in Zone 1, alle 20–30 min trinken und essen.',
           progressionVariant: '120 min Z2',
           terrainGuidance: 'Flach bis wellig; Anstiege im Sitzen und locker.',
         ),
@@ -1217,7 +1217,7 @@ class WorkoutFamily {
           workMinutes: 105,
           cooldownMinutes: 5,
           structureDescription:
-              '2 h gleichmäßig in Zone 2 mit Verpflegung wie im Wettkampf.',
+              '2 h gleichmäßig in Zone 1 mit Verpflegung wie im Wettkampf.',
           progressionVariant: '150 min Z2',
           regressionVariant: '90 min Z2',
           terrainGuidance: 'Flach bis wellig; Anstiege im Sitzen und locker.',
@@ -1230,7 +1230,7 @@ class WorkoutFamily {
           workMinutes: 135,
           cooldownMinutes: 5,
           structureDescription:
-              '2,5 h in Zone 2; ab der zweiten Stunde Verpflegungsstrategie für den Wettkampf üben.',
+              '2,5 h in Zone 1; ab der zweiten Stunde Verpflegungsstrategie für den Wettkampf üben.',
           regressionVariant: '120 min Z2',
           terrainGuidance: 'Flach bis wellig; Anstiege im Sitzen und locker.',
         ),

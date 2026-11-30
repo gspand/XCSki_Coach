@@ -92,9 +92,9 @@ class WeekQuality {
           'dort Laufen ein (Trainingswoche) oder ein Gerät (Einstellungen › '
           'Sportarten & Geräte).';
     }
-    return '${own.first.text} Mehr Zeit an den kurzen Tagen oder ein '
-        'zweites Zeitfenster (Doppeltag) in der Trainingswoche verteilt den '
-        'Umfang besser.';
+    return '${own.first.text} Trag an den kurzen Tagen mehr Zeit oder ein '
+        'zweites Zeitfenster (Doppeltag) ein, dann verteilt sich der Umfang '
+        'besser.';
   }
 
   /// Ab dieser Dauer ist eine Einheit sehr lang (Trainingspraxis: über

@@ -2008,8 +2008,8 @@ class CanonicalTodayService {
             prescribedWorkout: tempo,
             coachingReason:
                 '${decision.coachingReason} ${switch (style) {
-                  LongTempoStyle.blocks => 'Aufbauwoche: die lange Einheit trägt zwei Tempoblöcke zwischen den Schwellen – Renntempo auf müden Beinen (Maunder et al. 2021; Blocklänge Trainingspraxis).',
-                  LongTempoStyle.finish => 'Sechs Wochen vor dem Rennen: die lange Einheit wird progressiv und schließt mit Tempo zwischen den Schwellen (Torvik et al. 2021; Maunder et al. 2021).',
+                  LongTempoStyle.blocks => 'Aufbauwoche: die lange Einheit trägt zwei Tempoblöcke in Zone 2 – Renntempo auf müden Beinen (Maunder et al. 2021; Blocklänge Trainingspraxis).',
+                  LongTempoStyle.finish => 'Sechs Wochen vor dem Rennen: die lange Einheit wird progressiv und schließt mit Tempo in Zone 2 (Torvik et al. 2021; Maunder et al. 2021).',
                   LongTempoStyle.hardFinish => 'Drei Wochen vor dem Rennen: die lange Einheit schließt mit Tempo und einem kurzen Endspurt über der zweiten Schwelle, wie das Ende des Rennens (Torvik et al. 2021).',
                 }}',
             confidence: decision.confidence,

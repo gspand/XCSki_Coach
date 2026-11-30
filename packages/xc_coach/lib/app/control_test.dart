@@ -20,6 +20,7 @@ import '../domain/xc_modality.dart';
 import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/training_need/need_types.dart';
 import '../intelligence/workout_selection/intensity_prescription.dart';
+import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/workout_prescription.dart';
 
 /// Das Gerät des Kontrolltests: immer dasselbe, sonst ist die Reihe nicht
@@ -271,6 +272,107 @@ abstract final class ControlTest {
         'Kontrolltest: dieselbe Messung alle zwei Wochen; die Reihe steht '
             'unter Einstellungen › Kontrolltest.',
       ],
+    );
+  }
+}
+
+/// XC-KONTROLLE-2 · Kurzfristige Steuerung: Zweimal hintereinander liegt
+/// der Puls der letzten Stufe um mindestens [ControlTest.noiseBpm] über dem
+/// Test davor, an beiden Tagen bei normalen Erholungswerten. Dann zeigt
+/// der Coach einen Hinweis mit einem Vorschlag; der Athlet entscheidet.
+///
+/// Warum zwei: Ein Wert allein liegt oft im Tagesrauschen (Buchheit 2014).
+/// Warum nur bei normaler Erholung: Bei belasteten Werten erklärt die
+/// Ermüdung den Puls, dafür gibt es die Tagesreaktion (XC-REAKTION-1).
+class ControlTestTrend {
+  const ControlTestTrend({
+    required this.reference,
+    required this.latest,
+    required this.riseBpm,
+    required this.title,
+    required this.proposal,
+    this.lactateRise,
+  });
+
+  /// Der letzte Test vor dem Anstieg und der jüngste Test.
+  final ControlTestResult reference, latest;
+
+  /// Anstieg der letzten Stufe gegenüber [reference] im jüngsten Test.
+  final int riseBpm;
+
+  /// Laktat nach Stufe 3 gegenüber [reference], wenn an beiden Tagen
+  /// gemessen.
+  final double? lactateRise;
+  final String title, proposal;
+
+  /// Der Trend der neuesten vergleichbaren Reihe in [all] (ältester
+  /// zuerst); null: kein Hinweis.
+  ///
+  /// [recoveryOn]: Erholungsstatus an einem Tag. [trainingBefore]: Minuten
+  /// Training in den 14 Tagen vor einem Tag.
+  static ControlTestTrend? of(
+    List<ControlTestResult> all, {
+    required ObjectiveRecoveryStatus? Function(CalendarDay day) recoveryOn,
+    required int Function(CalendarDay day) trainingBefore,
+  }) {
+    if (all.length < 3) return null;
+    final c = all.last;
+    final series = [
+      for (final r in all)
+        if (r.comparableTo(c)) r,
+    ];
+    if (series.length < 3) return null;
+    final a = series[series.length - 3], b = series[series.length - 2];
+    final riseB = b.heartRates[2] - a.heartRates[2];
+    final riseC = c.heartRates[2] - a.heartRates[2];
+    if (riseB < ControlTest.noiseBpm || riseC < ControlTest.noiseBpm) {
+      return null;
+    }
+    bool strained(CalendarDay d) => switch (recoveryOn(d)) {
+      ObjectiveRecoveryStatus.strained ||
+      ObjectiveRecoveryStatus.severe => true,
+      _ => false,
+    };
+    if (strained(b.day) || strained(c.day)) return null;
+    final la = a.lactate != null && c.lactate != null
+        ? c.lactate! - a.lactate!
+        : null;
+    final before = trainingBefore(a.day), now = trainingBefore(c.day);
+    final drop = before <= 0 ? 0 : ((1 - now / before) * 100).round();
+    String h(int m) => (m / 60).toStringAsFixed(1).replaceAll('.', ',');
+    final laText = la == null
+        ? ''
+        : la >= .3
+        ? ' Das Laktat nach Stufe 3 liegt ebenfalls höher '
+              '(+${la.toStringAsFixed(1).replaceAll('.', ',')} mmol/L): '
+              'dieselbe Last ist wirklich schwerer geworden.'
+        : ' Das Laktat nach Stufe 3 ist nicht gestiegen: vielleicht nur der '
+              'Puls (Hitze, Koffein, Flüssigkeit), die Leistung trägt noch.';
+    final proposal = drop >= 15
+        ? 'In den 14 Tagen vor dem letzten Test hast du ${h(now)} h '
+              'trainiert, $drop % weniger als vor dem Test am '
+              '${a.day.day}.${a.day.month}. (${h(before)} h). Der '
+              'wahrscheinlichste Grund ist der fehlende Umfang. Vorschlag: '
+              'die nächsten zwei Wochen so fahren, wie der Plan sie zeigt, '
+              'Ausfälle nicht nachholen.$laText'
+        : 'Der Umfang ist gehalten (${h(now)} h gegenüber ${h(before)} h) '
+              'und die Erholungswerte sind normal. Mögliche Gründe: ein '
+              'beginnender Infekt, Hitze, wenig Schlaf, andere '
+              'Testbedingungen, oder die Belastung summiert sich, ohne dass '
+              'HRV und Ruhepuls es schon zeigen. Vorschlag: die nächste '
+              'Woche locker fahren (harte Einheiten durch lockere ersetzen) '
+              'und den Test danach unter gleichen Bedingungen wiederholen. '
+              'Fühlst du dich krank oder steigt er weiter, ärztlich '
+              'abklären.$laText';
+    return ControlTestTrend(
+      reference: a,
+      latest: c,
+      riseBpm: riseC,
+      lactateRise: la,
+      title:
+          'Kontrolltest zweimal höher: +$riseB und +$riseC bpm in Stufe 3 '
+          'gegenüber dem ${a.day.day}.${a.day.month}.',
+      proposal: proposal,
     );
   }
 }
