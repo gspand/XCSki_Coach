@@ -48,6 +48,7 @@ import 'diary_page.dart';
 import 'xc_design.dart';
 import 'garmin_training_status.dart';
 import 'giulia_garmin.dart';
+import 'giulia_garmin_bridge.dart';
 import 'package:http/http.dart' as http;
 import 'garmin_connect_screen.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -521,10 +522,24 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     unawaited(syncGarmin(id));
     // Signed in with Garmin: continue loading the full history.
     unawaited(GarminHistoryJob.of(s, id).resume());
-    syncTimer = Timer.periodic(
-      const Duration(minutes: 5),
-      (_) => unawaited(syncGarmin(id)),
-    );
+    unawaited(sendGiuliaToGarmin());
+    syncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      unawaited(syncGarmin(id));
+      unawaited(sendGiuliaToGarmin());
+    });
+  }
+
+  /// Finished GIULIA trainings to Garmin Connect, for every profile that
+  /// switched it on (see giulia_garmin_bridge.dart). Never throws.
+  Future<void> sendGiuliaToGarmin() async {
+    try {
+      final result = await GiuliaGarminBridge(s, garminClient).run();
+      if (mounted && result.imported > 0) changed();
+    } on MissingPluginException {
+      // No platform key store when rendering a widget test.
+    } catch (_) {
+      /* Shown on the Garmin screen; tried again in five minutes. */
+    }
   }
 
   Future<void> syncGarmin(String profile) async {

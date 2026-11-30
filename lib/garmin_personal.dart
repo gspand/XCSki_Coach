@@ -11,6 +11,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'coach_store.dart';
 import 'garmin_login.dart';
 import 'provider_import.dart';
+import 'giulia_garmin_bridge.dart';
 
 typedef GarminJson = Map<String, dynamic>;
 
@@ -579,6 +580,14 @@ class GarminPersonal {
                 _takeSport(known.single['sport'] as String?, session)) {
               result.changedSports++;
             }
+            continue;
+          }
+          // A GIULIA training this app uploaded is already in the book.
+          if (isGiuliaEcho(
+            archive.store,
+            archive.athlete,
+            session.startedAtUtcUs,
+          )) {
             continue;
           }
           archive.store.storage.saveNormalizedSession(

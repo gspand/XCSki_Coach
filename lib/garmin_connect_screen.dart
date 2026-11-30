@@ -10,6 +10,7 @@ import 'garmin_login.dart';
 import 'garmin_personal.dart';
 import 'giulia_garmin.dart';
 import 'giulia_garmin_panel.dart';
+import 'giulia_bridge_section.dart';
 import 'ski_technique.dart';
 
 /// One Garmin connection per profile: a single "Mit Garmin verbinden" gives
@@ -288,6 +289,14 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
             ),
           ],
         ),
+        // Needs this profile's Garmin sign-in (upload as in Garmin's app).
+        if (session != null)
+          GiuliaBridgeSection(
+            store: widget.archive.store,
+            athlete: widget.archive.athlete,
+            name: widget.name,
+            client: client,
+          ),
         XcSection(
           title: 'Deine Uhr',
           children: [

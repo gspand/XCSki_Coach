@@ -4,6 +4,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session_adapters.dart';
 import 'coach_store.dart';
+import 'giulia_garmin_bridge.dart';
 
 /// An authenticated session belongs to one local profile. The password and
 /// proxy bearer never enter the training archive or a launch configuration.
@@ -150,8 +151,11 @@ class ProviderImport {
       final activities = batch['activities'] as List;
       store.db.transaction(() {
         for (final row in activities.cast<Map<String, dynamic>>()) {
+          final session = garminSession(row, athleteId);
+          // A GIULIA training this app uploaded is already in the book.
+          if (isGiuliaEcho(store, athleteId, session.startedAtUtcUs)) continue;
           store.storage.saveNormalizedSession(
-            garminSession(row, athleteId),
+            session,
             nowUtcUs: now.microsecondsSinceEpoch,
           );
         }

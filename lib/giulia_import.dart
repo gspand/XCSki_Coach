@@ -16,8 +16,10 @@ import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/core/models.dart';
 import 'package:xc_coach/core/stroke_metrics.dart';
 import 'package:xc_coach/database/session_repository.dart';
+import 'package:xc_coach/metrics/virtual_ski_track.dart';
 
 import 'coach_store.dart';
+import 'giulia_fit.dart';
 
 class GiuliaImportReport {
   final imported = <({String athlete, String session})>[];
@@ -325,6 +327,107 @@ GiuliaImportReport importGiuliaTrainings(CoachStore store, List<String> paths) {
   }
   normalizeImportedTrainings(store, report);
   return report;
+}
+
+/// What GIULIA measured, straight from a server package, for the FIT file.
+/// Deliberately not read back from the training book: XC may re-calibrate
+/// an imported session, Garmin gets the same numbers as GIULIA's Strava.
+GiuliaFitInput fitInputOfPackage(
+  List<int> gzipBytes, {
+  List<HeartRateSample> heartRates = const [],
+}) {
+  final package = _object(jsonDecode(utf8.decode(gzip.decode(gzipBytes))));
+  if (package['export_format'] != 'giulia.raw-session.v2') {
+    throw const FormatException('Unbekanntes Trainingspaket.');
+  }
+  final stored = _object(package['stored_session']);
+  int? anchor;
+  VirtualTrackSetup? track;
+  for (final event in _rows(package, 'events')) {
+    if (event['kind'] == 'stroke_clock_anchor' &&
+        event['occurred_at_monotonic_us'] is int &&
+        event['occurred_at_utc_us'] is int) {
+      anchor ??=
+          (event['occurred_at_utc_us'] as int) -
+          (event['occurred_at_monotonic_us'] as int);
+    }
+    if (event['kind'] == virtualTrackEventKind) {
+      track ??= VirtualTrackSetup.decode(event['detail'] as String?);
+    }
+  }
+  return GiuliaFitInput(
+    startedAtUtcUs: stored['started_at_utc_us'] as int,
+    endedAtUtcUs: stored['ended_at_utc_us'] as int?,
+    pausedUs: stored['paused_us'] as int? ?? 0,
+    strokes: [for (final row in _rows(package, 'strokes')) _stroke(row)],
+    heartRates: heartRates,
+    strokeClockToUtcUs: anchor,
+    track: track,
+  );
+}
+
+/// Heart rate of one training from GIULIA's separate health package
+/// (`giulia.health.v1`, uploaded only with the athlete's consent).
+List<HeartRateSample> readHealthPackage(List<int> gzipBytes, String sessionId) {
+  final package = _object(jsonDecode(utf8.decode(gzip.decode(gzipBytes))));
+  if (package['format'] != 'giulia.health.v1' ||
+      package['session_id'] != sessionId) {
+    throw const FormatException('Unbekanntes Pulspaket.');
+  }
+  return [
+    for (final row in _rows(package, 'heart_rate_samples'))
+      if (row['recorded_at_us'] is int &&
+          row['bpm'] is num &&
+          (row['bpm'] as num) >= 25 &&
+          (row['bpm'] as num) <= 250)
+        HeartRateSample(
+          recordedAtUs: row['recorded_at_us'] as int,
+          bpm: (row['bpm'] as num).round(),
+          rrIntervalsMs: [
+            for (final rr in row['rr_intervals_ms'] as List? ?? const [])
+              (rr as num).toDouble(),
+          ],
+          contactDetected: row['contact_detected'] as bool?,
+        ),
+  ];
+}
+
+/// Adds heart rate to a session in the training book; existing readings
+/// stay. Returns the number of new readings.
+int storeHeartRates(
+  CoachStore store,
+  String sessionId,
+  List<HeartRateSample> samples,
+) {
+  final db = store.db.raw;
+  if (db.select('SELECT 1 FROM session WHERE id = ?', [sessionId]).isEmpty) {
+    return 0;
+  }
+  var added = 0;
+  store.db.transaction(() {
+    for (final s in samples) {
+      db.execute(
+        '''INSERT OR IGNORE INTO heart_rate_sample(
+             session_id, recorded_at_us, bpm, rr_intervals_ms, contact_detected)
+           VALUES (?, ?, ?, ?, ?)''',
+        [
+          sessionId,
+          s.recordedAtUs,
+          s.bpm,
+          s.rrIntervalsMs.isEmpty
+              ? null
+              : utf8.encode(jsonEncode(s.rrIntervalsMs)),
+          switch (s.contactDetected) {
+            true => 1,
+            false => 0,
+            null => null,
+          },
+        ],
+      );
+      added += db.updatedRows;
+    }
+  });
+  return added;
 }
 
 void normalizeImportedTrainings(CoachStore store, GiuliaImportReport report) {
