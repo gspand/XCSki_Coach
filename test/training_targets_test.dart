@@ -253,4 +253,81 @@ void main() {
     expect((work.band.wattLow, work.band.wattHigh), (87, 95));
     expect(t.lactateCheck, contains('Lactate Scout'));
   });
+
+  group('XC-ERCOLINA-PULS-1: Ercolina-Puls aus dem nächsten Test', () {
+    StepTestReference run() => StepTestReference(
+      id: 'synthetic-run',
+      date: DateTime(2026, 10, 1),
+      sport: 'running',
+      lt1Hr: 150,
+      lt2Hr: 170,
+      lt1Lactate: 2.0,
+      lt2Lactate: 4.0,
+      baselineLactate: 1.0,
+      lt1Load: 10,
+      lt2Load: 13,
+      unit: 'km/h',
+      method: 'HOFMANN_GRAZ_RECON_V1_LTP1',
+    );
+    IntensityReferences with_({int? peak, int? maxHr = 190}) =>
+        IntensityReferences(
+          maxHr: maxHr,
+          maxHrEstimated: false,
+          tests: {'running': run(), 'cycling': refs.tests['cycling']!},
+          bike: null,
+          ercolinaThreshold: 84,
+          ercolinaDate: DateTime(2026, 11, 17),
+          today: today,
+          ercolinaPeakHr: peak,
+        );
+
+    test('ohne eigenen Höchstpuls: Lauftest 5 % tiefer, als übertragen '
+        'benannt', () {
+      final t = ercolinaTransfer(with_())!;
+      expect((t.lt1, t.lt2), (143, 162));
+      expect(t.source, contains('übertragen'));
+      expect(t.source, contains('Lauftest'));
+      final h = heartThresholdsOf(with_(), XcModality.ercolinaDoublePoling)!;
+      expect((h.lt1, h.lt2), (143, 162));
+      expect(h.origin, contains('übertragen'));
+      // Andere Sportarten bleiben bei ihrem eigenen Test.
+      expect(heartThresholdsOf(with_(), XcModality.running)!.lt2, 170);
+    });
+
+    test('eigener Ercolina-Höchstpuls aus harten Einheiten setzt den '
+        'Abschlag', () {
+      // 171 / 190 = 90 %.
+      final t = ercolinaTransfer(with_(peak: 171))!;
+      expect((t.lt1, t.lt2), (135, 153));
+      expect(t.source, contains('171 bpm'));
+      // Ein Höchstpuls nur aus lockeren Einheiten zählt nicht.
+      expect(ercolinaTransfer(with_(peak: 150))!.lt2, 162);
+    });
+
+    test('Ercolina-Programm: Schwellenstufen liegen zwischen den '
+        'übertragenen Schwellen', () {
+      final f = WorkoutFamily.standardFamilies.firstWhere(
+        (f) =>
+            f.modality == XcModality.ercolinaDoublePoling &&
+            f.allowedVariants.any(
+              (v) => v.name.contains('E2 Kraftausdauer EB 40min'),
+            ),
+      );
+      final v = f.allowedVariants.firstWhere(
+        (v) => v.name.contains('E2 Kraftausdauer EB 40min'),
+      );
+      final p = f.buildPrescription(
+        availableMinutes: v.totalDurationMinutes,
+        diagnostics: const DiagnosticsState(),
+        doseCeilingMinutes: v.totalDurationMinutes,
+      );
+      final t = targetsFor(p, with_())!;
+      final work = t.phases.firstWhere((s) => s.name.startsWith('Intervall'));
+      expect(work.band.hrLow, greaterThanOrEqualTo(143));
+      expect(work.band.hrHigh, lessThanOrEqualTo(162));
+      expect(t.sources.join(' '), contains('übertragen'));
+      expect(t.sources.join(' '), isNot(contains('nach Olympiatoppen-Skala')));
+      expect(t.calibration, isNotNull);
+    });
+  });
 }

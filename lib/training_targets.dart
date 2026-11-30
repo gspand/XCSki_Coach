@@ -260,7 +260,12 @@ class IntensityReferences {
     this.lactate = const {},
     this.lactatePower = const {},
     this.lactateChecks = const {},
+    this.ercolinaPeakHr,
   });
+
+  /// XC-ERCOLINA-PULS-1: highest Ercolina session peak of the last year,
+  /// confirmed by three sessions within ±2 bpm; null: not enough data.
+  final int? ercolinaPeakHr;
 
   /// XC-LAKTAT-3: recent single lactate samples per sport that place LT1
   /// below the reference (only for sports without an own lactate curve).
@@ -312,6 +317,7 @@ class IntensityReferences {
       tests: tests,
       bike: PowerHeartRelation.fromRides(store, athlete, today),
       ercolinaThreshold: estimate?.watt,
+      ercolinaPeakHr: _ercolinaPeak(store, athlete, today),
       lactate: lactate,
       lactatePower: LactateHeartRelation.loadPower(store, athlete),
       lactateChecks: LactateCheck.load(
@@ -341,6 +347,30 @@ class IntensityReferences {
 /// it only ever lowers the reference (safe direction), by at most 15 bpm,
 /// and expires with the samples or when four samples form an own curve
 /// (XC-LAKTAT-1).
+int? _ercolinaPeak(CoachStore store, String athlete, DateTime today) {
+  final peaks =
+      store.db.raw
+          .select(
+            r"""SELECT CAST(json_extract(COALESCE(analysis_json, data_json),
+                     '$.internalMetrics.peakHeartRateBpm') AS INTEGER) AS p
+                  FROM xc_normalized_session
+                 WHERE athlete_id = ? AND modality = ? AND started_at_utc_us >= ?
+                   AND p BETWEEN 100 AND 230""",
+            [
+              athlete,
+              XcModality.ercolinaDoublePoling.key,
+              today.subtract(const Duration(days: 365)).microsecondsSinceEpoch,
+            ],
+          )
+          .map((r) => r['p'] as int)
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
+  for (final p in peaks) {
+    if (peaks.where((q) => (q - p).abs() <= 2).length >= 3) return p;
+  }
+  return null;
+}
+
 class LactateCheck {
   const LactateCheck({
     required this.sport,
@@ -788,15 +818,22 @@ class HeartThresholds {
     required this.lt2,
     required this.test,
     this.lowered = false,
+    this.transferred,
   });
   final int lt1, lt2;
+
+  /// XC-ERCOLINA-PULS-1: where transferred thresholds come from; null:
+  /// measured in this sport.
+  final String? transferred;
   final StepTestReference test;
 
   /// LT1 lies below the test because of recent lactate samples.
   final bool lowered;
 
   /// Where the numbers come from, in one sentence.
-  String get origin => test.method == _trainingMethod
+  String get origin => transferred != null
+      ? 'übertragen aus deinem ${transferred!} (keine eigene Laktatprobe auf der Ercolina)'
+      : test.method == _trainingMethod
       ? 'aus deinen Laktatproben im Training (zuletzt ${_date(test.date)})'
       : 'aus deinem Stufentest vom ${_date(test.date)}'
             '${lowered ? ', LT1 nach neuen Laktatproben gesenkt' : ''}';
@@ -812,6 +849,18 @@ HeartThresholds? heartThresholdsOf(IntensityReferences refs, XcModality m) {
         _ => null,
       } ??
       _fromTraining(refs.lactate[sport], reference);
+  if (test == null && m.isErcolina) {
+    final t = ercolinaTransfer(refs);
+    if (t == null) return null;
+    final from = refs.tests['running'] ?? refs.tests['cycling']!;
+    return HeartThresholds(
+      lt1: t.lt1,
+      lt2: t.lt2,
+      test: from,
+      transferred:
+          '${refs.tests['running'] != null ? 'Lauftest' : 'Radtest'} vom ${_date(from.date)}',
+    );
+  }
   if (test == null) return null;
   final check = refs.lactateChecks[sport];
   final l2 = test.lt2Hr;
@@ -859,9 +908,9 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       level == _Level.easy || level == _Level.base || level == _Level.long;
   if (test != null) {
     // Hofmann model: base below LTP1, development zone between LTP1 and LTP2.
-    final l2 = test.lt2Hr;
+    final l2 = thresholds!.lt2;
     // XC-LAKTAT-3: recent samples above the LT1 lactate lower LT1.
-    final checked = thresholds!.lowered ? thresholds.lt1 : null;
+    final checked = thresholds.lowered ? thresholds.lt1 : null;
     final l1 = thresholds.lt1;
     final bike = p.modality == XcModality.cycling
         ? _bikeFromLactate(refs, test) ??
@@ -958,6 +1007,10 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       null,
     );
     final age = test.ageYears(refs.today);
+    if (thresholds.transferred != null) {
+      final t = ercolinaTransfer(refs);
+      if (t != null) sources.add(t.source);
+    }
     sources.add(
       test.method == _trainingMethod
           ? 'Puls aus ${relation!.n} eigenen Laktatproben im Training '
@@ -1338,6 +1391,37 @@ _Structure _structure(WorkoutPrescription p) {
   );
 }
 
+/// XC-ERCOLINA-PULS-1: Ercolina heart rate at LT1 and LT2 transferred from
+/// the nearest tested sport (running first: whole body, like skiing; else
+/// cycling), as long as there are no own Ercolina lactate samples with
+/// heart rate. Null: no tested sport.
+({int lt1, int lt2, String source})? ercolinaTransfer(
+  IntensityReferences refs,
+) {
+  final sport = refs.tests['running'] != null ? 'running' : 'cycling';
+  final t = refs.tests[sport];
+  if (t == null || t.lt2Hr <= t.lt1Hr) return null;
+  final mx = refs.maxHr, peak = refs.ercolinaPeakHr;
+  // Own peak only when it comes from real efforts (≥ 85 % HFmax); the ratio
+  // stays between 88 and 100 %.
+  final measured = mx != null && peak != null && peak >= .85 * mx;
+  final ratio = measured ? (peak / mx).clamp(.88, 1.0) : .95;
+  final lt1 = (t.lt1Hr * ratio).round(), lt2 = (t.lt2Hr * ratio).round();
+  if (lt2 - lt1 < 5) return null;
+  final pct = ((1 - ratio) * 100).round();
+  final name = sport == 'running' ? 'Lauftest' : 'Radtest';
+  return (
+    lt1: lt1,
+    lt2: lt2,
+    source:
+        'Puls übertragen aus deinem $name vom ${_date(t.date)} '
+        '(LT1 ${t.lt1Hr}, LT2 ${t.lt2Hr} bpm), $pct % tiefer: '
+        '${measured ? 'dein höchster Ercolina-Puls $peak bpm gegenüber HFmax $mx bpm' : 'der Oberkörper erreicht einen tieferen Höchstpuls (Hansen et al. 2021; Abschlag Trainingspraxis)'}. '
+        'Übertragen, nicht gemessen: eine Laktatprobe mit Puls auf der '
+        'Ercolina ersetzt das.',
+  );
+}
+
 /// Ercolina: device threshold × step percentages of the canonical workout.
 TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   final workout = ercolinaCanonicalLibrary
@@ -1353,7 +1437,16 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
   final power = refs.lactatePower['ercolina'];
   final lactateFtp = power?.loadAt(la2);
   final ftp = lactateFtp ?? refs.ercolinaThreshold;
-  final hr1 = relation?.hrAt(la1), hr2 = relation?.hrAt(la2);
+  final own1 = relation?.hrAt(la1), own2 = relation?.hrAt(la2);
+  final ownCalibrated = own1 != null && own2 != null && own2 > own1;
+  // XC-ERCOLINA-PULS-1: without own samples the thresholds come from the
+  // nearest tested sport, lowered by the athlete's Ercolina peak against
+  // HFmax (else 5 %): the upper body reaches a lower peak heart rate, and
+  // at the same lactate its relative heart rate is not higher (Hansen,
+  // Sandbakk, Ettema & Baumgart 2021). The 5 % is Trainingspraxis.
+  final transfer = ownCalibrated ? null : ercolinaTransfer(refs);
+  final hr1 = ownCalibrated ? own1 : transfer?.lt1;
+  final hr2 = ownCalibrated ? own2 : transfer?.lt2;
   final calibrated = hr1 != null && hr2 != null && hr2 > hr1;
   TargetBand band(int percent, int seconds) {
     // Under 3 min a step is over before lactate reflects it.
@@ -1480,7 +1573,9 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
                 '(90 % der besten 8 min bzw. 95 % der besten 20 min)'
                 '${refs.ercolinaDate == null ? '' : ' am ${_date(refs.ercolinaDate!)}'}; '
                 'Prozentwerte aus dem Ercolina-Protokoll ${workout.id}.',
-      if (calibrated)
+      if (transfer != null)
+        transfer.source
+      else if (calibrated)
         'Puls aus ${relation!.n} eigenen Laktatproben auf der Ercolina '
             '(zuletzt ${_date(relation.last)}): ${_d(la1)} mmol/L bei $hr1 bpm, '
             '${_d(la2)} mmol/L bei $hr2 bpm.'
@@ -1516,7 +1611,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
               'kalibriert deine Ercolina-Bereiche.'
         : 'Lactate Scout: eine Probe nach 20 min, Ziel ≤ ${_d(la1)} mmol/L. Probe '
               'mit Puls in der Einheit erfassen – sie kalibriert deine Ercolina-Bereiche.',
-    calibration: calibrated
+    calibration: ownCalibrated
         ? null
         : lactateFtp != null
         ? 'Watt-Schwelle aus deinen Laktatproben. Für die Pulsbereiche fehlt der '
