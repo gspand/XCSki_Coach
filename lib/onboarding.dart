@@ -60,9 +60,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _goalTime = TextEditingController();
 
   // 3 · Trainingszeiten
+  // Laufen geht ohne Schnee und Gerät: ohne es blieben die Wochentage mit
+  // 60 min leer, weil Schnee 90 min braucht (XC-GATE-1).
   final Set<TrainingModality> _modalities = {
     TrainingModality.skiSkating,
     TrainingModality.skiClassic,
+    TrainingModality.running,
   };
   final List<int> _minutes = [60, 60, 60, 60, 60, 120, 120];
   final List<bool> _rest = [false, true, false, false, true, false, false];

@@ -72,6 +72,7 @@ class SeasonWeek {
     this.planned = false,
     this.plannedMinutes = 0,
     this.slots = const [],
+    this.hard,
   });
 
   final CalendarDay monday;
@@ -92,6 +93,10 @@ class SeasonWeek {
 
   /// Die Tage der Woche, wie der Planer sie baut (nur Prognosewochen).
   final List<DaySlot> slots;
+
+  /// Wie viele harte Einheiten der Planer legte und warum weniger
+  /// (XC-HART-2): «Abstand», «Häufigkeit», «Zeit», «Budget» …
+  final HardTrace? hard;
 
   int get minutes => prescription.minutes;
   int get hardCount => prescription.hard.length;

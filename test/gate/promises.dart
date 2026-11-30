@@ -1,0 +1,357 @@
+/// XC-GATE-1 · Jans Zusagen als Release-Gate.
+///
+/// Jan, 30.11.2026: «sowas darf nicht passieren, wir bauen den besten
+/// Langlauftrainer der Welt!» – die Ercolina war als erledigt gemeldet, kam
+/// aber auf seinem Gerät nicht, weil die Prüfung mit Einstellungen lief, die
+/// er nicht hat. Dieses Gate prüft jede Zusage am sichtbaren Plan (14-Tage-
+/// Plan und Saisonbogen), für jede Einstellungslage, die eine Installation
+/// haben kann. Eine gebrochene Zusage lässt den Build scheitern.
+library;
+
+import 'package:xc_coach/app/day_description.dart';
+import 'package:xc_coach/app/season_arc.dart';
+import 'package:xc_coach/app/training_equipment.dart';
+import 'package:xc_coach/database/personal_training_rule_repository.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
+import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+
+/// Die Zusagen, mit dem Satz, den Jan dafür bekommen hat.
+enum Promise {
+  rules(
+    'Keine Bauregel verletzt (Ruhetage, harte Tage, lange Einheit, Budget)',
+  ),
+  restRun('Nie drei Ruhetage am Stück, auch über den Wochenwechsel'),
+  ownVolume('Eigener Wochenumfang wird ganz geplant'),
+  ercolina('Ercolina in jeder normalen Woche, wenn er eine hat'),
+  long('Eine lange Einheit pro Woche'),
+  hard('Zwei harte Einheiten in Aufbauwochen'),
+  threshold('Schwellenarbeit im ersten Block'),
+  doubleDays(
+    'Doppeltage, wenn die Hauptzeiten den Wochenumfang nicht tragen und ein '
+    'zweites Zeitfenster eingetragen ist',
+  ),
+  described(
+    'Jede Einheit vollständig beschrieben (Ziel, Aufwärmen, Hauptteil, Ausklang)',
+  ),
+  skiSpecific('Keine Woche nur aus kurzen Läufen'),
+  dayAsPlanned(
+    'Der Tag zeigt, was der Wochenplan vorsieht (Dauer und Art), außer '
+    'Erholungswerte sprechen dagegen',
+  );
+
+  const Promise(this.text);
+  final String text;
+}
+
+class Broken {
+  const Broken(this.promise, this.where, this.detail);
+  final Promise promise;
+  final String where;
+  final String detail;
+  @override
+  String toString() => '${promise.name} · $where: $detail';
+}
+
+/// Ein Tag, wie der Plan ihn zeigt: aus dem 14-Tage-Plan (verschriebene
+/// Einheit) oder aus dem Bogen (Composer-Platz).
+class _Day {
+  const _Day({
+    required this.day,
+    required this.minutes,
+    required this.kind,
+    required this.ercolina,
+    required this.second,
+    required this.running,
+  });
+  final CalendarDay day;
+  final int minutes;
+  final SlotKind? kind;
+  final bool ercolina;
+  final int second;
+  final bool running;
+}
+
+/// Set to see the engine's trace per day in the log.
+bool _trace = false;
+set gateTrace(bool on) => _trace = on;
+
+bool _isErc(XcModality? m) => m == XcModality.ercolinaDoublePoling;
+
+/// Prüft alle Zusagen für [athlete] ab [now]; leer heißt: alles gehalten.
+List<Broken> checkPromises(
+  CoachStore s,
+  String athlete, {
+  DateTime? now,
+  StringBuffer? log,
+}) {
+  final at = now ?? DateTime.now();
+  final today = CalendarDay.ofLocal(at);
+  final broken = <Broken>[];
+  final arc = s.today.seasonArc(athlete, now: at);
+  final plan = s.today.week(athlete, now: at, days: 14);
+  final has = s.equipment(athlete);
+  final own = s.ownWeeklyMinutes(athlete);
+  final availability = s.goals.availabilityOf(athlete);
+  final secondWindow =
+      availability?.days.any((d) => !d.restDay && d.secondMinutes > 0) ?? false;
+
+  // Der sichtbare 14-Tage-Plan, Tag für Tag.
+  final planned = <CalendarDay, _Day>{};
+  for (final d in plan) {
+    if (d.day.isBefore(today)) continue;
+    final p = d.prescription;
+    log?.writeln(
+      'Plan ${d.day.key}: Platz ${d.slot?.kind.name} ${d.slot?.minutes} '
+      '${d.slot?.sport?.name} → ${p?.modality.name} ${d.minutes} min '
+      '«${d.title}» ${d.decision?.coachingReason ?? ''} '
+      '${const bool.fromEnvironment('XC_GATE_TRACE') || _trace ? d.decision?.backwardTrace : ''}',
+    );
+    planned[d.day] = _Day(
+      day: d.day,
+      minutes: d.doneMinutes ?? d.minutes,
+      kind: d.slot?.kind,
+      ercolina: _isErc(p?.modality) || _isErc(d.second?.prescription?.modality),
+      second: d.secondMinutes,
+      running: p?.modality == XcModality.running,
+    );
+    // Der Tag zeigt, was die Woche plant: nicht 15 min kürzer, keine harte
+    // Einheit als Technik, kein Trainingstag als Ruhetag. Erlaubt ist das
+    // nur mit Erholungswerten (Readiness), die der Tag nennt.
+    final slot = d.slot;
+    if (slot != null &&
+        !slot.locked &&
+        slot.minutes > 0 &&
+        d.doneMinutes == null &&
+        !(d.objectiveRecovery?.signals.any(
+              (x) => x.level != RecoverySignalLevel.normal,
+            ) ??
+            false) &&
+        // Tests have a fixed protocol (Feldstufentest 90 min).
+        !(d.prescription?.isAssessmentWorkout ?? false) &&
+        !d.isRace) {
+      final shown = d.mainMinutes;
+      final hardShown = d.isIntense;
+      // The dose of the sport (history) limits the unit: a protective rule
+      // the day names, switchable via the Steigerungsgrenze.
+      final doseText = p == null
+          ? null
+          : d.decision?.backwardTrace['dose_${p.modality.key}'];
+      final dose = int.tryParse(doseText?.split(' ').first ?? '');
+      final byDose = dose != null && shown >= dose - 15;
+      if (shown < slot.minutes - 15 && !byDose) {
+        broken.add(
+          Broken(
+            Promise.dayAsPlanned,
+            d.day.key,
+            '${slot.kind.name} ${slot.minutes} min geplant, '
+            '${shown == 0 ? 'Ruhetag' : '«${d.title}» $shown min'} gezeigt',
+          ),
+        );
+      } else if (slot.kind.isHard && !hardShown) {
+        broken.add(
+          Broken(
+            Promise.dayAsPlanned,
+            d.day.key,
+            '${slot.kind.name} geplant, «${d.title}» gezeigt',
+          ),
+        );
+      }
+    }
+    // Jede Einheit vollständig beschrieben.
+    if (d.doneMinutes == null && d.mainMinutes > 0) {
+      final w = describeCoachDay(d);
+      final gap = _gap(w);
+      if (gap != null) {
+        broken.add(Broken(Promise.described, d.day.key, '${d.title}: $gap'));
+      }
+    }
+    if (d.second?.prescription case final p2? when d.doneMinutes == null) {
+      final gap = _gap(describePrescription(p2));
+      if (gap != null) {
+        broken.add(
+          Broken(
+            Promise.described,
+            d.day.key,
+            'Zweiteinheit ${p2.title}: $gap',
+          ),
+        );
+      }
+    }
+  }
+
+  // Nie drei Ruhetage am Stück im sichtbaren Plan.
+  // Rest days the availability forces (no time, no sport) are named in
+  // the week's quality with a lever; those count as told, not broken.
+  final toldRest = {
+    for (final w in arc.weeks)
+      if (w.quality.violations.any(
+            (v) => v.byAvailability && v.rule == 'ruhetage-am-stueck',
+          ) &&
+          w.quality.lever != null)
+        w.monday,
+  };
+  var run = 0;
+  for (final d
+      in planned.values.toList()..sort((a, b) => a.day.compareTo(b.day))) {
+    run = d.minutes == 0 ? run + 1 : 0;
+    if (run >= 3 && !toldRest.contains(d.day.weekStart)) {
+      broken.add(
+        Broken(Promise.restRun, d.day.key, 'dritter Ruhetag am Stück'),
+      );
+    }
+  }
+
+  var firstBlockThreshold = false;
+  final firstBlock = arc.blocks.firstOrNull;
+  for (final w in arc.weeks) {
+    if (w.monday.isBefore(today.weekStart)) continue;
+    final where = 'Woche ${w.monday.key} (${w.prescription.label})';
+    final full = !w.monday.isBefore(today);
+    final days = [
+      for (var i = 0; i < 7; i++)
+        if (planned[w.monday.addDays(i)] case final d?)
+          d
+        else if (w.slots.where((x) => x.day == w.monday.addDays(i)).firstOrNull
+            case final x?)
+          _Day(
+            day: x.day,
+            minutes: x.minutes + x.secondMinutes,
+            kind: x.kind,
+            ercolina:
+                x.sport == SlotSport.ercolina ||
+                x.secondSport == SlotSport.ercolina,
+            second: x.secondMinutes,
+            running: x.sport == SlotSport.running,
+          ),
+    ];
+    log?.writeln(
+      '$where ${w.minutes}→${w.plannedMinutes} min ${w.focus.name} hard=${w.hardCount} (${w.hard?.reason}) '
+      'lang=${w.prescription.longMinutes}: '
+      '${days.map((d) => '${d.day.day}.${d.kind?.name ?? '-'}${d.minutes}${d.ercolina ? 'E' : ''}${d.second > 0 ? '+${d.second}' : ''}').join(' ')}',
+    );
+    if (firstBlock != null &&
+        firstBlock.weeks.contains(w) &&
+        days.any((d) => d.kind == SlotKind.threshold)) {
+      firstBlockThreshold = true;
+    }
+    for (final v in w.quality.violations.where((v) => v.byAvailability)) {
+      log?.writeln('  Verfügbarkeit: ${v.rule}: ${v.text}');
+    }
+    log?.writeln('  Hebel: ${w.quality.lever}');
+    for (final v in w.quality.plannerFaults) {
+      broken.add(Broken(Promise.rules, where, '${v.rule}: ${v.text}'));
+    }
+    if (!full || days.length < 7) continue;
+    final taper = w.focus == BlockFocus.taper;
+    final training = days.where((d) => d.minutes > 0).length;
+    final minutes = days.fold(0, (a, d) => a + d.minutes);
+    final byAvailability = w.quality.violations.any((v) => v.byAvailability);
+    // Eigener Umfang: die Vorgabe ist er (außer Taper und eingeschalteter
+    // Entlastungswoche), und der Plan legt sie (außer die Verfügbarkeit
+    // begrenzt, und die Woche sagt es).
+    final deload = w.focus == BlockFocus.deload;
+    if (own != null && !taper && !deload && w.minutes < own - 15) {
+      broken.add(
+        Broken(Promise.ownVolume, where, 'Vorgabe ${w.minutes} statt $own min'),
+      );
+    }
+    if (own != null &&
+        !taper &&
+        !byAvailability &&
+        minutes < w.minutes * .85 - 15) {
+      broken.add(
+        Broken(
+          Promise.ownVolume,
+          where,
+          '$minutes von ${w.minutes} min geplant',
+        ),
+      );
+    }
+    if (has.contains(Equipment.ercolina) &&
+        !taper &&
+        training >= 4 &&
+        !days.any((d) => d.ercolina)) {
+      broken.add(Broken(Promise.ercolina, where, 'keine Ercolina-Einheit'));
+    }
+    // Die lange Einheit; unter 4 h pro Woche keine eigene (XC-WOCHE-9).
+    if (!taper &&
+        training >= 3 &&
+        w.minutes >= 240 &&
+        !days.any((d) => d.kind == SlotKind.long)) {
+      broken.add(Broken(Promise.long, where, 'keine lange Einheit'));
+    }
+    if (const {
+          BlockFocus.threshold,
+          BlockFocus.base,
+          BlockFocus.specific,
+        }.contains(w.focus) &&
+        training >= 4) {
+      // Weniger nur mit einem genannten Grund des Planers (XC-HART-2:
+      // Abstand, Häufigkeit, Zeit, Budget).
+      final hard = days.where((d) => d.kind?.isHard ?? false).length;
+      if (hard < 2 && w.hard?.reason == null) {
+        broken.add(Broken(Promise.hard, where, '$hard harte Einheit(en)'));
+      }
+    }
+    if (secondWindow &&
+        !taper &&
+        w.plannedMinutes < w.minutes - 30 &&
+        !days.any((d) => d.second > 0)) {
+      broken.add(Broken(Promise.doubleDays, where, 'keine Zweiteinheit'));
+    }
+    final units = days.where((d) => d.minutes > 0).toList();
+    if (units.isNotEmpty && units.every((d) => d.running && d.minutes <= 30)) {
+      broken.add(Broken(Promise.skiSpecific, where, 'nur kurze Läufe'));
+    }
+  }
+  if (firstBlock != null &&
+      firstBlock.focus == BlockFocus.threshold &&
+      !firstBlockThreshold) {
+    broken.add(
+      Broken(
+        Promise.threshold,
+        'Block 1',
+        'Schwerpunkt Schwelle, aber keine Schwelleneinheit',
+      ),
+    );
+  }
+  return broken;
+}
+
+String? _gap(WorkoutDescription? w) {
+  if (w == null) return 'keine Beschreibung';
+  final missing = [
+    if (w.goal.trim().isEmpty) 'Ziel',
+    if (w.warmup.trim().isEmpty) 'Aufwärmen',
+    if (w.main.trim().isEmpty) 'Hauptteil',
+    if (w.cooldown.trim().isEmpty) 'Ausklang',
+  ];
+  return missing.isEmpty ? null : 'fehlt: ${missing.join(', ')}';
+}
+
+/// Setzt [athlete] auf den Stand einer frischen Installation zurück: keine
+/// Wochenverfügbarkeit, kein eigener Umfang, keine Regeln, Geräte oder
+/// Vorlieben. Historie und Garmin-Tageswerte bleiben – sie kommen nach dem
+/// Verbinden wieder.
+void resetToFreshInstall(CoachStore s, String athlete) {
+  s.db.raw.execute('DELETE FROM training_availability WHERE athlete_id = ?', [
+    athlete,
+  ]);
+  for (final like in [
+    personalRulesStateKey(athlete),
+    EquipmentSettings.keyOf(athlete),
+    'xc.pref.$athlete.%',
+    'xc.limit.$athlete.%',
+    'xc.choice.$athlete.%',
+    'xc.day.$athlete.%',
+  ]) {
+    s.db.raw.execute('DELETE FROM app_state WHERE key LIKE ?', [like]);
+  }
+  s.setOwnWeeklyMinutes(athlete, null);
+  s.clearEquipmentCache(athlete);
+  s.today.invalidate(athlete);
+}

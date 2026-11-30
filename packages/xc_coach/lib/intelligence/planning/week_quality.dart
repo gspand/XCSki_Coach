@@ -48,9 +48,13 @@ class WeekViolation {
 
 /// Die Prüfung einer Kalenderwoche.
 class WeekQuality {
-  const WeekQuality(this.violations);
+  const WeekQuality(this.violations, {this.noSport = const []});
 
   final List<WeekViolation> violations;
+
+  /// Tage mit eingetragener Zeit, die keine Sportart füllen kann (nur Ski
+  /// und unter 90 min): der erste Hebel, wenn die Woche dadurch leidet.
+  final List<CalendarDay> noSport;
 
   /// 100: die Woche folgt allen Bauregeln. Verstöße, die die Verfügbarkeit
   /// erzwingt, zählen halb.
@@ -80,6 +84,14 @@ class WeekQuality {
           (b.rule == 'unter-eigenem-umfang' ? 1 : 0) -
           (a.rule == 'unter-eigenem-umfang' ? 1 : 0),
     );
+    if (noSport.isNotEmpty) {
+      String d(CalendarDay x) =>
+          '${const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][DateTime(x.year, x.month, x.day).weekday - 1]} ${x.day}.${x.month}.';
+      return '${own.first.text} An ${noSport.map(d).join(', ')} passt keine '
+          'Sportart in die Zeit: Ski plant der Coach erst ab 90 min. Trag '
+          'dort Laufen ein (Trainingswoche) oder ein Gerät (Einstellungen › '
+          'Trainingsgeräte).';
+    }
     return '${own.first.text} Mehr Zeit an den kurzen Tagen oder ein '
         'zweites Zeitfenster (Doppeltag) in der Trainingswoche verteilt den '
         'Umfang besser.';
@@ -392,6 +404,12 @@ class WeekQuality {
         ),
       );
     }
-    return WeekQuality(out);
+    return WeekQuality(
+      out,
+      noSport: [
+        for (final d in days)
+          if (d.noSportMinutes > 0 && byDay.containsKey(d.day)) d.day,
+      ],
+    );
   }
 }

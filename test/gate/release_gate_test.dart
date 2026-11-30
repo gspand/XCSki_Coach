@@ -1,0 +1,219 @@
+// XC-GATE-1 · Release-Gate: Jans Zusagen am sichtbaren Plan, für jede
+// Einstellungslage, die eine Installation haben kann. tool/release_gate.sh
+// führt es vor jedem Build aus; mit XC_GATE_DB zusätzlich gegen die echte
+// Historie (test/gate/real_gate_test.dart).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/main.dart';
+
+import 'promises.dart';
+
+const _a = 'own-athlete';
+
+/// Jans Woche: Mo 60, Di 60, Mi 45, Do frei, Fr 120, Sa/So 240.
+const _jan = [60, 60, 45, 0, 120, 240, 240];
+
+/// Die Vorgabe des Onboardings: Di und Fr frei, Wochenende 2 h.
+const _onboarding = [60, 0, 60, 60, 0, 120, 120];
+
+void main() {
+  final now = DateTime(2026, 11, 29, 20);
+  final today = CalendarDay.ofLocal(now);
+
+  /// Jans Lage: zwölf Wochen Historie mit Ski, Laufen und Ercolina, fast
+  /// alles locker; Ziel Steiralauf.
+  CoachStore withHistory({bool ercolina = true}) {
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Steiralauf',
+        day: const CalendarDay(2027, 1, 30),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 8520,
+      ),
+      id: 'g',
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    var n = 0;
+    for (var d = 1; d <= 84; d += 2) {
+      n++;
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        9,
+      ).subtract(Duration(days: d));
+      final m = switch (d % 3) {
+        0 => XcModality.skiSkating,
+        1 => XcModality.running,
+        _ when ercolina => XcModality.ercolinaDoublePoling,
+        _ => XcModality.skiClassic,
+      };
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 's$n',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 's$n',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 3600,
+          movingTimeSeconds: 3600,
+          modality: m,
+          isIndoor: m == XcModality.ercolinaDoublePoling,
+          title: 'E$n',
+          distanceMetres: 10000,
+          internalMetrics: const SessionInternalMetrics(
+            averageHeartRateBpm: 135,
+          ),
+        ),
+        nowUtcUs: 1,
+      );
+    }
+    s.today.invalidate(_a);
+    return s;
+  }
+
+  void week(
+    CoachStore s,
+    List<int> minutes, {
+    Set<TrainingModality> sports = const {
+      TrainingModality.skiSkating,
+      TrainingModality.skiClassic,
+    },
+    int second = 0,
+  }) {
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var wd = 1; wd <= 7; wd++)
+          WeekdayAvailability(
+            weekday: wd,
+            minutes: minutes[wd - 1],
+            restDay: minutes[wd - 1] == 0,
+            modalities: minutes[wd - 1] == 0 ? const {} : sports,
+            secondMinutes: minutes[wd - 1] > 0 && wd <= 5 ? second : 0,
+            longDay: wd == 7,
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    s
+      ..clearEquipmentCache(_a)
+      ..today.invalidate(_a);
+  }
+
+  const janSports = {
+    TrainingModality.skiSkating,
+    TrainingModality.running,
+    TrainingModality.bikeIndoor,
+    TrainingModality.ercolina,
+  };
+
+  // Die Sportarten, die das Onboarding vorschlägt.
+  const onboardingSports = {
+    TrainingModality.skiSkating,
+    TrainingModality.skiClassic,
+    TrainingModality.running,
+  };
+
+  final skiOnly = <String, void Function(CoachStore)>{
+    'ohne Geräte, frische Installation, keine Verfügbarkeit': (_) {},
+    'ohne Geräte, Onboarding-Vorgabe': (s) =>
+        week(s, _onboarding, sports: onboardingSports),
+    'ohne Geräte, nur Ski eingetragen': (s) => week(s, _onboarding),
+  };
+  for (final e in skiOnly.entries) {
+    test('Zusagen halten: ${e.key}', () {
+      final s = withHistory(ercolina: false);
+      addTearDown(s.db.dispose);
+      e.value(s);
+      final log = StringBuffer();
+      gateTrace = true;
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    });
+  }
+
+  final scenarios = <String, void Function(CoachStore)>{
+    'frische Installation, keine Verfügbarkeit': (_) {},
+    'frische Installation, Onboarding-Vorgabe': (s) =>
+        week(s, _onboarding, sports: onboardingSports),
+    'Jans Woche, Coach entscheidet': (s) => week(s, _jan, sports: janSports),
+    'Jans Woche, 10 h eigener Umfang, Steigerung aus': (s) {
+      week(s, _jan, sports: janSports);
+      s.setOwnWeeklyMinutes(_a, 600);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+    },
+    'Jans Woche mit 30 min Mittagsfenster': (s) =>
+        week(s, _jan, sports: janSports, second: 30),
+    'Jans Woche, 12 h eigener Umfang, 30 min Mittagsfenster': (s) {
+      week(s, _jan, sports: janSports, second: 30);
+      s.setOwnWeeklyMinutes(_a, 720);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+    },
+    'Jans Einstellungen, dann frisch installiert': (s) {
+      week(s, _jan, sports: janSports);
+      s.setOwnWeeklyMinutes(_a, 600);
+      resetToFreshInstall(s, _a);
+    },
+  };
+
+  for (final e in scenarios.entries) {
+    test('Zusagen halten: ${e.key}', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      e.value(s);
+      final log = StringBuffer();
+      gateTrace = true;
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    });
+  }
+
+  testWidgets('Einstellungen: Geräte, Woche, Diagnostik und Regeln sichtbar', (
+    tester,
+  ) async {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    await tester.pumpWidget(MaterialApp(home: CoachHome(store: s)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-settings')));
+    await tester.pumpAndSettle();
+    for (final key in [
+      'settings-diagnostics',
+      'settings-week',
+      'settings-equipment',
+      'settings-rules',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    // Die Ercolina aus der Historie steht in der Übersicht.
+    expect(find.textContaining('Ercolina'), findsWidgets);
+  });
+}

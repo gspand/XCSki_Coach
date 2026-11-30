@@ -499,6 +499,21 @@ class WeekdayAvailability {
 class WeeklyAvailability {
   const WeeklyAvailability(this.days);
 
+  /// XC-GATE-1 · Ohne gespeicherte Verfügbarkeit plant der Coach mit dem,
+  /// was die Trainingswoche anzeigt: Mo–Fr 60 min, Sa/So 120 min, lange
+  /// Einheit am Sonntag; die Sportarten kommen aus dem Profil (sonst
+  /// Skating, Klassisch und Laufen). Vorher plante er sieben Ercolina-Stunden ohne
+  /// lange Einheit, während die Seite etwas anderes zeigte.
+  static final WeeklyAvailability standard = WeeklyAvailability([
+    for (var weekday = 1; weekday <= 7; weekday++)
+      WeekdayAvailability(
+        weekday: weekday,
+        minutes: weekday >= 6 ? 120 : 60,
+        modalities: const {},
+        longDay: weekday == 7,
+      ),
+  ]);
+
   /// Ohne Angaben: jeden Tag eine Stunde auf der Ercolina.
   static final WeeklyAvailability fallback = WeeklyAvailability([
     for (var weekday = 1; weekday <= 7; weekday++)

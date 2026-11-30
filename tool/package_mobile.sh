@@ -8,6 +8,8 @@ VERSION=$(sed -n 's/^version: \([0-9.]*\)+.*/\1/p' pubspec.yaml)
 OUT=/Volumes/SkyBase-Expansion/CodexBuilds/XCSki_Coach/Testversion-$VERSION
 FLUTTER=${FLUTTER_ROOT:-$HOME/development/flutter}/bin/flutter
 "$FLUTTER" pub get >/dev/null
+# XC-GATE-1: no build while a promise to the athlete is broken.
+FLUTTER_ROOT=$(dirname "$(dirname "$FLUTTER")") tool/release_gate.sh
 "$FLUTTER" build ipa --release --export-method development
 "$FLUTTER" build apk --release
 rm -rf "$OUT"

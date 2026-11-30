@@ -44,7 +44,13 @@ import '../intelligence/personal_rules/weekly_volume_plan.dart';
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
 import '../intelligence/planning/planning_models.dart'
-    show GoalKind, GoalPriority, SessionTime, TrainingGoal, TrainingModality;
+    show
+        GoalKind,
+        GoalPriority,
+        SessionTime,
+        TrainingGoal,
+        TrainingModality,
+        WeeklyAvailability;
 import '../intelligence/planning/week_composer.dart';
 import '../intelligence/planning/week_quality.dart';
 import '../intelligence/training_need/training_need_engine.dart';
@@ -266,13 +272,16 @@ class CanonicalTodayService {
   PersonalRuleSet personalRulesOf(String athleteId) =>
       ruleRepository?.rulesOf(athleteId) ?? PersonalRuleSet.empty;
 
+  /// Die Wochenverfügbarkeit; ohne Eintrag die Vorgabe, die auch die
+  /// Trainingswoche zeigt ([WeeklyAvailability.standard]).
+  WeeklyAvailability? _weeklyOf(String athleteId) =>
+      goalRepository.availabilityOf(athleteId) ?? WeeklyAvailability.standard;
+
   /// Ob [day] laut Verfügbarkeit Rad draußen erlaubt.
   bool _outdoorRide(String athleteId, CalendarDay day) =>
-      goalRepository
-          .availabilityOf(athleteId)
-          ?.on(day)
-          .modalities
-          .contains(TrainingModality.bikeOutdoor) ??
+      _weeklyOf(
+        athleteId,
+      )?.on(day).modalities.contains(TrainingModality.bikeOutdoor) ??
       false;
 
   /// Die Regeln für [day]: Regeln für die Rolle gelten nicht an Tagen mit
@@ -329,6 +338,7 @@ class CanonicalTodayService {
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _weekHardMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
 
@@ -710,7 +720,7 @@ class CanonicalTodayService {
     final realIntense = realIntenseDays(athleteId, state, today, moment);
     final doneToday = _doneToday(athleteId, today, moment);
     final response = responseProfile(athleteId, now: moment);
-    final availability = goalRepository.availabilityOf(athleteId);
+    final availability = _weeklyOf(athleteId);
     // XC-HART-1 · A hard session the coach proposed on a day that passed
     // is used, done or not: what the athlete was shown that day (the
     // stored day decision). Before, each morning replanned the week's two
@@ -819,7 +829,8 @@ class CanonicalTodayService {
       days.add(
         ComposerDay(
           day: day,
-          availableMinutes: a.availableMinutes,
+          availableMinutes: _trainable(a, locked != null),
+          noSportMinutes: a.availableMinutes - _trainable(a, locked != null),
           sports: _slotSports(a),
           fixedRest: fixedRest,
           locked: locked,
@@ -869,7 +880,10 @@ class CanonicalTodayService {
             lockedSpecial: lockedSpecial,
             realKnownBefore: today,
           ),
-      onHard: (t) => _hardTraceMemo[key] ??= t,
+      onHard: (t) {
+        _hardTraceMemo[key] ??= t;
+        (_weekHardMemo[key] ??= {})[t.monday] = t;
+      },
     );
     _slotMemo[key] = slots;
     // XC-WOCHE-12: each calendar week checked against the construction
@@ -971,6 +985,7 @@ class CanonicalTodayService {
   }
 
   final Map<String, HardTrace> _hardTraceMemo = {};
+  final Map<String, Map<CalendarDay, HardTrace>> _weekHardMemo = {};
 
   /// XC-HART-2 · Die harten Einheiten der laufenden Kalenderwoche aus Sicht
   /// des heutigen Plans: vorgesehen, vorbei, noch gelegt, und warum weniger.
@@ -1013,7 +1028,7 @@ class CanonicalTodayService {
       for (final s in slots)
         if (s.kind.isHard) s.day,
     };
-    final availability = goalRepository.availabilityOf(athleteId);
+    final availability = _weeklyOf(athleteId);
     final sides = sideRaces(athleteId, raceDay);
     final horizonEnd = today.addDays(planHorizonDays);
     final lastMonday = raceDay == null
@@ -1070,6 +1085,7 @@ class CanonicalTodayService {
       );
       final WeekQuality q;
       var plannedMinutes = 0;
+      HardTrace? hard;
       var weekSlots = const <DaySlot>[];
       if (planned) {
         for (var k = 0; k < 7; k++) {
@@ -1092,7 +1108,9 @@ class CanonicalTodayService {
               final locked = _seasonLock(d, raceDay, state, sides[d], a);
               return ComposerDay(
                 day: d,
-                availableMinutes: a.availableMinutes,
+                availableMinutes: _trainable(a, locked != null),
+                noSportMinutes:
+                    a.availableMinutes - _trainable(a, locked != null),
                 sports: _slotSports(a),
                 fixedRest: def?.restDay ?? false,
                 locked: locked,
@@ -1111,6 +1129,7 @@ class CanonicalTodayService {
           days: days,
           past: past,
           prescriptionOf: (_, _) => p,
+          onHard: (t) => hard ??= t,
         );
         weekSlots = week;
         final inPlan = {for (final s in slots) s.day};
@@ -1159,6 +1178,7 @@ class CanonicalTodayService {
           planned: planned,
           plannedMinutes: plannedMinutes,
           slots: weekSlots,
+          hard: planned ? (_weekHardMemo[key] ?? const {})[monday] : hard,
           focus: switch (p.label) {
             'Entlastungswoche' => BlockFocus.deload,
             'Taper' || 'Regenerationswoche' => BlockFocus.taper,
@@ -1206,6 +1226,13 @@ class CanonicalTodayService {
   };
 
   /// Die Sportarten eines Tages als Plätze des Wochenplans.
+  /// XC-GATE-1: a day no sport can fill is no training day for the week
+  /// plan – ski only and 60 min (snow needs 90, XC-SKI-90). Before, the
+  /// planner gave the day 60 min and the day showed a rest day, so a fresh
+  /// install with the onboarding week (ski only) lost every weekday.
+  static int _trainable(DayAvailability a, bool locked) =>
+      locked || _slotSports(a).isNotEmpty ? a.availableMinutes : 0;
+
   static Set<SlotSport> _slotSports(DayAvailability a) => {
     for (final m in a.allowedModalities)
       if (ModalityDoseModel.isSnow(m) &&
@@ -1422,7 +1449,7 @@ class CanonicalTodayService {
           : CalendarDay(raceDate.year, raceDate.month, raceDate.day),
       state: state,
     );
-    final weekly = goalRepository.availabilityOf(athleteId);
+    final weekly = _weeklyOf(athleteId);
     int? available;
     if (weekly != null) {
       available = 0;
@@ -1737,9 +1764,9 @@ class CanonicalTodayService {
         'sind belastet. Die Haupteinheit reicht.',
       );
     }
-    final def = goalRepository
-        .availabilityOf(athleteId)
-        ?.weekday(DateTime(day.year, day.month, day.day).weekday);
+    final def = _weeklyOf(
+      athleteId,
+    )?.weekday(DateTime(day.year, day.month, day.day).weekday);
     final time = def?.secondTime ?? SessionTime.midday;
     final fasted =
         (def?.secondFasted ?? false) &&
@@ -2531,7 +2558,8 @@ class CanonicalTodayService {
     bool ignoreChoice = false,
     int? weeklyBudget,
   }) {
-    final weekly = goalRepository.availabilityOf(athleteId);
+    final weekly = _weeklyOf(athleteId);
+    final stored = goalRepository.availabilityOf(athleteId) != null;
     final dayDef = weekly?.on(day);
     final allowed = <XcModality>{
       for (final tm in dayDef?.modalities ?? const <TrainingModality>{})
@@ -2548,14 +2576,18 @@ class CanonicalTodayService {
           },
         },
     };
-    final fromProfile = dayDef == null
+    final fromProfile = !stored
         ? (profileModalitiesOf?.call(athleteId) ?? const <XcModality>{})
         : const <XcModality>{};
     if (allowed.isEmpty) {
       allowed.addAll(
         fromProfile.isNotEmpty
             ? fromProfile
-            : const {XcModality.skiSkating, XcModality.skiClassic},
+            : const {
+                XcModality.skiSkating,
+                XcModality.skiClassic,
+                XcModality.running,
+              },
       );
     }
     // XC-GERAET-1: equipment holds for every training day of the week –

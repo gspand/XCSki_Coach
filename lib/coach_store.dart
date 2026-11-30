@@ -161,6 +161,9 @@ class CoachStore {
 
   final _equipment = <String, ({DateTime at, Set<Equipment> has})>{};
 
+  /// Forget the cached equipment, e.g. after the availability changed.
+  void clearEquipmentCache(String athlete) => _equipment.remove(athlete);
+
   void setEquipment(String athlete, Equipment e, bool on) {
     platform.setAppState(
       key: EquipmentSettings.keyOf(athlete),
@@ -375,7 +378,7 @@ class CoachStore {
     if (goal?.targetSeconds != null) {
       final o = goalOutlookSource(this, athlete, now: moment)(
         goal!,
-        goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
+        goals.availabilityOf(athlete) ?? WeeklyAvailability.standard,
         goal.targetSeconds,
       );
       _outOfReach[athlete] = o?.targetOutOfReach ?? false;

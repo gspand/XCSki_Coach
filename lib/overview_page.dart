@@ -411,7 +411,7 @@ class FiveAnswers {
     final until = days == null ? goal.name : '${goal.name} · in $days Tagen';
     final outlook = goalOutlookSource(store, athlete)(
       goal,
-      store.goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
+      store.goals.availabilityOf(athlete) ?? WeeklyAvailability.standard,
       goal.targetSeconds,
     );
     final course = switch (outlook) {

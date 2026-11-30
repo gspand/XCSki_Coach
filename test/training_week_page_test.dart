@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_ski_coach/coach_store.dart' show organization;
 import 'package:xc_coach/intelligence/planning/planning_models.dart'
-    show SessionTime;
+    show SessionTime, TrainingModality, WeekdayAvailability, WeeklyAvailability;
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/training_week_page.dart';
 
@@ -20,6 +21,24 @@ void main() {
       addTearDown(s.db.dispose);
       final id = s.athletes.first.id;
       final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
+      // Two hours every day: the ramp, not the time, limits the 10 h.
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var d = 1; d <= 7; d++)
+            WeekdayAvailability(
+              weekday: d,
+              minutes: 120,
+              modalities: const {
+                TrainingModality.skiSkating,
+                TrainingModality.running,
+              },
+              longDay: d == 7,
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: id,
+        nowUtcUs: 1,
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: xcTheme(),
@@ -58,7 +77,7 @@ void main() {
       expect(s.rules.rulesOf(id).volume.autoRampUp, isFalse);
       expect(w.rampCapMinutes, isNull);
       expect(w.prescribedMinutes, 600);
-      expect(w.plannedMinutes, w.availableMinutes ?? 600);
+      expect(w.plannedMinutes, 600);
 
       // Monday: 3 h instead of 1 h raises the available time.
       final before = w.availableMinutes;
