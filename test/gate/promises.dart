@@ -94,6 +94,16 @@ List<Broken> checkPromises(
   final arc = s.today.seasonArc(athlete, now: at);
   final plan = s.today.week(athlete, now: at, days: 14);
   final has = s.equipment(athlete);
+  // Where the equipment comes from: the own switch or the history.
+  final explicit = s.equipmentSettings(athlete).explicit;
+  final sessions = s.equipmentSessions(athlete, now: at);
+  for (final e in Equipment.values) {
+    log?.writeln(
+      'Gerät ${e.label}: ${has.contains(e) ? 'da' : 'nicht da'} – '
+      '${explicit[e] == null ? 'aus der Historie' : 'eigene Einstellung ${explicit[e]! ? 'an' : 'aus'}'}, '
+      '${sessions[e] ?? 0} Einheiten in ${Equipment.evidenceDays} Tagen',
+    );
+  }
   final own = s.ownWeeklyMinutes(athlete);
   final availability = s.goals.availabilityOf(athlete);
   final secondWindow =
@@ -243,6 +253,13 @@ List<Broken> checkPromises(
     }
     log?.writeln('  Hebel: ${w.quality.lever}');
     for (final v in w.quality.plannerFaults) {
+      broken.add(Broken(Promise.rules, where, '${v.rule}: ${v.text}'));
+    }
+    // XC-GATE-2: two very long days in a row – Jan rejected that, the
+    // availability does not excuse it (the planner shortens the day beside).
+    for (final v in w.quality.violations.where(
+      (v) => v.byAvailability && v.rule == 'zwei-lange-am-stueck',
+    )) {
       broken.add(Broken(Promise.rules, where, '${v.rule}: ${v.text}'));
     }
     if (!full || days.length < 7) continue;
