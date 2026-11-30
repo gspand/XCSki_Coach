@@ -173,8 +173,13 @@ class WeekPrescription {
     this.taper = false,
     this.deload = false,
     this.rehearsal = false,
+    this.longMax,
     this.limit = '',
   });
+
+  /// XC-TAPER-2: upper limit of the long session that no later pass (own
+  /// volume, regain) may lift; null: none.
+  final int? longMax;
 
   /// Entlastungswoche: der Umfang sinkt, die eine harte Einheit bleibt
   /// (XC-HART-3).
@@ -308,6 +313,18 @@ class WeekComposer {
   /// rises through frequency and mid-length sessions, with one long session
   /// (Sandbakk & Holmberg 2017, doi:10.1123/ijspp.2016-0749; Solli et al.
   /// 2017, doi:10.3389/fphys.2017.01069). The exact cap is Trainingspraxis.
+  /// A day beside the long session stays at most [neighbourShare] of it.
+  /// XC-TAPER-2: when the race-duration cap holds the long session down,
+  /// the day beside may reach it (below a very long session), so an own
+  /// volume still finds room.
+  static int _besideLongLimit(int longMinutes, WeekPrescription p) {
+    final share = (longMinutes * neighbourShare).round();
+    final cap = p.longMax;
+    return cap != null && longMinutes >= cap
+        ? math.max(share, longMinutes)
+        : share;
+  }
+
   static int mediumSessionCap(int weekMinutes) =>
       (((weekMinutes / 6) / 15).round() * 15).clamp(
         90,
@@ -489,6 +506,7 @@ class WeekComposer {
           taper: p.taper,
           deload: p.deload,
           rehearsal: p.rehearsal,
+          longMax: p.longMax,
           limit: p.limit,
         );
       }
@@ -1145,7 +1163,10 @@ class WeekComposer {
         });
         longDay = candidates.first;
         // Höchstens ein Drittel der Woche in einer Einheit (Trainingspraxis).
-        final cap = math.max(90, (p.minutes / 3).round());
+        final cap = math.min(
+          math.max(90, (p.minutes / 3).round()),
+          p.longMax ?? 1 << 30,
+        );
         // Die harten Einheiten gehen vor: die lange Einheit nimmt nur, was
         // nach ihnen vom Wochenumfang bleibt.
         final afterHard = budget - hardWanted.length * minHardMinutes;
@@ -1506,7 +1527,13 @@ class WeekComposer {
         final s = slots[longDay.day]!;
         grow(
           s,
-          math.min(windowOf(longDay), math.max(90, (p.minutes / 3).round())),
+          math.min(
+            windowOf(longDay),
+            math.min(
+              math.max(90, (p.minutes / 3).round()),
+              p.longMax ?? 1 << 30,
+            ),
+          ),
         );
       }
       for (final d in hardDays) {
@@ -1567,7 +1594,10 @@ class WeekComposer {
           math.min(
             windowOf(longDay),
             math.min(
-              math.max(90, (p.minutes / 3).round()),
+              math.min(
+                math.max(90, (p.minutes / 3).round()),
+                p.longMax ?? 1 << 30,
+              ),
               math.max(slots[longDay.day]!.minutes, longest + 30),
             ),
           ),
@@ -1584,7 +1614,7 @@ class WeekComposer {
               windowOf(d),
               math.min(
                 belowLong,
-                math.max(mediumCap, (longNow * neighbourShare).round()),
+                math.max(mediumCap, _besideLongLimit(longNow, p)),
               ),
             ),
           );
@@ -2139,7 +2169,7 @@ class WeekComposer {
       if (beside) {
         limit = math.min(
           limit,
-          math.max(mediumCap ?? 0, (longMinutes * neighbourShare).round()),
+          math.max(mediumCap ?? 0, _besideLongLimit(longMinutes, p)),
         );
       }
       final m = math.min(limit, s.minutes + lost) ~/ 15 * 15;
@@ -2171,7 +2201,10 @@ class WeekComposer {
           k,
           math.min(
             longDay.availableMinutes,
-            math.max(90, (p.minutes / 3).round()),
+            math.min(
+              math.max(90, (p.minutes / 3).round()),
+              p.longMax ?? 1 << 30,
+            ),
           ),
         );
       }

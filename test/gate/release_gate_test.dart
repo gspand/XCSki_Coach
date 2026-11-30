@@ -740,67 +740,83 @@ void main() {
       },
     ),
   };
-  for (final e in raceWeeks.entries) {
-    test('Zusagen halten: ${e.key}', () {
-      final s = withHistory(until: januaryDay, technique: e.value.$1);
-      addTearDown(s.db.dispose);
-      week(s, _jan, sports: e.value.$2);
-      final log = StringBuffer();
-      gateTrace = true;
-      final broken = checkPromises(s, _a, now: january, log: log);
-      // ignore: avoid_print
-      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
-      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
-      final plan = s.today.week(_a, now: january, days: 14);
-      // Die Generalprobe ist die lange Einheit der Woche drei Wochen vor dem
-      // Rennen (Jans langer Tag: Sonntag, 10.01.).
-      final probe = plan.singleWhere(
-        (d) => d.special?.startsWith('Generalprobe') ?? false,
-      );
-      expect(probe.day, const CalendarDay(2027, 1, 10));
-      expect(probe.specialMinutes, greaterThanOrEqualTo(90));
-      expect(
-        probe.special,
-        contains(
-          e.value.$1 == TrainingModality.skiClassic ? 'klassisch' : 'Skating',
-        ),
-      );
-      expect(probe.note, contains('Renntempo'));
-      // Nach der Generalprobe zwei lockere Tage vor dem nächsten harten.
-      for (final d in plan) {
-        final gap = probe.day.daysUntil(d.day);
-        if (gap < 1 || gap > 2) continue;
-        expect(d.slot?.kind.isHard ?? false, isFalse, reason: d.day.key);
-      }
-      // XC-TAPER-2: die letzte lange Einheit vor dem Taper höchstens so
-      // lang wie das Rennen (Zielzeit 2:22 → 135 min).
-      final arc = s.today.seasonArc(_a, now: january);
-      for (final w in arc.weeks) {
-        if (w.monday != const CalendarDay(2027, 1, 11)) continue;
-        expect(w.prescription.longMinutes, lessThanOrEqualTo(135));
-      }
-      for (final d in plan) {
-        if (d.slot?.kind != SlotKind.long ||
-            d.day.daysUntil(const CalendarDay(2027, 1, 30)) > 14) {
-          continue;
+  // Coordinator, 30.11.2026: with Jan's own volume (ramp off) the week
+  // line said «lang=135» and the day 17.01. «long240»; the own volume
+  // grew the long session past the XC-TAPER-2 cap.
+  for (final e in raceWeeks.entries)
+    for (final own in [null, 825]) {
+      test('Zusagen halten: ${e.key}'
+          '${own == null ? '' : ', ${own ~/ 60} h eigener Umfang'}', () {
+        final s = withHistory(until: januaryDay, technique: e.value.$1);
+        addTearDown(s.db.dispose);
+        week(s, _jan, sports: e.value.$2);
+        if (own != null) {
+          s.setOwnWeeklyMinutes(_a, own);
+          s.rules.save(
+            _a,
+            s.rules
+                .rulesOf(_a)
+                .withVolume(const VolumeSettings(autoRampUp: false)),
+            nowUtcUs: 2,
+          );
+          s.today.invalidate(_a);
         }
-        expect(d.slot!.minutes, lessThanOrEqualTo(135), reason: d.day.key);
-      }
-      // Fünf Wochen vor dem Rennen: VO₂max als kurze Intervalle.
-      for (final d in plan) {
-        final p = d.prescription;
-        if (p == null || p.family != WorkoutFamilyType.vo2maxIntervals) {
-          continue;
-        }
-        if (!p.modality.isSkiing || p.modality.isErcolina) continue;
-        expect(
-          DailyDecisionEngine.isSharpening(p.id),
-          isTrue,
-          reason: '${d.day.key}: ${p.title}\n$log',
+        final log = StringBuffer();
+        gateTrace = true;
+        final broken = checkPromises(s, _a, now: january, log: log);
+        // ignore: avoid_print
+        if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
+        expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+        final plan = s.today.week(_a, now: january, days: 14);
+        // Die Generalprobe ist die lange Einheit der Woche drei Wochen vor dem
+        // Rennen (Jans langer Tag: Sonntag, 10.01.).
+        final probe = plan.singleWhere(
+          (d) => d.special?.startsWith('Generalprobe') ?? false,
         );
-      }
-    });
-  }
+        expect(probe.day, const CalendarDay(2027, 1, 10));
+        expect(probe.specialMinutes, greaterThanOrEqualTo(90));
+        expect(
+          probe.special,
+          contains(
+            e.value.$1 == TrainingModality.skiClassic ? 'klassisch' : 'Skating',
+          ),
+        );
+        expect(probe.note, contains('Renntempo'));
+        // Nach der Generalprobe zwei lockere Tage vor dem nächsten harten.
+        for (final d in plan) {
+          final gap = probe.day.daysUntil(d.day);
+          if (gap < 1 || gap > 2) continue;
+          expect(d.slot?.kind.isHard ?? false, isFalse, reason: d.day.key);
+        }
+        // XC-TAPER-2: die letzte lange Einheit vor dem Taper höchstens so
+        // lang wie das Rennen (Zielzeit 2:22 → 135 min).
+        final arc = s.today.seasonArc(_a, now: january);
+        for (final w in arc.weeks) {
+          if (w.monday != const CalendarDay(2027, 1, 11)) continue;
+          expect(w.prescription.longMinutes, lessThanOrEqualTo(135));
+        }
+        for (final d in plan) {
+          if (d.slot?.kind != SlotKind.long ||
+              d.day.daysUntil(const CalendarDay(2027, 1, 30)) > 14) {
+            continue;
+          }
+          expect(d.slot!.minutes, lessThanOrEqualTo(135), reason: d.day.key);
+        }
+        // Fünf Wochen vor dem Rennen: VO₂max als kurze Intervalle.
+        for (final d in plan) {
+          final p = d.prescription;
+          if (p == null || p.family != WorkoutFamilyType.vo2maxIntervals) {
+            continue;
+          }
+          if (!p.modality.isSkiing || p.modality.isErcolina) continue;
+          expect(
+            DailyDecisionEngine.isSharpening(p.id),
+            isTrue,
+            reason: '${d.day.key}: ${p.title}\n$log',
+          );
+        }
+      });
+    }
 
   // XC-OHNEUHR-1: Jan trainierte Aug–Okt 2026 ohne Uhr. Ohne Eintrag sieht
   // die Lücke wie eine Pause aus (Einstiegswoche ohne harte Reize); mit

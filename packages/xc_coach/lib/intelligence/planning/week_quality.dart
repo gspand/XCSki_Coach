@@ -111,6 +111,7 @@ class WeekQuality {
   /// [before]: Minuten der Tage vor der Woche (für die Nachbarschaft über
   /// den Montag). [budget]: Wochenumfang der Vorgabe; [fill]: eigener
   /// Umfang ohne Steigerungsgrenze. [minHardGapDays] wie im Planer.
+  /// [longMax]: Obergrenze der langen Einheit vor dem Rennen (XC-TAPER-2).
   static WeekQuality of({
     required List<DaySlot> slots,
     required List<ComposerDay> days,
@@ -118,6 +119,7 @@ class WeekQuality {
     Set<CalendarDay> intenseBefore = const {},
     int? budget,
     bool taper = false,
+    int? longMax,
     bool fill = false,
     int minHardGapDays = 3,
     int ercolinaMaxMinutes = 75,
@@ -375,6 +377,26 @@ class WeekQuality {
         ),
       );
     }
+    // 12. XC-TAPER-2: before the race the long session stays at the race
+    // duration. When the other days cannot carry the rest of the week, the
+    // week is shorter, and the athlete learns why.
+    if (!fill &&
+        !taper &&
+        budget != null &&
+        longMax != null &&
+        total < budget - 30 &&
+        planned.any((s) => s.kind == SlotKind.long && s.minutes >= longMax)) {
+      out.add(
+        WeekViolation(
+          'lange-vor-dem-rennen',
+          'Vor dem Rennen bleibt die lange Einheit bei höchstens $longMax min '
+              '(Renndauer); die übrigen Tage tragen den Rest nicht, die Woche '
+              'hat $total von $budget min.',
+          byAvailability: true,
+          penalty: 2,
+        ),
+      );
+    }
     // 11. Eigener Umfang (XC-UMFANG-4): Was nicht in die Woche passt, ohne
     // eine Bauregel zu brechen, bleibt weg – und der Athlet erfährt es.
     if (fill &&
@@ -405,11 +427,20 @@ class WeekQuality {
               s.totalMinutes + 30 <= veryLongMinutes - 15)
             s,
       ];
+      // XC-TAPER-2: before the race the long session stays at the race
+      // duration; that, not a second very long day, is what limits.
+      final capped =
+          longMax != null &&
+          planned.any((s) => s.kind == SlotKind.long && s.minutes >= longMax);
       out.add(
         WeekViolation(
           'unter-eigenem-umfang',
-          '$total von $budget min passen in deine Woche, ohne dass zwei sehr '
-              'lange Tage aufeinander folgen.',
+          capped
+              ? '$total von $budget min passen in deine Woche: Vor dem Rennen '
+                    'bleibt die lange Einheit bei höchstens $longMax min '
+                    '(Renndauer), und die übrigen Tage sind voll.'
+              : '$total von $budget min passen in deine Woche, ohne dass '
+                    'zwei sehr lange Tage aufeinander folgen.',
           byAvailability: room.isEmpty,
           penalty: 5,
         ),
