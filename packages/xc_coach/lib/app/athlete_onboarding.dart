@@ -9,7 +9,6 @@ import '../database/giulia_database.dart';
 import '../database/platform_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../domain/training_plan.dart';
-import '../intelligence/athlete_profile/athlete_profile.dart';
 import '../intelligence/planning/planning_models.dart';
 import '../intelligence/technique/technique_model.dart';
 import '../intelligence/training_need/assessment_need.dart';
@@ -174,7 +173,6 @@ class AthleteOnboarding {
     List<AssessmentNeed> informationNeeds = const [],
   }) {
     final moment = now ?? DateTime.now();
-    final profile = AthleteProfileRepository(database).load(athleteId);
     final sources = dataSources(athleteId);
     final withData = sources.where((s) => s.hasData).toList();
     final goals = SqliteTrainingGoalRepository(database).goalsOf(athleteId);
@@ -194,17 +192,9 @@ class AthleteOnboarding {
     final assessed = relevant.where((s) => s.isKnown).length;
 
     return [
-      OnboardingStep(
-        key: OnboardingStepKey.profile,
-        title: 'Athletenprofil',
-        done: profile.isComplete,
-        summary: profile.isComplete
-            ? 'Vollständig'
-            : 'Offen: ${profile.missingFields.map(AthleteProfile.fieldLabel).join(', ')}',
-        nextAction: profile.isComplete
-            ? null
-            : 'Sportarten, Erfahrung und Geräte eintragen',
-      ),
+      // XC-EINST-1: Sportarten und Geräte stehen unter Einstellungen ›
+      // Sportarten & Geräte und in der Trainingswoche, der Umfang dort auch;
+      // ein zweites «Athletenprofil» mit denselben Fragen gibt es nicht mehr.
       OnboardingStep(
         key: OnboardingStepKey.dataSources,
         title: 'Datenquellen',

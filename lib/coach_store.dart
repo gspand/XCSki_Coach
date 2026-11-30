@@ -572,20 +572,11 @@ class CoachStore {
         },
       );
     },
+    // XC-EINST-1: the fallback pool of a day whose sports all drop out –
+    // the athlete's equipment (Sportarten & Geräte), no longer a separate
+    // profile list of sports.
     profileModalitiesOf: (athlete) => {
-      for (final sport in AthleteProfileRepository(db).load(athlete).sports)
-        ...switch (sport) {
-          'skiSkating' => {XcModality.skiSkating},
-          'skiClassic' => {XcModality.skiClassic},
-          'rollerSki' => {
-            XcModality.rollerSkiSkating,
-            XcModality.rollerSkiClassic,
-          },
-          'ercolina' => {XcModality.ercolinaDoublePoling},
-          'running' => {XcModality.running},
-          'cycling' => {XcModality.cycling},
-          _ => const <XcModality>{},
-        },
+      for (final e in equipment(athlete)) ...e.modalities,
     },
     minuteCapsOf: (athlete) {
       final bike = int.tryParse(

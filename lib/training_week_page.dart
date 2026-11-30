@@ -10,7 +10,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
-import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
@@ -81,25 +80,10 @@ String trainingWeekSummary(CoachStore s, String athlete, {CalendarDay? today}) {
   ].join(' · ');
 }
 
-/// Die gespeicherte Woche, sonst der Vorschlag aus den Sportarten des
-/// Profils.
+/// Die gespeicherte Woche, sonst der Vorschlag (Ski und Laufen; Geräte
+/// gelten ohnehin für jeden Trainingstag).
 WeeklyAvailability athleteAvailability(CoachStore s, String id) =>
-    s.goals.availabilityOf(id) ??
-    defaultAvailability({
-      for (final sport in AthleteProfileRepository(s.db).load(id).sports)
-        ...switch (sport) {
-          'skiSkating' => {TrainingModality.skiSkating},
-          'skiClassic' => {TrainingModality.skiClassic},
-          'rollerSki' => {
-            TrainingModality.rollerSkiSkating,
-            TrainingModality.rollerSkiClassic,
-          },
-          'ercolina' => {TrainingModality.ercolina},
-          'running' => {TrainingModality.running},
-          'cycling' => {TrainingModality.bikeOutdoor},
-          _ => const <TrainingModality>{},
-        },
-    });
+    s.goals.availabilityOf(id) ?? defaultAvailability(const {});
 
 /// Speichert die Woche und plant neu.
 void saveAvailability(
