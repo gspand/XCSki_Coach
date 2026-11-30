@@ -1407,6 +1407,45 @@ class WeekComposer {
       }
     }
 
+    // XC-TEMPO-3: still a hard day right before the long one (no other day
+    // could take the long session): the hard session moves to an earlier
+    // free day with its time and sport, at the usual distance to the other
+    // hard days. The long session then has fresh legs and can carry its
+    // tempo part; without it the week misses its time between the
+    // thresholds (Jan's week of 7.12.2026: 91/6/3 against 86/12/2).
+    if (longDay != null) {
+      final before = longDay.day.addDays(-1);
+      final hard = slots[before];
+      if (hard != null &&
+          hard.kind.isHard &&
+          !hard.locked &&
+          !intense.contains(before)) {
+        slots.remove(before);
+        final to =
+            free
+                .where(
+                  (d) =>
+                      !slots.containsKey(d.day) &&
+                      d.day != before &&
+                      d.day.isBefore(before) &&
+                      d.day.daysUntil(longDay!.day) != -1 &&
+                      d.availableMinutes >= hard.minutes &&
+                      (hard.sport == null || d.sports.contains(hard.sport)) &&
+                      _gapOk(d.day, isIntense),
+                )
+                .toList()
+              ..sort((a, b) => b.day.compareTo(a.day));
+        final target = to.firstOrNull?.day ?? before;
+        slots[target] = DaySlot(
+          day: target,
+          kind: hard.kind,
+          minutes: hard.minutes,
+          sport: hard.sport,
+          reason: hard.reason,
+        );
+      }
+    }
+
     // 4./5. Lockere Tage und Ruhetage.
     var easy = [
       for (final d in free)

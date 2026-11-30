@@ -319,6 +319,34 @@ void main() {
     final total = w.fold(0, (a, s) => a + s.minutes);
     expect(total, inInclusiveRange(465, 525), reason: show(w));
   });
+  test('XC-TEMPO-3: no hard day right before the long session', () {
+    // Snow on Friday too: Friday and Saturday both carry a 120-min hard
+    // snow session; the long session (240) fits only on the weekend.
+    final days = [
+      for (final d in janWeek(monday))
+        _weekdayOf(d.day) == 5
+            ? ComposerDay(
+                day: d.day,
+                availableMinutes: d.availableMinutes,
+                sports: {...d.sports, SlotSport.snow},
+              )
+            : d,
+    ];
+    for (final hard in [
+      [SlotKind.threshold, SlotKind.vo2max],
+      [SlotKind.vo2max, SlotKind.threshold],
+    ]) {
+      final w = composer.compose(
+        days: days,
+        prescriptionOf: (_, _) =>
+            WeekPrescription(minutes: 640, hard: hard, longMinutes: 240),
+      );
+      final long = w.firstWhere((s) => s.kind == SlotKind.long);
+      final before = w.where((s) => s.day == long.day.addDays(-1));
+      expect(before.every((s) => !s.kind.isHard), isTrue, reason: show(w));
+      expect(w.where((s) => s.kind.isHard).length, 2, reason: show(w));
+    }
+  });
 }
 
 int _weekdayOf(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

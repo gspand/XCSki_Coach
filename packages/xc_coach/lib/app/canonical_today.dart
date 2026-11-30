@@ -1373,6 +1373,18 @@ class CanonicalTodayService {
           onHard: (t) => hard ??= t,
         );
         weekSlots = week;
+        // Diagnose für das Release-Gate auf echten Daten (keine
+        // Gesundheitswerte): Eingaben und Ergebnis des Wochenplaners.
+        if (const bool.fromEnvironment('XC_COMPOSER_PRINT')) {
+          // ignore: avoid_print
+          print(
+            'composer ${monday.key} p=${p.minutes}/${p.hard.map((h) => h.name).join(',')}'
+            '/long${p.longMinutes} days=${[for (final d in days) '${d.day.key.substring(5)}:${d.availableMinutes}${d.fixedRest ? 'R' : ''}${d.locked != null ? 'L' : ''}{${d.sports.map((x) => x.name).join(',')}}'].join(' ')}'
+            ' intense=${[for (final d in intense)
+              if (!d.isBefore(monday.addDays(-7)) && d.isBefore(monday.addDays(7))) d.key.substring(5)].join(',')}'
+            ' -> ${[for (final s in week) '${s.day.key.substring(5)}:${s.kind.name}${s.minutes}${s.sport?.name ?? ''}'].join(' ')}',
+          );
+        }
         final inPlan = {for (final s in slots) s.day};
         for (final s in week) {
           if (inPlan.contains(s.day)) {
