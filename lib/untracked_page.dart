@@ -94,7 +94,9 @@ class _UntrackedPageState extends State<UntrackedPage> {
               key: const ValueKey('untracked-period'),
               icon: Icons.watch_off_outlined,
               title: u == null ? 'Zeitraum eintragen' : 'Zeitraum',
-              value: u == null ? 'Keiner' : '${_date(u.from)} – ${_date(u.to)}',
+              value: u == null
+                  ? 'Keiner'
+                  : '${_date(u.from)} – ${_date(u.to)}',
               onTap: _pick,
             ),
             if (u != null) ...[

@@ -54,10 +54,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       steps = s.onboarding.steps(
         widget.athlete,
         now: now,
-        informationNeeds: s.today
-            .of(widget.athlete, now: now)
-            .needs
-            .informationNeeds,
+        informationNeeds: s.today.of(widget.athlete, now: now).needs.informationNeeds,
       );
     });
   }
@@ -66,7 +63,9 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
   Widget build(BuildContext context) {
     final snap = current;
     return Scaffold(
-      appBar: AppBar(title: Text('Coach-Einblick · ${widget.name}')),
+      appBar: AppBar(
+        title: Text('Coach-Einblick · ${widget.name}'),
+      ),
       body: snap == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -106,12 +105,12 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(
               step.done ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: step.done
-                  ? XcColors.of(context).ok
-                  : XcColors.of(context).muted,
+              color: step.done ? XcColors.of(context).ok : XcColors.of(context).muted,
             ),
             title: Text(step.title),
-            subtitle: Text([step.summary, ?step.nextAction].join('\n')),
+            subtitle: Text(
+              [step.summary, ?step.nextAction].join('\n'),
+            ),
           ),
         Wrap(
           spacing: Gap.s,
@@ -131,8 +130,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     final d = snap.decision;
     final cues = (d['techniqueCues'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
-    final deferred = (d['techniqueDeferred'] as List? ?? const [])
-        .cast<String>();
+    final deferred = (d['techniqueDeferred'] as List? ?? const []).cast<String>();
     return XcCard(
       title: 'Nächste Einheit',
       period: 'für ${d['forDay']}',
@@ -156,10 +154,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
           Text('Warum: ${d['reason']}'),
           for (final c in cues) ...[
             const SizedBox(height: Gap.s),
-            Text(
-              'Technik ${c['skill']} (${c['basis']})',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text('Technik ${c['skill']} (${c['basis']})',
+                style: Theme.of(context).textTheme.titleSmall),
             Text('Fokus: ${c['focus']}'),
             Text('Übung: ${c['drill']}'),
           ],
@@ -351,9 +347,10 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
         '${c['unknownDays28d']} unbekannt)';
   }
 
-  TextStyle? get _muted => Theme.of(
-    context,
-  ).textTheme.bodySmall?.copyWith(color: XcColors.of(context).muted);
+  TextStyle? get _muted => Theme.of(context)
+      .textTheme
+      .bodySmall
+      ?.copyWith(color: XcColors.of(context).muted);
 
   static String _kind(String k) => switch (k) {
     'measured' => 'gemessen',
@@ -370,8 +367,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
   }
 
   Future<void> _editTechnique() async {
-    final discipline = switch ((current?.document['goal']
-        as Map?)?['modality']) {
+    final discipline = switch ((current?.document['goal'] as Map?)?['modality']) {
       'ski_skating' => TechniqueDiscipline.skating,
       'ski_classic' => TechniqueDiscipline.classic,
       _ => null,
@@ -394,10 +390,8 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
             child: ListView(
               shrinkWrap: true,
               children: [
-                const Text(
-                  '1 = große Schwäche · 3 = solide · 5 = sehr gut. '
-                  'Leer lassen, was du nicht einschätzen kannst.',
-                ),
+                const Text('1 = große Schwäche · 3 = solide · 5 = sehr gut. '
+                    'Leer lassen, was du nicht einschätzen kannst.'),
                 DropdownButton<TechniqueSource>(
                   value: source,
                   items: [
@@ -408,33 +402,21 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
                 ),
                 for (final skill in skills) ...[
                   Text(skill.label),
-                  Wrap(
-                    spacing: Gap.xs,
-                    children: [
-                      for (var r = 1; r <= 5; r++)
-                        ChoiceChip(
-                          label: Text('$r'),
-                          selected: ratings[skill] == r,
-                          onSelected: (v) => set(
-                            () =>
-                                v ? ratings[skill] = r : ratings.remove(skill),
-                          ),
-                        ),
-                    ],
-                  ),
+                  Wrap(spacing: Gap.xs, children: [
+                    for (var r = 1; r <= 5; r++)
+                      ChoiceChip(
+                        label: Text('$r'),
+                        selected: ratings[skill] == r,
+                        onSelected: (v) => set(() => v ? ratings[skill] = r : ratings.remove(skill)),
+                      ),
+                  ]),
                 ],
               ],
             ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Abbrechen'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Speichern'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
           ],
         ),
       ),

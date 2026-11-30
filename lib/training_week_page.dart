@@ -72,9 +72,7 @@ String trainingWeekSummary(CoachStore s, String athlete, {CalendarDay? today}) {
     _ => null,
   };
   return [
-    own == null
-        ? 'Empfehlung ${hoursText(set)}'
-        : '${hoursText(own)} eingestellt',
+    own == null ? 'Empfehlung ${hoursText(set)}' : '${hoursText(own)} eingestellt',
     if (w.plannedMinutes != set)
       'diese Woche ${hoursText(w.plannedMinutes)}'
           '${limit == null ? '' : ' ($limit)'}',
@@ -88,7 +86,11 @@ WeeklyAvailability athleteAvailability(CoachStore s, String id) =>
     s.goals.availabilityOf(id) ?? defaultAvailability(const {});
 
 /// Speichert die Woche und plant neu.
-void saveAvailability(CoachStore s, String id, List<WeekdayAvailability> days) {
+void saveAvailability(
+  CoachStore s,
+  String id,
+  List<WeekdayAvailability> days,
+) {
   s.goals.saveAvailability(
     WeeklyAvailability(days),
     organizationId: organization,
@@ -190,7 +192,9 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
                   : 'Dein Wert. Der Coach empfiehlt ${hoursText(coach)}.',
               value: hoursText(hours),
               onMinus: hours <= 60 ? null : () => _setOwn(_step(hours, -30)),
-              onPlus: hours >= 30 * 60 ? null : () => _setOwn(_step(hours, 30)),
+              onPlus: hours >= 30 * 60
+                  ? null
+                  : () => _setOwn(_step(hours, 30)),
             ),
             if (own != null)
               Padding(
@@ -555,7 +559,8 @@ class _DaySheetState extends State<_DaySheet> {
               XcSwitchRow(
                 key: const ValueKey('day-long'),
                 title: 'Langer Tag',
-                subtitle: 'Hier darf die lange Einheit der Woche liegen.',
+                subtitle:
+                    'Hier darf die lange Einheit der Woche liegen.',
                 value: long,
                 onChanged: (v) => setState(() => long = v),
               ),
@@ -603,8 +608,7 @@ class _DaySheetState extends State<_DaySheet> {
                   XcSwitchRow(
                     key: const ValueKey('day-second-fasted'),
                     title: 'Nüchtern',
-                    subtitle:
-                        'Vor dem Frühstück; vor einem harten Tag mit '
+                    subtitle: 'Vor dem Frühstück; vor einem harten Tag mit '
                         'Frühstück.',
                     value: fasted,
                     onChanged: (v) => setState(() => fasted = v),

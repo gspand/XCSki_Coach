@@ -171,7 +171,9 @@ class XcSettingTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: XcType.body(c).copyWith(fontWeight: FontWeight.w600),
+                    style: XcType.body(
+                      c,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   if (value != null && value!.isNotEmpty)
                     Padding(
@@ -185,10 +187,8 @@ class XcSettingTile extends StatelessWidget {
               const SizedBox(width: Gap.s),
               XcPill(badge!, color: c.warn),
             ],
-            if (trailing != null) ...[
-              const SizedBox(width: Gap.s),
-              trailing!,
-            ] else if (onTap != null) ...[
+            if (trailing != null) ...[const SizedBox(width: Gap.s), trailing!]
+            else if (onTap != null) ...[
               const SizedBox(width: Gap.xs),
               Icon(Icons.chevron_right, color: c.muted),
             ],
@@ -234,7 +234,9 @@ class XcSwitchRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: XcType.body(c).copyWith(fontWeight: FontWeight.w600),
+                    style: XcType.body(
+                      c,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                   if (subtitle != null)
                     Padding(
@@ -324,7 +326,8 @@ class XcStepperRow extends StatelessWidget {
                   title,
                   style: XcType.body(c).copyWith(fontWeight: FontWeight.w600),
                 ),
-                if (subtitle != null) Text(subtitle!, style: XcType.small(c)),
+                if (subtitle != null)
+                  Text(subtitle!, style: XcType.small(c)),
               ],
             ),
           ),
@@ -423,9 +426,10 @@ class XcNote extends StatelessWidget {
                       onTap: onAction,
                       child: Text(
                         action!,
-                        style: XcType.small(
-                          c,
-                        ).copyWith(color: tint, fontWeight: FontWeight.w700),
+                        style: XcType.small(c).copyWith(
+                          color: tint,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
