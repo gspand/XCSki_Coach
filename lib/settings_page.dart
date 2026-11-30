@@ -19,6 +19,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 
+import 'account_page.dart' show accountEmail;
 import 'coach_store.dart';
 import 'control_test_page.dart';
 import 'intensity_model_page.dart';
@@ -46,6 +47,7 @@ class SettingsActions {
     this.cycle,
     this.watch,
     this.backup,
+    this.account,
     this.untracked,
     this.addProfile,
   });
@@ -71,6 +73,9 @@ class SettingsActions {
 
   /// XC-SICHERUNG-1: Sicherung erstellen und einlesen (neues Gerät).
   final Future<void> Function()? backup;
+
+  /// XC-KONTO-1: ein Konto für GIULIA und XC, Abgleich aller Geräte.
+  final Future<void> Function()? account;
 
   /// XC-OHNEUHR-1: Zeitraum ohne Aufzeichnung.
   final Future<void> Function()? untracked;
@@ -182,8 +187,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final hasGoal = _goalSummary() != 'Noch kein Ziel';
     final watched = s.platform.appState('xc.watch.v2.profile') == id;
     final act = widget.actions;
-    Future<void> push(Widget page) =>
-        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    Future<void> push(Widget page) => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => page));
     return XcSettingsPage(
       title: 'Einstellungen',
       children: [
@@ -310,6 +316,18 @@ class _SettingsPageState extends State<SettingsPage> {
         XcSection(
           title: 'Daten',
           children: [
+            if (act.account != null)
+              XcSettingTile(
+                key: const ValueKey('settings-account'),
+                icon: Icons.cloud_sync_outlined,
+                title: 'Konto & Abgleich',
+                value: switch (accountEmail(s)) {
+                  final m? when m.isNotEmpty => m,
+                  _ => 'Plan und Daten auf jedem Gerät gleich',
+                },
+                color: c.accent,
+                onTap: () => open(act.account!),
+              ),
             XcSettingTile(
               key: const ValueKey('settings-garmin'),
               icon: Icons.watch_outlined,

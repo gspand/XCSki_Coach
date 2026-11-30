@@ -41,6 +41,7 @@ abstract final class ErcolinaMechanics {
       'Prototyp: Leistung und Arbeit sind Modellwerte, noch nicht physikalisch validiert.';
   static const String prototypeNoticeEnglish =
       'Prototype: power and work are model estimates, not yet physically validated.';
+
   /// Noch nicht validiert: es fehlen effektives Trägheitsmoment, die Kennlinie
   /// des Rückholsystems, die mechanischen Verluste, die wirksamen Radien und
   /// der tatsächliche Seilweg je Trommelumdrehung.
@@ -148,6 +149,14 @@ class StrokeMetrics {
 
   /// Kraft über den Zugweg. Leer, solange das mechanische Modell ungeprüft ist.
   final List<ForceDistanceSample> forceDistanceCurve;
+
+  /// Ob diese Seite in diesem Zug wirklich gezogen hat.
+  ///
+  /// Beim einarmigen Zug (Diagonal-Armzug) trägt die ruhende Seite Arbeit,
+  /// Leistung und Spitzenlage null und keine Kurve. Ein Zug ohne Dauer hat
+  /// ebenfalls kein Profil. Beides ist kein Messwert dieser Seite und darf
+  /// ihre Mittelwerte nicht in Richtung null ziehen.
+  bool get pulled => workJoule > 0 && endUs > startUs;
 
   /// Ob diese Seite eine belegte Kraftangabe trägt.
   bool get hasForce =>

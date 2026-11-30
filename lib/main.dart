@@ -31,6 +31,9 @@ import 'package:xc_coach/products/garmin_fit_import.dart';
 import 'package:xc_coach/ui/lala/lala_area.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
 import 'coach_model_screen.dart';
+import 'account_client.dart';
+import 'account_page.dart';
+import 'account_sync.dart';
 import 'archive_backup.dart';
 import 'backup_page.dart';
 import 'coach_store.dart';
@@ -517,13 +520,58 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     }
   }
 
+  /// XC-KONTO-1: Abgleich mit dem Konto, sofern angemeldet und verbunden.
+  AccountSync? get accountSync => switch (widget.archivePath) {
+    final path? => AccountSync(
+      store: s,
+      archivePath: path,
+      client: AccountClient(garminClient),
+    ),
+    _ => null,
+  };
+
+  Future<void> syncAccount() async {
+    final sync = accountSync;
+    if (sync == null || AccountSync.running || sync.linkedAccount == null) {
+      return;
+    }
+    try {
+      final r = await sync.sync();
+      if (r.reload case final staged?) {
+        // Ein anderes Gerät hat das Konto neu geladen: Archiv tauschen.
+        if (widget.onReplace case final replace? when mounted) {
+          await replace(staged);
+        } else {
+          staged.discard();
+        }
+        return;
+      }
+      if (r.received > 0 && mounted) accountChanged();
+    } on MissingPluginException {
+      // Kein Schlüsselbund im Widget-Test.
+    } catch (e) {
+      // Offline oder Server nicht erreichbar: der nächste Lauf holt es nach.
+      debugPrint('Konto-Abgleich: $e');
+    }
+  }
+
+  /// Änderungen anderer Geräte: alle Profile neu bewerten.
+  void accountChanged() {
+    for (final a in s.athletes) {
+      s.today.invalidate(a.id);
+    }
+    changed();
+  }
+
   void startGarmin() {
     syncTimer?.cancel();
+    unawaited(syncAccount());
     unawaited(syncGarmin(id));
     // Signed in with Garmin: continue loading the full history.
     unawaited(GarminHistoryJob.of(s, id).resume());
     unawaited(sendGiuliaToGarmin());
     syncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      unawaited(syncAccount());
       unawaited(syncGarmin(id));
       unawaited(sendGiuliaToGarmin());
     });
@@ -1097,6 +1145,18 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             ),
             _ => null,
           },
+          account: switch ((accountSync, widget.onReplace)) {
+            (final sync?, final replace?) => () => visit(
+              AccountPage(
+                store: s,
+                sync: sync,
+                onReplace: replace,
+                onSynced: accountChanged,
+              ),
+              refresh: true,
+            ),
+            _ => null,
+          },
           status: () async => status(),
           // Ein neues Profil bekommt Ziel und Woche wie beim ersten Start.
           addProfile: () => Navigator.of(context).push(
@@ -1110,13 +1170,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
               ),
             ),
           ),
-          insight: () => sub(
-            CoachModelScreen(
-              store: s,
-              athlete: id,
-              name: a.name,
-            ),
-          ),
+          insight: () =>
+              sub(CoachModelScreen(store: s, athlete: id, name: a.name)),
           academy: () => visit(
             Scaffold(
               appBar: AppBar(
