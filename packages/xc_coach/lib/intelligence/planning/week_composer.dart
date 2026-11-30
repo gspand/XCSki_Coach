@@ -393,8 +393,12 @@ class WeekComposer {
   /// legte der Planer in der ersten Taperwoche eines 12-h-Athleten 270
   /// statt 431 min (−58 % statt −45 %): der Taper folgte der Kappung, nicht
   /// der Vorgabe (Bosquet et al. 2007: −41 bis −60 %).
+  ///
+  /// Ein Sechstel, nicht ein Siebtel: Die Woche hat mindestens einen
+  /// Ruhetag. Mit einem Siebtel trugen sechs Tage höchstens 6 × 60 min, und
+  /// Jans Taperwoche (Build 66, Vorgabe 445 min) lag bei 345 min.
   static int taperEasyCap(int weekMinutes) =>
-      _round15((weekMinutes / 7).round()).clamp(45, 120);
+      _round15((weekMinutes / 6).round()).clamp(45, 120);
 
   /// Unter diesem Wochenumfang eine harte Einheit, keine eigene lange.
   final int lowVolumeMinutes;
@@ -785,6 +789,18 @@ class WeekComposer {
   }) {
     var out = s;
     final d = week.where((w) => w.day == s.day).firstOrNull;
+    // Over the dose, a programme up to 10 min shorter fills the day: the
+    // day takes its length. Before, a 45-min day stayed 45 min
+    // with a dose of 35 (Build 66, Jan's Mac: «Doppelstock locker 45 min»
+    // every Wednesday while the dose said 35).
+    final fit = _ercolinaFit(s.minutes);
+    if (s.sport == SlotSport.ercolina &&
+        !s.kind.isHard &&
+        !s.locked &&
+        fit != null &&
+        s.minutes > math.min(75, ercolinaMaxMinutes)) {
+      out = out.copyWith(minutes: fit);
+    }
     if (d != null &&
         s.sport == SlotSport.ercolina &&
         !s.kind.isHard &&
@@ -2218,6 +2234,17 @@ class WeekComposer {
   }) {
     final out = <CalendarDay, int>{};
     if (days.isEmpty || budget <= 0) return out;
+    // Taper: the cap rises in quarter hours (up to 120 min) until the days
+    // can hold the taper volume. Short weekdays (60 min) left the weekend
+    // at the average cap, and Jan's taper week (Build 66) planned 345 of
+    // 445 min: −58 % instead of the intended −45 % (Bosquet et al. 2007).
+    if (cap == null && !snowBump) {
+      int holds(int c) =>
+          days.fold(0, (a, d) => a + math.min(d.availableMinutes, c));
+      while (taperCap < 120 && holds(taperCap) < budget) {
+        taperCap += 15;
+      }
+    }
     // XC-WOCHE-11: equal shares, not shares by available time. Before, a
     // day with 300 min got three times the share of a day with 90 min, and
     // the weekend carried two thirds of the week (Jan, 29.11.2026). Each
@@ -2236,7 +2263,12 @@ class WeekComposer {
     for (var guard = 0; guard < 10 && open.isNotEmpty; guard++) {
       final total = open.fold(0, (a, d) => a + d.availableMinutes);
       double shareOf(ComposerDay d) =>
-          cap == null ? left * d.availableMinutes / total : left / open.length;
+          // Taper: equal shares up to the cap above (water level), so the
+          // weekdays keep their sessions and the weekend does not carry
+          // the week.
+          cap == null && snowBump
+          ? left * d.availableMinutes / total
+          : left / open.length;
       final capped = [
         for (final d in open)
           if (shareOf(d) >= room(d)) d,
@@ -2272,6 +2304,26 @@ class WeekComposer {
         ),
         snowBump ? d.availableMinutes : math.max(taperCap, floorOf(d)),
       );
+    }
+    // Taper: the shares are rounded down to quarter hours; what that cut
+    // goes back in quarter hours to the days with the most time, so equal
+    // shares of 44 min do not become 30 min each.
+    if (!snowBump) {
+      var rest = budget - out.values.fold(0, (a, b) => a + b);
+      final order = [...days]
+        ..sort((a, b) => b.availableMinutes.compareTo(a.availableMinutes));
+      for (var changed = true; changed && rest >= 8;) {
+        changed = false;
+        for (final d in order) {
+          if (rest < 8) break;
+          final m = out[d.day]!;
+          if (m + 15 <= math.min(room(d), taperCap)) {
+            out[d.day] = m + 15;
+            rest -= 15;
+            changed = true;
+          }
+        }
+      }
     }
     // Die Untergrenzen dürfen das Budget nicht sprengen: zuerst kürzen die
     // längsten Tage bis zu ihrer Untergrenze.

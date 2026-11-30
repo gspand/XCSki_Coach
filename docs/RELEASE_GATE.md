@@ -159,3 +159,20 @@ Der erste Lauf gegen die Datenbank des Macs ließ Build 65 scheitern.
 - **Raumprüfung.** Ein Programm direkt nach der Haupteinheit teilt sich das
   Zeitfenster des Tags. «Unter eigenem Umfang» zählt diesen Tag nicht mehr
   als Tag mit Platz.
+
+### Build 66 mit echten Daten (XC-ERCOLINA-3b)
+
+- **Ercolina über der Dosis.** Jans Dosis ist 35 min, sein Mittwoch (45 min)
+  bekam trotzdem jede Woche 45 min lockeren Doppelstock. Der Planer hielt
+  einen Ercolina-Tag, wenn ein Programm ihn bis auf 10 min füllte, und ließ
+  ihn dann 45 min lang. Jetzt nimmt ein Ercolina-Tag über der Dosis die
+  Länge dieses Programms an (35 min). Das Gate prüft jeden Tag des Plans:
+  keine Ercolina-Einheit über der Dosis. Neue Lage «Jans echte Woche,
+  Ercolina-Dosis 35».
+- **Taper zu kurz.** Die Taperwoche am 18.1. plante 345 von 445 min. Die
+  lockeren Taper-Einheiten waren auf ein Siebtel der Woche gedeckelt, und
+  die kurzen Wochentage ließen den Rest liegen. Jetzt steigt die Decke in
+  Viertelstunden (bis 120 min), bis die Tage die Vorgabe tragen, verteilt
+  gleichmäßig. Die normalen Tage einer Taperwoche tragen die übliche Woche
+  der letzten vier Wochen, höchstens das Budget, nicht ein Soll, das die
+  Verfügbarkeit nie erreicht.

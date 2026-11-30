@@ -1347,6 +1347,14 @@ class CanonicalTodayService {
       // exactly their minutes – before, the set days came on top of a full
       // share and the taper week held 77 % instead of 55 %.
       final taperWeekly = taperFactor * meanBefore(raceDay.addDays(-taperDays));
+      // The normal days before the taper carry the usual week – what the
+      // last four weeks planned, at most the budget. With the budget alone a
+      // 900-min Soll that the availability held to 570 made the taper week
+      // 77 % of the usual week once the taper filled its target.
+      final usual = meanBefore(monday);
+      final normalWeekly = usual > 0
+          ? math.min(minutes.toDouble(), usual)
+          : minutes.toDouble();
       var sum = 0.0;
       for (var k = 0; k < 7; k++) {
         final d = monday.addDays(k);
@@ -1357,7 +1365,7 @@ class CanonicalTodayService {
           sum += taperWeekly / 7;
         } else if (phases[k] != CoachPhase.race &&
             phases[k] != CoachPhase.recovery) {
-          sum += minutes / 7;
+          sum += normalWeekly / 7;
         }
       }
       minutes = sum.round();
@@ -2595,6 +2603,10 @@ class CanonicalTodayService {
 
   /// XC-GATE-2 · Release-Gate: the Ercolina dose the planner uses, with its
   /// reason and signals (counts and minutes, no raw data).
+  /// XC-ERCOLINA-3: the Ercolina dose ceiling the planner uses, in minutes.
+  int ercolinaDoseMinutes(String athleteId, {DateTime? now}) =>
+      _ercolinaDoseOf(of(athleteId, now: now).state).ceilingMinutes;
+
   String ercolinaDoseReport(String athleteId, {DateTime? now}) {
     final state = of(athleteId, now: now).state;
     final dose = engine.doseModel.doseFor(
