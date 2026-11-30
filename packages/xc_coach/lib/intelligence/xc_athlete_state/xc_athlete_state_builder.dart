@@ -383,7 +383,11 @@ class XCAthleteStateBuilder {
         if (distM != null) stat.dist90d = (stat.dist90d ?? 0) + distM;
         if (elevM != null) stat.elev90d = (stat.elev90d ?? 0) + elevM;
         // Geplante, noch nicht absolvierte Einheiten belegen keine Dosis.
-        if (session.rawMetadata['projected'] != true) {
+        if (session.rawMetadata['projected'] == true) {
+          if (ageDays <= 7) stat.projected7d += 1;
+          if (ageDays <= 28) stat.projected28d += 1;
+          stat.projected90d += 1;
+        } else {
           stat.recordings.add((
             start: session.startedAtUtcUs,
             end:
@@ -403,6 +407,13 @@ class XCAthleteStateBuilder {
     for (final stat in modStats.values) {
       stat.recordings.sort((a, b) => a.start.compareTo(b.start));
       ({int start, int end, int moving})? block;
+      // XC-GATE-2: a session is a training block, not a recording. Jan's
+      // Ercolina history held 117 recordings in 28 days (intervals, restarts)
+      // – reported as 117 «sessions», the evidence of «established»
+      // exposure and the coach's texts rested on fragments.
+      var blocks7d = 0;
+      var blocks28d = 0;
+      var blocks90d = 0;
       void close() {
         final open = block;
         if (open == null) return;
@@ -419,6 +430,9 @@ class XCAthleteStateBuilder {
               DateTime.fromMicrosecondsSinceEpoch(b.start, isUtc: true),
             )
             .inDays;
+        if (age <= 7) blocks7d++;
+        if (age <= 28) blocks28d++;
+        if (age <= 90) blocks90d++;
         if (age <= 28 && b.moving > stat.longestSec28d) {
           stat.longestSec28d = b.moving;
         }
@@ -441,6 +455,12 @@ class XCAthleteStateBuilder {
         }
       }
       close();
+      if (stat.recordings.isNotEmpty) {
+        stat
+          ..count7d = blocks7d + stat.projected7d
+          ..count28d = blocks28d + stat.projected28d
+          ..count90d = blocks90d + stat.projected90d;
+      }
     }
 
     for (final m in XcModality.values) {
@@ -1841,6 +1861,11 @@ class _MutableModalityExposure {
 
   int duration90d = 0;
   int count90d = 0;
+
+  /// Planned sessions in each window (counted as sessions, no dose).
+  int projected7d = 0;
+  int projected28d = 0;
+  int projected90d = 0;
   double? dist90d;
   double? elev90d;
 

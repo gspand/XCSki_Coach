@@ -105,7 +105,7 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
-  /// XC-GERAET-1: sessions on each piece of equipment in the last
+  /// XC-GERAET-1: training days on each piece of equipment in the last
   /// [Equipment.evidenceDays] days.
   Map<Equipment, int> equipmentSessions(String athlete, {DateTime? now}) {
     final since = (now ?? DateTime.now())
@@ -114,7 +114,10 @@ class CoachStore {
         .microsecondsSinceEpoch;
     final counts = <String, int>{
       for (final r in db.raw.select(
-        'SELECT modality, COUNT(*) AS n FROM normalized_session_record '
+        // Training days, not recordings: one Ercolina sitting is often many
+        // recordings (Jan: 117 in 28 days, XC-GATE-2).
+        'SELECT modality, COUNT(DISTINCT date(started_at_utc_us / 1000000, '
+        "'unixepoch', 'localtime')) AS n FROM normalized_session_record "
         'WHERE athlete_id = ? AND started_at_utc_us >= ? GROUP BY modality',
         [athlete, since],
       ))

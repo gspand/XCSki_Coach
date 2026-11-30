@@ -334,7 +334,9 @@ void main() {
       final exposure = state.skiExposure.exposureOf(
         XcModality.ercolinaDoublePoling,
       );
-      expect(exposure.sessionCount90d, 6);
+      // XC-GATE-2: one block is one session; the 70-s recording is no
+      // training (under five minutes).
+      expect(exposure.sessionCount90d, 1);
       expect(exposure.longestMinutes90d, 30);
       expect(exposure.durationsSeconds90d, [1800]);
     });

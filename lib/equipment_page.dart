@@ -91,8 +91,8 @@ class _EquipmentPageState extends State<EquipmentPage> {
                 subtitle: [
                   e.purpose,
                   if (settings.explicit[e] == null && (sessions[e] ?? 0) > 0)
-                    'Aus deiner Historie: ${sessions[e]} Einheiten in '
-                        '${Equipment.evidenceDays} Tagen.',
+                    'Aus deiner Historie: an ${sessions[e]} Tagen genutzt '
+                        '(letzte ${Equipment.evidenceDays} Tage).',
                 ].join(' '),
                 effect: !has.contains(e)
                     ? null

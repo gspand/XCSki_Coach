@@ -164,7 +164,7 @@ void main() {
     expect(find.text('Trainingsgeräte'), findsWidgets);
     expect(find.byKey(const ValueKey('equipment-ercolina')), findsOneWidget);
     expect(
-      find.textContaining('Aus deiner Historie: 14 Einheiten'),
+      find.textContaining('Aus deiner Historie: an 14 Tagen'),
       findsOneWidget,
     );
     expect(find.textContaining('Diese Woche im Plan:'), findsOneWidget);
