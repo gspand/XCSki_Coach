@@ -689,28 +689,36 @@ class CanonicalTodayService {
           continue;
         }
       }
-      final decision = _decideSlot(
-        athleteId: athleteId,
-        day: day,
-        slot: slot,
-        state: state,
-        needs: needs,
-        availability: availability,
-        controlTest: controlDays.contains(day),
-        longTempo: tempoDays[day] ?? 0,
-        sprints: sprintDays.contains(day),
-        // On an easy day the spacing rule, when it holds, names the reason.
-        intensityBlock:
-            _spacingBlock(
-              result,
-              phase,
-              day: day,
-              realIntense: realIntense,
-              response: response,
-              realMinutes: realBefore,
-            ) ??
-            _cycleBlock(athleteId, day),
-        before: result,
+      final dayRecovery = i == 0 ? recoveryOf?.call(athleteId, day) : null;
+      final block =
+          _spacingBlock(
+            result,
+            phase,
+            day: day,
+            realIntense: realIntense,
+            response: response,
+            realMinutes: realBefore,
+            recovery: dayRecovery,
+          ) ??
+          _cycleBlock(athleteId, day);
+      final decision = _releaseNote(
+        _decideSlot(
+          athleteId: athleteId,
+          day: day,
+          slot: slot,
+          state: state,
+          needs: needs,
+          availability: availability,
+          controlTest: controlDays.contains(day),
+          longTempo: tempoDays[day] ?? 0,
+          sprints: sprintDays.contains(day),
+          // On an easy day the spacing rule, when it holds, names the reason.
+          intensityBlock: block,
+          before: result,
+        ),
+        slot,
+        block,
+        dayRecovery,
       );
       final second = _second(
         athleteId: athleteId,
@@ -1036,6 +1044,10 @@ class CanonicalTodayService {
           secondMinutes: weekdayDef != null && weekdayDef.hasSecond
               ? weekdayDef.secondMinutes
               : 0,
+          // XC-ERHOLUNG-3: only this morning's night can release today.
+          recovered:
+              i == 0 &&
+              (recoveryOf?.call(athleteId, day)?.releasesHard ?? false),
         ),
       );
     }
@@ -2713,6 +2725,48 @@ class CanonicalTodayService {
     };
   }
 
+  /// XC-ERHOLUNG-3 · Warum der dritte lockere Tag heute bleibt, in einem
+  /// Satz.
+  static String heldBackReason(ObjectiveRecoveryContext? recovery) {
+    final hrv = recovery?.signals.any(
+      (s) => s.label == ObjectiveRecoveryContext.hrvLabel,
+    );
+    if (hrv != true) {
+      return 'Ohne HRV der letzten Nacht gilt dein geplanter dritter '
+          'lockerer Tag; mit HRV, Ruhepuls und Schlaf im Normalbereich wäre '
+          'die harte Einheit heute freigegeben.';
+    }
+    final off = [for (final s in recovery!.flagged) s.label];
+    return 'Heute nicht freigegeben: ${off.join(', ')} '
+        '${off.length == 1 ? 'liegt' : 'liegen'} noch unter deinem '
+        'Normalbereich, darum bleibt es beim dritten lockeren Tag.';
+  }
+
+  /// XC-ERHOLUNG-3 · Der Grund in einem Satz vorn: warum die harte Einheit
+  /// heute schon kommt oder noch wartet.
+  static DailyCoachingDecision _releaseNote(
+    DailyCoachingDecision decision,
+    DaySlot slot,
+    String? block,
+    ObjectiveRecoveryContext? recovery,
+  ) {
+    if (decision.actionType != CoachingActionType.prescribedWorkout) {
+      return decision;
+    }
+    if (block == null &&
+        slot.kind.isHard &&
+        slot.reason.startsWith(WeekComposer.releasedPrefix)) {
+      return decision.withLeadingReason(
+        slot.reason.substring(0, slot.reason.indexOf(').') + 2),
+      );
+    }
+    final held = heldBackReason(recovery);
+    if (block != null && block.endsWith(held)) {
+      return decision.withLeadingReason(held);
+    }
+    return decision;
+  }
+
   /// Polarisierte Woche: höchstens zwei intensive Tage in sieben, nie zwei
   /// intensive Tage hintereinander, keine Intensität nach dem Wettkampf.
   static String? _spacingBlock(
@@ -2722,6 +2776,7 @@ class CanonicalTodayService {
     Map<CalendarDay, Set<StimulusEvidenceSource>> realIntense = const {},
     TrainingResponseProfile response = TrainingResponseProfile.empty,
     Map<CalendarDay, int> realMinutes = const {},
+    ObjectiveRecoveryContext? recovery,
   }) {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
@@ -2735,6 +2790,7 @@ class CanonicalTodayService {
           day,
           real: realIntense,
           response: response,
+          recovery: recovery,
         ) ??
         _learnedLongBlock(response, day, {
           for (final d in before)
@@ -2765,6 +2821,7 @@ class CanonicalTodayService {
     CalendarDay day, {
     Map<CalendarDay, Set<StimulusEvidenceSource>> real = const {},
     TrainingResponseProfile response = TrainingResponseProfile.empty,
+    ObjectiveRecoveryContext? recovery,
   }) {
     bool within(CalendarDay d, int days) {
       final gap = d.daysUntil(day);
@@ -2772,14 +2829,17 @@ class CanonicalTodayService {
     }
 
     // XC-REAKTION-1: Ist die eigene HRV zwei Tage nach intensiven Einheiten
-    // noch bedeutsam gesenkt, folgt ein dritter lockerer Tag.
+    // noch bedeutsam gesenkt, folgt ein dritter lockerer Tag – als
+    // Planungsannahme. XC-ERHOLUNG-3: Zeigt die Nacht vor dem Tag Erholung
+    // im Normalbereich, entfällt er.
     if (response.intenseNeedsThirdEasyDay &&
+        !(recovery?.releasesHard ?? false) &&
         !intense.any((d) => within(d, 2))) {
       final third = intense.where((d) => d.daysUntil(day) == 3).firstOrNull;
       if (third != null) {
         return 'Wochenplanung: Am ${_dayLabel(third)} war ein intensiver Tag'
             '${real.containsKey(third) ? ' (${intensityBasis(real[third]!)})' : ' (geplant)'}. '
-            '${response.intenseReason}';
+            '${response.intenseReason} ${heldBackReason(recovery)}';
       }
     }
 
@@ -3191,6 +3251,7 @@ class CanonicalTodayService {
           realIntense: realIntense,
           response: response,
           realMinutes: realBefore,
+          recovery: recovery,
         ) ??
         _cycleBlock(athleteId, day);
     final override = storage?.latestUserOverride(athleteId, onDay: moment);
@@ -3215,27 +3276,32 @@ class CanonicalTodayService {
             coachingReason: restNote,
             confidence: NeedConfidence.high,
           )
-        : _decideSlot(
-            athleteId: athleteId,
-            day: day,
-            slot: effective,
-            state: state,
-            needs: needs,
-            availability: availability,
-            before: const [],
-            intensityBlock: intensityBlock,
-            override: override,
-            femaleContext: femaleContext,
-            planned: planned,
-            recovery: recovery,
-            controlTest: controlTestDays(
-              athleteId,
-              moment,
-              state,
+        : _releaseNote(
+            _decideSlot(
+              athleteId: athleteId,
+              day: day,
+              slot: effective,
+              state: state,
               needs: needs,
-            ).contains(day),
-            longTempo: longTempoMinutes(athleteId, moment, state)[day] ?? 0,
-            sprints: sprintDays(athleteId, moment, state).contains(day),
+              availability: availability,
+              before: const [],
+              intensityBlock: intensityBlock,
+              override: override,
+              femaleContext: femaleContext,
+              planned: planned,
+              recovery: recovery,
+              controlTest: controlTestDays(
+                athleteId,
+                moment,
+                state,
+                needs: needs,
+              ).contains(day),
+              longTempo: longTempoMinutes(athleteId, moment, state)[day] ?? 0,
+              sprints: sprintDays(athleteId, moment, state).contains(day),
+            ),
+            effective,
+            intensityBlock,
+            recovery,
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
     // stand er jeden Tag für morgen im Plan und wurde nie «heute».

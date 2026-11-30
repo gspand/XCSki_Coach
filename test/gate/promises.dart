@@ -85,6 +85,11 @@ enum Promise {
   onePlan(
     'Ein Plan: 14-Tage-Plan und Saisonbogen bilden eine Folge, harte Tage '
     'liegen über die Grenze hinweg mindestens drei Tage auseinander',
+  ),
+  hrvRelease(
+    'Der eigene längere Abstand zwischen harten Tagen ist die Planung; '
+    'kürzer nur heute, mit HRV, Ruhepuls und Schlaf im Normalbereich, und '
+    'der Tag sagt es in einem Satz',
   );
 
   const Promise(this.text);
@@ -710,6 +715,41 @@ List<Broken> checkPromises(
           Promise.onePlan,
           hardDays[k].key,
           'harter Tag $gap Tage nach ${hardDays[k - 1].key}',
+        ),
+      );
+    }
+  }
+  // XC-ERHOLUNG-3 (Jan, 30.11.2026: «ist eine fixe Tage Regel gut? sollten
+  // wir nicht auf die Erholungsdaten schauen?»): the athlete's own longer
+  // spacing holds in the plan; only today, released by last night's data,
+  // may come earlier, and the day says so.
+  final spacing =
+      s.today.responseProfile(athlete, now: at).intenseNeedsThirdEasyDay
+      ? 4
+      : 3;
+  final releasedToday =
+      s.today.recoveryOf?.call(athlete, today)?.releasesHard ?? false;
+  final state = s.today.of(athlete, now: at).state;
+  final withReal = <CalendarDay>{
+    for (final d in s.today.realIntenseDays(athlete, state, today, at).keys)
+      if (d.isBefore(today)) d,
+    ...hardDays,
+  }.toList()..sort();
+  final todayPlan = plan.where((d) => d.day == today).firstOrNull;
+  for (var k = 1; k < withReal.length; k++) {
+    final gap = withReal[k - 1].daysUntil(withReal[k]);
+    if (gap >= spacing || gap < 3) continue;
+    final ok =
+        withReal[k] == today &&
+        releasedToday &&
+        (todayPlan?.reason.startsWith(WeekComposer.releasedPrefix) ?? false);
+    if (!ok) {
+      broken.add(
+        Broken(
+          Promise.hrvRelease,
+          withReal[k].key,
+          'harter Tag $gap Tage nach ${withReal[k - 1].key}, eigener Abstand '
+          '$spacing${withReal[k] == today ? ', Freigabe ${releasedToday ? 'ja, aber ohne Satz' : 'nein'}' : ''}',
         ),
       );
     }
