@@ -202,6 +202,20 @@ void main() {
     expect(planHas(), isTrue);
   });
 
+  // XC-ROLLE-3 (Mac-Gate Build 70: «Rad GA» an einem Dezember-Mittwoch,
+  // obwohl Jan im Winter auf der Rolle fährt).
+  test('XC-ROLLE-3 · Rolle und Rad draußen: im Winter Rolle', () {
+    const both = {TrainingModality.bikeIndoor, TrainingModality.bikeOutdoor};
+    bool at(int m, Set<TrainingModality> s) =>
+        CanonicalTodayService.ridesIndoors(CalendarDay(2026, m, 9), s);
+    expect(at(12, both), isTrue);
+    expect(at(3, both), isTrue);
+    expect(at(6, both), isFalse);
+    expect(at(10, both), isFalse);
+    expect(at(6, const {TrainingModality.bikeIndoor}), isTrue);
+    expect(at(12, const {TrainingModality.bikeOutdoor}), isFalse);
+  });
+
   group('XC-ROLLE-2 · Rad draußen oder Rolle je Tag', () {
     CoachStore bikeOn(Set<TrainingModality> bikes) {
       final s = store(history: false);
@@ -231,7 +245,16 @@ void main() {
     for (final (bikes, word) in [
       ({TrainingModality.bikeIndoor}, 'Rolle '),
       ({TrainingModality.bikeOutdoor}, 'Rad '),
-      ({TrainingModality.bikeOutdoor, TrainingModality.bikeIndoor}, 'Rad '),
+      // XC-ROLLE-3: both listed – the season decides (winter: Rolle).
+      (
+        {TrainingModality.bikeOutdoor, TrainingModality.bikeIndoor},
+        CanonicalTodayService.ridesIndoors(
+              CalendarDay.ofLocal(DateTime.now()),
+              const {TrainingModality.bikeOutdoor, TrainingModality.bikeIndoor},
+            )
+            ? 'Rolle '
+            : 'Rad ',
+      ),
     ]) {
       test('${bikes.map((b) => b.label).join(' + ')} → «${word.trim()}»', () {
         final s = bikeOn(bikes);
