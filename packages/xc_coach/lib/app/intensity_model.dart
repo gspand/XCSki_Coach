@@ -235,7 +235,6 @@ class IntensityModel {
     required int trainingDays,
     required bool slowRecovery,
   }) {
-    final h = (weeklyMinutes / 60).toStringAsFixed(1).replaceAll('.', ',');
     final recovery = slowRecovery
         ? ' Deine Erholungswerte brauchen nach harten Tagen länger: zwischen '
               'zwei harten Tagen liegen bei dir drei lockere.'
@@ -275,7 +274,7 @@ class IntensityModel {
           'Renntempo und Tempo in der langen Einheit. Spitzen-Langläufer '
           'trainieren nach Einheiten pyramidal, nach Zeit 88–91 % unter der '
           'ersten Schwelle (Tønnessen et al. 2014; Seiler & Kjerland 2006). '
-          'Mit $h h pro Woche hält eine feste Mitte und ein kleiner, zum '
+          'Bei deinem Wochenumfang hält eine feste Mitte und ein kleiner, zum '
           'Rennen wachsender Anteil über der zweiten Schwelle die Belastung '
           'tragbar.$recovery',
     );

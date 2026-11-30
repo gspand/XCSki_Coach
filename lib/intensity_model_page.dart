@@ -52,6 +52,20 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
     final b = IntensityModel.bounds(m.weeklyMinutes);
     final now = m.targetOn(today.weekStart);
     final week = s.today.week(id, days: 14);
+    // The volume the plan actually lays out in normal weeks (not the
+    // budget): mean of the next build weeks of the season arc.
+    final arc = s.today.seasonArc(id);
+    final normal = [
+      for (final w in arc.weeks)
+        if (!w.prescription.deload &&
+            !w.prescription.taper &&
+            !w.monday.isBefore(today.weekStart) &&
+            w.plannedMinutes > 0)
+          w.plannedMinutes,
+    ].take(4).toList();
+    final plannedWeekly = normal.isEmpty
+        ? m.weeklyMinutes
+        : normal.reduce((a, b) => a + b) ~/ normal.length;
     final planned = <CalendarDay, ZoneMinutes>{};
     for (final d in week) {
       planned.update(
@@ -118,8 +132,8 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
         XcSection(
           title: 'Rampe bis zum Rennen',
           footer:
-              'Richtwerte für deine Woche mit '
-              '${(m.weeklyMinutes / 60).toStringAsFixed(1).replaceAll('.', ',')} '
+              'Richtwerte für deine Wochen mit geplant etwa '
+              '${(plannedWeekly / 60).toStringAsFixed(1).replaceAll('.', ',')} '
               'h, Anteil der Zeit unter LT1 / zwischen / über LT2. Mit weniger '
               'Stunden trägt die Woche etwas mehr Intensität. Die Rampe ist '
               'Trainingspraxis.',

@@ -76,6 +76,10 @@ enum Promise {
   sessionSheet(
     'Aufgeklappte Einheit: jede Aussage einmal, ein Pulsbereich, ein '
     'Zonensystem, kein Gelände und kein Einlaufen auf Geräten drinnen',
+  ),
+  zones(
+    'Eine normale Woche erreicht die Verteilung des Intensitätsmodells: '
+    'Mitte −3 bis +5 Punkte, oben −2 bis +3 Punkte',
   );
 
   const Promise(this.text);
@@ -103,7 +107,12 @@ class _Day {
     required this.running,
     this.snow = false,
     this.slotMinutes = 0,
+    this.locked = false,
   });
+
+  /// A locked day (race, side race, fixed workout): it is not one of the
+  /// week's prescribed hard sessions.
+  final bool locked;
   final CalendarDay day;
   final int minutes;
   final SlotKind? kind;
@@ -215,6 +224,7 @@ List<Broken> checkPromises(
       running: p?.modality == XcModality.running,
       snow: p != null && ModalityDoseModel.isSnow(p.modality),
       slotMinutes: d.slot?.minutes ?? 0,
+      locked: d.slot?.locked ?? false,
     );
     // XC-GATE-3: the day fits its time window; a programme directly after
     // the main session shares it when the day has no second window.
@@ -595,13 +605,54 @@ List<Broken> checkPromises(
   for (final d in visible) {
     zoneWeeks.putIfAbsent(d.day.weekStart, () => []).add(d);
   }
+  final model = s.today.intensityModel(athlete, now: at);
   for (final e in zoneWeeks.entries) {
     final z = ZoneMinutes.ofDays(e.value);
+    final t = model.targetOn(e.key);
     log?.writeln(
       'Zonen geplant Woche ${e.key.key} (${e.value.length} Tage): '
       '${z.label} (unter LT1 ${z.low} · zwischen ${z.mid} · über LT2 '
-      '${z.high} min)',
+      '${z.high} min), Richtwert ${100 - t.mid - t.high}/${t.mid}/${t.high} %',
     );
+    // XC-MODELL-2 (coordinator, 30.11.2026): a normal full week reaches the
+    // model's target – otherwise the proposal is a promise the plan does
+    // not keep. Deload, taper, rehearsal and race weeks have their own mix.
+    final w = arc.weeks.where((x) => x.monday == e.key).firstOrNull;
+    final normal =
+        w != null &&
+        e.value.length == 7 &&
+        !e.key.isBefore(today) &&
+        !w.prescription.deload &&
+        !w.prescription.taper &&
+        !w.prescription.rehearsal &&
+        w.prescription.hard.isNotEmpty &&
+        // Fewer hard sessions with a named reason (Abstand, Zeit …): the
+        // week line explains the mix.
+        w.hard?.reason == null &&
+        e.value.every(
+          (d) =>
+              d.doneMinutes == null &&
+              (d.special == null || (d.specialMinutes ?? 0) == 0),
+        );
+    if (normal && z.total > 0) {
+      final (_, mid, high) = z.percent;
+      // The share above LT2 comes as a VO₂max day in some weeks only
+      // (XC-MODELL-2, alternating): the floor holds in weeks that have one.
+      final vo2 = w.prescription.hard.contains(SlotKind.vo2max);
+      if (mid < t.mid - 3 ||
+          mid > t.mid + 5 ||
+          (vo2 && high < t.high - 2) ||
+          high > t.high + 3) {
+        broken.add(
+          Broken(
+            Promise.zones,
+            'Woche ${e.key.key}',
+            'geplant ${z.label}, Richtwert '
+                '${100 - t.mid - t.high}/${t.mid}/${t.high} %',
+          ),
+        );
+      }
+    }
   }
 
   // Nie drei Ruhetage am Stück im sichtbaren Plan.
@@ -658,11 +709,12 @@ List<Broken> checkPromises(
             running: x.sport == SlotSport.running,
             snow: x.sport == SlotSport.snow,
             slotMinutes: x.minutes,
+            locked: x.locked,
           ),
     ];
     log?.writeln(
       '$where ${w.minutes}→${w.plannedMinutes} min ${w.focus.name} '
-      'hart ${days.where((d) => d.kind?.isHard ?? false).length} von '
+      'hart ${days.where((d) => (d.kind?.isHard ?? false) && !d.locked).length} von '
       '${w.hardCount}${w.hard?.reason == null ? '' : ' (${w.hard!.reason})'} '
       'lang=${w.prescription.longMinutes}'
       '${w.prescription.longMax == null ? '' : ' (höchstens ${w.prescription.longMax})'}: '
@@ -706,7 +758,20 @@ List<Broken> checkPromises(
     // Fewer hard sessions than the week prescribes only with the planner's
     // reason (Abstand, Zeit, Häufigkeit …), which the week line names.
     if (full && days.length == 7) {
-      final placed = days.where((d) => d.kind?.isHard ?? false).length;
+      final placed = days
+          .where((d) => (d.kind?.isHard ?? false) && !d.locked)
+          .length;
+      // … and never more than it prescribes (coordinator, 30.11.2026:
+      // «hart 1 von 0» in the taper week).
+      if (placed > w.hardCount) {
+        broken.add(
+          Broken(
+            Promise.weekMatchesDays,
+            where,
+            '$placed von ${w.hardCount} harten Einheiten',
+          ),
+        );
+      }
       if (placed < w.hardCount && w.hard?.reason == null) {
         broken.add(
           Broken(
