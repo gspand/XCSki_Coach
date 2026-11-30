@@ -951,6 +951,30 @@ List<String> sessionSheetProblems(SessionSheet sheet, PlanDay d) {
   ).allMatches(text)) {
     out.add('fremdes Zonensystem «${z[0]}»');
   }
+  // Zonen nennt nur der Ablauf (Drei-Zonen-Modell); im Text wäre «Zone 2»
+  // aus der Bibliothek eine zweite Skala (Build 78: «Zone 2 für maximale
+  // Ermüdungsresistenz» neben LT1/LT2).
+  for (final z in RegExp(r'\bZone \d\b').allMatches(paragraphs.join(' '))) {
+    out.add('Zone im Text «${z[0]}»');
+  }
+  // Dasselbe Thema nicht zweimal mit anderen Worten (Build 78: «trinken und
+  // essen wie im Rennen» und «Verpflegung alle 20–30 min»).
+  if (sheet.how case final how?) {
+    final sentences = how.split(RegExp(r'(?<=[.!?])\s+'));
+    for (final t in sheetTopics) {
+      // Zweimal dasselbe Wort («Anstieg … Kein Anstieg in der Nähe») ist
+      // Fortsetzung; verschiedene Wörter für dasselbe sind Wiederholung.
+      final hits = sentences.where(t.hasMatch).toList();
+      final words = {for (final h in hits) t.firstMatch(h)![0]!.toLowerCase()};
+      if (hits.length > 1 && words.length > 1) {
+        out.add('Thema doppelt: ${hits.join(' / ')}');
+      }
+    }
+  }
+  // Die HFmax-Schätzung steht unter Studien, nicht in der Einheit.
+  if (RegExp(r'HFmax \d').hasMatch(paragraphs.join(' '))) {
+    out.add('HFmax-Schätzung in der Einheit');
+  }
   // Coach-Sprache.
   for (final j in RegExp(
     r'(Athleten-Präferenz|Cross-Training|Verwandtschaft|Exposition)',
