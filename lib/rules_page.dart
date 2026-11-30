@@ -186,10 +186,9 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
                     const SizedBox(width: Gap.m),
                     Text(
                       'Regel hinzufügen',
-                      style: XcType.body(c).copyWith(
-                        color: c.accent,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: XcType.body(
+                        c,
+                      ).copyWith(color: c.accent, fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),

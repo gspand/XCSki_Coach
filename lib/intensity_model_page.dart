@@ -185,7 +185,11 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
         XcSection(
           title: 'Warum',
           children: [
-            XcText(m.reason, small: true, textKey: const ValueKey('model-reason')),
+            XcText(
+              m.reason,
+              small: true,
+              textKey: const ValueKey('model-reason'),
+            ),
             if (m.cost != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.m),

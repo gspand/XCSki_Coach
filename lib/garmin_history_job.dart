@@ -159,7 +159,10 @@ class GarminHistoryJob {
       var curves = 0;
       while (!_stop) {
         try {
-          curves += await g.loadCurves(cancelled: () => _stop, progress: _report);
+          curves += await g.loadCurves(
+            cancelled: () => _stop,
+            progress: _report,
+          );
           break;
         } on GarminFailure catch (e) {
           if (e.status != 429 || _stop) rethrow;

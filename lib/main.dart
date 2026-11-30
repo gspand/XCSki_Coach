@@ -525,6 +525,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       store: s,
       archivePath: path,
       client: AccountClient(garminClient),
+      owner: id,
     ),
     _ => null,
   };
@@ -545,7 +546,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         }
         return;
       }
-      if (r.received > 0 && mounted) accountChanged();
+      if ((r.received > 0 || (r.trainings?.imported.isNotEmpty ?? false)) &&
+          mounted) {
+        accountChanged();
+      }
     } on MissingPluginException {
       // Kein Schlüsselbund im Widget-Test.
     } catch (e) {

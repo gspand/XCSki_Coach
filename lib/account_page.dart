@@ -8,6 +8,8 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import 'account_client.dart';
 import 'account_sync.dart';
@@ -135,6 +137,35 @@ class _AccountPageState extends State<AccountPage> {
         ? await sync.client.register(mail, pass)
         : await sync.client.login(mail, pass);
     password.clear();
+    return _signedIn(account);
+  }
+
+  /// Apple oder Google: dasselbe GIULIA-Konto, Anmeldung im System-Browser.
+  Future<String> _signInWith(String provider) async {
+    final AccountInfo account;
+    try {
+      account = await sync.client.signInWith(
+        provider,
+        (url) async => Uri.parse(
+          await FlutterWebAuth2.authenticate(
+            url: url.toString(),
+            callbackUrlScheme: 'xcski',
+            options: const FlutterWebAuth2Options(
+              httpsHost: 'account',
+              httpsPath: '/callback',
+              preferEphemeral: true,
+            ),
+          ),
+        ),
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'CANCELED') return '';
+      rethrow;
+    }
+    return _signedIn(account);
+  }
+
+  Future<String> _signedIn(AccountInfo account) async {
     widget.store.platform.setAppState(
       key: _emailKey,
       value: account.email,
@@ -192,9 +223,19 @@ class _AccountPageState extends State<AccountPage> {
       await replace(staged);
       return '';
     }
-    if (r.received > 0) widget.onSynced?.call();
-    if (r.received == 0 && r.sent == 0) return 'Alles abgeglichen.';
-    return 'Abgeglichen: ${r.received} empfangen, ${r.sent} gesendet.';
+    final t = r.trainings;
+    final fresh = t?.imported.length ?? 0;
+    if (r.received > 0 || fresh > 0) widget.onSynced?.call();
+    final giulia = [
+      if (fresh > 0)
+        '$fresh ${fresh == 1 ? 'Training' : 'Trainings'} von GIULIA übernommen',
+      if (t != null && t.rejected.isNotEmpty)
+        '${t.rejected.length} GIULIA-${t.rejected.length == 1 ? 'Training' : 'Trainings'} '
+            'nicht zugeordnet',
+    ].join(', ');
+    final tail = giulia.isEmpty ? '' : ' $giulia.';
+    if (r.received == 0 && r.sent == 0) return 'Alles abgeglichen.$tail';
+    return 'Abgeglichen: ${r.received} empfangen, ${r.sent} gesendet.$tail';
   }
 
   Future<String> _signOut() async {
@@ -309,6 +350,31 @@ class _AccountPageState extends State<AccountPage> {
         : 'Hast du schon ein GIULIA-Konto, gilt es auch hier.',
     children: [
       Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, 0),
+        child: Column(
+          children: [
+            for (final (provider, label, icon) in const [
+              ('apple', 'Mit Apple anmelden', Icons.apple),
+              ('google', 'Mit Google anmelden', Icons.account_circle_outlined),
+            ]) ...[
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: ValueKey('account-$provider'),
+                  onPressed: busy
+                      ? null
+                      : () => _run(() => _signInWith(provider)),
+                  icon: Icon(icon),
+                  label: Text(label),
+                ),
+              ),
+              const SizedBox(height: Gap.s),
+            ],
+            Text('oder mit E-Mail', style: TextStyle(color: c.muted)),
+          ],
+        ),
+      ),
+      Padding(
         padding: const EdgeInsets.all(Gap.m),
         child: AutofillGroup(
           child: Column(
@@ -415,8 +481,9 @@ class _AccountPageState extends State<AccountPage> {
         intro:
             'Ein Konto für GIULIA und XC Ski Coach. Angemeldet sind Plan, '
             'Trainingsbuch, Laktattests, Ziele und Einstellungen auf jedem '
-            'Gerät gleich. Die Daten liegen verschlüsselt auf dem '
-            'GIULIA-Server, nur für dich.',
+            'Gerät gleich, und deine GIULIA- und Ercolina-Trainings kommen '
+            'von selbst ins Trainingsbuch. Die Daten liegen verschlüsselt '
+            'auf dem GIULIA-Server, nur für dich.',
         children: [
           if (!checked)
             const Padding(
