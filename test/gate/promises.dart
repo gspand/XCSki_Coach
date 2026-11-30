@@ -11,6 +11,8 @@ library;
 import 'dart:math' as math;
 
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/app/control_test.dart';
+import 'package:xc_coach/app/planned_zones.dart';
 import 'package:xc_coach/app/day_description.dart';
 import 'package:xc_coach/app/season_arc.dart';
 import 'package:xc_coach/app/training_equipment.dart';
@@ -63,6 +65,10 @@ enum Promise {
   weekMatchesDays(
     'Die Wochenzeile und die Tage sagen dasselbe: die lange Einheit nicht '
     'über ihrer Obergrenze, weniger harte Einheiten nur mit genanntem Grund',
+  ),
+  controlTest(
+    'Kontrolltest höchstens alle zwei Wochen, auf einem lockeren Tag nach '
+    'einem Tag ohne harte oder lange Einheit, auf dem eingestellten Gerät',
   );
 
   const Promise(this.text);
@@ -514,6 +520,63 @@ List<Broken> checkPromises(
         );
       }
     }
+  }
+
+  // XC-KONTROLLE-1: the measuring day with its neighbours in the visible
+  // plan.
+  final controlSetup = s.controlTestSetup(athlete);
+  CalendarDay? lastControl;
+  final visible = [
+    for (final d in plan)
+      if (!d.day.isBefore(today)) d,
+  ];
+  for (var i = 0; i < visible.length; i++) {
+    final d = visible[i];
+    final p = d.prescription;
+    final prev = i == 0 ? null : visible[i - 1];
+    bool heavy(CoachDay? x) =>
+        x != null &&
+        (x.isIntense ||
+            x.slot?.kind == SlotKind.long ||
+            x.slot?.kind.isHard == true);
+    if (ControlTest.isControlTest(p)) {
+      final where = 'Tag ${d.day.key}';
+      if (!controlSetup.enabled ||
+          p!.modality != controlSetup.device.modality) {
+        broken.add(
+          Broken(Promise.controlTest, where, 'Gerät oder Schalter missachtet'),
+        );
+      }
+      if (heavy(prev) || d.slot?.kind != SlotKind.easy) {
+        broken.add(
+          Broken(
+            Promise.controlTest,
+            where,
+            'Vortag ${prev?.title} oder Platz ${d.slot?.kind.name}',
+          ),
+        );
+      }
+      if (lastControl != null &&
+          lastControl.daysUntil(d.day) < ControlTest.intervalDays) {
+        broken.add(
+          Broken(Promise.controlTest, where, 'zweiter Test nach $lastControl'),
+        );
+      }
+      lastControl = d.day;
+    }
+  }
+  // XC-ZONEN-1: the planned intensity distribution per calendar week.
+  final zoneWeeks = <CalendarDay, List<CoachDay>>{};
+  for (final d in visible) {
+    zoneWeeks.putIfAbsent(d.day.weekStart, () => []).add(d);
+  }
+  for (final e in zoneWeeks.entries) {
+    final z = ZoneMinutes.ofDays(e.value);
+    log?.writeln(
+      'Zonen geplant Woche ${e.key.key} (${e.value.length} Tage): '
+      '${z.label} (unter LT1 ${z.low} · zwischen ${z.mid} · über LT2 '
+      '${z.high} min)',
+    );
   }
 
   // Nie drei Ruhetage am Stück im sichtbaren Plan.

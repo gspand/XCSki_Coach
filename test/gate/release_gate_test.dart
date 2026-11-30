@@ -17,9 +17,12 @@ import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/control_test_page.dart';
 import 'package:xc_ski_coach/equipment_page.dart';
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/plan_days_view.dart';
+
+import 'package:xc_coach/app/control_test.dart';
 
 import 'promises.dart';
 
@@ -843,6 +846,140 @@ void main() {
     expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
   });
 
+  // XC-KONTROLLE-1 (Koordinator, 30.11.2026: Messschleife): the control
+  // test every two weeks on an easy day on the Rolle.
+  test('Kontrolltest in Jans Woche', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    s.setOwnWeeklyMinutes(_a, 600);
+    s.rules.save(
+      _a,
+      s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: 2,
+    );
+    s.today.invalidate(_a);
+    final log = StringBuffer();
+    final broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    final plan = s.today.week(_a, now: now, days: 14);
+    final tests = [
+      for (final d in plan)
+        if (ControlTest.isControlTest(d.prescription)) d,
+    ];
+    expect(tests, hasLength(1), reason: '$log');
+    expect(tests.single.prescription!.modality, XcModality.cycling);
+    expect(tests.single.prescription!.testProtocol, contains('120, 150'));
+    expect(log.toString(), contains('Zonen geplant'));
+    // Entered two days ago: the next one comes twelve days later at the
+    // earliest.
+    s.saveControlTest(
+      _a,
+      ControlTestResult(
+        day: today.addDays(-2),
+        device: ControlTestDevice.rolle,
+        watts: ControlTestSetup.defaultWatts,
+        heartRates: const [112, 124, 137],
+      ),
+    );
+    for (final d in s.today.week(_a, now: now, days: 14)) {
+      if (!ControlTest.isControlTest(d.prescription)) continue;
+      expect(
+        today.addDays(-2).daysUntil(d.day),
+        greaterThanOrEqualTo(ControlTest.intervalDays),
+      );
+    }
+    // Switched off: no control test.
+    s.setControlTestSetup(_a, const ControlTestSetup(enabled: false));
+    expect(
+      s.today
+          .week(_a, now: now, days: 14)
+          .where((d) => ControlTest.isControlTest(d.prescription)),
+      isEmpty,
+    );
+    final block = s.today.controlTestBlock(_a, today);
+    expect(block.minutes, greaterThan(0));
+    expect(block.sessions, greaterThan(0));
+  });
+
+  test('Kontrolltest: Reihe speichern, vergleichen, deuten', () {
+    final a = ControlTestResult(
+      day: const CalendarDay(2026, 12, 1),
+      device: ControlTestDevice.rolle,
+      watts: const [120, 150, 180],
+      heartRates: const [110, 122, 136],
+      lactate: 1.4,
+    );
+    final b = ControlTestResult(
+      day: const CalendarDay(2026, 12, 15),
+      device: ControlTestDevice.rolle,
+      watts: const [120, 150, 180],
+      heartRates: const [108, 120, 131],
+    );
+    final back = ControlTestResult.decodeAll(
+      ControlTestResult.encodeAll([b, a]),
+    );
+    expect(back.map((r) => r.day), [a.day, b.day]);
+    expect(back.first.lactate, 1.4);
+    expect(b.comparableTo(a), isTrue);
+    expect(
+      b.comparableTo(
+        ControlTestResult(
+          day: a.day,
+          device: ControlTestDevice.ercolina,
+          watts: a.watts,
+          heartRates: a.heartRates,
+        ),
+      ),
+      isFalse,
+    );
+    expect(controlTestReading(-2), contains('Messrauschen'));
+    expect(controlTestReading(-5), contains('Niedriger'));
+    expect(controlTestReading(4), contains('Höher'));
+    final setup = ControlTestSetup.decode(
+      const ControlTestSetup(
+        device: ControlTestDevice.ercolina,
+        watts: [90, 110, 130],
+      ).encode(),
+    );
+    expect(setup.device, ControlTestDevice.ercolina);
+    expect(setup.watts, [90, 110, 130]);
+  });
+
+  testWidgets('Kontrolltest: Werte eintragen, Reihe mit Training davor', (
+    tester,
+  ) async {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ControlTestPage(store: s, athlete: _a, today: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('control-protocol')), findsOneWidget);
+    for (final (i, hr) in [(0, '112'), (1, '124'), (2, '137')]) {
+      await tester.enterText(find.byKey(ValueKey('control-hr-$i')), hr);
+    }
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('control-save')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('control-save')));
+    await tester.pumpAndSettle();
+    expect(s.controlTests(_a), hasLength(1));
+    expect(s.controlTests(_a).single.heartRates, [112, 124, 137]);
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('control-block-${today.key}')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(ValueKey('control-block-${today.key}')), findsOneWidget);
+  });
+
   testWidgets('Einstellungen: Geräte, Woche, Diagnostik und Regeln sichtbar', (
     tester,
   ) async {
@@ -854,6 +991,7 @@ void main() {
     await tester.pumpAndSettle();
     for (final key in [
       'settings-diagnostics',
+      'settings-control-test',
       'settings-week',
       'settings-equipment',
       'settings-rules',

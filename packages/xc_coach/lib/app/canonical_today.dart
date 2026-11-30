@@ -31,6 +31,7 @@ library;
 import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
+import 'control_test.dart';
 import 'untracked_training.dart';
 import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
@@ -197,7 +198,12 @@ class CanonicalTodayService {
     this.equipmentOf,
     this.ercolinaMinutesOf,
     this.untrackedOf,
+    this.controlTestOf,
   });
+
+  /// XC-KONTROLLE-1: device, steps and the last entered control test; null
+  /// or switched off: no control test in the plan.
+  final ControlTestPlan? Function(String athleteId)? controlTestOf;
 
   /// XC-OHNEUHR-1: a period trained without a watch, with its estimated
   /// minutes per week; it counts like training for tolerance and re-entry.
@@ -349,6 +355,7 @@ class CanonicalTodayService {
     _memo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _controlMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -463,6 +470,7 @@ class CanonicalTodayService {
     final realIntense = realIntenseDays(athleteId, first.state, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final slots = slotsOf(athleteId, moment, first.state);
+    final controlDays = controlTestDays(athleteId, moment, first.state);
     // A test prescribed for today counts: no second one in the horizon.
     var assessmentPlanned =
         first.decision.actionType == CoachingActionType.diagnosticSession;
@@ -658,6 +666,7 @@ class CanonicalTodayService {
         state: state,
         needs: needs,
         availability: availability,
+        controlTest: controlDays.contains(day),
         // On an easy day the spacing rule, when it holds, names the reason.
         intensityBlock:
             _spacingBlock(
@@ -1843,6 +1852,221 @@ class CanonicalTodayService {
     FemaleAthleteContext? femaleContext,
     PlannedWorkout? planned,
     ObjectiveRecoveryContext? recovery,
+    bool controlTest = false,
+  }) {
+    final decision = _decideSlotInner(
+      athleteId: athleteId,
+      day: day,
+      slot: slot,
+      state: state,
+      needs: needs,
+      availability: availability,
+      before: before,
+      intensityBlock: intensityBlock,
+      override: override,
+      femaleContext: femaleContext,
+      planned: planned,
+      recovery: recovery,
+    );
+    // XC-KONTROLLE-1: the control test replaces the easy session of its
+    // day – not against the athlete's own plan or wish, and not on a
+    // morning with strained recovery values (the measurement would show
+    // the night, not the training).
+    final p = decision.prescribedWorkout;
+    final setup = controlTestOf?.call(athleteId)?.setup;
+    if (!controlTest ||
+        setup == null ||
+        planned != null ||
+        override != null ||
+        p == null ||
+        decision.actionType != CoachingActionType.prescribedWorkout ||
+        _isHardPrescription(p) ||
+        !(recovery == null ||
+            recovery.status == ObjectiveRecoveryStatus.normal ||
+            recovery.status == ObjectiveRecoveryStatus.unknown)) {
+      return decision;
+    }
+    // A measuring day, not a volume day: at most an hour, and never longer
+    // than the session it replaces (rules and dose already shortened it).
+    final test = ControlTest.prescription(
+      setup,
+      minutes: math.min(ControlTest.maxMinutes, p.totalDurationMinutes),
+    );
+    return DailyCoachingDecision(
+      decisionDate: decision.decisionDate,
+      athleteId: athleteId,
+      actionType: CoachingActionType.prescribedWorkout,
+      prescribedWorkout: test,
+      coachingReason:
+          'Kontrolltest: alle zwei Wochen dieselbe lockere Messung auf der '
+          '${setup.device.label}. Sinkt die Herzfrequenz bei gleicher '
+          'Leistung, ist die Ausdauer bei dieser Last besser geworden '
+          '(Lamberts et al. 2011; Buchheit 2014). Er ersetzt die lockere '
+          'Einheit des Tages. ${slot.reason}',
+      confidence: NeedConfidence.high,
+      backwardTrace: decision.backwardTrace,
+      primaryNeed: decision.primaryNeed,
+      secondaryNeeds: decision.secondaryNeeds,
+      safetyConstraintsApplied: decision.safetyConstraintsApplied,
+      dataLimitations: decision.dataLimitations,
+      femaleContext: decision.femaleContext,
+    );
+  }
+
+  final Map<String, Set<CalendarDay>> _controlMemo = {};
+
+  /// XC-KONTROLLE-1 · Die Tage des Kontrolltests im Plan ab heute: alle
+  /// [ControlTest.intervalDays] Tage ein lockerer Platz, an dem das Gerät
+  /// des Tests erlaubt ist, nach einem Tag ohne harte oder lange Einheit
+  /// und nicht in den zwei Tagen vor dem Rennen. Gezählt wird ab dem
+  /// letzten eingetragenen oder zuletzt gezeigten Test.
+  Set<CalendarDay> controlTestDays(
+    String athleteId,
+    DateTime moment,
+    XCAthleteState state,
+  ) {
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    final cached = _controlMemo[key];
+    if (cached != null) return cached;
+    final plan = controlTestOf?.call(athleteId);
+    final out = <CalendarDay>{};
+    if (plan == null || !plan.setup.enabled) {
+      return _controlMemo[key] = out;
+    }
+    final slots = slotsOf(athleteId, moment, state);
+    // The last test the plan showed (stored day decisions) counts like an
+    // entered one: an unentered test does not come back every day.
+    final from = today.addDays(-ControlTest.intervalDays + 1);
+    final shown =
+        storage?.proposedDays(
+          athleteId,
+          fromUtcUs: DateTime(
+            from.year,
+            from.month,
+            from.day,
+          ).toUtc().microsecondsSinceEpoch,
+          toUtcUs: DateTime(
+            today.year,
+            today.month,
+            today.day,
+          ).toUtc().microsecondsSinceEpoch,
+          hard: ControlTest.isControlTest,
+        ) ??
+        const <CalendarDay>{};
+    CalendarDay? last = plan.lastDone;
+    for (final d in shown) {
+      if (last == null || last.isBefore(d)) last = d;
+    }
+    var due = last?.addDays(ControlTest.intervalDays) ?? today;
+    final raceDate = state.goal?.raceDate;
+    final raceDay = raceDate == null
+        ? null
+        : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+    final realIntense = realIntenseDays(athleteId, state, today, moment);
+    final device = plan.setup.device;
+    for (var i = 0; i < slots.length; i++) {
+      final s = slots[i];
+      if (s.day.isBefore(due)) continue;
+      if (s.kind != SlotKind.easy ||
+          s.locked ||
+          s.minutes < ControlTest.minMinutes ||
+          s.sport == SlotSport.snow ||
+          s.sport == SlotSport.rollerSki ||
+          // The week's Ercolina session stays (XC-ERCOLINA-3); an Ercolina
+          // test is that session.
+          (s.sport == SlotSport.ercolina) !=
+              (device == ControlTestDevice.ercolina)) {
+        continue;
+      }
+      if (raceDay != null && s.day.daysUntil(raceDay) < 3) continue;
+      final prev = i == 0 ? null : slots[i - 1];
+      final prevHeavy = prev == null
+          ? realIntense.containsKey(s.day.addDays(-1))
+          : prev.kind.isHard || prev.kind == SlotKind.long;
+      if (prevHeavy) continue;
+      final a = _availabilityOf(
+        athleteId,
+        s.day,
+        DateTime(s.day.year, s.day.month, s.day.day, 7).toUtc(),
+      );
+      final allowed = switch (device) {
+        ControlTestDevice.rolle => a.indoorRide,
+        ControlTestDevice.ercolina => a.allowedModalities.contains(
+          XcModality.ercolinaDoublePoling,
+        ),
+      };
+      if (!allowed) continue;
+      out.add(s.day);
+      due = s.day.addDays(ControlTest.intervalDays);
+    }
+    return _controlMemo[key] = out;
+  }
+
+  /// XC-KONTROLLE-1: the training of the [days] days before [day], for the
+  /// series view: minutes, sessions, ski-specific minutes and the days
+  /// with an intense stimulus (as the state classifies them on [day]).
+  ({int minutes, int sessions, int skiMinutes, int intenseDays})
+  controlTestBlock(String athleteId, CalendarDay day, {int days = 14}) {
+    final from = day.addDays(-days);
+    final sessions = trainingSessions(
+      stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs:
+            DateTime(day.year, day.month, day.day).microsecondsSinceEpoch - 1,
+        limit: null,
+      ),
+    );
+    var minutes = 0, ski = 0;
+    for (final s in sessions) {
+      final m = s.movingTimeSeconds ~/ 60;
+      minutes += m;
+      if (s.modality.isSkiing) ski += m;
+    }
+    final state = stateService.buildCurrentState(
+      athleteId: athleteId,
+      asOf: DateTime(day.year, day.month, day.day).toUtc(),
+    );
+    final intenseIds = <String>{
+      for (final type in const [
+        StimulusType.vo2max,
+        StimulusType.threshold,
+        StimulusType.speedNeuromuscular,
+        StimulusType.doublePolingPower,
+        StimulusType.raceSpecific,
+      ])
+        ...?state.stimulusHistory.entries[type]?.recentSessionIds,
+    };
+    final intense = <CalendarDay>{
+      for (final s in sessions)
+        if (intenseIds.contains(s.id)) CalendarDay.ofLocal(s.startedAtLocal),
+    };
+    return (
+      minutes: minutes,
+      sessions: sessions.length,
+      skiMinutes: ski,
+      intenseDays: intense.length,
+    );
+  }
+
+  DailyCoachingDecision _decideSlotInner({
+    required String athleteId,
+    required CalendarDay day,
+    required DaySlot slot,
+    required XCAthleteState state,
+    required TrainingNeedResult needs,
+    required DayAvailability availability,
+    required List<CoachDay> before,
+    String? intensityBlock,
+    UserOverrideContext? override,
+    FemaleAthleteContext? femaleContext,
+    PlannedWorkout? planned,
+    ObjectiveRecoveryContext? recovery,
   }) {
     final hard = slot.kind.isHard;
     final minutes = hard
@@ -2724,6 +2948,11 @@ class CanonicalTodayService {
             femaleContext: femaleContext,
             planned: planned,
             recovery: recovery,
+            controlTest: controlTestDays(
+              athleteId,
+              moment,
+              state,
+            ).contains(day),
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
     // stand er jeden Tag für morgen im Plan und wurde nie «heute».
