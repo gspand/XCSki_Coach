@@ -1598,6 +1598,8 @@ class CanonicalTodayService {
         phases.every((p) => p == CoachPhase.recovery || p == CoachPhase.open) &&
         phases.contains(CoachPhase.recovery);
     final List<SlotKind> hard;
+    // XC-TEMPO-4: pyramidal outside the last three weeks before the race.
+    var midFirst = false;
     final String label;
     var longShare = .3;
     if (onlyRecovery) {
@@ -1637,10 +1639,9 @@ class CanonicalTodayService {
       longShare = .25;
     } else if (mid == CoachPhase.specific) {
       // XC-MODELL-1: the quality sessions follow the athlete's model.
-      hard = intensityModel(
-        athleteId,
-        now: modelMoment,
-      ).hardKinds(monday, minutes);
+      final model = intensityModel(athleteId, now: modelMoment);
+      hard = model.hardKinds(monday, minutes);
+      midFirst = model.kind == IntensityKind.pyramidal;
       label = 'Wettkampfspezifische Woche';
       longShare = .35;
     } else {
@@ -1656,6 +1657,7 @@ class CanonicalTodayService {
                 ? const [SlotKind.threshold]
                 : const [SlotKind.threshold, SlotKind.threshold])
           : model.hardKinds(monday, minutes);
+      midFirst = kind == IntensityKind.pyramidal;
       label = 'Aufbauwoche';
     }
     var longMinutes = longShare == 0
@@ -1685,6 +1687,7 @@ class CanonicalTodayService {
       rehearsal: rehearsal,
       longMax: longMax,
       limit: label == 'Taper' ? 'Taper, Umfang −45 %' : limit,
+      midFirst: midFirst && (raceDay == null || monday.daysUntil(raceDay) > 21),
     );
   }
 

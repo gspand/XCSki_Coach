@@ -347,6 +347,50 @@ void main() {
       expect(w.where((s) => s.kind.isHard).length, 2, reason: show(w));
     }
   });
+  test('XC-TEMPO-4: VO2max right before the long session becomes threshold '
+      'when the middle zone comes first', () {
+    // Slow recovery (four days between hard days) and long days only at
+    // the weekend: Tuesday and Saturday are the only pair.
+    final start = CalendarDay(2026, 12, 7);
+    final days = [
+      for (var k = 0; k < 7; k++)
+        ComposerDay(
+          day: start.addDays(k),
+          availableMinutes: const [60, 60, 45, 0, 120, 240, 240][k],
+          fixedRest: k == 3,
+          sports: k == 3
+              ? {SlotSport.running}
+              : {
+                  SlotSport.ercolina,
+                  SlotSport.cycling,
+                  SlotSport.running,
+                  if (k >= 4) SlotSport.snow,
+                },
+        ),
+    ];
+    const slow = WeekComposer(minHardGapDays: 4);
+    List<DaySlot> plan(bool midFirst) => slow.compose(
+      days: days,
+      past: [PastDay(start.addDays(-3), 120, intense: true)],
+      prescriptionOf: (_, _) => WeekPrescription(
+        minutes: 640,
+        hard: const [SlotKind.threshold, SlotKind.vo2max],
+        longMinutes: 210,
+        midFirst: midFirst,
+      ),
+    );
+    final before = plan(false);
+    final sat = start.addDays(5);
+    expect(
+      before.firstWhere((s) => s.day == sat).kind,
+      SlotKind.vo2max,
+      reason: show(before),
+    );
+    final after = plan(true);
+    final s = after.firstWhere((s) => s.day == sat);
+    expect(s.kind, SlotKind.threshold, reason: show(after));
+    expect(s.reason, contains('Schwelle statt VO₂max'));
+  });
 }
 
 int _weekdayOf(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;
