@@ -109,8 +109,12 @@ extension LongTempoPrescription on WorkoutPrescription {
 
   /// Diese lange Einheit mit Tempoteil in der Form [style]; andere bleiben,
   /// wie sie sind.
+  ///
+  /// [midMinutes]: wie viel Zeit zwischen den Schwellen die Woche hier
+  /// braucht (XC-MODELL-2); null: so viel, wie die Einheit trägt.
   WorkoutPrescription withLongTempo({
     LongTempoStyle style = LongTempoStyle.blocks,
+    int? midMinutes,
   }) {
     if (hasLongTempo ||
         isAssessmentWorkout ||
@@ -143,10 +147,17 @@ extension LongTempoPrescription on WorkoutPrescription {
         'weglassen und ruhig zu Ende fahren.';
     final int number, first, work, last;
     final String newTitle, structure, note;
+    // Too short for two blocks (under 105 min): one tempo finish instead.
+    if (style == LongTempoStyle.blocks && blockFor(total) < 15) {
+      style = LongTempoStyle.finish;
+    }
     switch (style) {
       case LongTempoStyle.blocks:
-        final block = blockFor(total);
-        if (block < 15) return this;
+        final most = blockFor(total);
+        if (most < 15) return this;
+        final block = midMinutes == null
+            ? most
+            : (((midMinutes / 2) / 5).round() * 5).clamp(10, most);
         const pause = 5;
         work = 2 * block + pause;
         first = ((total - work) * 0.55).round();
@@ -164,8 +175,14 @@ extension LongTempoPrescription on WorkoutPrescription {
             '(Maunder et al. 2021; Blocklänge Trainingspraxis).';
       case LongTempoStyle.finish:
       case LongTempoStyle.hardFinish:
-        final fin = finishFor(total);
-        if (fin < 20) return this;
+        final most = finishFor(total);
+        if (most < 20) return this;
+        // The hard finish's last minutes lie above LT2, not between.
+        final want = midMinutes == null
+            ? most
+            : midMinutes +
+                  (style == LongTempoStyle.hardFinish ? hardFinishMinutes : 0);
+        final fin = ((want / 5).round() * 5).clamp(20, most);
         const cool = 10;
         work = fin;
         last = cool;

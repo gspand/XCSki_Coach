@@ -16,6 +16,7 @@ import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/workout_selection/long_tempo.dart';
 import '../intelligence/workout_selection/workout_prescription.dart';
 import 'canonical_today.dart';
+import '../workout_engine/ercolina_canonical_library.dart';
 import 'control_test.dart';
 
 class ZoneMinutes {
@@ -49,6 +50,10 @@ class ZoneMinutes {
       final t = p.longTempoZoneMinutes;
       return _split(total, t.mid, t.high);
     }
+    if (p.modality.isErcolina) {
+      final e = _ercolina(p);
+      if (e != null) return e;
+    }
     if (p.isAssessmentWorkout) {
       // Stufentest 6 × 4 min: zwei Stufen je Zone.
       return _split(total, 8, 8);
@@ -68,6 +73,34 @@ class ZoneMinutes {
       return _split(total, 0, (work * .25).round());
     }
     return ZoneMinutes(total, 0, 0);
+  }
+
+  /// Ein Ercolina-Programm aus seinen Stufen (% der Schwellenleistung):
+  /// unter 76 % unten, bis unter 100 % zwischen den Schwellen, ab 100 %
+  /// oben (Leistungszonen nach Allen & Coggan 2010: Tempo 76–90 %,
+  /// Schwelle 91–105 %). Das Programm zählt nicht mehr Arbeit, als es hat:
+  /// vorher galt seine ganze Dauer als Arbeit (80 min E8 → 68 min Mitte).
+  static ZoneMinutes? _ercolina(WorkoutPrescription p) {
+    final w = ercolinaCanonicalLibrary
+        .where((w) => w.id == p.templateId || w.title == p.title)
+        .firstOrNull;
+    if (w == null || w.steps.isEmpty) return null;
+    var mid = 0, high = 0, all = 0;
+    for (final st in w.steps) {
+      all += st.seconds;
+      if (st.percentFtp >= 100) {
+        high += st.seconds;
+      } else if (st.percentFtp >= 76) {
+        mid += st.seconds;
+      }
+    }
+    if (all == 0) return null;
+    final total = p.totalDurationMinutes;
+    return _split(
+      total,
+      (total * mid / all).round(),
+      (total * high / all).round(),
+    );
   }
 
   static ZoneMinutes _split(int total, int mid, int high) {

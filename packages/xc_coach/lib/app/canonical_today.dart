@@ -498,7 +498,7 @@ class CanonicalTodayService {
       first.state,
       needs: first.needs,
     );
-    final tempoDays = longTempoDays(athleteId, moment, first.state);
+    final tempoDays = longTempoMinutes(athleteId, moment, first.state);
     final sprintDays = this.sprintDays(athleteId, moment, first.state);
     // A test prescribed for today counts: no second one in the horizon.
     var assessmentPlanned =
@@ -696,7 +696,7 @@ class CanonicalTodayService {
         needs: needs,
         availability: availability,
         controlTest: controlDays.contains(day),
-        longTempo: tempoDays.contains(day),
+        longTempo: tempoDays[day] ?? 0,
         sprints: sprintDays.contains(day),
         // On an easy day the spacing rule, when it holds, names the reason.
         intensityBlock:
@@ -1959,7 +1959,7 @@ class CanonicalTodayService {
     PlannedWorkout? planned,
     ObjectiveRecoveryContext? recovery,
     bool controlTest = false,
-    bool longTempo = false,
+    int longTempo = 0,
     bool sprints = false,
   }) {
     final decision = _decideSlotInner(
@@ -1982,7 +1982,7 @@ class CanonicalTodayService {
     // the night, not the training).
     final p = decision.prescribedWorkout;
     // XC-TEMPO-1: the long session of a build week with its tempo part.
-    if (longTempo &&
+    if (longTempo > 0 &&
         p != null &&
         slot.kind == SlotKind.long &&
         planned == null &&
@@ -1999,7 +1999,7 @@ class CanonicalTodayService {
                   CalendarDay(raceDate.year, raceDate.month, raceDate.day),
                 ),
         );
-        final tempo = p.withLongTempo(style: style);
+        final tempo = p.withLongTempo(style: style, midMinutes: longTempo);
         if (!identical(tempo, p)) {
           return DailyCoachingDecision(
             decisionDate: decision.decisionDate,
@@ -2108,7 +2108,7 @@ class CanonicalTodayService {
   }
 
   final Map<String, Set<CalendarDay>> _controlMemo = {};
-  final Map<String, Set<CalendarDay>> _tempoMemo = {};
+  final Map<String, Map<CalendarDay, int>> _tempoMemo = {};
   final Map<String, Set<CalendarDay>> _sprintMemo = {};
   final Map<String, Map<CalendarDay, WeekPrescription>> _prescriptionMemo = {};
 
@@ -2121,6 +2121,17 @@ class CanonicalTodayService {
     String athleteId,
     DateTime moment,
     XCAthleteState state,
+  ) => longTempoMinutes(athleteId, moment, state).keys.toSet();
+
+  /// XC-MODELL-2 · Wie viele Minuten zwischen den Schwellen die lange
+  /// Einheit trägt: was der Richtwert der Woche verlangt, abzüglich der
+  /// Schwellen-Einheiten der Woche (je [IntensityModel.thresholdMinutes]
+  /// Arbeit, 85 % davon zwischen den Schwellen, wie [ZoneMinutes] sie
+  /// zählt). Unter 15 min kein Tempoteil.
+  Map<CalendarDay, int> longTempoMinutes(
+    String athleteId,
+    DateTime moment,
+    XCAthleteState state,
   ) {
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
@@ -2128,10 +2139,32 @@ class CanonicalTodayService {
     if (cached != null) return cached;
     final slots = slotsOf(athleteId, moment, state);
     final weeks = _prescriptionMemo[key] ?? const {};
-    // XC-MODELL-2: the tempo part carries the middle zone the threshold
-    // sessions leave open.
     final model = intensityModel(athleteId, now: moment);
-    final out = <CalendarDay>{};
+    // A pending step test takes a hard slot and carries less time between
+    // the thresholds (two stages, [ZoneMinutes]): the long session makes
+    // up for it.
+    final raceDate = state.goal?.raceDate;
+    final step = predictedStepDay(
+      athleteId,
+      state,
+      needEngine.evaluate(state: state),
+      slots,
+      raceDate == null
+          ? null
+          : CalendarDay(raceDate.year, raceDate.month, raceDate.day),
+    );
+    final midIn = <CalendarDay, double>{};
+    for (final s in slots) {
+      final m = s.day == step
+          ? 8.0
+          : s.kind == SlotKind.threshold
+          ? IntensityModel.thresholdMinutes * .85
+          : 0.0;
+      if (m > 0) {
+        midIn.update(s.day.weekStart, (n) => n + m, ifAbsent: () => m);
+      }
+    }
+    final out = <CalendarDay, int>{};
     for (var i = 0; i < slots.length; i++) {
       final s = slots[i];
       if (s.kind != SlotKind.long || s.locked) continue;
@@ -2139,13 +2172,9 @@ class CanonicalTodayService {
           LongTempoPrescription.finishFor(s.minutes) < 20) {
         continue;
       }
-      final w = weeks[s.day.weekStart];
-      if (w == null ||
-          w.deload ||
-          w.taper ||
-          w.rehearsal ||
-          w.hard.isEmpty ||
-          !model.wantsTempo(s.day.weekStart, w.minutes)) {
+      final monday = s.day.weekStart;
+      final w = weeks[monday];
+      if (w == null || w.deload || w.taper || w.rehearsal || w.hard.isEmpty) {
         continue;
       }
       final prev = i == 0 ? null : slots[i - 1];
@@ -2153,9 +2182,41 @@ class CanonicalTodayService {
       if ((prev?.kind.isHard ?? false) || (next?.kind.isHard ?? false)) {
         continue;
       }
-      out.add(s.day);
+      final gap =
+          (w.minutes * model.targetOn(monday).mid / 100 - (midIn[monday] ?? 0))
+              .round();
+      if (gap < 15) continue;
+      out[s.day] = gap;
     }
     return _tempoMemo[key] = out;
+  }
+
+  /// The day the plan sets for a pending field step test: the first hard
+  /// slot where the test is possible (snow, phase), as the plan loop places
+  /// it; null: no test pending or no such day in the horizon.
+  CalendarDay? predictedStepDay(
+    String athleteId,
+    XCAthleteState state,
+    TrainingNeedResult needs,
+    List<DaySlot> slots,
+    CalendarDay? raceDay,
+  ) {
+    if (!stepTestPending(state, needs)) return null;
+    for (final s in slots) {
+      if (!s.kind.isHard || modalityChoiceOf?.call(athleteId, s.day) != null) {
+        continue;
+      }
+      final a = _availabilityOf(
+        athleteId,
+        s.day,
+        DateTime(s.day.year, s.day.month, s.day.day, 7).toUtc(),
+      );
+      if (_assessmentFor(state, needs, a, CoachPhase.on(s.day, raceDay)) !=
+          null) {
+        return s.day;
+      }
+    }
+    return null;
   }
 
   /// XC-SPRINT-1 · Je Kalenderwoche ein lockerer Platz mit kurzen Sprints:
@@ -2256,25 +2317,12 @@ class CanonicalTodayService {
     // a week after the day the plan sets for it, never in the same week
     // (coordinator, 30.11.2026). Without a day for the step test in the
     // horizon the series runs on.
-    if (needs != null && stepTestPending(state, needs)) {
-      for (final s in slots) {
-        if (!s.kind.isHard ||
-            modalityChoiceOf?.call(athleteId, s.day) != null) {
-          continue;
-        }
-        final a = _availabilityOf(
-          athleteId,
-          s.day,
-          DateTime(s.day.year, s.day.month, s.day.day, 7).toUtc(),
-        );
-        if (_assessmentFor(state, needs, a, CoachPhase.on(s.day, raceDay)) ==
-            null) {
-          continue;
-        }
-        final after = s.day.addDays(7);
-        if (due.isBefore(after)) due = after;
-        break;
-      }
+    final step = needs == null
+        ? null
+        : predictedStepDay(athleteId, state, needs, slots, raceDay);
+    if (step != null) {
+      final after = step.addDays(7);
+      if (due.isBefore(after)) due = after;
     }
     final realIntense = realIntenseDays(athleteId, state, today, moment);
     final device = plan.setup.device;
@@ -3275,7 +3323,7 @@ class CanonicalTodayService {
               state,
               needs: needs,
             ).contains(day),
-            longTempo: longTempoDays(athleteId, moment, state).contains(day),
+            longTempo: longTempoMinutes(athleteId, moment, state)[day] ?? 0,
             sprints: sprintDays(athleteId, moment, state).contains(day),
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
