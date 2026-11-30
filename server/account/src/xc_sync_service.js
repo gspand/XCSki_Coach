@@ -24,6 +24,12 @@ import { decryptStream, encryptStream } from "./blob_crypto.js";
 const MAX_SNAPSHOT = 8 * 1024 ** 3;
 const MAX_BATCH = 64 * 1024 ** 2;
 const BATCH_KEEP_S = 90 * 24 * 3600;
+// Die Platte teilt sich das Gateway mit anderen Diensten: Uploads nur, wenn
+// danach noch so viel frei bleibt, und je Konto höchstens so viele
+// Änderungsdateien auf einmal.
+const DISK_RESERVE = 10 * 1024 ** 3;
+const MAX_ACCOUNT_BATCH_BYTES = 2 * 1024 ** 3;
+const MAX_ACCOUNT_BATCHES = 20000;
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -59,14 +65,15 @@ export class XcSyncService {
   /**
    * @param {{dataDir: string, key: Buffer,
    *   authenticate: (req: import("node:http").IncomingMessage) => (string|null|Promise<string|null>),
-   *   clock?: () => number}} options
+   *   clock?: () => number, diskReserve?: number}} options
    */
-  constructor({ dataDir, key, authenticate, clock = now }) {
+  constructor({ dataDir, key, authenticate, clock = now, diskReserve = DISK_RESERVE }) {
     if (!Buffer.isBuffer(key) || key.length !== 32) throw new Error("sync key must be 32 bytes");
     if (typeof authenticate !== "function") throw new Error("authenticate is required");
     this.key = key;
     this.authenticate = authenticate;
     this.clock = clock;
+    this.diskReserve = diskReserve;
     this.files = path.join(dataDir, "xc-sync");
     fs.mkdirSync(this.files, { recursive: true, mode: 0o700 });
     const file = path.join(dataDir, "xc-sync.sqlite");
@@ -88,9 +95,24 @@ export class XcSyncService {
         PRIMARY KEY (account_id, seq)
       );
     `);
+    // Reste abgebrochener Uploads (Absturz, Neustart) wegräumen.
+    for (const account of fs.readdirSync(this.files)) {
+      const dir = path.join(this.files, account);
+      let names = [];
+      try { names = fs.readdirSync(dir); } catch { continue; }
+      for (const name of names) if (name.endsWith(".partial")) fs.rmSync(path.join(dir, name), { force: true });
+    }
   }
 
   close() { this.db.close(); }
+
+  /** 507, wenn nach [incoming] Bytes weniger als die Reserve frei bliebe. */
+  async ensureSpace(incoming) {
+    const st = await fsp.statfs(this.files);
+    if (Number(st.bavail) * Number(st.bsize) - incoming < this.diskReserve) {
+      throw new HttpError(507, "insufficient_storage");
+    }
+  }
 
   tx(fn) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -136,6 +158,9 @@ export class XcSyncService {
   /** Streams [req] (plaintext) into an encrypted file; returns size and hash. */
   async store(req, file, limit) {
     await fsp.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    const declared = Number(req.headers["content-length"]);
+    // Ohne Längenangabe (gestreamt) gilt nur die Reserve.
+    await this.ensureSpace(Number.isInteger(declared) && declared >= 0 ? Math.min(declared, limit) : 0);
     const partial = `${file}.${crypto.randomBytes(6).toString("hex")}.partial`;
     const m = meter(limit);
     try {
@@ -168,15 +193,21 @@ export class XcSyncService {
     const up = await this.store(req, target, MAX_SNAPSHOT);
     if (want && up.sha256 !== want) { await fsp.rm(up.partial, { force: true }); throw new HttpError(422, "checksum_mismatch"); }
     let result;
+    let dropped = [];
     try {
       result = this.tx(() => {
         const h = this.head(accountId);
         if (!replace && h.generation && covers !== h.head_seq) throw new HttpError(409, "stale", { head_seq: h.head_seq });
+        // Ein anderes Gerät hat inzwischen einen Schnappschuss abgelegt.
+        if (!replace && h.generation !== before.generation) throw new HttpError(409, "stale", { head_seq: h.head_seq });
         // A replace makes this snapshot the whole truth: earlier batches no
         // longer apply on top of it, and every other device reloads.
         const epoch = replace || !h.generation ? h.epoch + 1 : h.epoch;
         const seq = replace || !h.generation ? h.head_seq : covers;
-        if (replace) this.db.prepare("DELETE FROM xc_sync_batch WHERE account_id=?").run(accountId);
+        if (replace) {
+          dropped = this.db.prepare("SELECT seq FROM xc_sync_batch WHERE account_id=?").all(accountId).map((r) => r.seq);
+          this.db.prepare("DELETE FROM xc_sync_batch WHERE account_id=?").run(accountId);
+        }
         this.db.prepare(`UPDATE xc_sync_head SET epoch=?, generation=generation+1, snap_seq=?, snap_schema=?,
           snap_bytes=?, snap_sha256=?, snap_device=?, snap_s=? WHERE account_id=?`)
           .run(epoch, seq, schema, up.bytes, up.sha256, device, this.clock(), accountId);
@@ -184,6 +215,7 @@ export class XcSyncService {
         return { epoch, generation: h.generation + 1, seq, sha256: up.sha256, bytes: up.bytes };
       });
     } catch (e) { await fsp.rm(up.partial, { force: true }); throw e; }
+    for (const seq of dropped) await fsp.rm(path.join(this.dir(accountId), `batch-${seq}.xce`), { force: true });
     this.prune(accountId);
     return result;
   }
@@ -201,6 +233,11 @@ export class XcSyncService {
     if (!h.generation) throw new HttpError(409, "no_snapshot");
     if (epoch !== h.epoch) throw new HttpError(409, "epoch_changed", { epoch: h.epoch });
     if (base !== h.head_seq) throw new HttpError(409, "stale", { head_seq: h.head_seq });
+    const used = this.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(bytes),0) AS b FROM xc_sync_batch WHERE account_id=?").get(accountId);
+    if (used.n >= MAX_ACCOUNT_BATCHES || used.b >= MAX_ACCOUNT_BATCH_BYTES) {
+      // Ein neuer Schnappschuss fasst die Änderungen zusammen und räumt auf.
+      throw new HttpError(413, "quota_exceeded");
+    }
     const seq = h.head_seq + 1;
     const target = path.join(this.dir(accountId), `batch-${seq}.xce`);
     const up = await this.store(req, target, MAX_BATCH);

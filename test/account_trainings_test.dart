@@ -76,8 +76,34 @@ List<int> _package(String id, String athlete, {String device = 'erg-new'}) =>
     );
 
 /// Der GIULIA-Server, soweit ihn der Abruf braucht.
+List<int> _health(String id, {int n = 60}) => gzip.encode(
+  utf8.encode(
+    jsonEncode({
+      'format': 'giulia.health.v1',
+      'session_id': id,
+      'heart_rate_samples': [
+        for (var i = 0; i < n; i++)
+          {
+            'recorded_at_us': _start + i * 1000000,
+            'bpm': 140 + i % 5,
+            'rr_intervals_ms': [430.0],
+            'contact_detected': true,
+          },
+        {
+          'recorded_at_us': _start + n * 1000000,
+          'bpm': 141,
+          'rr_intervals_ms': [],
+          'contact_detected': false,
+        },
+        {'recorded_at_us': _start + (n + 1) * 1000000, 'bpm': 400},
+      ],
+    }),
+  ),
+);
+
 class _Server {
   final packages = <String, List<int>>{};
+  final health = <String, List<int>>{};
   final downloads = <String>[];
   http.Client get client => MockClient((req) async {
     expect(req.headers['authorization'], 'Bearer gi_x.secret');
@@ -96,6 +122,9 @@ class _Server {
                 'strokes': 20,
                 'bytes': e.value.length,
                 'sha256': crypto.sha256.convert(e.value).toString(),
+                'health_sha256': health[e.key] == null
+                    ? null
+                    : crypto.sha256.convert(health[e.key]!).toString(),
               },
           ],
         }),
@@ -106,6 +135,13 @@ class _Server {
     if (m != null && packages[m[1]] != null) {
       downloads.add(m[1]!);
       return http.Response.bytes(packages[m[1]]!, 200);
+    }
+    final h = RegExp(
+      r'^/account/trainings/gi_ipad/s_(.+)/health$',
+    ).firstMatch(p);
+    if (h != null && health[h[1]] != null) {
+      downloads.add('health:${h[1]}');
+      return http.Response.bytes(health[h[1]]!, 200);
     }
     return http.Response('{"error":"not_found"}', 404);
   });
@@ -196,6 +232,38 @@ void main() {
     // Abgelehnt wird nicht bei jedem Abgleich neu geladen.
     await importAccountTrainings(store, client, owner: 'own-athlete');
     expect(server.downloads.where((d) => d == 'k1'), hasLength(1));
+  });
+
+  test('Herzfrequenz kommt mit, auch nachträglich, und nur einmal', () async {
+    server.packages['e1'] = _package('e1', 'own-athlete');
+    server.packages['e2'] = _package('e2', 'own-athlete');
+    server.health['e1'] = _health('e1');
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.heartRates, 60); // ohne Hautkontakt und 400/min nicht
+    int hr(String id) =>
+        store.db.raw.select(
+              'SELECT COUNT(*) n FROM heart_rate_sample WHERE session_id = ?',
+              [id],
+            ).single['n']
+            as int;
+    expect(hr('e1'), 60);
+    expect(hr('e2'), 0);
+
+    // GIULIA lädt die Herzfrequenz von e2 später hoch.
+    server.health['e2'] = _health('e2', n: 30);
+    final later = await importAccountTrainings(
+      store,
+      client,
+      owner: 'own-athlete',
+    );
+    expect(later.imported, isEmpty);
+    expect(later.heartRates, 30);
+    expect(hr('e2'), 30);
+    await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(server.downloads.where((d) => d.startsWith('health:')), [
+      'health:e1',
+      'health:e2',
+    ]);
   });
 
   test('Apple-Anmeldung: Installation, Browser, Rückweg nach xcski://', () async {
