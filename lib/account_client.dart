@@ -16,6 +16,10 @@ import 'package:http/http.dart' as http;
 
 const accountBase = 'https://bikepacking.skybasevario.com/giulia/api';
 
+/// Der Sportler hat abgebrochen. Am Konto hat sich nichts geändert: der
+/// Server übernimmt einen Schnappschuss erst, wenn er vollständig ist.
+const accountCancelled = AccountFailure('Abgebrochen.', code: 'cancelled');
+
 class AccountFailure implements Exception {
   const AccountFailure(this.message, {this.status = 0, this.code = ''});
   final String message;
@@ -444,25 +448,40 @@ class AccountClient {
     required int coversSeq,
     required int schema,
     bool replace = false,
+    Future<void>? abort,
+    void Function(int bytes)? sent,
   }) async {
-    final req = http.StreamedRequest('PUT', Uri.parse('$base/xc/sync/snapshot'))
-      ..headers.addAll(await _headers())
-      ..headers.addAll({
-        'Content-Type': 'application/octet-stream',
-        'X-XC-Covers-Seq': '$coversSeq',
-        'X-XC-Schema': '$schema',
-        'X-XC-Device': deviceLabel(),
-        if (replace) 'X-XC-Replace': '1',
-      });
+    var bytes = 0;
+    final counted = body.map((c) {
+      bytes += c.length;
+      sent?.call(bytes);
+      return c;
+    });
+    final req =
+        http.AbortableStreamedRequest(
+            'PUT',
+            Uri.parse('$base/xc/sync/snapshot'),
+            abortTrigger: abort,
+          )
+          ..headers.addAll(await _headers())
+          ..headers.addAll({
+            'Content-Type': 'application/octet-stream',
+            'X-XC-Covers-Seq': '$coversSeq',
+            'X-XC-Schema': '$schema',
+            'X-XC-Device': deviceLabel(),
+            if (replace) 'X-XC-Replace': '1',
+          });
     final sending = client.send(req);
     Object? sourceError;
     final feeding = req.sink
-        .addStream(body)
+        .addStream(counted)
         .catchError((Object e) => sourceError = e)
         .whenComplete(req.sink.close);
     final http.Response res;
     try {
       res = await http.Response.fromStream(await sending);
+    } on http.RequestAbortedException {
+      throw accountCancelled;
     } on SocketException {
       throw const AccountFailure(
         'Die Verbindung ist beim Hochladen abgebrochen.',
@@ -491,10 +510,19 @@ class AccountClient {
   Future<void> downloadSnapshot(
     File file, {
     void Function(double)? progress,
+    Future<void>? abort,
   }) async {
-    final req = http.Request('GET', Uri.parse('$base/xc/sync/snapshot'))
-      ..headers.addAll(await _headers());
-    final res = await client.send(req);
+    final req = http.AbortableRequest(
+      'GET',
+      Uri.parse('$base/xc/sync/snapshot'),
+      abortTrigger: abort,
+    )..headers.addAll(await _headers());
+    final http.StreamedResponse res;
+    try {
+      res = await client.send(req);
+    } on http.RequestAbortedException {
+      throw accountCancelled;
+    }
     if (res.statusCode != 200) {
       await _fail(res.statusCode, await res.stream.toBytes());
     }
@@ -507,6 +535,8 @@ class AccountClient {
         got += chunk.length;
         if (total > 0) progress?.call(got / total);
       }
+    } on http.RequestAbortedException {
+      throw accountCancelled;
     } on SocketException {
       throw const AccountFailure(
         'Die Verbindung ist beim Herunterladen abgebrochen.',
