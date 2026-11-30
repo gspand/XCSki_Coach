@@ -32,7 +32,7 @@ export function fakeGiulia({ dataDir, key }) {
     const inst = installationOf(req);
     return inst?.user ? users.get(inst.user) ?? null : null;
   };
-  const sync = new XcSyncService({ dataDir, key, authenticate: req => userOf(req)?.id ?? null });
+  const sync = new XcSyncService({ dataDir, key, diskReserve: 0, authenticate: req => userOf(req)?.id ?? null });
   const pub = u => ({ id: u.id, email: u.email, display_name: null, has_password: true, providers: [] });
 
   const fake = {

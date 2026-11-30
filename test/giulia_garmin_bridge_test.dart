@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:xc_coach/core/models.dart';
 import 'package:xc_coach/external_data/garmin_fit/fit_streams.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_ski_coach/account_client.dart';
@@ -120,7 +121,15 @@ void main() {
   test('FIT carries GIULIA power, stroke rate and heart rate on UTC', () {
     final input = fitInputOfPackage(
       _package('s', 'own-athlete', _start),
-      heartRates: readHealthPackage(_health('s', _start), 's'),
+      heartRates: [
+        for (var i = 0; i < 120; i++)
+          HeartRateSample(
+            recordedAtUs: _start + i * 1000000,
+            bpm: 140 + i % 5,
+            rrIntervalsMs: const [],
+            contactDetected: true,
+          ),
+      ],
     );
     expect(input.strokeClockToUtcUs, _start + 2000000);
     expect(input.pausedUs, 10000000);
@@ -200,9 +209,6 @@ void main() {
             200,
           );
         }
-        if (path == '/account/trainings/gi_ipadipadipadipad/up-new-1/health') {
-          return http.Response.bytes(_health('new', _start), 200);
-        }
         fail('unexpected ${r.method} ${r.url}');
       });
       final account = MemoryTokenVault();
@@ -227,17 +233,13 @@ void main() {
         _package('new', 'own-athlete', _start),
         GiuliaImportReport(),
       );
+      // GIULIA announced heart rate; until the account sync has it: waits.
+      expect((await bridge.run()).uploaded, 0);
+      expect(uploads, isEmpty);
+      importHealthPackage(store, 'new', _health('new', _start));
       final first = await bridge.run();
       expect(first.uploaded, 1, reason: first.summary);
       expect(uploads, hasLength(1));
-      expect(
-        store.db.raw
-            .select(
-              "SELECT COUNT(*) AS n FROM heart_rate_sample WHERE session_id = 'new'",
-            )
-            .single['n'],
-        120,
-      );
       expect(
         store.platform.appState(GiuliaGarminBridge.doneKey('new')),
         '9001',

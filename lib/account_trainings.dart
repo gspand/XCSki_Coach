@@ -45,7 +45,12 @@ Future<GiuliaImportReport> importAccountTrainings(
     for (final t in all)
       if (!present.containsKey(t.sessionId) && skip[t.sessionId] != t.sha256) t,
   ];
-  if (todo.isEmpty) return report;
+  if (todo.isEmpty) {
+    await _heartRates(store, client, all, skip, report);
+    _saveSkip(store, skip);
+    normalizeImportedTrainings(store, report);
+    return report;
+  }
   // Neueste zuerst: die letzte Einheit soll gleich im Plan zählen.
   todo.sort((a, b) => b.startedUs.compareTo(a.startedUs));
   final now = DateTime.now().microsecondsSinceEpoch;
@@ -98,13 +103,64 @@ Future<GiuliaImportReport> importAccountTrainings(
       }
     }
   }
-  store.platform.setAppState(
-    key: _skipKey,
-    value: jsonEncode(skip),
-    nowUtcUs: now,
-  );
+  await _heartRates(store, client, all, skip, report);
+  _saveSkip(store, skip);
   normalizeImportedTrainings(store, report);
   return report;
+}
+
+void _saveSkip(CoachStore store, Map<String, String> skip) =>
+    store.platform.setAppState(
+      key: _skipKey,
+      value: jsonEncode(skip),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+
+/// Herzfrequenz zu Einheiten, die hier noch keine haben. Kommt sie zu
+/// einer schon übernommenen Einheit, rechnet der Coach diese neu.
+Future<void> _heartRates(
+  CoachStore store,
+  AccountClient client,
+  List<AccountTraining> all,
+  Map<String, String> skip,
+  GiuliaImportReport report,
+) async {
+  final db = store.db.raw;
+  final fresh = {for (final t in report.imported) t.session};
+  final refresh = GiuliaImportReport();
+  for (final t in all) {
+    if (t.healthSha256.isEmpty || skip['h:${t.sessionId}'] == t.healthSha256) {
+      continue;
+    }
+    final row = db.select('SELECT athlete_id FROM session WHERE id = ?', [
+      t.sessionId,
+    ]).firstOrNull;
+    if (row == null) continue;
+    final has = db.select(
+      'SELECT 1 FROM heart_rate_sample WHERE session_id = ? LIMIT 1',
+      [t.sessionId],
+    ).isNotEmpty;
+    if (!has) {
+      try {
+        final added = importHealthPackage(
+          store,
+          t.sessionId,
+          await client.trainingHealth(t),
+        );
+        report.heartRates += added;
+        if (added > 0 && !fresh.contains(t.sessionId)) {
+          refresh.imported.add((
+            athlete: row['athlete_id'] as String,
+            session: t.sessionId,
+          ));
+        }
+      } on FormatException catch (e) {
+        report.rejected.add('${t.sessionId}: ${e.message}');
+      }
+    }
+    skip['h:${t.sessionId}'] = t.healthSha256;
+  }
+  normalizeImportedTrainings(store, refresh);
 }
 
 String? _tryPackaged(List<int> bytes) {

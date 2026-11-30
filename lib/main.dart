@@ -547,7 +547,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         }
         return;
       }
-      if ((r.received > 0 || (r.trainings?.imported.isNotEmpty ?? false)) &&
+      if ((r.received > 0 ||
+              (r.trainings?.imported.isNotEmpty ?? false) ||
+              (r.trainings?.heartRates ?? 0) > 0) &&
           mounted) {
         accountChanged();
       }

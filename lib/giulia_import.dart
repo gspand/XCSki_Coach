@@ -26,6 +26,9 @@ class GiuliaImportReport {
   final imported = <({String athlete, String session})>[];
   int alreadyPresent = 0;
   int normalized = 0;
+
+  /// Herzfrequenzwerte, die vom Konto dazukamen.
+  int heartRates = 0;
   final rejected = <String>[];
 
   String get summary =>
@@ -151,6 +154,51 @@ String? packagedAthleteId(List<int> gzipBytes) {
   final stored = package is Map ? package['stored_session'] : null;
   final id = stored is Map ? stored['athlete_id'] : null;
   return id is String && id.isNotEmpty ? id : null;
+}
+
+/// Adds the heart rate GIULIA uploaded for [sessionId] (`giulia.health.v1`).
+/// Returns the number of new samples. Implausible samples and samples
+/// without skin contact are left out, as GIULIA does on restore.
+int importHealthPackage(CoachStore store, String sessionId, List<int> gz) {
+  final package = jsonDecode(utf8.decode(gzip.decode(gz)));
+  if (package is! Map ||
+      package['format'] != 'giulia.health.v1' ||
+      package['session_id'] != sessionId ||
+      package['heart_rate_samples'] is! List) {
+    throw const FormatException('Unbekannte Herzfrequenz-Datei.');
+  }
+  final db = store.db.raw;
+  if (db.select('SELECT 1 FROM session WHERE id = ?', [sessionId]).isEmpty) {
+    throw const FormatException('Herzfrequenz zu einem fehlenden Training.');
+  }
+  var added = 0;
+  store.db.transaction(() {
+    for (final value in package['heart_rate_samples'] as List) {
+      if (value is! Map) continue;
+      final at = value['recorded_at_us'];
+      final bpm = value['bpm'];
+      if (at is! num || bpm is! num || at < 0 || bpm < 20 || bpm > 250) {
+        continue;
+      }
+      if (value['contact_detected'] == false) continue;
+      final rr = [
+        for (final r in value['rr_intervals_ms'] as List? ?? const [])
+          if (r is num && r.isFinite && r > 0) r.toDouble(),
+      ];
+      db.execute(
+        'INSERT OR IGNORE INTO heart_rate_sample(session_id, recorded_at_us, '
+        'bpm, rr_intervals_ms) VALUES (?, ?, ?, ?)',
+        [
+          sessionId,
+          at.toInt(),
+          bpm.toInt(),
+          rr.isEmpty ? null : utf8.encode(jsonEncode(rr)),
+        ],
+      );
+      added += db.updatedRows;
+    }
+  });
+  return added;
 }
 
 /// Restores one finished training from a server telemetry package.
@@ -403,70 +451,6 @@ GiuliaFitInput fitInputOfPackage(
     strokeClockToUtcUs: anchor,
     track: track,
   );
-}
-
-/// Heart rate of one training from GIULIA's separate health package
-/// (`giulia.health.v1`, uploaded only with the athlete's consent).
-List<HeartRateSample> readHealthPackage(List<int> gzipBytes, String sessionId) {
-  final package = _object(jsonDecode(utf8.decode(gzip.decode(gzipBytes))));
-  if (package['format'] != 'giulia.health.v1' ||
-      package['session_id'] != sessionId) {
-    throw const FormatException('Unbekanntes Pulspaket.');
-  }
-  return [
-    for (final row in _rows(package, 'heart_rate_samples'))
-      if (row['recorded_at_us'] is int &&
-          row['bpm'] is num &&
-          (row['bpm'] as num) >= 25 &&
-          (row['bpm'] as num) <= 250)
-        HeartRateSample(
-          recordedAtUs: row['recorded_at_us'] as int,
-          bpm: (row['bpm'] as num).round(),
-          rrIntervalsMs: [
-            for (final rr in row['rr_intervals_ms'] as List? ?? const [])
-              (rr as num).toDouble(),
-          ],
-          contactDetected: row['contact_detected'] as bool?,
-        ),
-  ];
-}
-
-/// Adds heart rate to a session in the training book; existing readings
-/// stay. Returns the number of new readings.
-int storeHeartRates(
-  CoachStore store,
-  String sessionId,
-  List<HeartRateSample> samples,
-) {
-  final db = store.db.raw;
-  if (db.select('SELECT 1 FROM session WHERE id = ?', [sessionId]).isEmpty) {
-    return 0;
-  }
-  var added = 0;
-  store.db.transaction(() {
-    for (final s in samples) {
-      db.execute(
-        '''INSERT OR IGNORE INTO heart_rate_sample(
-             session_id, recorded_at_us, bpm, rr_intervals_ms, contact_detected)
-           VALUES (?, ?, ?, ?, ?)''',
-        [
-          sessionId,
-          s.recordedAtUs,
-          s.bpm,
-          s.rrIntervalsMs.isEmpty
-              ? null
-              : utf8.encode(jsonEncode(s.rrIntervalsMs)),
-          switch (s.contactDetected) {
-            true => 1,
-            false => 0,
-            null => null,
-          },
-        ],
-      );
-      added += db.updatedRows;
-    }
-  });
-  return added;
 }
 
 void normalizeImportedTrainings(CoachStore store, GiuliaImportReport report) {

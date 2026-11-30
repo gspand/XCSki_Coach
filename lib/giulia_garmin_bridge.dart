@@ -25,7 +25,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:xc_coach/core/models.dart';
+import 'package:xc_coach/database/session_repository.dart';
 
 import 'account_client.dart';
 import 'coach_store.dart';
@@ -38,6 +38,9 @@ import 'giulia_import.dart';
 
 /// How far back switching on reaches: today's and yesterday's trainings.
 const giuliaBridgeLookback = Duration(hours: 48);
+
+/// How long a finished training without heart rate waits for it.
+const giuliaBridgeHeartRateGrace = Duration(minutes: 15);
 
 /// Garmin's copy of an uploaded training: same start (±10 s).
 bool isGiuliaEcho(CoachStore store, String athlete, int startedAtUtcUs) {
@@ -172,19 +175,18 @@ class GiuliaGarminBridge {
             started < since[athlete]!) {
           continue;
         }
+        // Heart rate comes with the account sync (separate package, only
+        // with the athlete's consent). Garmin should not get a training
+        // without pulse that has one: wait for it (up to two hours when
+        // GIULIA announced it, a short grace when not).
+        final heart = SessionRepository(store.db).loadHeartRates(sessionId);
+        final ended = row.endedUs!;
+        final age = now().microsecondsSinceEpoch - ended;
+        final grace = row.healthSha256.isEmpty
+            ? giuliaBridgeHeartRateGrace
+            : const Duration(hours: 2);
+        if (heart.isEmpty && age < grace.inMicroseconds) continue;
         final data = await account.trainingData(row);
-        var heart = const <HeartRateSample>[];
-        if (row.healthSha256 != null) {
-          try {
-            heart = readHealthPackage(
-              await account.trainingHealth(row),
-              sessionId,
-            );
-            storeHeartRates(store, sessionId, heart);
-          } on FormatException {
-            /* Upload without heart rate rather than not at all. */
-          }
-        }
         final input = fitInputOfPackage(data, heartRates: heart);
         final fit = encodeGiuliaFit(input);
         if (fit == null) {
