@@ -2018,11 +2018,15 @@ class CanonicalTodayService {
     XCAthleteState state,
   ) => longTempoMinutes(athleteId, moment, state).keys.toSet();
 
+  /// XC-TEMPO-5: shortest tempo part of a long session.
+  static const minTempoMinutes = 20;
+
   /// XC-MODELL-2 · Wie viele Minuten zwischen den Schwellen die lange
   /// Einheit trägt: was der Richtwert der Woche verlangt, abzüglich der
   /// Schwellen-Einheiten der Woche (je [IntensityModel.thresholdMinutes]
   /// Arbeit, 85 % davon zwischen den Schwellen, wie [ZoneMinutes] sie
-  /// zählt). Unter 15 min kein Tempoteil.
+  /// zählt). Unter 15 min trägt sie [minTempoMinutes], solange die Woche
+  /// in ihrer Toleranz bleibt (XC-TEMPO-5).
   Map<CalendarDay, int> longTempoMinutes(
     String athleteId,
     DateTime moment,
@@ -2077,11 +2081,23 @@ class CanonicalTodayService {
       if ((prev?.kind.isHard ?? false) || (next?.kind.isHard ?? false)) {
         continue;
       }
-      final gap =
-          (w.minutes * model.targetOn(monday).mid / 100 - (midIn[monday] ?? 0))
-              .round();
-      if (gap < 15) continue;
-      out[s.day] = gap;
+      final target = model.targetOn(monday).mid;
+      final have = midIn[monday] ?? 0;
+      final gap = (w.minutes * target / 100 - have).round();
+      if (gap >= 15) {
+        out[s.day] = gap;
+        continue;
+      }
+      // XC-TEMPO-5: the long session keeps a short tempo part (20 min)
+      // when the threshold sessions already fill the week's middle zone,
+      // as long as the week stays within its tolerance (target + 4 points):
+      // the progressive long session is the race-specific session of a
+      // 2-hour race (Torvik et al. 2021), not only a filler. Before, a
+      // week with two threshold sessions had a long session without tempo
+      // (Jan's phone, Sunday 6.12.2026: 10 + 160 + 10 min).
+      if (have + minTempoMinutes <= w.minutes * (target + 4) / 100) {
+        out[s.day] = minTempoMinutes;
+      }
     }
     return _tempoMemo[key] = out;
   }

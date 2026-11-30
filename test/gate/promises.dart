@@ -25,6 +25,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
 import 'package:xc_coach/intelligence/workout_selection/ercolina_focus.dart';
+import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
@@ -709,6 +710,45 @@ List<Broken> checkPromises(
           Promise.onePlan,
           hardDays[k].key,
           'harter Tag $gap Tage nach ${hardDays[k - 1].key}',
+        ),
+      );
+    }
+  }
+  // XC-TEMPO-5 (Jan, 30.11.2026: «am 6.12. 10 min einlaufen 160 min
+  // hauptteil 10 min auslaufen»): in einer normalen Woche trägt die lange
+  // Einheit ihren Tempoteil, wenn kein harter Tag daneben liegt.
+  final weekOf = {for (final w in arc.weeks) w.monday: w.prescription};
+  for (var i = 0; i < plan.length; i++) {
+    final d = plan[i];
+    final p = d.prescription;
+    final slot = d.slot;
+    final w = weekOf[d.day.weekStart];
+    if (d.day.isBefore(today) ||
+        d.doneMinutes != null ||
+        p == null ||
+        slot == null ||
+        slot.kind != SlotKind.long ||
+        slot.locked ||
+        w == null ||
+        w.deload ||
+        w.taper ||
+        w.rehearsal ||
+        w.hard.isEmpty ||
+        !p.modality.isSkiing ||
+        p.modality.isErcolina ||
+        p.totalDurationMinutes < 90 ||
+        s.dayException(athlete, d.day) != null) {
+      continue;
+    }
+    bool hardOn(int k) =>
+        k >= 0 && k < plan.length && (plan[k].slot?.kind.isHard ?? false);
+    if (hardOn(i - 1) || hardOn(i + 1)) continue;
+    if (!p.hasLongTempo) {
+      broken.add(
+        Broken(
+          Promise.zones,
+          d.day.key,
+          'lange Einheit «${d.title}» ohne Tempoteil',
         ),
       );
     }
