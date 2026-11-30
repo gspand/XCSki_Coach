@@ -396,7 +396,10 @@ List<Broken> checkPromises(
     // the deload week keeps one).
     final ercolinaWanted = w.focus == BlockFocus.deload
         ? 1
-        : s.today.ercolinaPerWeek(athlete, now: at);
+        : WeekComposer.ercolinaWantedOf(
+            s.today.ercolinaPerWeek(athlete, now: at),
+            training,
+          );
     if (has.contains(Equipment.ercolina) &&
         !taper &&
         training >= WeekComposer.ercolinaMinTrainingDays &&

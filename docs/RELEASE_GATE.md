@@ -227,3 +227,7 @@ Ercolina.»
 - Gate: die Prüfung «Rad heißt, was es ist», die Lagen «Jans Woche, Rad:
   Rolle» und «Onboarding, Rad: Rolle, Ercolina an», und der Weg Hinweis →
   Schalter → Plan. Jede schlägt ohne ihren Fix fehl.
+- **Karina (Mac-Gate, Build 69):** Drei Trainingstage, Ercolina oft genutzt
+  (zwei pro Woche nach Häufigkeit). Das Gate verlangte zwei Ercolina in
+  Wochen mit drei Tagen. Neu verlangen Planer und Gate dort eine
+  (`WeekComposer.ercolinaWantedOf`). Lage «drei Trainingstage, Ercolina oft».

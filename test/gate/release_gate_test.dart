@@ -353,6 +353,47 @@ void main() {
     });
   }
 
+  // XC-ROLLE-1, Karinas Lage auf dem Mac (30.11.2026): drei Trainingstage,
+  // Ercolina oft genutzt. Eine Woche mit drei Tagen verlangt eine Ercolina,
+  // nicht zwei; sonst blieben Schwelle und Ercolina allein.
+  test('Zusagen halten: drei Trainingstage, Ercolina oft', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    for (var d = 2; d <= 26; d += 3) {
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        18,
+      ).subtract(Duration(days: d));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'k$d',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'k$d',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 1800,
+          movingTimeSeconds: 1800,
+          modality: XcModality.ercolinaDoublePoling,
+          isIndoor: true,
+          title: 'Doppelstock',
+          distanceMetres: 0,
+        ),
+        nowUtcUs: 1,
+      );
+    }
+    week(
+      s,
+      const [0, 60, 0, 60, 0, 0, 180],
+      sports: {...onboardingSports, TrainingModality.ercolina},
+    );
+    final log = StringBuffer();
+    gateTrace = true;
+    final broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+  });
+
   // XC-GATE-3: Jans neues iPhone (Build 67, 30.11.2026): «immer noch keine
   // Ercolina-Einheiten, Radfahren max 1,5 h wird nicht genommen». Jedes
   // Gerät hat seine eigene Datenbank: keine Historie, nur was auf dem Gerät
