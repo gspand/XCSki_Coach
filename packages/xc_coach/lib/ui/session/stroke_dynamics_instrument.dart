@@ -153,15 +153,36 @@ class _StrokeDynamicsInstrumentState extends State<StrokeDynamicsInstrument> {
         ),
       );
     }
-    final left = <StrokeMetrics>[for (final s in widget.sides) s.left];
-    final right = <StrokeMetrics>[for (final s in widget.sides) s.right];
+    // Je Seite nur die Züge, in denen diese Seite gezogen hat. Beim
+    // Diagonal-Armzug ruht in jedem Zug ein Arm; mit dessen Nullen gemittelt
+    // zeigte jede Seite die halbe Leistung und eine Spitze nahe 0 %.
+    final left = <StrokeMetrics>[
+      for (final s in widget.sides)
+        if (s.left.pulled) s.left,
+    ];
+    final right = <StrokeMetrics>[
+      for (final s in widget.sides)
+        if (s.right.pulled) s.right,
+    ];
     double? mean(List<StrokeMetrics> side, double? Function(StrokeMetrics) f) =>
         averageOf(side, _selection, f);
 
     final leftPower = mean(left, (s) => s.averagePowerWatt);
     final rightPower = mean(right, (s) => s.averagePowerWatt);
-    final total = leftPower != null && rightPower != null
-        ? leftPower + rightPower
+    // Die Gesamtleistung bleibt die Leistung je Zug, beide Seiten zusammen:
+    // beim einarmigen Zug ist das die Leistung des ziehenden Arms.
+    final leftAll = averageOf(
+      [for (final s in widget.sides) s.left],
+      _selection,
+      (s) => s.averagePowerWatt,
+    );
+    final rightAll = averageOf(
+      [for (final s in widget.sides) s.right],
+      _selection,
+      (s) => s.averagePowerWatt,
+    );
+    final total = leftAll != null && rightAll != null
+        ? leftAll + rightAll
         : null;
     final leftPhaseCurve = averagePowerPhaseCurve(left, _selection);
     final rightPhaseCurve = averagePowerPhaseCurve(right, _selection);
