@@ -2569,6 +2569,18 @@ class CanonicalTodayService {
     });
   }
 
+  /// XC-GATE-2 · Release-Gate: the Ercolina dose the planner uses, with its
+  /// reason and signals (counts and minutes, no raw data).
+  String ercolinaDoseReport(String athleteId, {DateTime? now}) {
+    final state = of(athleteId, now: now).state;
+    final dose = engine.doseModel.doseFor(
+      modality: XcModality.ercolinaDoublePoling,
+      exposure: state.skiExposure.exposureOf(XcModality.ercolinaDoublePoling),
+      coverage: state.dataCoverage,
+    );
+    return '$dose – ${dose.reason} [${dose.signals.join(', ')}]';
+  }
+
   /// XC-GATE-2 · Release-Gate: what the planner sees for [day] – allowed
   /// sports, a date choice or exception, and the personal rules that remove
   /// Ercolina. One line for the gate report; no raw data.
