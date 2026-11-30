@@ -44,7 +44,8 @@ void main() {
             weekday: weekday,
             minutes: weekday >= 6 ? 180 : 90,
             modalities: const {
-              TrainingModality.rollerSki,
+              TrainingModality.rollerSkiSkating,
+              TrainingModality.rollerSkiClassic,
               TrainingModality.running,
               TrainingModality.bikeOutdoor,
             },

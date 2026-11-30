@@ -131,6 +131,15 @@ class DailyDecisionEngine {
     List<SafetyConstraint> constraints, {
     XcModality? modality,
   }) {
+    // XC-ERCOLINA-4: the athlete's own Ercolina duration replaces the dose
+    // from the history (the coach recommends, the athlete decides).
+    if (modality == XcModality.ercolinaDoublePoling &&
+        availability.ercolinaMinutes != null &&
+        !constraints.any(
+          (c) => c.severity >= SafetyConstraintSeverity.moderate,
+        )) {
+      return availability.ercolinaMinutes!;
+    }
     final target = availability.targetMinutes;
     // XC-ERCOLINA-3: the Ercolina dose holds even with the athlete's own
     // volume. It grows in planned steps (30, 35 … 55 min), and the week
@@ -147,6 +156,28 @@ class DailyDecisionEngine {
     }
     return target;
   }
+
+  /// Easy warm-up and cool-down minutes of an interval session that do not
+  /// count against the dose.
+  static const intervalEasyMinutes = 15;
+
+  static bool _isIntervalFamily(WorkoutFamily f) =>
+      const {
+        WorkoutFamilyType.thresholdIntervals,
+        WorkoutFamilyType.vo2maxIntervals,
+        WorkoutFamilyType.speedNeuromuscular,
+      }.contains(f.type) ||
+      (f.type == WorkoutFamilyType.doublePolingSpecific &&
+          f.primaryStimulus == StimulusType.doublePolingPower);
+
+  /// [ceiling], or the athlete's own Ercolina duration (XC-ERCOLINA-4).
+  static int _ownErcolina(
+    int ceiling,
+    XcModality modality,
+    DayAvailability availability,
+  ) => modality == XcModality.ercolinaDoublePoling
+      ? availability.ercolinaMinutes ?? ceiling
+      : ceiling;
 
   /// Die plausible Obergrenze dieser Modalität in Minuten.
   ///
@@ -476,12 +507,16 @@ class DailyDecisionEngine {
         availableMinutes: cap != null && cap < effectiveAvailableMinutes
             ? cap
             : effectiveAvailableMinutes,
-        doseCeilingMinutes: _doseCeiling(
-          dose.ceilingMinutes,
-          availability,
-          safetyConstraints,
-          modality: family.modality,
-        ),
+        // Intervals: warm-up and cool-down are easy, up to 15 min of them
+        // do not count against the dose (as the tolerance check below).
+        doseCeilingMinutes:
+            _doseCeiling(
+              dose.ceilingMinutes,
+              availability,
+              safetyConstraints,
+              modality: family.modality,
+            ) +
+            (_isIntervalFamily(family) ? intervalEasyMinutes : 0),
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
@@ -1015,7 +1050,8 @@ class DailyDecisionEngine {
         matchReasons.add(
           'Dauer an die aktuelle ${p.modality.label}-Exposition angepasst',
         );
-      } else if (p.totalDurationMinutes > dose.ceilingMinutes) {
+      } else if (p.totalDurationMinutes > dose.ceilingMinutes &&
+          _ownErcolina(-1, p.modality, availability) == -1) {
         matchReasons.add(
           'Länger als deine bisherigen ${p.modality.label}-Einheiten '
           '(${dose.ceilingMinutes} min), weil du die Steigerungsgrenze '
@@ -1252,13 +1288,17 @@ class DailyDecisionEngine {
                 ? cap
                 : effectiveAvailableMinutes,
             diagnostics: state.diagnostics,
-            doseCeilingMinutes: doseModel
-                .doseFor(
-                  modality: prescribed.modality,
-                  exposure: state.skiExposure.exposureOf(prescribed.modality),
-                  coverage: state.dataCoverage,
-                )
-                .ceilingMinutes,
+            doseCeilingMinutes: _ownErcolina(
+              doseModel
+                  .doseFor(
+                    modality: prescribed.modality,
+                    exposure: state.skiExposure.exposureOf(prescribed.modality),
+                    coverage: state.dataCoverage,
+                  )
+                  .ceilingMinutes,
+              prescribed.modality,
+              availability,
+            ),
             allowIncrease: !safetyConstraints.any(
               (c) => c.severity >= SafetyConstraintSeverity.moderate,
             ),
@@ -1305,13 +1345,17 @@ class DailyDecisionEngine {
       if (!availability.doseFollowsTarget) {
         target = math.min(
           target,
-          doseModel
-              .doseFor(
-                modality: prescribed.modality,
-                exposure: state.skiExposure.exposureOf(prescribed.modality),
-                coverage: state.dataCoverage,
-              )
-              .ceilingMinutes,
+          _ownErcolina(
+            doseModel
+                .doseFor(
+                  modality: prescribed.modality,
+                  exposure: state.skiExposure.exposureOf(prescribed.modality),
+                  coverage: state.dataCoverage,
+                )
+                .ceilingMinutes,
+            prescribed.modality,
+            availability,
+          ),
         );
       }
       if (target >= prescribed.totalDurationMinutes + 10) {

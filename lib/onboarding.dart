@@ -21,6 +21,7 @@ const _sports = [
   TrainingModality.skiClassic,
   TrainingModality.running,
   TrainingModality.bikeOutdoor,
+  TrainingModality.bikeIndoor,
 ];
 
 /// XC-ROLLE-1: the devices get their own question. A phone without history
@@ -28,8 +29,8 @@ const _sports = [
 /// (Jan, 30.11.2026: «immer noch keine Ercolina»).
 const _devices = [
   TrainingModality.ercolina,
-  TrainingModality.rollerSki,
-  TrainingModality.bikeIndoor,
+  TrainingModality.rollerSkiSkating,
+  TrainingModality.rollerSkiClassic,
 ];
 
 class OnboardingScreen extends StatefulWidget {
@@ -508,9 +509,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       XcSection(
         title: 'Welche Geräte hast du?',
         footer:
-            'Der Coach plant nur ein, was du hast: Ercolina für Doppelstock, '
-            'Rollski, Rad-Rolle für Rad drinnen. Ändern kannst du das '
-            'jederzeit unter Einstellungen › Trainingsgeräte.',
+            'Der Coach plant nur ein, was du hast: Ercolina für Doppelstock '
+            'und Rollski. Ändern kannst du das jederzeit unter '
+            'Einstellungen › Trainingsgeräte.',
         children: [_chips(_devices, keyPrefix: 'onboarding-device-')],
       ),
       XcSection(

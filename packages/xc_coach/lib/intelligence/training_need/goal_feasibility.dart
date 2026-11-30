@@ -25,7 +25,9 @@ enum FeasibilityStatus {
   const FeasibilityStatus(this.label);
   final String label;
 
-  bool get isIssue => this == FeasibilityStatus.unrealistic || this == FeasibilityStatus.infeasible;
+  bool get isIssue =>
+      this == FeasibilityStatus.unrealistic ||
+      this == FeasibilityStatus.infeasible;
 }
 
 class GoalFeasibilityVerdict {
@@ -51,7 +53,9 @@ class GoalFeasibilityVerdict {
   final String reasoning;
   final bool isEliteRequirement;
 
-  bool get isAchievable => status == FeasibilityStatus.realistic || status == FeasibilityStatus.ambitious;
+  bool get isAchievable =>
+      status == FeasibilityStatus.realistic ||
+      status == FeasibilityStatus.ambitious;
   bool get isIssue => status.isIssue;
 }
 
@@ -114,7 +118,8 @@ class GoalFeasibilityEngine {
 
       case TrainingModality.skiSkating:
       case TrainingModality.skiClassic:
-      case TrainingModality.rollerSki:
+      case TrainingModality.rollerSkiSkating:
+      case TrainingModality.rollerSkiClassic:
         return _evaluateSkiing(
           distanceKm: distanceKm,
           targetSeconds: targetSeconds,
@@ -153,9 +158,17 @@ class GoalFeasibilityEngine {
   }) {
     // 1. Absolute Weltklasse-/Elite-Grenzen (z. B. Marathon < 2:20 h oder 10 km < 31 min)
     // 2:15 Marathon = 18.75 km/h = 3:12 min/km
-    final isWorldClassMarathon = distanceKm >= 40.0 && targetSeconds <= (2 * 3600 + 20 * 60); // < 2:20:00
-    final isWorldClassHalf = distanceKm >= 20.0 && distanceKm < 40.0 && targetSeconds <= (66 * 60); // < 1:06:00
-    final isWorldClass10k = distanceKm >= 9.0 && distanceKm < 15.0 && targetSeconds <= (31 * 60); // < 31:00
+    final isWorldClassMarathon =
+        distanceKm >= 40.0 &&
+        targetSeconds <= (2 * 3600 + 20 * 60); // < 2:20:00
+    final isWorldClassHalf =
+        distanceKm >= 20.0 &&
+        distanceKm < 40.0 &&
+        targetSeconds <= (66 * 60); // < 1:06:00
+    final isWorldClass10k =
+        distanceKm >= 9.0 &&
+        distanceKm < 15.0 &&
+        targetSeconds <= (31 * 60); // < 31:00
 
     // Diagnostische Referenz suchen
     final runRef = diagnostics?.running;
@@ -169,7 +182,9 @@ class GoalFeasibilityEngine {
 
       // Marathon kann physiologisch maximal bei ca. 88-90% der LT2 gelaufen werden.
       // Erforderliche LT2-Geschwindigkeit für diese Zielzeit:
-      final marathonFactor = distanceKm >= 40.0 ? 0.90 : (distanceKm >= 20.0 ? 0.94 : 1.0);
+      final marathonFactor = distanceKm >= 40.0
+          ? 0.90
+          : (distanceKm >= 20.0 ? 0.94 : 1.0);
       final maxSustainableSpeed = lt2SpeedKmh * marathonFactor;
 
       if (speedKmh > lt2SpeedKmh * 1.05) {
@@ -182,7 +197,8 @@ class GoalFeasibilityEngine {
           thresholdPaceMinPerKm: lt2PaceStr,
           isEliteRequirement: speedKmh >= 18.0,
           headline: 'Physiologisch nicht erreichbar',
-          reasoning: 'Zielzeit erfordert ein Durchschnittstempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
+          reasoning:
+              'Zielzeit erfordert ein Durchschnittstempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
               'Deine gemessene anaerobe Schwelle (LTP2) liegt bei $lt2PaceStr min/km (${lt2SpeedKmh.toStringAsFixed(1)} km/h). '
               'Über ${distanceKm.toStringAsFixed(0)} km ist ein Tempo oberhalb deiner anaeroben Schwelle biologisch unmöglich.',
         );
@@ -195,7 +211,8 @@ class GoalFeasibilityEngine {
           thresholdPaceMinPerKm: lt2PaceStr,
           isEliteRequirement: speedKmh >= 18.0,
           headline: 'Sehr unrealistisch für aktuellen Trainingsstand',
-          reasoning: 'Zielzeit verlangt $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
+          reasoning:
+              'Zielzeit verlangt $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
               'Mit deiner aktuellen LTP2 von $lt2PaceStr min/km liegt diese Renngeschwindigkeit über der maximal haltbaren Dauerleistung für diese Distanz.',
         );
       } else if (speedKmh > maxSustainableSpeed * 0.95) {
@@ -207,7 +224,8 @@ class GoalFeasibilityEngine {
           thresholdPaceMinPerKm: lt2PaceStr,
           isEliteRequirement: false,
           headline: 'Ambitioniertes Ziel',
-          reasoning: 'Zielpace $paceMinStr min/km liegt nah an deiner anaeroben Schwelle ($lt2PaceStr min/km). '
+          reasoning:
+              'Zielpace $paceMinStr min/km liegt nah an deiner anaeroben Schwelle ($lt2PaceStr min/km). '
               'Erfordert fokussierten Schwellenaufbau und hohe Durability.',
         );
       } else {
@@ -219,31 +237,38 @@ class GoalFeasibilityEngine {
           thresholdPaceMinPerKm: lt2PaceStr,
           isEliteRequirement: false,
           headline: 'Realistisches Leistungsziel',
-          reasoning: 'Zielpace $paceMinStr min/km liegt im physiologisch gut trainierbaren Dauerleistungsbereich relativ zu deiner Schwelle ($lt2PaceStr min/km).',
+          reasoning:
+              'Zielpace $paceMinStr min/km liegt im physiologisch gut trainierbaren Dauerleistungsbereich relativ zu deiner Schwelle ($lt2PaceStr min/km).',
         );
       }
     }
 
     // Wenn KEINE Laufdiagnostik vorliegt -> Prüfung gegen physiologische Maximalwerte
-    if (isWorldClassMarathon || isWorldClassHalf || isWorldClass10k || speedKmh >= 18.5) {
+    if (isWorldClassMarathon ||
+        isWorldClassHalf ||
+        isWorldClass10k ||
+        speedKmh >= 18.5) {
       return GoalFeasibilityVerdict(
         status: FeasibilityStatus.infeasible,
         targetSpeedKmh: speedKmh,
         targetPaceMinPerKm: paceMinStr,
         isEliteRequirement: true,
         headline: 'Physiologisch nicht erreichbar (Elite-Anforderung)',
-        reasoning: 'Ein Marathon in ${_clock(targetSeconds)} erfordert ein Dauertempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
+        reasoning:
+            'Ein Marathon in ${_clock(targetSeconds)} erfordert ein Dauertempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
             'Dies entspricht internationalem Spitzen- und Profilaufniveau (VO2max > 78 ml/kg/min). '
             'Ohne nachgewiesenes Kader-/Elite-Leistungsniveau ist dieses Ziel physiologisch nicht realisierbar.',
       );
-    } else if (speedKmh >= 16.5) { // 3:38 min/km
+    } else if (speedKmh >= 16.5) {
+      // 3:38 min/km
       return GoalFeasibilityVerdict(
         status: FeasibilityStatus.unrealistic,
         targetSpeedKmh: speedKmh,
         targetPaceMinPerKm: paceMinStr,
         isEliteRequirement: true,
         headline: 'Extrem ambitioniert / Sub-Elite Niveau',
-        reasoning: 'Tempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h) verlangt Sub-Elite-Leistungsfähigkeit. '
+        reasoning:
+            'Tempo von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h) verlangt Sub-Elite-Leistungsfähigkeit. '
             'Ohne spezifische Leistungsdiagnostik kann GIULIA dieses Ziel nicht als realistisch einstufen.',
       );
     }
@@ -254,7 +279,8 @@ class GoalFeasibilityEngine {
       targetPaceMinPerKm: paceMinStr,
       isEliteRequirement: false,
       headline: 'Ziel erfasst',
-      reasoning: 'Zielpace von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
+      reasoning:
+          'Zielpace von $paceMinStr min/km (${speedKmh.toStringAsFixed(1)} km/h). '
           'Absolviere einen Diagnostik-Test, um deine Schwellen und Renntaktik exakt abzugleichen.',
     );
   }
@@ -269,7 +295,8 @@ class GoalFeasibilityEngine {
   }) {
     // 50 km Skating in < 1:50 h = > 27.2 km/h (Weltcup-/Engadin-Spitze bei schnellem Schnee)
     // 42 km Skating in < 1:30 h = 28 km/h
-    final isWorldClassSki = (distanceKm >= 40.0 && speedKmh >= 28.0) || speedKmh >= 31.0;
+    final isWorldClassSki =
+        (distanceKm >= 40.0 && speedKmh >= 28.0) || speedKmh >= 31.0;
 
     if (isWorldClassSki) {
       return GoalFeasibilityVerdict(
@@ -277,7 +304,8 @@ class GoalFeasibilityEngine {
         targetSpeedKmh: speedKmh,
         isEliteRequirement: true,
         headline: 'Physiologisch nicht erreichbar',
-        reasoning: 'Eine Durchschnittsgeschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h über ${distanceKm.toStringAsFixed(0)} km '
+        reasoning:
+            'Eine Durchschnittsgeschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h über ${distanceKm.toStringAsFixed(0)} km '
             'entspricht Weltcup-Siegerzeiten bei schnellsten Eis-/Schneeverhältnissen. '
             'Für Breitensportler und Altersklassen-Athleten ist dies physiologisch ausgeschlossen.',
       );
@@ -287,7 +315,8 @@ class GoalFeasibilityEngine {
         targetSpeedKmh: speedKmh,
         isEliteRequirement: true,
         headline: 'Sehr unrealistisch / Spitzenkader-Niveau',
-        reasoning: 'Ein Skimarathon-Schnitt von ${speedKmh.toStringAsFixed(1)} km/h verlangt exzellente Gleitbedingungen und Worldloppet-Elitegruppe.',
+        reasoning:
+            'Ein Skimarathon-Schnitt von ${speedKmh.toStringAsFixed(1)} km/h verlangt exzellente Gleitbedingungen und Worldloppet-Elitegruppe.',
       );
     }
 
@@ -296,7 +325,8 @@ class GoalFeasibilityEngine {
       targetSpeedKmh: speedKmh,
       isEliteRequirement: false,
       headline: 'Realistisches Skilanglauf-Ziel',
-      reasoning: 'Geplante Geschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h (${_clock(targetSeconds)} für ${distanceKm.toStringAsFixed(0)} km).',
+      reasoning:
+          'Geplante Geschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h (${_clock(targetSeconds)} für ${distanceKm.toStringAsFixed(0)} km).',
     );
   }
 
@@ -313,7 +343,8 @@ class GoalFeasibilityEngine {
         targetSpeedKmh: speedKmh,
         isEliteRequirement: true,
         headline: 'Physiologisch nicht erreichbar',
-        reasoning: 'Ein Schnitt von ${speedKmh.toStringAsFixed(1)} km/h über ${distanceKm.toStringAsFixed(0)} km entspricht professionellem Zeitfahr-Weltklasseniveau.',
+        reasoning:
+            'Ein Schnitt von ${speedKmh.toStringAsFixed(1)} km/h über ${distanceKm.toStringAsFixed(0)} km entspricht professionellem Zeitfahr-Weltklasseniveau.',
       );
     } else if (speedKmh >= 40.0 && distanceKm >= 60.0) {
       return GoalFeasibilityVerdict(
@@ -321,7 +352,8 @@ class GoalFeasibilityEngine {
         targetSpeedKmh: speedKmh,
         isEliteRequirement: true,
         headline: 'Sehr unrealistisch ohne Profi-Peloton',
-        reasoning: 'Ein Alleinfahrt-Schnitt von ${speedKmh.toStringAsFixed(1)} km/h erfordert über 350–400 Watt Dauerleistung.',
+        reasoning:
+            'Ein Alleinfahrt-Schnitt von ${speedKmh.toStringAsFixed(1)} km/h erfordert über 350–400 Watt Dauerleistung.',
       );
     }
 
@@ -352,7 +384,8 @@ class GoalFeasibilityEngine {
         thresholdWatt: ercoWatt,
         isEliteRequirement: true,
         headline: 'Physiologisch nicht erreichbar',
-        reasoning: 'Ercolina-Geschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h erfordert kontinuierliche Zugleistungen jenseits von 280–320 W Oberkörperarbeit.',
+        reasoning:
+            'Ercolina-Geschwindigkeit von ${speedKmh.toStringAsFixed(1)} km/h erfordert kontinuierliche Zugleistungen jenseits von 280–320 W Oberkörperarbeit.',
       );
     }
 
@@ -362,7 +395,8 @@ class GoalFeasibilityEngine {
       thresholdWatt: ercoWatt,
       isEliteRequirement: false,
       headline: 'Ercolina-Ziel erfasst',
-      reasoning: 'Geplante Geschwindigkeit: ${speedKmh.toStringAsFixed(1)} km/h.',
+      reasoning:
+          'Geplante Geschwindigkeit: ${speedKmh.toStringAsFixed(1)} km/h.',
     );
   }
 

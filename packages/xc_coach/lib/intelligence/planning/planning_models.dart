@@ -92,8 +92,10 @@ enum TrainingModality {
   bikeOutdoor('cycling', 'Rad draußen', maxMinutes: 360),
   skiSkating('langlauf', 'Langlauf Skating', maxMinutes: 300),
   skiClassic('langlauf', 'Langlauf klassisch', maxMinutes: 300),
-  running('running', 'Laufen', maxMinutes: 90),
-  rollerSki('langlauf', 'Rollski', maxMinutes: 180);
+  // XC-ROLLE-2: Rollski per day with its technique (Jan, 30.11.2026).
+  rollerSkiSkating('langlauf', 'Rollski Skating', maxMinutes: 180),
+  rollerSkiClassic('langlauf', 'Rollski klassisch', maxMinutes: 180),
+  running('running', 'Laufen', maxMinutes: 90);
 
   const TrainingModality(this.sportKey, this.label, {required this.maxMinutes});
 
@@ -318,7 +320,8 @@ class PlanningPolicy {
             : 0.5,
       TrainingModality.skiSkating ||
       TrainingModality.skiClassic ||
-      TrainingModality.rollerSki => 0.7,
+      TrainingModality.rollerSkiSkating ||
+      TrainingModality.rollerSkiClassic => 0.7,
       TrainingModality.running => skiGoal ? 0.6 : 0.5,
       TrainingModality.bikeIndoor || TrainingModality.bikeOutdoor => 0.5,
     };

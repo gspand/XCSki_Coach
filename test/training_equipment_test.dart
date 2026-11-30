@@ -202,8 +202,8 @@ void main() {
     expect(planHas(), isTrue);
   });
 
-  group('XC-ROLLE-1 · Rad draußen oder Rolle', () {
-    CoachStore bikeOnly(TrainingModality bike, {bool trainer = false}) {
+  group('XC-ROLLE-2 · Rad draußen oder Rolle je Tag', () {
+    CoachStore bikeOn(Set<TrainingModality> bikes) {
       final s = store(history: false);
       s.goals.saveAvailability(
         WeeklyAvailability([
@@ -212,14 +212,13 @@ void main() {
               weekday: wd,
               minutes: 60,
               restDay: wd == 4,
-              modalities: {bike},
+              modalities: bikes,
             ),
         ]),
         organizationId: organization,
         athleteId: _a,
         nowUtcUs: 3,
       );
-      if (trainer) s.setEquipment(_a, Equipment.indoorBike, true);
       s.today.invalidate(_a);
       return s;
     }
@@ -229,47 +228,28 @@ void main() {
         if (d.prescription?.modality == XcModality.cycling) d.title,
     ];
 
-    test('a day without riding outside names the ride «Rolle»', () {
-      final s = bikeOnly(TrainingModality.bikeOutdoor);
-      addTearDown(s.db.dispose);
-      s.goals.saveAvailability(
-        WeeklyAvailability([
-          for (final d in s.goals.availabilityOf(_a)!.days)
-            WeekdayAvailability(
-              weekday: d.weekday,
-              minutes: d.minutes,
-              restDay: d.restDay,
-              modalities: const {},
-            ),
-        ]),
-        organizationId: organization,
-        athleteId: _a,
-        nowUtcUs: 4,
-      );
-      s.setEquipment(_a, Equipment.indoorBike, true);
-      final titles = rideTitles(s);
-      expect(titles, isNotEmpty, reason: show(nextWeek(s)));
-      expect(
-        titles.every((t) => t.startsWith('Rolle ')),
-        isTrue,
-        reason: titles.join('\n'),
-      );
-    });
-
-    test('a day that lists Rad draußen keeps «Rad»', () {
-      final s = bikeOnly(TrainingModality.bikeOutdoor, trainer: true);
-      addTearDown(s.db.dispose);
-      final titles = rideTitles(s);
-      expect(titles, isNotEmpty, reason: show(nextWeek(s)));
-      expect(
-        titles.every((t) => t.startsWith('Rad ')),
-        isTrue,
-        reason: titles.join('\n'),
-      );
-    });
+    for (final (bikes, word) in [
+      ({TrainingModality.bikeIndoor}, 'Rolle '),
+      ({TrainingModality.bikeOutdoor}, 'Rad '),
+      ({TrainingModality.bikeOutdoor, TrainingModality.bikeIndoor}, 'Rad '),
+    ]) {
+      test('${bikes.map((b) => b.label).join(' + ')} → «${word.trim()}»', () {
+        final s = bikeOn(bikes);
+        addTearDown(s.db.dispose);
+        final titles = rideTitles(s);
+        expect(titles, isNotEmpty, reason: show(nextWeek(s)));
+        expect(
+          titles.every((t) => t.startsWith(word)),
+          isTrue,
+          reason: titles.join('\n'),
+        );
+      });
+    }
   });
 
-  testWidgets('Trainingswoche › Rad: Rolle and Draußen', (tester) async {
+  testWidgets('Trainingswoche › Rad setzt die Tage, der Tag wählt Rolle', (
+    tester,
+  ) async {
     final s = store(history: false);
     addTearDown(s.db.dispose);
     await tester.binding.setSurfaceSize(const Size(800, 3000));
@@ -280,21 +260,50 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    bool outdoor() => s.goals
-        .availabilityOf(_a)!
-        .days
-        .any((d) => d.modalities.contains(TrainingModality.bikeOutdoor));
+    List<WeekdayAvailability> training() => [
+      for (final d in s.goals.availabilityOf(_a)!.days)
+        if (!d.restDay) d,
+    ];
     await tester.tap(find.text('Draußen'));
     await tester.pumpAndSettle();
-    expect(outdoor(), isTrue);
-    expect(find.textContaining('Im Plan steht «Rad»'), findsOneWidget);
+    expect(
+      training().every(
+        (d) =>
+            d.modalities.contains(TrainingModality.bikeOutdoor) &&
+            !d.modalities.contains(TrainingModality.bikeIndoor),
+      ),
+      isTrue,
+    );
     await tester.tap(find.text('Rolle'));
     await tester.pumpAndSettle();
-    expect(outdoor(), isFalse);
-    expect(s.equipment(_a), contains(Equipment.indoorBike));
+    expect(
+      training().every(
+        (d) =>
+            d.modalities.contains(TrainingModality.bikeIndoor) &&
+            !d.modalities.contains(TrainingModality.bikeOutdoor),
+      ),
+      isTrue,
+    );
     expect(find.textContaining('Im Plan steht «Rolle»'), findsOneWidget);
+    // One day: Rad draußen in its sheet – the week shows «je Tag».
+    await tester.tap(find.byKey(const ValueKey('availability-6')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Rad draußen'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Rad-Rolle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('day-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Je Tag gewählt'), findsOneWidget);
+    expect(find.textContaining('Rad draußen Sa'), findsOneWidget);
     await tester.tap(find.text('Kein Rad'));
     await tester.pumpAndSettle();
-    expect(s.equipment(_a), isNot(contains(Equipment.indoorBike)));
+    expect(
+      training().any(
+        (d) =>
+            d.modalities.contains(TrainingModality.bikeIndoor) ||
+            d.modalities.contains(TrainingModality.bikeOutdoor),
+      ),
+      isFalse,
+    );
   });
 }

@@ -9,7 +9,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
-import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
@@ -32,11 +31,7 @@ const weekdayNames = [
 
 /// XC-GERAET-1: Sportarten, die ein Trainingsgerät für die ganze Woche
 /// setzt (Einstellungen › Trainingsgeräte), nicht der einzelne Wochentag.
-const _equipmentSports = {
-  TrainingModality.ercolina,
-  TrainingModality.rollerSki,
-  TrainingModality.bikeIndoor,
-};
+const _equipmentSports = {TrainingModality.ercolina};
 
 /// XC-ROLLE-1: wie Rad in die Woche kommt.
 enum _Bike { off, trainer, outdoor }
@@ -120,14 +115,17 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
       s.goals.availabilityOf(id) ??
       defaultAvailability({
         for (final sport in AthleteProfileRepository(s.db).load(id).sports)
-          ?switch (sport) {
-            'skiSkating' => TrainingModality.skiSkating,
-            'skiClassic' => TrainingModality.skiClassic,
-            'rollerSki' => TrainingModality.rollerSki,
-            'ercolina' => TrainingModality.ercolina,
-            'running' => TrainingModality.running,
-            'cycling' => TrainingModality.bikeOutdoor,
-            _ => null,
+          ...switch (sport) {
+            'skiSkating' => {TrainingModality.skiSkating},
+            'skiClassic' => {TrainingModality.skiClassic},
+            'rollerSki' => {
+              TrainingModality.rollerSkiSkating,
+              TrainingModality.rollerSkiClassic,
+            },
+            'ercolina' => {TrainingModality.ercolina},
+            'running' => {TrainingModality.running},
+            'cycling' => {TrainingModality.bikeOutdoor},
+            _ => const <TrainingModality>{},
           },
       });
 
@@ -145,29 +143,27 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
     _replan();
   }
 
-  /// XC-ROLLE-1 (Jan, 30.11.2026: «immer Rad im Plan, aber das ist ja
-  /// eigentlich Rad-Rolle, das muss ich auswählen können»): one choice for
-  /// the whole week. Draußen lists Rad draußen on every training day; Rolle
-  /// and Kein Rad take it off. The plan names the ride by what it is.
+  /// XC-ROLLE-1/2 (Jan, 30.11.2026: «immer Rad im Plan, aber das ist ja
+  /// eigentlich Rad-Rolle» und «Sportarten, die ich tageweise auswähle,
+  /// sollen auch Radfahren innen sein»): Rad draußen and Rad-Rolle are sports
+  /// of the weekday. This choice sets them on every training day at once;
+  /// a single day is changed in its sheet. The plan names the ride by what
+  /// the day allows: «Rad» where riding outside is listed, else «Rolle».
   void _setBike(_Bike bike) {
     final days = [
       for (final d in _availability.days)
-        d.copyWith(
-          modalities: switch (bike) {
-            _Bike.outdoor when !d.restDay => {
-              ...d.modalities,
-              TrainingModality.bikeOutdoor,
-            },
-            _Bike.outdoor => d.modalities,
-            _Bike.trainer => {
-              ...d.modalities,
-            }..remove(TrainingModality.bikeOutdoor),
-            _Bike.off =>
-              {...d.modalities}
-                ..remove(TrainingModality.bikeOutdoor)
-                ..remove(TrainingModality.bikeIndoor),
-          },
-        ),
+        d.restDay
+            ? d
+            : d.copyWith(
+                modalities: {...d.modalities}
+                  ..remove(TrainingModality.bikeOutdoor)
+                  ..remove(TrainingModality.bikeIndoor)
+                  ..addAll(switch (bike) {
+                    _Bike.off => const <TrainingModality>{},
+                    _Bike.trainer => {TrainingModality.bikeIndoor},
+                    _Bike.outdoor => {TrainingModality.bikeOutdoor},
+                  }),
+              ),
     ];
     s.goals.saveAvailability(
       WeeklyAvailability(days),
@@ -175,26 +171,28 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
       athleteId: id,
       nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
     );
-    if (bike != _Bike.outdoor) {
-      s.setEquipment(id, Equipment.indoorBike, bike == _Bike.trainer);
-    }
     _replan();
   }
 
   Widget _bikeSection(WeeklyAvailability availability) {
-    final outdoor = [
+    final training = [
       for (final d in availability.days)
-        if (!d.restDay && d.modalities.contains(TrainingModality.bikeOutdoor))
-          d.weekday,
+        if (!d.restDay) d,
     ];
-    final trainer = s.equipment(id).contains(Equipment.indoorBike);
-    final training = availability.days.where((d) => !d.restDay).length;
-    final bike = outdoor.isNotEmpty
+    List<String> on(TrainingModality t) => [
+      for (final d in training)
+        if (d.modalities.contains(t))
+          weekdayNames[d.weekday - 1].substring(0, 2),
+    ];
+    final outdoor = on(TrainingModality.bikeOutdoor);
+    final trainer = on(TrainingModality.bikeIndoor);
+    final bike = outdoor.isEmpty && trainer.isEmpty
+        ? _Bike.off
+        : trainer.isEmpty && outdoor.length == training.length
         ? _Bike.outdoor
-        : trainer
+        : outdoor.isEmpty && trainer.length == training.length
         ? _Bike.trainer
-        : _Bike.off;
-    final elsewhere = trainer ? 'Rolle' : 'kein Rad';
+        : null;
     return XcSection(
       title: 'Rad',
       footer: switch (bike) {
@@ -202,15 +200,14 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
           'Kein Rad im Plan, außer als letzte Wahl, wenn sonst nichts '
               'geht.',
         _Bike.trainer =>
-          'Im Plan steht «Rolle». Deine Regeln für die Rolle gelten, '
-              'z. B. höchstens 90 min.',
-        _Bike.outdoor when outdoor.length < training =>
-          'Rad draußen an ${outdoor.map((w) => weekdayNames[w - 1].substring(0, 2)).join(', ')}; '
-              'an den anderen Tagen $elsewhere. Einzelne Tage änderst du '
-              'oben im Tag.',
+          'An jedem Trainingstag die Rolle. Im Plan steht «Rolle», und '
+              'deine Regeln für die Rolle gelten, z. B. höchstens 90 min.',
         _Bike.outdoor =>
-          'Im Plan steht «Rad». Regeln für die Rolle gelten an diesen '
-              'Tagen nicht.',
+          'An jedem Trainingstag Rad draußen. Im Plan steht «Rad»; Regeln '
+              'für die Rolle gelten dann nicht.',
+        null =>
+          'Je Tag gewählt: ${[if (trainer.isNotEmpty) 'Rolle ${trainer.join(', ')}', if (outdoor.isNotEmpty) 'Rad draußen ${outdoor.join(', ')}'].join('; ')}. '
+              'Einzelne Tage änderst du oben im Tag.',
       },
       children: [
         Padding(
@@ -220,13 +217,16 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
             child: SegmentedButton<_Bike>(
               key: const ValueKey('bike-mode'),
               showSelectedIcon: false,
+              emptySelectionAllowed: true,
               segments: const [
                 ButtonSegment(value: _Bike.off, label: Text('Kein Rad')),
                 ButtonSegment(value: _Bike.trainer, label: Text('Rolle')),
                 ButtonSegment(value: _Bike.outdoor, label: Text('Draußen')),
               ],
-              selected: {bike},
-              onSelectionChanged: (v) => _setBike(v.first),
+              selected: {?bike},
+              onSelectionChanged: (v) {
+                if (v.isNotEmpty) _setBike(v.first);
+              },
             ),
           ),
         ),
@@ -669,7 +669,8 @@ String _sports(Set<TrainingModality> m) {
   String short(TrainingModality t) => switch (t) {
     TrainingModality.skiSkating => 'Skating',
     TrainingModality.skiClassic => 'Klassisch',
-    TrainingModality.rollerSki => 'Rollski',
+    TrainingModality.rollerSkiSkating => 'Rollski Skating',
+    TrainingModality.rollerSkiClassic => 'Rollski klassisch',
     TrainingModality.ercolina => 'Ercolina',
     TrainingModality.running => 'Laufen',
     TrainingModality.bikeIndoor => 'Rad-Rolle',
@@ -826,8 +827,11 @@ class _DaySheetState extends State<_DaySheet> {
               ),
               const SizedBox(height: Gap.xs),
               Text(
-                'Ercolina, Rollski und Rad-Rolle gelten für jeden '
-                'Trainingstag: Einstellungen › Trainingsgeräte.',
+                'Die Ercolina gilt für jeden Trainingstag: Einstellungen › '
+                'Trainingsgeräte. Rollski wählst du hier je Tag mit Technik; '
+                'ohne Wahl nimmt der Coach beide, wenn Rollski in den '
+                'Trainingsgeräten an ist. Rad draußen heißt im Plan «Rad», '
+                'Rad-Rolle «Rolle».',
                 style: XcType.small(c),
               ),
               const SizedBox(height: Gap.xs),

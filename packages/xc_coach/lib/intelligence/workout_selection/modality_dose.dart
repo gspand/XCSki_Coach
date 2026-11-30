@@ -238,6 +238,10 @@ class ModalityDoseModel {
     );
   }
 
+  /// XC-ERCOLINA-4: ab so vielen Ercolina-Blöcken in 28 Tagen (zweimal pro
+  /// Woche) gilt der längste Block als Dosis.
+  static const frequentErcolinaBlocks28d = 8;
+
   /// Mindestdauer einer Einheit auf Schnee (XC-SKI-90).
   static const snowMinimumMinutes = 90;
 
@@ -385,6 +389,34 @@ class ModalityDoseModel {
             '90 Tagen. Plausibel ist, was dabei belegt wurde: '
             '$ceiling min — ohne Steigerung.',
         signals: signals,
+      );
+    }
+
+    // 4a. XC-ERCOLINA-4: Wer die Ercolina regelmäßig nutzt (mindestens
+    // zweimal pro Woche in den letzten 28 Tagen), dessen längster Block
+    // trägt die Dosis, auf die nächste Stufe der Bibliothek gerundet. Das
+    // Zuggerät belastet eine lokale Muskelgruppe ohne Aufprall; bei einem
+    // ausdauertrainierten Athleten mit häufiger Nutzung begrenzt die lokale
+    // Ermüdung, nicht die Gewöhnung an Umfang (Trainingspraxis). Vorher galt
+    // die wiederholte Dauer: Jan nutzt die Ercolina fast täglich, fuhr
+    // einmal 47 min und bekam 35 min (30.11.2026).
+    if (modality == XcModality.ercolinaDoublePoling &&
+        !repeatable &&
+        exposure.sessionCount28d >= frequentErcolinaBlocks28d) {
+      final ceiling =
+          nextVariantAbove(modality, demonstrated - 1, calmOnly: true) ??
+          demonstrated;
+      return PlausibleDose(
+        modality: modality,
+        ceilingMinutes: ceiling,
+        evidence: ExposureEvidence.established,
+        confidence: NeedConfidence.moderate,
+        reason:
+            'Du nutzt die Ercolina regelmäßig (${exposure.sessionCount28d} '
+            'Blöcke in 28 Tagen); dein längster Block dauerte $demonstrated '
+            'min. Das trägt Einheiten bis $ceiling min. Fährst du sie '
+            'wiederholt, folgt die nächste Stufe.',
+        signals: [...signals, 'haeufig=ja'],
       );
     }
 

@@ -75,13 +75,14 @@ class _EquipmentPageState extends State<EquipmentPage> {
       title: 'Trainingsgeräte',
       intro:
           'Was du zum Trainieren hast. Ein Gerät gilt für jeden '
-          'Trainingstag deiner Woche; der Coach plant es ein, wo es passt.',
+          'Trainingstag deiner Woche; der Coach plant es ein, wo es passt. Rad '
+          'draußen und Rad-Rolle wählst du je Tag in der Trainingswoche.',
       children: [
         XcSection(
           footer:
               'Ohne eigene Angabe zählt deine Historie: Wer in den letzten '
               '${Equipment.evidenceDays} Tagen auf einem Gerät trainiert hat, '
-              'hat es. Laufen, Rad draußen und Ski stehen in der '
+              'hat es. Laufen, Rad draußen, Rad-Rolle und Ski stehen in der '
               'Trainingswoche je Wochentag.',
           children: [
             for (final e in Equipment.values)
@@ -108,20 +109,60 @@ class _EquipmentPageState extends State<EquipmentPage> {
               ),
           ],
         ),
+        if (has.contains(Equipment.ercolina)) _ercolinaDose(),
+      ],
+    );
+  }
+
+  /// XC-ERCOLINA-4: how long an Ercolina session may be. The coach
+  /// recommends from the history; the athlete decides («ich kann mehr»).
+  Widget _ercolinaDose() {
+    final own = s.ercolinaMinutes(id);
+    final coach = s.today.ercolinaRecommendationFor(id, now: widget.now);
+    final value = own ?? coach.ceilingMinutes;
+    void set(int? m) {
+      s.setErcolinaMinutes(id, m);
+      setState(() {});
+    }
+
+    return XcSection(
+      title: 'Ercolina-Dauer',
+      footer: own == null
+          ? 'Der Coach bestimmt: ${coach.reason} Kannst du mehr, stell es '
+                'hier ein; Intervalle zählen nur ihre Belastung, Ein- und '
+                'Ausrollen nicht.'
+          : 'Deine Angabe gilt. Aus deiner Historie empfiehlt der Coach '
+                '${coach.ceilingMinutes} min. Achte auf saubere Technik; '
+                'brennen Arme oder Schultern früh, geh einen Schritt zurück.',
+      children: [
+        XcStepperRow(
+          valueKey: 'ercolina-minutes',
+          title: own == null ? 'Coach bestimmt' : 'Deine Ercolina-Dauer',
+          subtitle: 'Längste Ercolina-Einheit im Plan',
+          value: '$value min',
+          onMinus: value <= 20 ? null : () => set(value - 5),
+          onPlus: value >= 120 ? null : () => set(value + 5),
+        ),
+        if (own != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: TextButton(
+              key: const ValueKey('ercolina-minutes-coach'),
+              onPressed: () => set(null),
+              child: const Text('Wieder der Coach'),
+            ),
+          ),
       ],
     );
   }
 
   String _notPlanned(Equipment e) => switch (e) {
     Equipment.ercolina =>
-      'Diese Woche nicht im Plan: Die Ercolina kommt ein- bis zweimal pro '
-          'Woche, je nachdem wie oft du sie zuletzt gefahren bist, ab vier '
-          'Trainingstagen und nicht im Taper.',
+      'Diese Woche nicht im Plan: Die Ercolina kommt ein- bis dreimal pro '
+          'Woche, je nachdem wie oft du sie zuletzt gefahren bist und wie oft '
+          'du auf Schnee bist, ab drei Trainingstagen und nicht im Taper.',
     Equipment.rollerSki =>
       'Diese Woche nicht im Plan: Schnee geht vor, und Rollski steht dort, '
           'wo die Zeit für eine spezifische Einheit reicht.',
-    Equipment.indoorBike =>
-      'Diese Woche nicht im Plan: Rad ist die unspezifischste Sportart und '
-          'kommt nur, wenn Ski, Rollski und Laufen nicht passen.',
   };
 }
