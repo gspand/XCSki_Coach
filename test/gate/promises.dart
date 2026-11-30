@@ -104,7 +104,7 @@ List<Broken> checkPromises(
     log?.writeln(
       'Gerät ${e.label}: ${has.contains(e) ? 'da' : 'nicht da'} – '
       '${explicit[e] == null ? 'aus der Historie' : 'eigene Einstellung ${explicit[e]! ? 'an' : 'aus'}'}, '
-      '${sessions[e] ?? 0} Einheiten in ${Equipment.evidenceDays} Tagen',
+      'an ${sessions[e] ?? 0} von ${Equipment.evidenceDays} Tagen genutzt',
     );
   }
   final own = s.ownWeeklyMinutes(athlete);

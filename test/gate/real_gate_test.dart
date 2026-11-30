@@ -47,8 +47,8 @@ void main() {
             if (!e.value && (sessions[e.key] ?? 0) > 0) {
               report.writeln(
                 '> Hinweis: ${e.key.label} ist in den Einstellungen '
-                'ausgeschaltet, die Historie hat ${sessions[e.key]} '
-                'Einheiten. Der Plan hält sich an die Einstellung.\n',
+                'ausgeschaltet, die Historie nutzt sie an ${sessions[e.key]} '
+                'Tagen. Der Plan hält sich an die Einstellung.\n',
               );
             }
           }
