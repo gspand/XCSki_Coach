@@ -179,6 +179,11 @@ class AccountClient {
     'checksum_mismatch' =>
       'Die Übertragung war unvollständig. Bitte erneut versuchen.',
     'too_large' => 'Die Daten sind zu groß für die Übertragung.',
+    'quota_exceeded' =>
+      'Am Konto ist der Platz für Änderungen voll. Bitte unter Konto & '
+          'Abgleich «Dieses Gerät aufs Konto laden» wählen.',
+    'insufficient_storage' =>
+      'Der Server hat gerade zu wenig Platz. Bitte später erneut versuchen.',
     _ =>
       status == 404
           ? 'Dieser Dienst ist auf dem Server noch nicht verfügbar.'
