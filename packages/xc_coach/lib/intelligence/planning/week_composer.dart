@@ -622,7 +622,8 @@ class WeekComposer {
     final wanted = math.max(1, ercolinaPerWeek);
     while (!taper &&
         out.where(isErcolina).length < wanted &&
-        out.where((s) => s.totalMinutes > 0).length >= 4) {
+        out.where((s) => s.totalMinutes > 0).length >=
+            ercolinaMinTrainingDays) {
       // The first Ercolina of the week may take a whole day; more come only
       // as a programme after the main session, so the week keeps its
       // minutes (XC-ERCOLINA-3).
@@ -684,7 +685,17 @@ class WeekComposer {
           }
         }
       }
-      if (best == null || (!first && best.lost > 10)) break;
+      // A week of three training days has no minutes to spare: the
+      // Ercolina comes only when it costs at most a quarter hour, which
+      // goes back to the other days (XC-ROLLE-1).
+      final few =
+          out.where((s) => s.totalMinutes > 0).length <
+          ercolinaMinTrainingDays + 1;
+      if (best == null ||
+          (!first && best.lost > 10) ||
+          (few && best.lost > 15)) {
+        break;
+      }
       out[best.k] = best.slot;
       lost += best.lost;
     }
@@ -1540,6 +1551,12 @@ class WeekComposer {
   /// der Ercolina-Dosis ([ercolinaMaxMinutes]), die übrigen Minuten gehen an
   /// die anderen lockeren Tage. Gibt die Woche das nicht her (mehr als
   /// 30 min fielen weg), bleibt sie wie sie ist.
+  /// XC-ROLLE-1: a week with an Ercolina gets it from three training days
+  /// on. Before it took four, and the entry weeks of a phone without
+  /// history (three days of 45 min) never had one – Jan switched the device
+  /// on and saw nothing (30.11.2026). Trainingspraxis.
+  static const ercolinaMinTrainingDays = 3;
+
   int _ercolinaWeek(
     List<ComposerDay> week,
     Map<CalendarDay, DaySlot> slots,
@@ -1571,7 +1588,7 @@ class WeekComposer {
           s,
     ];
     final trainingDays = slots.values.where((s) => s.minutes > 0).length;
-    if (easy.isEmpty || trainingDays < 4) return left;
+    if (easy.isEmpty || trainingDays < ercolinaMinTrainingDays) return left;
     final cap = math.min(75, ercolinaMaxMinutes);
     if (cap < minErcolinaMinutes) return left;
     easy.sort((a, b) {
@@ -1613,6 +1630,8 @@ class WeekComposer {
       room += (dayOf(s.day)?.availableMinutes ?? 0) - s.minutes;
     }
     if (whole ? rest - room > 30 && !fillWeek : rest > room) return left;
+    // Three training days have no minutes to spare (XC-ROLLE-1).
+    if (trainingDays <= ercolinaMinTrainingDays && rest > room) return left;
     slots[pick.day] = DaySlot(
       day: pick.day,
       kind: SlotKind.easy,

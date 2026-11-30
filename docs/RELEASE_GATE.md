@@ -41,7 +41,8 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Bauregeln | keine Planerfehler in irgendeiner Woche des Saisonbogens (XC-WOCHE-12) |
 | Ruhetage | nie drei Ruhetage am Stück, auch über den Wochenwechsel. Ausnahme: Die Verfügbarkeit erzwingt sie, und die Woche nennt den Hebel. |
 | Eigener Umfang | Die Vorgabe ist der eigene Umfang (außer Taper und eingeschalteter Entlastungswoche). Der Plan legt ihn, außer die Verfügbarkeit begrenzt, und die Woche sagt es. |
-| Ercolina | Wer eine hat (Einstellung oder Historie), bekommt in jeder normalen Woche eine Einheit. Ausnahmen: Taper und weniger als vier Trainingstage. |
+| Ercolina | Wer eine hat (Einstellung oder Historie), bekommt in jeder normalen Woche eine Einheit. Ausnahmen: Taper und weniger als drei Trainingstage. |
+| Rad heißt, was es ist | An Tagen ohne Rad draußen heißt eine Rad-Einheit «Rolle …», an Tagen mit Rad draußen «Rad …» (XC-ROLLE-1). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
 | Schwelle | Ein Block mit Schwerpunkt Schwelle hat Schwelleneinheiten. |
@@ -204,3 +205,25 @@ der Regel «Radfahren höchstens 1,5 h» und mit «Rolle höchstens 1,5 h».
   wird von der App nicht mehr geschrieben. Auf einem neuen Gerät gilt die
   Grenze nur als eigene Regel; die Rollen-Vorgabe 90 min gilt an Tagen ohne
   Rad draußen.
+
+### Rolle und Ercolina ohne Historie (XC-ROLLE-1, Build 68)
+
+Jan: «jetzt ist immer Rad im Trainingsplan, aber das ist ja eigentlich Rad
+Rolle! Das muss ich auch noch auswählen können, und immer noch keine
+Ercolina.»
+
+- **Ercolina ohne Historie fehlte.** Ein Telefon ohne Historie plant
+  Einstiegswochen mit drei Trainingstagen. Die Ercolina kam erst ab vier
+  Tagen, also nie, auch mit eingeschaltetem Schalter. Jetzt ab drei Tagen,
+  wenn sie höchstens eine Viertelstunde der Woche kostet. Die alte Lage
+  «Schalter an» lief mit festem Datum am Sonntag und sah das nicht; der neue
+  Widget-Test läuft mit dem echten Datum.
+- **Gerätefrage.** Das Onboarding fragt die Geräte (Ercolina, Rollski,
+  Rad-Rolle) getrennt von den Sportarten. Der Plan zeigt einen Hinweis, wenn
+  weder Einstellung, Historie noch Trainingswoche ein Gerät kennen; er führt
+  zu den Trainingsgeräten.
+- **Rad oder Rolle.** Trainingswoche › Rad: Kein Rad, Rolle oder Draußen.
+  Der Plan nennt die Einheit «Rolle …», wo kein Rad draußen geht.
+- Gate: die Prüfung «Rad heißt, was es ist», die Lagen «Jans Woche, Rad:
+  Rolle» und «Onboarding, Rad: Rolle, Ercolina an», und der Weg Hinweis →
+  Schalter → Plan. Jede schlägt ohne ihren Fix fehl.

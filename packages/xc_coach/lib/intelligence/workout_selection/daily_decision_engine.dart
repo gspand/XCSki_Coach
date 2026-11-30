@@ -1342,6 +1342,7 @@ class DailyDecisionEngine {
       }
     }
 
+    if (availability.indoorRide) prescribed = prescribed.onTrainer();
     backwardTrace['decision'] =
         '${prescribed.title} (${prescribed.modality.label})';
     if (primaryNeed != null) {

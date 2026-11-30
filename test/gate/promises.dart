@@ -16,6 +16,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -42,7 +43,8 @@ enum Promise {
   dayAsPlanned(
     'Der Tag zeigt, was der Wochenplan vorsieht (Dauer und Art), außer '
     'Erholungswerte sprechen dagegen',
-  );
+  ),
+  ride('Rad heißt, was es ist: «Rolle» an Tagen ohne Rad draußen');
 
   const Promise(this.text);
   final String text;
@@ -182,6 +184,32 @@ List<Broken> checkPromises(
               Promise.rules,
               'Tag ${d.day.key}',
               'Rad $minutes min über deiner Regel «höchstens $bikeMax min»',
+            ),
+          );
+        }
+      }
+    }
+    // XC-ROLLE-1 (Jan, 30.11.2026: «immer Rad im Trainingsplan, aber das
+    // ist ja eigentlich Rad-Rolle»): a day without Rad draußen rides on the
+    // trainer and says so; a day with Rad draußen says «Rad».
+    if (d.doneMinutes == null && d.fixed == null) {
+      final def = availability?.weekday(
+        DateTime(d.day.year, d.day.month, d.day.day).weekday,
+      );
+      final outdoor =
+          def?.modalities.contains(TrainingModality.bikeOutdoor) ?? false;
+      final trainer =
+          has.contains(Equipment.indoorBike) ||
+          (def?.modalities.contains(TrainingModality.bikeIndoor) ?? false);
+      for (final w in [d.prescription, d.second?.prescription]) {
+        if (w?.modality != XcModality.cycling) continue;
+        final rolle = w!.title.startsWith('Rolle ');
+        if (outdoor && rolle || trainer && !outdoor && !rolle) {
+          broken.add(
+            Broken(
+              Promise.ride,
+              'Tag ${d.day.key}',
+              '«${w.title}», ${outdoor ? 'Rad draußen erlaubt' : 'nur Rolle'}',
             ),
           );
         }
@@ -371,7 +399,7 @@ List<Broken> checkPromises(
         : s.today.ercolinaPerWeek(athlete, now: at);
     if (has.contains(Equipment.ercolina) &&
         !taper &&
-        training >= 4 &&
+        training >= WeekComposer.ercolinaMinTrainingDays &&
         days.where((d) => d.ercolina).length < ercolinaWanted) {
       final allowed = [
         for (final d in days)

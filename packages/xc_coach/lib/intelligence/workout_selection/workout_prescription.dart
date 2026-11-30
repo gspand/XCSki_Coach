@@ -180,6 +180,44 @@ class WorkoutPrescription {
   /// [isAssessmentWorkout] gesetzt ist (siehe workout_description.dart).
   final String? testProtocol;
 
+  /// XC-ROLLE-1: the ride on the indoor trainer. The library names cycling
+  /// units «Rad …»; on a day without riding outside the plan says «Rolle»,
+  /// what the athlete actually has (Jan, 30.11.2026: «immer Rad im
+  /// Trainingsplan, aber das ist ja eigentlich Rad-Rolle»).
+  WorkoutPrescription onTrainer() {
+    if (modality != XcModality.cycling || !title.startsWith('Rad ')) {
+      return this;
+    }
+    return WorkoutPrescription(
+      id: id,
+      title: 'Rolle ${title.substring(4)}',
+      modality: modality,
+      family: family,
+      totalDurationMinutes: totalDurationMinutes,
+      warmupMinutes: warmupMinutes,
+      workMinutes: workMinutes,
+      cooldownMinutes: cooldownMinutes,
+      structureDescription: structureDescription,
+      workIntensity: workIntensity,
+      recoveryIntensity: recoveryIntensity,
+      intendedStimuli: intendedStimuli,
+      primaryNeedAddressed: primaryNeedAddressed,
+      secondaryStimuli: secondaryStimuli,
+      recoveryCost: recoveryCost,
+      recoveryDemand: recoveryDemand,
+      terrainGuidance:
+          'Auf der Rolle: Leistung oder Puls gleichmäßig halten, ohne '
+          'Tretpausen; ein Ventilator gegen Überhitzung (Trainingspraxis).',
+      templateId: templateId,
+      blueprintId: blueprintId,
+      progressionVariant: progressionVariant,
+      regressionVariant: regressionVariant,
+      isAssessmentWorkout: isAssessmentWorkout,
+      testProtocol: testProtocol,
+      notes: notes,
+    );
+  }
+
   RecoveryDemand get effectiveRecoveryDemand {
     if (recoveryDemand != null) return recoveryDemand!;
     final systems = <TrainedSystem>{TrainedSystem.systemic};

@@ -859,6 +859,8 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         key: ValueKey('plan-$id-$revision-${day.key}'),
         onTrainingWeek: () =>
             visit(TrainingWeekPage(store: s, athlete: id), refresh: true),
+        onEquipment: () =>
+            visit(EquipmentPage(store: s, athlete: id), refresh: true),
         store: s,
         athlete: id,
         name: a.name,

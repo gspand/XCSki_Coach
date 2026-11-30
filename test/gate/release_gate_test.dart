@@ -13,7 +13,9 @@ import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dar
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/equipment_page.dart';
 import 'package:xc_ski_coach/main.dart';
+import 'package:xc_ski_coach/plan_days_view.dart';
 
 import 'promises.dart';
 
@@ -404,6 +406,23 @@ void main() {
       ..today.invalidate(_a);
   }
 
+  /// Trainingswoche › Rad › Rolle: kein Rad draußen, die Rolle als Gerät.
+  void rolle(CoachStore s) {
+    final a = s.goals.availabilityOf(_a)!;
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (final d in a.days)
+          d.copyWith(
+            modalities: {...d.modalities}..remove(TrainingModality.bikeOutdoor),
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 6,
+    );
+    s.setEquipment(_a, Equipment.indoorBike, true);
+  }
+
   final phone = <String, void Function(CoachStore)>{
     'neues iPhone, Onboarding-Vorgabe, Ercolina-Schalter an': (s) {
       week(s, _onboarding, sports: onboardingSports);
@@ -425,6 +444,18 @@ void main() {
       janPhone(s);
       bikeRule(s, RuleSportScope.indoorCycling);
     },
+    // XC-ROLLE-1 (Build 68): «immer Rad im Trainingsplan, aber das ist ja
+    // eigentlich Rad-Rolle». Trainingswoche › Rad › Rolle.
+    'neues iPhone, Jans Woche, Rad: Rolle, Regel «Rolle höchstens 1,5 h»': (s) {
+      janPhone(s);
+      rolle(s);
+      bikeRule(s, RuleSportScope.indoorCycling);
+    },
+    'neues iPhone, Onboarding-Vorgabe, Rad: Rolle, Ercolina an': (s) {
+      week(s, _onboarding, sports: onboardingSports);
+      rolle(s);
+      s.setEquipment(_a, Equipment.ercolina, true);
+    },
   };
   for (final e in phone.entries) {
     test('Zusagen halten: ${e.key}', () {
@@ -437,6 +468,58 @@ void main() {
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }
+
+  // XC-ROLLE-1: ein Telefon ohne Historie kennt keine Geräte. Der Plan fragt
+  // danach, und der Schalter bringt die Ercolina in den nächsten Plan –
+  // auch wenn der 14-Tage-Plan davor schon gespeichert war.
+  testWidgets(
+    'neues iPhone: Plan fragt nach Geräten, Ercolina sofort im Plan',
+    (tester) async {
+      final s = newPhone();
+      addTearDown(s.db.dispose);
+      week(s, _onboarding, sports: onboardingSports);
+      bool ercolinaInPlan() => s.plan
+          .days(_a)
+          .any(
+            (d) =>
+                d.modality == XcModality.ercolinaDoublePoling.label ||
+                d.second?.modality == XcModality.ercolinaDoublePoling.label,
+          );
+      expect(ercolinaInPlan(), isFalse);
+      Widget plan(Key key) => MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: CoachPlanView(
+              key: key,
+              store: s,
+              athlete: _a,
+              name: 'Jan',
+              day: CalendarDay.ofLocal(DateTime.now()),
+              onSchedule: (_) {},
+              onCalendar: () {},
+              onEquipment: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => EquipmentPage(store: s, athlete: _a),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(plan(const ValueKey(1)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('plan-equipment-hint')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('plan-equipment-hint')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('equipment-ercolina')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Diese Woche im Plan:'), findsOneWidget);
+      expect(ercolinaInPlan(), isTrue);
+      await tester.pumpWidget(plan(const ValueKey(2)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('plan-equipment-hint')), findsNothing);
+    },
+  );
 
   testWidgets('Einstellungen: Geräte, Woche, Diagnostik und Regeln sichtbar', (
     tester,

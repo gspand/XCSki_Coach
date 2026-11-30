@@ -50,7 +50,13 @@ class DayAvailability {
     this.minuteCaps = const {},
     this.targetMinutes,
     this.doseFollowsTarget = false,
+    this.indoorRide = false,
   });
+
+  /// XC-ROLLE-1: cycling today means the indoor trainer – the athlete has
+  /// one and the day does not list riding outside. The plan then names the
+  /// ride «Rolle».
+  final bool indoorRide;
 
   final DateTime date;
 
@@ -124,6 +130,7 @@ class DayAvailability {
     int? targetMinutes,
     Map<XcModality, int>? minuteCaps,
     bool? doseFollowsTarget,
+    bool? indoorRide,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -140,6 +147,7 @@ class DayAvailability {
       minuteCaps: minuteCaps ?? this.minuteCaps,
       targetMinutes: targetMinutes ?? this.targetMinutes,
       doseFollowsTarget: doseFollowsTarget ?? this.doseFollowsTarget,
+      indoorRide: indoorRide ?? this.indoorRide,
     );
   }
 
