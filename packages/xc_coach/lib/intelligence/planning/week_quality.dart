@@ -391,9 +391,14 @@ class WeekQuality {
         return r;
       }
 
+      // The main session has its window; the day as a whole (with a second
+      // session) stays below a very long day (XC-GATE-2).
       final room = [
         for (final s in planned)
-          if (s.totalMinutes > 0 && s.minutes + 30 <= roomOf(s)) s,
+          if (s.totalMinutes > 0 &&
+              s.minutes + 30 <= roomOf(s) &&
+              s.totalMinutes + 30 <= veryLongMinutes - 15)
+            s,
       ];
       out.add(
         WeekViolation(

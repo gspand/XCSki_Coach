@@ -1781,6 +1781,7 @@ class CanonicalTodayService {
       athleteId,
     )?.weekday(DateTime(day.year, day.month, day.day).weekday);
     final time = def?.secondTime ?? SessionTime.midday;
+    final attached = !(def?.hasSecond ?? false);
     final fasted =
         (def?.secondFasted ?? false) &&
         time == SessionTime.morning &&
@@ -1795,9 +1796,11 @@ class CanonicalTodayService {
       kind: SlotKind.easy,
       minutes: slot.secondMinutes,
       sport: slot.secondSport,
-      reason:
-          'Zweiteinheit (${time.label}): locker, sie trägt Umfang, ohne die '
-          'Haupteinheit zu stören.',
+      reason: attached
+          ? 'Direkt nach der Haupteinheit: ein kurzes, lockeres Programm, das '
+                'den Reiz der Woche setzt, ohne die Haupteinheit zu stören.'
+          : 'Zweiteinheit (${time.label}): locker, sie trägt Umfang, ohne die '
+                'Haupteinheit zu stören.',
     );
     final decision = _decideSlot(
       athleteId: athleteId,
@@ -1814,7 +1817,9 @@ class CanonicalTodayService {
     return SecondSession(
       decision: decision,
       time: time,
-      fasted: fasted && p.totalDurationMinutes <= nuechternMaxMinutes,
+      fasted:
+          !attached && fasted && p.totalDurationMinutes <= nuechternMaxMinutes,
+      attached: attached,
     );
   }
 
@@ -2564,6 +2569,29 @@ class CanonicalTodayService {
     });
   }
 
+  /// XC-GATE-2 · Release-Gate: what the planner sees for [day] – allowed
+  /// sports, a date choice or exception, and the personal rules that remove
+  /// Ercolina. One line for the gate report; no raw data.
+  String dayDiagnostics(String athleteId, CalendarDay day) {
+    final a = _availabilityOf(
+      athleteId,
+      day,
+      DateTime(day.year, day.month, day.day, 7).toUtc(),
+    );
+    final rules = personalRulesOf(
+      athleteId,
+    ).exclusionsOf(XcModality.ercolinaDoublePoling, day).map((r) => r.summary);
+    final choice = modalityChoiceOf?.call(athleteId, day);
+    final exception = dayOverrideOf?.call(athleteId, day);
+    return [
+      'erlaubt ${a.allowedModalities.map((m) => m.name).join(',')}',
+      'Plätze ${_slotSports(a).map((x) => x.name).join(',')}',
+      if (choice != null) 'Wahl ${choice.name}',
+      if (exception != null) 'Ausnahme ${exception.minutes} min',
+      if (rules.isNotEmpty) 'Ercolina-Ausschluss: ${rules.join('; ')}',
+    ].join(' · ');
+  }
+
   DayAvailability _availabilityOf(
     String athleteId,
     CalendarDay day,
@@ -3115,13 +3143,20 @@ class SecondSession {
     required DailyCoachingDecision this.decision,
     required this.time,
     this.fasted = false,
+    this.attached = false,
   }) : droppedReason = null;
 
   /// Ein zweites Fenster, das heute nicht genutzt wird, mit Grund.
   const SecondSession.dropped(String this.droppedReason)
     : decision = null,
       time = SessionTime.midday,
-      fasted = false;
+      fasted = false,
+      attached = false;
+
+  /// XC-GATE-2: no second time window that day – the session follows the
+  /// main session directly (the week's Ercolina programme after a ski or
+  /// run session), not at a time of its own.
+  final bool attached;
 
   final DailyCoachingDecision? decision;
   final SessionTime time;

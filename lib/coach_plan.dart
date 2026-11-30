@@ -61,7 +61,7 @@ class PlanSecond {
     return PlanSecond(
       title: p.title.replaceFirst(RegExp(r' \(\d+ ?min\)$'), ''),
       minutes: s.minutes,
-      time: s.time.label,
+      time: s.attached ? 'direkt danach' : s.time.label,
       fasted: s.fasted,
       modality: p.modality.label,
       description: s.fasted

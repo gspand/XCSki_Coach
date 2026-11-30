@@ -535,7 +535,7 @@ class WeekComposer {
 
   /// XC-GATE-2: the promises the athlete was given hold in the finished
   /// week, after every pass that moves minutes. Two checks run last (the
-  /// Ercolina first, then the long days, whose check also sees it):
+  /// long days first, so that their cut never takes the Ercolina away):
   ///
   /// 1. No two very long days in a row (Jan rejected it, 29.11.2026): beside
   ///    a day of at least [WeekQuality.veryLongMinutes], the other day gets
@@ -563,6 +563,31 @@ class WeekComposer {
     int floorOf(DaySlot s, ComposerDay d) => s.sport == SlotSport.snow
         ? snowMinimumMinutes
         : _floor(d, minEasyMinutes);
+
+    // 1. No two very long days in a row.
+    for (var i = 1; i < out.length; i++) {
+      final a = out[i - 1];
+      final b = out[i];
+      if (a.day.addDays(1) != b.day ||
+          a.totalMinutes < WeekQuality.veryLongMinutes ||
+          b.totalMinutes < WeekQuality.veryLongMinutes) {
+        continue;
+      }
+      final order = a.kind == SlotKind.long
+          ? [i, i - 1]
+          : b.kind == SlotKind.long
+          ? [i - 1, i]
+          : a.totalMinutes <= b.totalMinutes
+          ? [i - 1, i]
+          : [i, i - 1];
+      for (final k in order) {
+        final s = out[k];
+        if (s.locked || s.kind == SlotKind.long) continue;
+        out[k] = _shortenTo(s, top);
+        lost += s.totalMinutes - out[k].totalMinutes;
+        break;
+      }
+    }
 
     // 2. Ercolina in every normal week.
     bool isErcolina(DaySlot s) =>
@@ -623,31 +648,6 @@ class WeekComposer {
       }
     }
 
-    // 1. No two very long days in a row.
-    for (var i = 1; i < out.length; i++) {
-      final a = out[i - 1];
-      final b = out[i];
-      if (a.day.addDays(1) != b.day ||
-          a.totalMinutes < WeekQuality.veryLongMinutes ||
-          b.totalMinutes < WeekQuality.veryLongMinutes) {
-        continue;
-      }
-      final order = a.kind == SlotKind.long
-          ? [i, i - 1]
-          : b.kind == SlotKind.long
-          ? [i - 1, i]
-          : a.totalMinutes <= b.totalMinutes
-          ? [i - 1, i]
-          : [i, i - 1];
-      for (final k in order) {
-        final s = out[k];
-        if (s.locked || s.kind == SlotKind.long) continue;
-        out[k] = _shortenTo(s, top);
-        lost += s.totalMinutes - out[k].totalMinutes;
-        break;
-      }
-    }
-
     // The minutes either guard took go to easy days with room, then to the
     // hard days, in quarter hours: the week's volume stays where it can.
     // Beside a very long day a day stays at most [neighbourShare] of it and
@@ -699,6 +699,18 @@ class WeekComposer {
   DaySlot _shortenTo(DaySlot s, int top) {
     var over = s.totalMinutes - top;
     var second = s.secondMinutes;
+    // An Ercolina programme after the main session stays: it is often the
+    // week's only one. Then the main session gives the minutes first.
+    if (s.secondSport == SlotSport.ercolina && !s.kind.isHard) {
+      final floor = s.sport == SlotSport.snow
+          ? snowMinimumMinutes
+          : minEasyMinutes;
+      final main = math.max(floor, (s.minutes - over) ~/ 15 * 15);
+      if (main < s.minutes) {
+        over -= s.minutes - main;
+        s = s.copyWith(minutes: main);
+      }
+    }
     if (over > 0 && second > 0) {
       second -= over;
       if (s.secondSport == SlotSport.ercolina) {
