@@ -20,6 +20,7 @@ import '../core/models.dart';
 import '../database/platform_repository.dart';
 import '../database/session_repository.dart';
 import '../domain/platform.dart';
+import 'ercolina_calibration.dart';
 
 /// Welches Profil gerade trainiert.
 const String activeProfileStateKey = 'training.active_athlete';
@@ -32,11 +33,6 @@ String profileReferenceStateKey(String athleteId) =>
 
 String profileEstimateStateKey(String athleteId) =>
     'profile.$athleteId.estimate';
-
-/// Ab hier rechnet die Firmware mit gemessenem Trägheitsmoment und
-/// Rückholseil (0.22.29). Frühere Watt sind rund 2,7-mal zu hoch und nicht
-/// vergleichbar. Ändert sich das Leistungsmodell wieder, wandert diese Grenze.
-const int comparablePowerSinceUtcUs = 1790784000000000; // 2026-09-30 16:00 UTC
 
 /// Die beste Dauerleistung einer Einheit und was daraus als Schwelle folgt.
 class PerformanceEstimate {
@@ -226,17 +222,21 @@ class TrainingProfiles {
       );
 
   /// Bestimmt die Schwelle aus den Einheiten neu und legt sie ab.
+  ///
+  /// Nur Einheiten mit kalibrierter Firmware zählen (XC-ERCOLINA-KALIB-1):
+  /// ältere Watt rechnen mit anderen Konstanten und würden die Schwelle
+  /// verschieben. Ohne kalibrierte Einheit im Fenster gibt es keine Schwelle.
   PerformanceEstimate? refreshEstimate(
     String athleteId, {
     required int nowUtcUs,
   }) {
-    final since = math.max(
-      comparablePowerSinceUtcUs,
-      nowUtcUs - lookback.inMicroseconds,
-    );
+    final since = nowUtcUs - lookback.inMicroseconds;
     PerformanceEstimate? best;
     for (final session in sessions.sessionsOfAthlete(athleteId)) {
-      if (session.startedAtUtcUs < since) continue;
+      if (session.startedAtUtcUs < since ||
+          !ercolinaPowerCalibrated(session.firmwareVersion)) {
+        continue;
+      }
       final estimate = estimateFromSession(
         sessionId: session.id,
         startedAtUtcUs: session.startedAtUtcUs,

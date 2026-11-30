@@ -1,4 +1,4 @@
-# Messkette Ercolina (Stand 27.11.2026)
+# Messkette Ercolina (Stand 30.11.2026)
 
 Was erfasst, was berechnet, was geprüft ist und was physisch noch fehlt. Grundlage sind der Code (`packages/xc_coach/lib/app/session_recap.dart`, `training_profiles.dart`, `ercolina_normalization.dart`) und das Live-Archiv.
 
@@ -28,11 +28,25 @@ Zugleistung und Zyklusleistung derselben Einheit unterscheiden sich stark (21.11
 - Softwareweg Rohdaten → Zug → Einheit → Trainingsbuch: Kerntests (`session_recap`, Ercolina-Normalisierung, Import aus GIULIA-Paketen mit Puls, `giulia_import_test`).
 - Zusammenfassung mehrerer kurzer Aufzeichnungen zu einer Trainingseinheit (< 20 min Abstand) und keine Doppelzählung mit einer gleichzeitigen Uhr-Aufzeichnung (`plan_actual_test`, `training_sessions_test`).
 
+- **Richtigkeit gegen Referenz (XC-ERCOLINA-KALIB-1):** Ab Sensor-Firmware 0.23.41 (Trägheitsmoment 0,0025 kg·m², gemessenes Gummi-Modell) ist die Arbeit je Zug gegen eine Kraftmessdose am Seil (Tindeq Progressor) abgeglichen, linke Seite, Normalbetrieb bis etwa 450 rad/s. Ergebnis: Median der Abweichung je Zug +0,4 % (n = 192) bzw. +0,2 % (n = 65 nach Pausen), Summe der Einheit +0,3 %, 95 % der Einzelzüge zwischen −5,5 % und +6,0 %; Gegenprobe mit 0.23.42 (n = 26) Median −0,8 %. Nachbarzüge gleichen sich aus (Energieverschiebung an der Zuggrenze).
+
+## Was die App daraus macht
+
+- Ob eine Einheit kalibrierte Watt hat, entscheidet die Firmware-Version aus ihrem Sensor-Snapshot (`ercolinaPowerCalibrated`), für jede Ercolina gleich, ohne Datum.
+- Ercolina-Schwelle, Leistungs-Bestwerte und Vergleiche zählen nur Einheiten mit kalibrierter Firmware. Ältere Einheiten bleiben mit ihren Werten im Trainingsbuch, zählen aber nicht für Schwelle und Bestwerte: Bis 0.23.35 lagen sie rund 15–20 % zu hoch, 0.23.36–0.23.40 rund 4 % zu tief.
+- Die Schwelle wird beim Start und nach jedem Import neu bestimmt; eine gespeicherte Schwelle aus unkalibrierter Firmware gilt nicht. Ohne kalibrierte Einheit in 6 Wochen gibt es keine Wattvorgabe.
+- Kalibrierte Watt gelten als richtig und gehen ohne Abschlag in Schwelle, Zonen und Plan.
+
 ## Nicht geprüft (physische Validierung offen)
 
-- **Richtigkeit:** kein Abgleich der Geräteleistung mit einer Referenz (z. B. kalibrierter Kraftaufnehmer am Seil) über den genutzten Arbeitsbereich.
+- **Rechte Seite:** nur über das Bremskennfeld abgeglichen (gemessen/Kennfeld 0,99–1,01), nicht gegen die Kraftmessdose.
+- **Sprints:** über 500 rad/s kaum Daten, Unsicherheit dort etwa ±3 %.
+- **Fallversuche 30.09.2026:** widersprechen der Kraftmessdose um 7–17 %; die Kraftmessdose gilt als Referenz, die Ursache ist offen.
+- **Neuere Firmware:** 0.23.45 (29.11.2026) ändert Zuggrenzen bei Anläufen; nicht erneut gegen die Kraftmessdose bestätigt.
+- **Andere Ercolina-Typen:** nutzen dieselbe Kennlinie ungeprüft.
+
 - **Wiederholbarkeit:** keine Wiederholmessungen unter definierten Bedingungen; Gerätestreuung und Tagesform sind nicht getrennt.
-- **Leistungsmodell:** Ab Firmware 0.22.29 (Trägheitsmoment und Rückholseil gemessen) sind die Werte rund 2,7-mal niedriger als vorher; Leistungen sind erst ab 30.09.2026 untereinander vergleichbar (`comparablePowerSinceUtcUs`).
+- **Leistungsmodell:** Ab Firmware 0.22.29 (Trägheitsmoment und Rückholseil gemessen) sind die Werte rund 2,7-mal niedriger als vorher; absolut vergleichbar sind Leistungen erst ab Firmware 0.23.41 (siehe oben).
 - **Handbuch:** Das ältere Ercolina-Handbuch beschreibt Leistung je Zug und Arm und warnt vor falscher Maschinenkonfiguration. Ob es zu Sensorik und Firmware dieses Geräts passt, ist nicht geprüft; die Konfiguration ist pro Einheit nicht gespeichert.
 - **Bezug zum Schnee:** keine Untersuchung, wie Ercolina-Werte mit Doppelstock- oder Skatingleistung auf Schnee zusammenhängen.
 

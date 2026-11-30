@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:xc_coach/app/active_recovery_service.dart';
 import 'package:xc_coach/app/coach_plan_service.dart';
 import 'package:xc_coach/app/ercolina_normalization.dart';
+import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/app/session_report.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/database/session_repository.dart';
@@ -454,6 +455,18 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         // Ercolina sessions already in the book stay as they are; the next
         // start repeats the normalization.
         normalized = false;
+      }
+      try {
+        // XC-ERCOLINA-KALIB-1: the threshold only from calibrated firmware.
+        TrainingProfiles(
+          platform: s.platform,
+          sessions: SessionRepository(s.db),
+        ).refreshEstimate(
+          a.id,
+          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        );
+      } catch (_) {
+        // Without a calibrated session the targets fall back to heart rate.
       }
       try {
         applyHeartRateEstimate(s, a.id);

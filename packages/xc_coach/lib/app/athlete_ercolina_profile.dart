@@ -8,7 +8,7 @@ library;
 
 import '../database/session_repository.dart';
 import '../metrics/session_complete_analysis.dart';
-import 'training_profiles.dart' show comparablePowerSinceUtcUs;
+import 'ercolina_calibration.dart';
 
 class HistoricalPowerDurationBest {
   const HistoricalPowerDurationBest({
@@ -74,7 +74,7 @@ class AthleteErcolinaProfileReader {
 
     for (final session in summaries) {
       if (session.recordingState != SessionRecordingState.completed ||
-          session.startedAtUtcUs < comparablePowerSinceUtcUs) {
+          !ercolinaPowerCalibrated(session.firmwareVersion)) {
         continue;
       }
       final strokes = sessions.loadStrokes(session.id);

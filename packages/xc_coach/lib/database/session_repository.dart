@@ -1065,7 +1065,9 @@ class SessionRepository {
     final rows = database.raw.select(
       '''SELECT id, athlete_id, device_id, started_at_utc_us, ended_at_utc_us,
                 algorithm_version, paused_us, recording_state,
-                last_checkpoint_utc_us
+                last_checkpoint_utc_us,
+                json_extract(sensor_snapshot_json, '\$.firmware_version')
+                  AS firmware_version
            FROM xc_session WHERE id = ?''',
       [sessionId],
     );
@@ -1081,6 +1083,7 @@ class SessionRepository {
       pausedUs: row['paused_us'] as int? ?? 0,
       recordingState: _recordingState(row['recording_state'] as String?),
       lastCheckpointUtcUs: row['last_checkpoint_utc_us'] as int?,
+      firmwareVersion: row['firmware_version'] as String?,
     );
   }
 
@@ -1088,7 +1091,9 @@ class SessionRepository {
       .select(
         '''SELECT id, athlete_id, device_id, started_at_utc_us, ended_at_utc_us,
                   algorithm_version, paused_us, recording_state,
-                  last_checkpoint_utc_us
+                  last_checkpoint_utc_us,
+                  json_extract(sensor_snapshot_json, '\$.firmware_version')
+                    AS firmware_version
              FROM xc_session WHERE athlete_id = ?
             ORDER BY started_at_utc_us DESC''',
         [athleteId],
@@ -1104,6 +1109,7 @@ class SessionRepository {
           pausedUs: row['paused_us'] as int? ?? 0,
           recordingState: _recordingState(row['recording_state'] as String?),
           lastCheckpointUtcUs: row['last_checkpoint_utc_us'] as int?,
+          firmwareVersion: row['firmware_version'] as String?,
         ),
       )
       .toList(growable: false);
@@ -1123,7 +1129,9 @@ class SessionRepository {
           '''SELECT session.id, session.athlete_id, session.device_id,
                     session.started_at_utc_us, session.ended_at_utc_us,
                     session.algorithm_version, session.paused_us,
-                    session.recording_state, session.last_checkpoint_utc_us
+                    session.recording_state, session.last_checkpoint_utc_us,
+                    json_extract(session.sensor_snapshot_json,
+                                 '\$.firmware_version') AS firmware_version
                FROM xc_session AS session
               WHERE session.athlete_id = ?
                 AND EXISTS (
@@ -1144,6 +1152,7 @@ class SessionRepository {
             pausedUs: row['paused_us'] as int? ?? 0,
             recordingState: _recordingState(row['recording_state'] as String?),
             lastCheckpointUtcUs: row['last_checkpoint_utc_us'] as int?,
+            firmwareVersion: row['firmware_version'] as String?,
           ),
         )
         .toList(growable: false);
@@ -2057,10 +2066,15 @@ class SessionSummary {
     this.pausedUs = 0,
     this.recordingState = SessionRecordingState.completed,
     this.lastCheckpointUtcUs,
+    this.firmwareVersion,
   });
 
   final String id;
   final String? athleteId;
+
+  /// Firmware des Sensors bei der Aufzeichnung (aus dem Sensor-Snapshot);
+  /// bestimmt, ob die Watt kalibriert sind (ercolina_calibration.dart).
+  final String? firmwareVersion;
   final String? deviceId;
   final int startedAtUtcUs;
   final int? endedAtUtcUs;
