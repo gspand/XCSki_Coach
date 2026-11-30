@@ -29,7 +29,7 @@ void main() {
 
   /// Jans Lage: zwölf Wochen Historie mit Ski, Laufen und Ercolina, fast
   /// alles locker; Ziel Steiralauf.
-  CoachStore withHistory({bool ercolina = true}) {
+  CoachStore withHistory({bool ercolina = true, int ercolinaMinutes = 60}) {
     final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     s.goals.saveGoal(
       TrainingGoal(
@@ -66,8 +66,12 @@ void main() {
           source: NormalizedSessionSource.manual,
           sourceId: 's$n',
           startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
-          durationSeconds: 3600,
-          movingTimeSeconds: 3600,
+          durationSeconds: m == XcModality.ercolinaDoublePoling
+              ? ercolinaMinutes * 60
+              : 3600,
+          movingTimeSeconds: m == XcModality.ercolinaDoublePoling
+              ? ercolinaMinutes * 60
+              : 3600,
           modality: m,
           isIndoor: m == XcModality.ercolinaDoublePoling,
           title: 'E$n',
@@ -91,6 +95,7 @@ void main() {
       TrainingModality.skiClassic,
     },
     int second = 0,
+    int lastSecondDay = 5,
   }) {
     s.goals.saveAvailability(
       WeeklyAvailability([
@@ -100,7 +105,9 @@ void main() {
             minutes: minutes[wd - 1],
             restDay: minutes[wd - 1] == 0,
             modalities: minutes[wd - 1] == 0 ? const {} : sports,
-            secondMinutes: minutes[wd - 1] > 0 && wd <= 5 ? second : 0,
+            secondMinutes: minutes[wd - 1] > 0 && wd <= lastSecondDay
+                ? second
+                : 0,
             longDay: wd == 7,
           ),
       ]),
@@ -182,6 +189,50 @@ void main() {
   for (final e in scenarios.entries) {
     test('Zusagen halten: ${e.key}', () {
       final s = withHistory();
+      addTearDown(s.db.dispose);
+      e.value(s);
+      final log = StringBuffer();
+      gateTrace = true;
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    });
+  }
+
+  // XC-GATE-2: Jans echte Historie hat viele kurze Ercolina-Einheiten. Die
+  // Dosis lag unter einer lockeren Einheit, die 60-min-Wochentage ließen
+  // sich nicht teilen, und sieben Wochen hatten keine Ercolina (Gate auf
+  // Jans Mac, 30.11.2026).
+  final shortDose = <String, void Function(CoachStore)>{
+    'kurze Ercolina-Dosis, frisch installiert': (_) {},
+    'kurze Ercolina-Dosis, Onboarding-Vorgabe': (s) =>
+        week(s, _onboarding, sports: onboardingSports),
+    'kurze Ercolina-Dosis, Jans Woche, 13 h eigener Umfang': (s) {
+      week(s, _jan, sports: janSports, second: 30);
+      s.setOwnWeeklyMinutes(_a, 780);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+    },
+    // Zwei sehr lange Tage hintereinander lehnt Jan ab (29.11.2026); mit
+    // Zweitfenster auch am Wochenende stand der Samstag über 2:30 h neben
+    // der langen Einheit am Sonntag.
+    'kurze Ercolina-Dosis, 13 h, Zweitfenster jeden Tag': (s) {
+      week(s, _jan, sports: janSports, second: 60, lastSecondDay: 7);
+      s.setOwnWeeklyMinutes(_a, 780);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+    },
+  };
+  for (final e in shortDose.entries) {
+    test('Zusagen halten: ${e.key}', () {
+      final s = withHistory(ercolinaMinutes: 25);
       addTearDown(s.db.dispose);
       e.value(s);
       final log = StringBuffer();

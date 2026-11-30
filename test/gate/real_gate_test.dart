@@ -39,7 +39,20 @@ void main() {
             ..writeln(
               '## $label: ${b.isEmpty ? 'alle Zusagen gehalten' : '${b.length} gebrochen'}',
             )
-            ..writeln()
+            ..writeln();
+          // XC-GATE-2: a device switched off by hand although the history
+          // uses it – the athlete decides, the report says it up front.
+          final sessions = s.equipmentSessions(a.id);
+          for (final e in s.equipmentSettings(a.id).explicit.entries) {
+            if (!e.value && (sessions[e.key] ?? 0) > 0) {
+              report.writeln(
+                '> Hinweis: ${e.key.label} ist in den Einstellungen '
+                'ausgeschaltet, die Historie hat ${sessions[e.key]} '
+                'Einheiten. Der Plan hält sich an die Einstellung.\n',
+              );
+            }
+          }
+          report
             ..writeln('```')
             ..write(log)
             ..writeln('```')

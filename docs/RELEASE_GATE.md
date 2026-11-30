@@ -75,6 +75,38 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
   50-min-Bibliothekseinheit. Die Einheit füllt jetzt den Tag im lockeren Teil,
   innerhalb der Dosis der Sportart. Die Intervalle bleiben gleich.
 
+## Befund mit Jans echter Historie (XC-GATE-2, 30.11.2026)
+
+Der erste Lauf gegen die Datenbank des Macs ließ Build 65 scheitern.
+
+- **Frisch installiert: sieben Wochen ohne Ercolina.** Zwei Ursachen.
+  - Die Ercolina-Dosis aus der Historie lag unter einer lockeren Einheit.
+    Die 60-min-Wochentage ließen sich nicht in Hauptteil und kurzes
+    Ercolina-Programm teilen, und die langen Tage hatten keinen Platz für den
+    Rest. Jetzt prüft ein letzter Schritt jede normale Woche (kein Taper, ab
+    vier Trainingstagen): Fehlt die Ercolina, trägt der lockere Tag, der am
+    wenigsten Minuten verliert, ein Programm. Das geht als kurze
+    Zweiteinheit nach einer vollen Einheit (Schnee 90 min) oder als die
+    Einheit des Tages. Die Minuten gehen an Tage mit Platz.
+  - Der 14-Tage-Plan schnitt seine letzte Woche ab. Der Planer sah drei
+    statt fünf Trainingstage, und die Ercolina-Regel griff erst ab vier.
+    Jetzt plant er immer ganze Kalenderwochen bis zum Sonntag.
+- **Eigene Einstellungen: kein Ercolina im Plan, das Gate bestand.** Die
+  Ercolina ist bei Jan offenbar in den Einstellungen ausgeschaltet. Das Gate
+  prüft die Zusage nur, wenn das Gerät da ist. Der Bericht nennt jetzt für
+  jedes Gerät die Quelle (eigene Einstellung oder Historie) und die
+  Einheiten der letzten 180 Tage. Ist ein Gerät ausgeschaltet, das die
+  Historie nutzt, steht ein Hinweis oben im Bericht. Der Plan folgt der
+  Einstellung, denn der Athlet entscheidet.
+- **Zwei sehr lange Tage hintereinander** (beide über 2:30 h) waren nur ein
+  Hinweis, wenn die Verfügbarkeit sie erzwang. Jan lehnt sie ab, also sind
+  sie jetzt ein Gate-Fehler. Der Planer kürzt den Tag neben dem langen auf
+  2:15 h: zuerst die Zweiteinheit, dann die Haupteinheit. Die Minuten gehen
+  an Tage mit Platz.
+- Drei neue synthetische Lagen bilden das nach: viele kurze
+  Ercolina-Einheiten, frisch installiert, mit Onboarding-Woche und mit 13 h
+  eigenem Umfang. Eine vierte Lage hat ein Zweitfenster an jedem Tag.
+
 ## Was das Gate nicht automatisch prüfen kann
 
 - **Das iPhone selbst.** Das Gate liest die Datenbank des Macs. Was auf dem

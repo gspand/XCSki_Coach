@@ -699,6 +699,17 @@ class CanonicalTodayService {
   /// Wie weit der Wochenplan vorausplant (der gespeicherte Plan, XC-PLAN-1).
   static const planHorizonDays = 14;
 
+  /// XC-GATE-2: the planner composes whole calendar weeks – the horizon
+  /// runs to the Sunday after [planHorizonDays] days. Before, the 14-day
+  /// plan from a Tuesday cut its last week after Monday, the composer saw
+  /// three training days instead of five, and the week had no Ercolina
+  /// (Release-Gate on Jan's real history, 30.11.2026).
+  static int horizonDaysFrom(CalendarDay today) {
+    final last = today.addDays(planHorizonDays - 1);
+    return planHorizonDays +
+        (7 - DateTime(last.year, last.month, last.day).weekday);
+  }
+
   /// XC-PLAN-2 · Die Plätze der nächsten [planHorizonDays] Tage ab heute:
   /// Wochenvorgabe aus dem Saisonmodell (Umfang, harte Reize, lange
   /// Einheit), verteilt von oben nach unten durch den [WeekComposer].
@@ -757,7 +768,7 @@ class CanonicalTodayService {
     final days = <ComposerDay>[];
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
-    for (var i = 0; i < planHorizonDays; i++) {
+    for (var i = 0; i < horizonDaysFrom(today); i++) {
       final day = today.addDays(i);
       final phase = CoachPhase.on(day, raceDay);
       final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
@@ -910,6 +921,7 @@ class CanonicalTodayService {
             taper: e.value.taper,
             fill: composer.fillWeek,
             minHardGapDays: composer.minHardGapDays,
+            ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
           ),
         ),
     ];
@@ -1030,7 +1042,7 @@ class CanonicalTodayService {
     };
     final availability = _weeklyOf(athleteId);
     final sides = sideRaces(athleteId, raceDay);
-    final horizonEnd = today.addDays(planHorizonDays);
+    final horizonEnd = today.addDays(horizonDaysFrom(today));
     final lastMonday = raceDay == null
         ? today.weekStart.addDays(7 * 7)
         : raceDay.weekStart;
@@ -1162,6 +1174,7 @@ class CanonicalTodayService {
           taper: p.taper,
           fill: composer.fillWeek,
           minHardGapDays: composer.minHardGapDays,
+          ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
         );
       }
       if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {

@@ -476,18 +476,22 @@ class WeekComposer {
         );
         runLeft = cap - spent;
       }
-      final slots = _ercolinaPrograms(
+      final slots = _finalGuards(
         week,
-        _composeWeek(
+        _ercolinaPrograms(
           week,
-          p,
-          minutes,
-          intense,
-          restBefore,
-          runLeft,
-          plannedHard,
-          onHard,
+          _composeWeek(
+            week,
+            p,
+            minutes,
+            intense,
+            restBefore,
+            runLeft,
+            plannedHard,
+            onHard,
+          ),
         ),
+        taper: p.taper,
       );
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
@@ -527,6 +531,197 @@ class WeekComposer {
       out.add(x);
     }
     return out;
+  }
+
+  /// XC-GATE-2: the promises the athlete was given hold in the finished
+  /// week, after every pass that moves minutes. Two checks run last (the
+  /// Ercolina first, then the long days, whose check also sees it):
+  ///
+  /// 1. No two very long days in a row (Jan rejected it, 29.11.2026): beside
+  ///    a day of at least [WeekQuality.veryLongMinutes], the other day gets
+  ///    at most 15 min below it – first its second session, then its main
+  ///    session. The minutes go to easy days with room, else they are lost
+  ///    rather than stacked (Trainingspraxis).
+  /// 2. Ercolina in every normal week where the device is there
+  ///    (XC-ERCOLINA-1): if no pass left one, the easy day that loses the
+  ///    fewest minutes carries a device programme – as a short second
+  ///    session after a main session of at least [minEasyMinutes], else as
+  ///    the day's session. The release gate on Jan's real history found
+  ///    seven weeks without Ercolina: the dose (below a full easy session)
+  ///    and the 60-min weekdays left no day to split, and the long days had
+  ///    no room for the rest (30.11.2026).
+  List<DaySlot> _finalGuards(
+    List<ComposerDay> week,
+    List<DaySlot> slots, {
+    required bool taper,
+  }) {
+    final out = [...slots]..sort((a, b) => a.day.compareTo(b.day));
+    const top = WeekQuality.veryLongMinutes - 15;
+    var lost = 0;
+    ComposerDay? dayOf(CalendarDay d) =>
+        week.where((w) => w.day == d).firstOrNull;
+    int floorOf(DaySlot s, ComposerDay d) => s.sport == SlotSport.snow
+        ? snowMinimumMinutes
+        : _floor(d, minEasyMinutes);
+
+    // 2. Ercolina in every normal week.
+    bool isErcolina(DaySlot s) =>
+        (s.sport == SlotSport.ercolina && s.minutes > 0) ||
+        (s.secondSport == SlotSport.ercolina && s.secondMinutes > 0);
+    if (!taper &&
+        !out.any(isErcolina) &&
+        out.where((s) => s.totalMinutes > 0).length >= 4) {
+      final cap = math.min(75, ercolinaMaxMinutes);
+      ({int k, DaySlot slot, int lost})? best;
+      for (var k = 0; k < out.length; k++) {
+        final s = out[k];
+        final d = dayOf(s.day);
+        if (d == null ||
+            s.kind != SlotKind.easy ||
+            s.locked ||
+            s.minutes == 0 ||
+            !d.sports.contains(SlotSport.ercolina)) {
+          continue;
+        }
+        final options = <DaySlot>[
+          if (_ercolinaUpTo(math.min(s.minutes, cap)) case final m?)
+            DaySlot(
+              day: s.day,
+              kind: SlotKind.easy,
+              minutes: m,
+              sport: SlotSport.ercolina,
+              reason: _ercolinaReason,
+              secondMinutes: s.secondMinutes,
+              secondSport: s.secondSport,
+              secondNote: s.secondNote,
+            ),
+          // A short programme after the main session, which keeps an easy
+          // session's length (snow its 90 min).
+          if (s.secondMinutes == 0)
+            for (final m in ercolinaEasyMinutes)
+              if (m <= math.min(cap, maxSecondMinutes) &&
+                  (s.minutes - m) ~/ 15 * 15 >= floorOf(s, d))
+                s.copyWith(
+                  minutes: (s.minutes - m) ~/ 15 * 15,
+                  secondMinutes: m,
+                  secondSport: SlotSport.ercolina,
+                ),
+        ];
+        // Whole quarter hours go back to the week below; what is left over
+        // is lost, so that decides first.
+        int score(int l) => (l % 15) * 1000 + l;
+        for (final o in options) {
+          final l = s.totalMinutes - o.totalMinutes;
+          if (best == null || score(l) < score(best.lost)) {
+            best = (k: k, slot: o, lost: l);
+          }
+        }
+      }
+      if (best != null) {
+        out[best.k] = best.slot;
+        lost += best.lost;
+      }
+    }
+
+    // 1. No two very long days in a row.
+    for (var i = 1; i < out.length; i++) {
+      final a = out[i - 1];
+      final b = out[i];
+      if (a.day.addDays(1) != b.day ||
+          a.totalMinutes < WeekQuality.veryLongMinutes ||
+          b.totalMinutes < WeekQuality.veryLongMinutes) {
+        continue;
+      }
+      final order = a.kind == SlotKind.long
+          ? [i, i - 1]
+          : b.kind == SlotKind.long
+          ? [i - 1, i]
+          : a.totalMinutes <= b.totalMinutes
+          ? [i - 1, i]
+          : [i, i - 1];
+      for (final k in order) {
+        final s = out[k];
+        if (s.locked || s.kind == SlotKind.long) continue;
+        out[k] = _shortenTo(s, top);
+        lost += s.totalMinutes - out[k].totalMinutes;
+        break;
+      }
+    }
+
+    // The minutes either guard took go to easy days with room, then to the
+    // hard days, in quarter hours: the week's volume stays where it can.
+    // Beside a very long day a day stays at most [neighbourShare] of it and
+    // below a very long session itself (as [WeekQuality] checks).
+    int besideLimit(CalendarDay d) {
+      var r = 1 << 20;
+      for (final o in out) {
+        if (o.day.daysUntil(d).abs() == 1 &&
+            o.totalMinutes >= WeekQuality.veryLongMinutes) {
+          r = math.min(r, (o.totalMinutes * neighbourShare).round());
+        }
+      }
+      return r;
+    }
+
+    for (final hard in [false, true]) {
+      for (var k = 0; k < out.length && lost >= 15; k++) {
+        final s = out[k];
+        final d = dayOf(s.day);
+        if (d == null ||
+            s.kind.isHard != hard ||
+            (!hard && s.kind != SlotKind.easy) ||
+            s.locked ||
+            s.minutes == 0 ||
+            (!hard && s.sport == SlotSport.ercolina)) {
+          continue;
+        }
+        final limit = math.min(
+          hard
+              ? math.min(d.availableMinutes, maxHardSlotMinutes)
+              : math.min(
+                  math.min(d.availableMinutes, top),
+                  sportCap(s.sport, ercolinaMaxMinutes),
+                ),
+          math.min(top, besideLimit(s.day)) - s.secondMinutes,
+        );
+        final m = math.min(limit, s.minutes + lost) ~/ 15 * 15;
+        if (m - s.minutes < 15) continue;
+        lost -= m - s.minutes;
+        out[k] = s.copyWith(minutes: m);
+      }
+    }
+    return out;
+  }
+
+  /// [s] shortened to [top] minutes: first the second session, then the
+  /// main session down to an easy session (snow 90 min, an Ercolina
+  /// programme).
+  DaySlot _shortenTo(DaySlot s, int top) {
+    var over = s.totalMinutes - top;
+    var second = s.secondMinutes;
+    if (over > 0 && second > 0) {
+      second -= over;
+      if (s.secondSport == SlotSport.ercolina) {
+        second = _ercolinaUpTo(second) ?? 0;
+      }
+      if (second < minSecondMinutes) second = 0;
+      over -= s.secondMinutes - second;
+    }
+    var main = s.minutes;
+    if (over > 0) {
+      final floor = s.kind.isHard
+          ? minHardMinutes
+          : s.sport == SlotSport.snow
+          ? snowMinimumMinutes
+          : minEasyMinutes;
+      if (s.sport == SlotSport.ercolina && !s.kind.isHard) {
+        final m = _ercolinaUpTo(math.max(floor, main - over));
+        if (m != null && m < main) main = m;
+      } else if (main > floor) {
+        main = math.max(floor, (main - over) ~/ 15 * 15);
+      }
+    }
+    return s.copyWith(minutes: main, secondMinutes: second);
   }
 
   DaySlot _ercolinaProgram(
@@ -1350,16 +1545,18 @@ class WeekComposer {
       kind: SlotKind.easy,
       minutes: m,
       sport: SlotSport.ercolina,
-      reason:
-          'Doppelstock auf der Ercolina: Die Ausdauer des Oberkörpers trägt '
-          'das Renntempo im Flachen (Holmberg et al. 2005). Doppelstock- und '
-          'Oberkörpertraining verbessern sie (Nilsson et al. 2004; Østerås '
-          'et al. 2002); zur Ercolina selbst gibt es keine Studie, die '
-          'Wirkung ist von diesen Ergometerstudien übertragen. Einmal pro '
-          'Woche: Trainingspraxis.',
+      reason: _ercolinaReason,
     );
     return left + rest;
   }
+
+  static const _ercolinaReason =
+      'Doppelstock auf der Ercolina: Die Ausdauer des Oberkörpers trägt '
+      'das Renntempo im Flachen (Holmberg et al. 2005). Doppelstock- und '
+      'Oberkörpertraining verbessern sie (Nilsson et al. 2004; Østerås '
+      'et al. 2002); zur Ercolina selbst gibt es keine Studie, die '
+      'Wirkung ist von diesen Ergometerstudien übertragen. Einmal pro '
+      'Woche: Trainingspraxis.';
 
   /// Die [count] Trainingstage aus [easy], die die Ruhetage der Woche am
   /// besten verteilen. [restBefore] sagt für Tage außerhalb von [easy], ob

@@ -120,6 +120,7 @@ class WeekQuality {
     bool taper = false,
     bool fill = false,
     int minHardGapDays = 3,
+    int ercolinaMaxMinutes = 75,
   }) {
     final out = <WeekViolation>[];
     if (slots.isEmpty) return const WeekQuality([]);
@@ -150,7 +151,7 @@ class WeekQuality {
       final cap = s.kind.isHard
           ? WeekComposer.maxHardSlotMinutes
           : s.kind == SlotKind.easy
-          ? WeekComposer.sportCap(s.sport)
+          ? WeekComposer.sportCap(s.sport, ercolinaMaxMinutes)
           : 1 << 20;
       return a < cap ? a : cap;
     }
