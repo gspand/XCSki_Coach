@@ -88,7 +88,7 @@ enum TrainingStimulus {
 /// Sportart.
 enum TrainingModality {
   ercolina('ercolina', 'Ercolina', maxMinutes: 120),
-  bikeIndoor('cycling', 'Rad drinnen', maxMinutes: 180),
+  bikeIndoor('cycling', 'Rad-Rolle', maxMinutes: 180),
   bikeOutdoor('cycling', 'Rad draußen', maxMinutes: 360),
   skiSkating('langlauf', 'Langlauf Skating', maxMinutes: 300),
   skiClassic('langlauf', 'Langlauf klassisch', maxMinutes: 300),

@@ -19,10 +19,16 @@ import 'xc_design.dart';
 const _sports = [
   TrainingModality.skiSkating,
   TrainingModality.skiClassic,
-  TrainingModality.rollerSki,
-  TrainingModality.ercolina,
   TrainingModality.running,
   TrainingModality.bikeOutdoor,
+];
+
+/// XC-ROLLE-1: the devices get their own question. A phone without history
+/// knows nothing about them, and the coach plans only what the athlete has
+/// (Jan, 30.11.2026: «immer noch keine Ercolina»).
+const _devices = [
+  TrainingModality.ercolina,
+  TrainingModality.rollerSki,
   TrainingModality.bikeIndoor,
 ];
 
@@ -467,6 +473,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
   ];
 
+  Widget _chips(List<TrainingModality> options, {String? keyPrefix}) => Padding(
+    padding: const EdgeInsets.all(Gap.m),
+    child: Wrap(
+      spacing: Gap.s,
+      runSpacing: Gap.s,
+      children: [
+        for (final m in options)
+          FilterChip(
+            key: keyPrefix == null ? null : Key('$keyPrefix${m.name}'),
+            label: Text(m.label),
+            selected: _modalities.contains(m),
+            onSelected: (on) => setState(() {
+              on ? _modalities.add(m) : _modalities.remove(m);
+              for (var i = 0; i < 7; i++) {
+                _daySports[i] = {..._modalities};
+              }
+            }),
+          ),
+      ],
+    ),
+  );
+
   List<Widget> _timesStep(XcColors c) {
     final rest = _rest.where((r) => r).length;
     return [
@@ -475,28 +503,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         footer:
             'Je näher am Langlauf, desto mehr bringt es fürs Rennen: Schnee, '
             'dann Rollski und Ercolina, dann Laufen und Rad.',
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(Gap.m),
-            child: Wrap(
-              spacing: Gap.s,
-              runSpacing: Gap.s,
-              children: [
-                for (final m in _sports)
-                  FilterChip(
-                    label: Text(m.label),
-                    selected: _modalities.contains(m),
-                    onSelected: (on) => setState(() {
-                      on ? _modalities.add(m) : _modalities.remove(m);
-                      for (var i = 0; i < 7; i++) {
-                        _daySports[i] = {..._modalities};
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
-        ],
+        children: [_chips(_sports)],
+      ),
+      XcSection(
+        title: 'Welche Geräte hast du?',
+        footer:
+            'Der Coach plant nur ein, was du hast: Ercolina für Doppelstock, '
+            'Rollski, Rad-Rolle für Rad drinnen. Ändern kannst du das '
+            'jederzeit unter Einstellungen › Trainingsgeräte.',
+        children: [_chips(_devices, keyPrefix: 'onboarding-device-')],
       ),
       XcSection(
         title: 'Wann hast du Zeit?',
@@ -539,10 +554,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final goal = _goal;
     final rest = _rest.where((r) => r).length;
     return [
-      Text(
-        'Hallo ${_name.text.trim()}!',
-        style: XcType.title(c),
-      ),
+      Text('Hallo ${_name.text.trim()}!', style: XcType.title(c)),
       const SizedBox(height: Gap.m),
       XcSection(
         title: 'Dein Plan richtet sich nach',
@@ -559,7 +571,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           XcSettingTile(
             icon: Icons.date_range_outlined,
             title: 'Bis zu ${formatWeeklyHours(_weeklyHours)} pro Woche',
-            value: '${7 - rest} Trainingstage · $rest '
+            value:
+                '${7 - rest} Trainingstage · $rest '
                 '${rest == 1 ? 'Ruhetag' : 'Ruhetage'}',
           ),
         ],
@@ -575,20 +588,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           XcSettingTile(
             icon: Icons.today_outlined,
             title: 'Heute öffnen',
-            value: 'Dort steht deine Einheit – mit Aufwärmen, Hauptteil, '
+            value:
+                'Dort steht deine Einheit – mit Aufwärmen, Hauptteil, '
                 'Puls und Gefühl.',
           ),
           XcSettingTile(
             icon: Icons.water_drop_outlined,
             title: 'Später: Laktattest',
-            value: 'Macht deine Pulsbereiche persönlich. Der Coach plant ihn '
+            value:
+                'Macht deine Pulsbereiche persönlich. Der Coach plant ihn '
                 'ein, wenn er sinnvoll ist.',
           ),
         ],
       ),
     ];
   }
-
 }
 
 String _km(double km) =>

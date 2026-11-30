@@ -2806,6 +2806,14 @@ class CanonicalTodayService {
       doseFollowsTarget:
           (ownVolumeOf?.call(athleteId) ?? false) &&
           !personalRulesOf(athleteId).volume.autoRampUp,
+      indoorRide:
+          allowed.contains(XcModality.cycling) &&
+          !(dayDef?.modalities.contains(TrainingModality.bikeOutdoor) ??
+              false) &&
+          ((dayDef?.modalities.contains(TrainingModality.bikeIndoor) ??
+                  false) ||
+              (equipmentOf?.call(athleteId).on.contains(XcModality.cycling) ??
+                  false)),
     );
   }
 

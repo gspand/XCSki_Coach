@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
@@ -36,6 +37,9 @@ const _equipmentSports = {
   TrainingModality.rollerSki,
   TrainingModality.bikeIndoor,
 };
+
+/// XC-ROLLE-1: wie Rad in die Woche kommt.
+enum _Bike { off, trainer, outdoor }
 
 /// Zeiten, die man für einen Tag wählen kann.
 const dayMinuteChoices = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
@@ -139,6 +143,95 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
       nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
     );
     _replan();
+  }
+
+  /// XC-ROLLE-1 (Jan, 30.11.2026: «immer Rad im Plan, aber das ist ja
+  /// eigentlich Rad-Rolle, das muss ich auswählen können»): one choice for
+  /// the whole week. Draußen lists Rad draußen on every training day; Rolle
+  /// and Kein Rad take it off. The plan names the ride by what it is.
+  void _setBike(_Bike bike) {
+    final days = [
+      for (final d in _availability.days)
+        d.copyWith(
+          modalities: switch (bike) {
+            _Bike.outdoor when !d.restDay => {
+              ...d.modalities,
+              TrainingModality.bikeOutdoor,
+            },
+            _Bike.outdoor => d.modalities,
+            _Bike.trainer => {
+              ...d.modalities,
+            }..remove(TrainingModality.bikeOutdoor),
+            _Bike.off =>
+              {...d.modalities}
+                ..remove(TrainingModality.bikeOutdoor)
+                ..remove(TrainingModality.bikeIndoor),
+          },
+        ),
+    ];
+    s.goals.saveAvailability(
+      WeeklyAvailability(days),
+      organizationId: organization,
+      athleteId: id,
+      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+    );
+    if (bike != _Bike.outdoor) {
+      s.setEquipment(id, Equipment.indoorBike, bike == _Bike.trainer);
+    }
+    _replan();
+  }
+
+  Widget _bikeSection(WeeklyAvailability availability) {
+    final outdoor = [
+      for (final d in availability.days)
+        if (!d.restDay && d.modalities.contains(TrainingModality.bikeOutdoor))
+          d.weekday,
+    ];
+    final trainer = s.equipment(id).contains(Equipment.indoorBike);
+    final training = availability.days.where((d) => !d.restDay).length;
+    final bike = outdoor.isNotEmpty
+        ? _Bike.outdoor
+        : trainer
+        ? _Bike.trainer
+        : _Bike.off;
+    final elsewhere = trainer ? 'Rolle' : 'kein Rad';
+    return XcSection(
+      title: 'Rad',
+      footer: switch (bike) {
+        _Bike.off =>
+          'Kein Rad im Plan, außer als letzte Wahl, wenn sonst nichts '
+              'geht.',
+        _Bike.trainer =>
+          'Im Plan steht «Rolle». Deine Regeln für die Rolle gelten, '
+              'z. B. höchstens 90 min.',
+        _Bike.outdoor when outdoor.length < training =>
+          'Rad draußen an ${outdoor.map((w) => weekdayNames[w - 1].substring(0, 2)).join(', ')}; '
+              'an den anderen Tagen $elsewhere. Einzelne Tage änderst du '
+              'oben im Tag.',
+        _Bike.outdoor =>
+          'Im Plan steht «Rad». Regeln für die Rolle gelten an diesen '
+              'Tagen nicht.',
+      },
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Gap.m),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<_Bike>(
+              key: const ValueKey('bike-mode'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: _Bike.off, label: Text('Kein Rad')),
+                ButtonSegment(value: _Bike.trainer, label: Text('Rolle')),
+                ButtonSegment(value: _Bike.outdoor, label: Text('Draußen')),
+              ],
+              selected: {bike},
+              onSelectionChanged: (v) => _setBike(v.first),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _editDay(WeekdayAvailability day) async {
@@ -357,6 +450,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
               ),
           ],
         ),
+        _bikeSection(availability),
         XcSection(
           title: 'Vorlieben',
           children: [
@@ -578,7 +672,7 @@ String _sports(Set<TrainingModality> m) {
     TrainingModality.rollerSki => 'Rollski',
     TrainingModality.ercolina => 'Ercolina',
     TrainingModality.running => 'Laufen',
-    TrainingModality.bikeIndoor => 'Rad drinnen',
+    TrainingModality.bikeIndoor => 'Rad-Rolle',
     TrainingModality.bikeOutdoor => 'Rad draußen',
   };
   return [

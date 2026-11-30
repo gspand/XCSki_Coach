@@ -45,6 +45,7 @@ class CoachPlanView extends StatelessWidget {
     required this.onCalendar,
     this.onWeekDetail,
     this.onTrainingWeek,
+    this.onEquipment,
     this.recovery = const {},
     this.onPlanRecovery,
     this.onCompleteRecovery,
@@ -59,6 +60,9 @@ class CoachPlanView extends StatelessWidget {
 
   /// Einstellungen › Trainingswoche: Umfang, Zeiten, Steigerungsgrenze.
   final VoidCallback? onTrainingWeek;
+
+  /// Einstellungen › Trainingsgeräte (XC-ROLLE-1).
+  final VoidCallback? onEquipment;
 
   /// Stabi und Mobilisation je Tag, geplant oder vorgeschlagen. Sie stehen
   /// als eigene Einheiten unter dem Training des Tages.
@@ -133,6 +137,22 @@ class CoachPlanView extends StatelessWidget {
                         ),
                         onTap: onTrainingWeek,
                       ),
+                      // XC-ROLLE-1: a phone without history knows no
+                      // device. Without this line the Ercolina stayed
+                      // silently out of the plan (Jan, 30.11.2026).
+                      if (onEquipment != null &&
+                          store.equipmentUnknown(athlete)) ...[
+                        const SizedBox(height: Gap.xs),
+                        _VolumeLine(
+                          valueKey: 'plan-equipment-hint',
+                          icon: Icons.fitness_center,
+                          text:
+                              'Hast du eine Ercolina, Rollski oder eine '
+                              'Rad-Rolle? Der Coach plant nur ein, was du '
+                              'hast. Tippe hier und gib deine Geräte an.',
+                          onTap: onEquipment,
+                        ),
+                      ],
                       Text(
                         'Berechnet am ${computed.day}.${computed.month}.; jede neue Einheit passt die kommenden Tage an.',
                         style: XcType.small(c),
@@ -242,15 +262,22 @@ class CoachPlanView extends StatelessWidget {
 }
 
 class _VolumeLine extends StatelessWidget {
-  const _VolumeLine({required this.text, this.onTap});
+  const _VolumeLine({
+    required this.text,
+    this.onTap,
+    this.valueKey = 'plan-volume-line',
+    this.icon = Icons.date_range_outlined,
+  });
   final String text;
   final VoidCallback? onTap;
+  final String valueKey;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     return InkWell(
-      key: const ValueKey('plan-volume-line'),
+      key: ValueKey(valueKey),
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.chip),
       child: Container(
@@ -261,7 +288,7 @@ class _VolumeLine extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.date_range_outlined, size: 18, color: c.accent),
+            Icon(icon, size: 18, color: c.accent),
             const SizedBox(width: Gap.s),
             Expanded(
               child: Text(text, style: XcType.small(c).copyWith(color: c.ink)),

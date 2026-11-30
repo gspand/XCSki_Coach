@@ -164,6 +164,11 @@ class CoachStore {
 
   final _equipment = <String, ({DateTime at, Set<Equipment> has})>{};
 
+  /// XC-ROLLE-1: nobody said which devices there are, and neither history
+  /// nor the training week shows one. The plan then asks.
+  bool equipmentUnknown(String athlete) =>
+      equipmentSettings(athlete).explicit.isEmpty && equipment(athlete).isEmpty;
+
   /// Forget the cached equipment, e.g. after the availability changed.
   void clearEquipmentCache(String athlete) => _equipment.remove(athlete);
 

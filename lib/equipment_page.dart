@@ -114,8 +114,9 @@ class _EquipmentPageState extends State<EquipmentPage> {
 
   String _notPlanned(Equipment e) => switch (e) {
     Equipment.ercolina =>
-      'Diese Woche nicht im Plan: Die Ercolina kommt einmal pro Woche, ab '
-          'vier Trainingstagen und nicht im Taper.',
+      'Diese Woche nicht im Plan: Die Ercolina kommt ein- bis zweimal pro '
+          'Woche, je nachdem wie oft du sie zuletzt gefahren bist, ab vier '
+          'Trainingstagen und nicht im Taper.',
     Equipment.rollerSki =>
       'Diese Woche nicht im Plan: Schnee geht vor, und Rollski steht dort, '
           'wo die Zeit für eine spezifische Einheit reicht.',
