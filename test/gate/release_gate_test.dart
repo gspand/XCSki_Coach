@@ -23,6 +23,8 @@ import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/plan_days_view.dart';
 
 import 'package:xc_coach/app/control_test.dart';
+import 'package:xc_coach/app/intensity_model.dart';
+import 'package:xc_ski_coach/intensity_model_page.dart';
 
 import 'promises.dart';
 
@@ -862,14 +864,34 @@ void main() {
     final log = StringBuffer();
     final broken = checkPromises(s, _a, now: now, log: log);
     expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    // The field step test is due (4.12.): the control test comes a week
+    // after it at the earliest, never in the same week (two tests).
     final plan = s.today.week(_a, now: now, days: 14);
-    final tests = [
-      for (final d in plan)
-        if (ControlTest.isControlTest(d.prescription)) d,
-    ];
-    expect(tests, hasLength(1), reason: '$log');
-    expect(tests.single.prescription!.modality, XcModality.cycling);
-    expect(tests.single.prescription!.testProtocol, contains('120, 150'));
+    final days = plan.map((d) => '${d.day.key} ${d.title}').join('\n');
+    final step = plan.firstWhere(
+      (d) =>
+          (d.prescription?.isAssessmentWorkout ?? false) &&
+          !ControlTest.isControlTest(d.prescription),
+    );
+    for (final d in plan) {
+      if (!ControlTest.isControlTest(d.prescription)) continue;
+      expect(step.day.daysUntil(d.day), greaterThanOrEqualTo(7), reason: days);
+    }
+    // Without the step test the series would start earlier: those days
+    // stay free of a second test.
+    final series = s.today.controlTestDays(
+      _a,
+      now,
+      s.today.of(_a, now: now).state,
+    );
+    expect(series, isNotEmpty, reason: days);
+    final early = series.where((d) => d.isBefore(step.day.addDays(7)));
+    expect(early, isNotEmpty, reason: days);
+    for (final d in plan) {
+      if (early.contains(d.day)) {
+        expect(ControlTest.isControlTest(d.prescription), isFalse);
+      }
+    }
     expect(log.toString(), contains('Zonen geplant'));
     // Entered two days ago: the next one comes twelve days later at the
     // earliest.
@@ -978,6 +1000,235 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(ValueKey('control-block-${today.key}')), findsOneWidget);
+  });
+
+  // XC-MODELL-1/2: the coach proposes a model from the athlete's data, the
+  // athlete may choose another and shift the split inside guard rails; the
+  // plan's quality sessions follow it.
+  group('Intensitätsmodell je Athlet', () {
+    List<List<CoachDay>> weeksOf(List<CoachDay> plan) {
+      final out = <CalendarDay, List<CoachDay>>{};
+      for (final d in plan) {
+        out.putIfAbsent(d.day.weekStart, () => []).add(d);
+      }
+      return out.values.where((w) => w.length == 7).toList();
+    }
+
+    test('Ausdauer-Profil, 5 Tage: pyramidal, Rampe, Promises', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      s.setOwnWeeklyMinutes(_a, 600);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.today.invalidate(_a);
+      final m = s.today.intensityModel(_a, now: now);
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      expect(m.kind, IntensityKind.pyramidal, reason: m.reason);
+      expect(m.recommended, IntensityKind.pyramidal);
+      expect(m.reason, startsWith('Wir trainieren pyramidal'));
+      expect(m.cost, isNull);
+      expect(m.steps.map((x) => x.title), [
+        'Aufbau',
+        'Zum Rennen hin',
+        'Wettkampfnah',
+        'Taper',
+      ]);
+      for (final st in m.steps) {
+        expect(st.low, greaterThanOrEqualTo(75), reason: st.split);
+      }
+      // The share above LT2 rises towards the race, the taper keeps it short.
+      expect(m.steps[2].high, greaterThan(m.steps[0].high));
+      expect(m.stopRule, contains('HRV'));
+      // Two quality sessions in a normal week.
+      expect(m.hardKinds(const CalendarDay(2026, 12, 14), 600), hasLength(2));
+      log.writeln(
+        'Modell: ${m.reason}\n'
+        '${m.steps.map((x) => '${x.title} ${x.split}').join('\n')}',
+      );
+      printOnFailure('$log');
+      if (const bool.fromEnvironment('SHOW')) {
+        // ignore: avoid_print
+        print('$log\nKOSTEN ${m.cost}\nSTOPP ${m.stopRule}');
+      }
+    });
+
+    test('3 Tage: nach Einheiten, eine Qualitätseinheit pro Woche', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(
+        s,
+        const [0, 75, 0, 75, 0, 0, 150],
+        sports: {...onboardingSports, TrainingModality.bikeIndoor},
+      );
+      s.today.invalidate(_a);
+      final m = s.today.intensityModel(_a, now: now);
+      expect(m.kind, IntensityKind.sessions, reason: m.reason);
+      expect(m.reason, contains('an 3 Tagen'));
+      expect(m.maxQuality, 1);
+      if (const bool.fromEnvironment('SHOW')) {
+        // ignore: avoid_print
+        print(
+          'DREI ${m.reason}\n${m.steps.map((x) => '${x.title} ${x.split} ${x.week}').join('\n')}',
+        );
+      }
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      for (final w in weeksOf(s.today.week(_a, now: now, days: 14))) {
+        final hard = w
+            .where(
+              (d) =>
+                  d.isIntense &&
+                  !(d.prescription?.isAssessmentWorkout ?? false),
+            )
+            .length;
+        expect(
+          hard,
+          lessThanOrEqualTo(1),
+          reason: w.map((d) => '${d.day.key} ${d.title}').join('\n'),
+        );
+      }
+    });
+
+    test('Eigene Wahl: polarisiert mit Kosten, Verteilung in Leitplanken', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      s.setOwnWeeklyMinutes(_a, 600);
+      s.rules.save(
+        _a,
+        s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+        nowUtcUs: 2,
+      );
+      s.setIntensityChoice(_a, IntensityChoice.polarised);
+      s.today.invalidate(_a);
+      var m = s.today.intensityModel(_a, now: now);
+      expect(m.kind, IntensityKind.polarised);
+      expect(m.recommended, IntensityKind.pyramidal);
+      expect(m.cost, isNotNull);
+      final monday = const CalendarDay(2026, 12, 14);
+      expect(
+        m.hardKinds(monday, 600).where((k) => k == SlotKind.vo2max),
+        hasLength(2),
+      );
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      // Asking for far more hard work: the app keeps the guard rails.
+      s.setIntensityChoice(_a, IntensityChoice.coach);
+      s.setIntensitySplit(_a, (mid: 40, high: 20));
+      s.today.invalidate(_a);
+      m = s.today.intensityModel(_a, now: now);
+      final b = IntensityModel.bounds(m.weeklyMinutes);
+      final t = m.targetOn(monday);
+      expect(t.high, b.highMax);
+      expect(100 - t.mid - t.high, greaterThanOrEqualTo(75));
+      // The taper stays as it is.
+      final taper = m.steps.last;
+      expect(m.targetOn(taper.from.weekStart.addDays(7)), (
+        mid: taper.mid,
+        high: taper.high,
+      ));
+      // Off again: the ramp.
+      s.setIntensitySplit(_a, null);
+      s.today.invalidate(_a);
+      expect(s.today.intensityModel(_a, now: now).custom, isNull);
+    });
+  });
+
+  // XC-LAUFHART-1 (Jan, 30.11.2026): hard sessions on foot only once running
+  // is regular again; the athlete can switch them off altogether.
+  test('Lauftoleranz: harte Einheiten erst bei regelmäßigem Laufen', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    s.setOwnWeeklyMinutes(_a, 600);
+    s.rules.save(
+      _a,
+      s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: 2,
+    );
+    s.today.invalidate(_a);
+    List<String> hardOnFoot() => [
+      for (final d in s.today.week(_a, now: now, days: 14))
+        if (d.isIntense &&
+            !(d.prescription?.isAssessmentWorkout ?? false) &&
+            (d.prescription?.modality == XcModality.running ||
+                d.second?.prescription?.modality == XcModality.running))
+          '${d.day.key} ${d.title}',
+    ];
+    final log = StringBuffer();
+    var broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    // About one run a week in the history: hard work on ski, Ercolina, bike.
+    expect(hardOnFoot(), isEmpty);
+    // Two runs of 40 min in each of the three weeks before.
+    var n = 0;
+    for (final k in [2, 4, 9, 11, 16, 18]) {
+      n++;
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        17,
+      ).subtract(Duration(days: k));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'run$n',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'run$n',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 2400,
+          movingTimeSeconds: 2400,
+          modality: XcModality.running,
+          isIndoor: false,
+          title: 'L$n',
+          distanceMetres: 7000,
+          internalMetrics: const SessionInternalMetrics(
+            averageHeartRateBpm: 135,
+          ),
+        ),
+        nowUtcUs: 1,
+      );
+    }
+    s.today.invalidate(_a);
+    broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    // The athlete's switch: never on foot.
+    s.setHardOnFoot(_a, false);
+    expect(hardOnFoot(), isEmpty);
+    broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+  });
+
+  testWidgets('Einstellungen: Intensitätsmodell wählen und verschieben', (
+    tester,
+  ) async {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: IntensityModelPage(store: s, athlete: _a, today: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('model-reason')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('model-polarised')));
+    await tester.pumpAndSettle();
+    expect(s.intensityChoice(_a), IntensityChoice.polarised);
+    await tester.ensureVisible(find.byKey(const ValueKey('model-custom')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('model-custom')));
+    await tester.pumpAndSettle();
+    expect(s.intensitySplit(_a), isNotNull);
   });
 
   testWidgets('Einstellungen: Geräte, Woche, Diagnostik und Regeln sichtbar', (

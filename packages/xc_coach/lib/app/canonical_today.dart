@@ -32,6 +32,7 @@ import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
 import 'control_test.dart';
+import 'intensity_model.dart';
 import 'untracked_training.dart';
 import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
@@ -58,6 +59,7 @@ import '../intelligence/planning/week_quality.dart';
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
 import '../intelligence/workout_selection/ercolina_focus.dart';
+import '../intelligence/workout_selection/long_tempo.dart';
 import '../intelligence/workout_selection/availability_context.dart';
 import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
@@ -199,7 +201,22 @@ class CanonicalTodayService {
     this.ercolinaMinutesOf,
     this.untrackedOf,
     this.controlTestOf,
+    this.intensityChoiceOf,
+    this.intensitySplitOf,
+    this.hardOnFootOf,
   });
+
+  /// XC-LAUFHART-1: false – no hard sessions on foot (athlete's choice);
+  /// null or true – decided from the running of the weeks before.
+  final bool Function(String athleteId)? hardOnFootOf;
+
+  /// XC-MODELL-1: the intensity model the athlete chose; null or
+  /// [IntensityChoice.coach]: the coach's recommendation.
+  final IntensityChoice Function(String athleteId)? intensityChoiceOf;
+
+  /// XC-MODELL-2: the athlete's own split (middle, top in %); null: the
+  /// model's ramp.
+  final ({int mid, int high})? Function(String athleteId)? intensitySplitOf;
 
   /// XC-KONTROLLE-1: device, steps and the last entered control test; null
   /// or switched off: no control test in the plan.
@@ -356,6 +373,9 @@ class CanonicalTodayService {
     _weekMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _controlMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _tempoMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _prescriptionMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _modelMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -470,7 +490,13 @@ class CanonicalTodayService {
     final realIntense = realIntenseDays(athleteId, first.state, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final slots = slotsOf(athleteId, moment, first.state);
-    final controlDays = controlTestDays(athleteId, moment, first.state);
+    final controlDays = controlTestDays(
+      athleteId,
+      moment,
+      first.state,
+      needs: first.needs,
+    );
+    final tempoDays = longTempoDays(athleteId, moment, first.state);
     // A test prescribed for today counts: no second one in the horizon.
     var assessmentPlanned =
         first.decision.actionType == CoachingActionType.diagnosticSession;
@@ -667,6 +693,7 @@ class CanonicalTodayService {
         needs: needs,
         availability: availability,
         controlTest: controlDays.contains(day),
+        longTempo: tempoDays.contains(day),
         // On an easy day the spacing rule, when it holds, names the reason.
         intensityBlock:
             _spacingBlock(
@@ -779,6 +806,61 @@ class CanonicalTodayService {
             .firstOrNull;
 
   final Map<String, List<DaySlot>> _slotMemo = {};
+  final Map<String, IntensityModel> _modelMemo = {};
+
+  /// XC-MODELL-1 · Das Intensitätsmodell des Athleten: der Vorschlag des
+  /// Coaches aus Renndauer, Wochenumfang, Trainingstagen und Erholung nach
+  /// harten Tagen, oder die eigene Wahl.
+  IntensityModel intensityModel(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    if (_modelMemo[key] case final cached?) return cached;
+    final raceDay = goalRepository
+        .goalsOf(athleteId)
+        .where(
+          (g) =>
+              g.kind == GoalKind.race &&
+              g.day != null &&
+              !g.day!.isBefore(today),
+        )
+        .map((g) => g.day!)
+        .fold<CalendarDay?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
+    final mainGoal = TrainingGoal.primary(
+      goalRepository
+          .goalsOf(athleteId)
+          .where((g) => g.day == null || !g.day!.isBefore(today)),
+      today,
+    );
+    final race = mainGoal?.day ?? raceDay;
+    final goal = mainGoal ?? _mainRaceGoal(athleteId, race);
+    final raceMinutes = goal == null || goal.kind != GoalKind.race
+        ? null
+        : SideRaceDay(goal, SideRaceRole.race).raceMinutes;
+    final real = _realMinutesBefore(athleteId, today, days: 28);
+    final chronic = real.values.fold(0, (a, b) => a + b) / 4;
+    final weekly = weeklyBudgetOf?.call(athleteId) ?? chronic.round();
+    final week = _weeklyOf(athleteId);
+    final days = week == null
+        ? 6
+        : [
+            for (var wd = 1; wd <= 7; wd++)
+              if (!week.weekday(wd).restDay && week.weekday(wd).minutes > 0) wd,
+          ].length;
+    return _modelMemo[key] = IntensityModel.build(
+      choice: intensityChoiceOf?.call(athleteId) ?? IntensityChoice.coach,
+      custom: intensitySplitOf?.call(athleteId),
+      today: today,
+      raceDay: goal?.kind == GoalKind.race ? race : null,
+      raceMinutes: raceMinutes,
+      weeklyMinutes: weekly,
+      trainingDays: days,
+      slowRecovery: responseProfile(
+        athleteId,
+        now: moment,
+      ).intenseNeedsThirdEasyDay,
+    );
+  }
 
   /// Shortest session a chosen day is planned with (XC-WAHL-1).
   static const chosenMinimumMinutes = 30;
@@ -989,6 +1071,7 @@ class CanonicalTodayService {
       },
     );
     _slotMemo[key] = slots;
+    _prescriptionMemo[key] = prescriptions;
     // XC-WOCHE-12: each calendar week checked against the construction
     // rules; what the availability forces is told to the athlete.
     _qualityMemo[key] = [
@@ -1041,6 +1124,7 @@ class CanonicalTodayService {
     ercolinaMaxMinutes: _ercolinaDoseOf(athleteId, state).ceilingMinutes,
     ercolinaDoseReason: _ercolinaDoseOf(athleteId, state).reason,
     ercolinaPerWeek: ercolinaPerWeekOf(state),
+    hardOnFoot: hardOnFootOf?.call(athleteId) ?? true,
   );
 
   /// The Ercolina dose the planner uses: its length and the reason for it.
@@ -1500,6 +1584,8 @@ class CanonicalTodayService {
     }
     final mid = phases[3];
     final hasRace = phases.contains(CoachPhase.race);
+    final known = realKnownBefore ?? monday;
+    final modelMoment = DateTime(known.year, known.month, known.day, 12);
     final rehearsal =
         raceDay != null &&
         rehearsalWeekOf(athleteId, raceDay) == monday &&
@@ -1531,7 +1617,10 @@ class CanonicalTodayService {
       // XC-GENERALPROBE-1: the long session carries race-pace blocks; it
       // replaces the threshold session, one VO₂max session stays (none in
       // a deload week: the rehearsal is its intensity).
-      hard = deload != null && minutes <= deload.minutes
+      // With one quality session a week (XC-MODELL-1) the rehearsal is it.
+      hard =
+          (deload != null && minutes <= deload.minutes) ||
+              intensityModel(athleteId, now: modelMoment).maxQuality < 2
           ? const []
           : const [SlotKind.vo2max];
       label = deload != null && minutes <= deload.minutes
@@ -1543,13 +1632,26 @@ class CanonicalTodayService {
       label = 'Entlastungswoche';
       longShare = .25;
     } else if (mid == CoachPhase.specific) {
-      hard = const [SlotKind.threshold, SlotKind.vo2max];
+      // XC-MODELL-1: the quality sessions follow the athlete's model.
+      hard = intensityModel(
+        athleteId,
+        now: modelMoment,
+      ).hardKinds(monday, minutes);
       label = 'Wettkampfspezifische Woche';
       longShare = .35;
     } else {
-      hard = (thresholdFocus ?? thresholdGap(state))
-          ? const [SlotKind.threshold, SlotKind.threshold]
-          : const [SlotKind.threshold, SlotKind.vo2max];
+      final model = intensityModel(athleteId, now: modelMoment);
+      final kind = model.kind;
+      // XC-HART-1: a threshold gap from the history opens with a threshold
+      // block – unless the athlete chose to train polarised.
+      final focus =
+          kind != IntensityKind.polarised &&
+          (thresholdFocus ?? thresholdGap(state));
+      hard = focus
+          ? (kind == IntensityKind.sessions
+                ? const [SlotKind.threshold]
+                : const [SlotKind.threshold, SlotKind.threshold])
+          : model.hardKinds(monday, minutes);
       label = 'Aufbauwoche';
     }
     var longMinutes = longShare == 0
@@ -1853,6 +1955,7 @@ class CanonicalTodayService {
     PlannedWorkout? planned,
     ObjectiveRecoveryContext? recovery,
     bool controlTest = false,
+    bool longTempo = false,
   }) {
     final decision = _decideSlotInner(
       athleteId: athleteId,
@@ -1873,6 +1976,41 @@ class CanonicalTodayService {
     // morning with strained recovery values (the measurement would show
     // the night, not the training).
     final p = decision.prescribedWorkout;
+    // XC-TEMPO-1: the long session of a build week with its tempo part.
+    if (longTempo &&
+        p != null &&
+        slot.kind == SlotKind.long &&
+        planned == null &&
+        override == null &&
+        !(intensityBlock?.startsWith('Zyklus') ?? false)) {
+      if (recovery == null ||
+          recovery.status == ObjectiveRecoveryStatus.normal ||
+          recovery.status == ObjectiveRecoveryStatus.unknown) {
+        final tempo = p.withLongTempo();
+        if (!identical(tempo, p)) {
+          return DailyCoachingDecision(
+            decisionDate: decision.decisionDate,
+            athleteId: athleteId,
+            actionType: decision.actionType,
+            prescribedWorkout: tempo,
+            coachingReason:
+                '${decision.coachingReason} Aufbauwoche: die lange Einheit '
+                'trägt zwei Tempoblöcke zwischen den Schwellen – Renntempo '
+                'auf müden Beinen, wie im 50-km-Rennen (Maunder et al. 2021; '
+                'Blocklänge Trainingspraxis).',
+            confidence: decision.confidence,
+            backwardTrace: decision.backwardTrace,
+            primaryNeed: decision.primaryNeed,
+            secondaryNeeds: decision.secondaryNeeds,
+            safetyConstraintsApplied: decision.safetyConstraintsApplied,
+            rejectedAlternatives: decision.rejectedAlternatives,
+            dataLimitations: decision.dataLimitations,
+            femaleContext: decision.femaleContext,
+          );
+        }
+      }
+      return decision;
+    }
     final setup = controlTestOf?.call(athleteId)?.setup;
     if (!controlTest ||
         setup == null ||
@@ -1914,6 +2052,51 @@ class CanonicalTodayService {
   }
 
   final Map<String, Set<CalendarDay>> _controlMemo = {};
+  final Map<String, Set<CalendarDay>> _tempoMemo = {};
+  final Map<String, Map<CalendarDay, WeekPrescription>> _prescriptionMemo = {};
+
+  /// XC-TEMPO-1 · Die Tage, deren lange Einheit einen Tempoteil trägt: der
+  /// lange Platz jeder Aufbauwoche mit harten Reizen (keine Entlastung,
+  /// kein Taper, keine Generalprobe, nicht die letzte Woche vor dem Taper),
+  /// wenn der Tag davor und der Tag danach nicht hart sind.
+  Set<CalendarDay> longTempoDays(
+    String athleteId,
+    DateTime moment,
+    XCAthleteState state,
+  ) {
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    final cached = _tempoMemo[key];
+    if (cached != null) return cached;
+    final slots = slotsOf(athleteId, moment, state);
+    final weeks = _prescriptionMemo[key] ?? const {};
+    // XC-MODELL-2: the tempo part carries the middle zone the threshold
+    // sessions leave open.
+    final model = intensityModel(athleteId, now: moment);
+    final out = <CalendarDay>{};
+    for (var i = 0; i < slots.length; i++) {
+      final s = slots[i];
+      if (s.kind != SlotKind.long || s.locked) continue;
+      if (LongTempoPrescription.blockFor(s.minutes) < 15) continue;
+      final w = weeks[s.day.weekStart];
+      if (w == null ||
+          w.deload ||
+          w.taper ||
+          w.rehearsal ||
+          w.longMax != null ||
+          w.hard.isEmpty ||
+          !model.wantsTempo(s.day.weekStart, w.minutes)) {
+        continue;
+      }
+      final prev = i == 0 ? null : slots[i - 1];
+      final next = i + 1 < slots.length ? slots[i + 1] : null;
+      if ((prev?.kind.isHard ?? false) || (next?.kind.isHard ?? false)) {
+        continue;
+      }
+      out.add(s.day);
+    }
+    return _tempoMemo[key] = out;
+  }
 
   /// XC-KONTROLLE-1 · Die Tage des Kontrolltests im Plan ab heute: alle
   /// [ControlTest.intervalDays] Tage ein lockerer Platz, an dem das Gerät
@@ -1923,10 +2106,12 @@ class CanonicalTodayService {
   Set<CalendarDay> controlTestDays(
     String athleteId,
     DateTime moment,
-    XCAthleteState state,
-  ) {
+    XCAthleteState state, {
+    TrainingNeedResult? needs,
+  }) {
     final today = CalendarDay.ofLocal(moment.toLocal());
-    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    final key =
+        '$athleteId|${today.key}|${needs != null}|${generation(athleteId)}';
     final cached = _controlMemo[key];
     if (cached != null) return cached;
     final plan = controlTestOf?.call(athleteId);
@@ -1963,6 +2148,30 @@ class CanonicalTodayService {
     final raceDay = raceDate == null
         ? null
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+    // While the field step test is due it measures: the control test comes
+    // a week after the day the plan sets for it, never in the same week
+    // (coordinator, 30.11.2026). Without a day for the step test in the
+    // horizon the series runs on.
+    if (needs != null && stepTestPending(state, needs)) {
+      for (final s in slots) {
+        if (!s.kind.isHard ||
+            modalityChoiceOf?.call(athleteId, s.day) != null) {
+          continue;
+        }
+        final a = _availabilityOf(
+          athleteId,
+          s.day,
+          DateTime(s.day.year, s.day.month, s.day.day, 7).toUtc(),
+        );
+        if (_assessmentFor(state, needs, a, CoachPhase.on(s.day, raceDay)) ==
+            null) {
+          continue;
+        }
+        final after = s.day.addDays(7);
+        if (due.isBefore(after)) due = after;
+        break;
+      }
+    }
     final realIntense = realIntenseDays(athleteId, state, today, moment);
     final device = plan.setup.device;
     for (var i = 0; i < slots.length; i++) {
@@ -2627,6 +2836,14 @@ class CanonicalTodayService {
   /// der LaLa-Planungsregel (mindestens 6 Stufen à mindestens 120 s);
   /// individuelle Schwellen, keine festen 4 mmol/L (Faude et al. 2009,
   /// C-LA01).
+  /// A field step test is due: the ski threshold of the race technique is
+  /// unknown and there is training to test from.
+  static bool stepTestPending(XCAthleteState state, TrainingNeedResult needs) =>
+      state.dataCoverage.observedTrainingDays28d > 0 &&
+      needs.informationNeeds.any(
+        (n) => n.id == 'info_skating_lt2' || n.id == 'info_classic_lt2',
+      );
+
   static WorkoutPrescription? _assessmentFor(
     XCAthleteState state,
     TrainingNeedResult needs,
@@ -2952,7 +3169,9 @@ class CanonicalTodayService {
               athleteId,
               moment,
               state,
+              needs: needs,
             ).contains(day),
+            longTempo: longTempoDays(athleteId, moment, state).contains(day),
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
     // stand er jeden Tag für morgen im Plan und wurde nie «heute».

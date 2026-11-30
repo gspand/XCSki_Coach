@@ -369,6 +369,19 @@ class WeekComposer {
         for (final v in f.allowedVariants) v.totalDurationMinutes,
   }.toList()..sort();
 
+  /// XC-LAUFHART-1: the Ercolina VO₂max programmes (E5 35 min, E10 62 min).
+  /// A VO₂max day goes to the Ercolina only when one of them fills it
+  /// (at most 15 min short): a 60-min day became the 35-min programme and
+  /// lost 25 minutes; the Rolle or the snow carry it instead.
+  static final List<int> ercolinaVo2Minutes = [
+    for (final v in WorkoutFamily.ercolinaVariantsOfTypes(const {'VO2'}))
+      v.totalDurationMinutes,
+  ];
+
+  bool _ercolinaVo2Fits(int minutes) => ercolinaVo2Minutes.any(
+    (m) => m <= minutes && m >= minutes - 15 && m <= ercolinaMaxMinutes + 15,
+  );
+
   /// The longest easy Ercolina programme up to [minutes] and the dose.
   int? _ercolinaUpTo(int minutes) => ercolinaEasyMinutes
       .where((m) => m <= minutes && m <= math.min(75, ercolinaMaxMinutes))
@@ -394,7 +407,13 @@ class WeekComposer {
     this.lowVolumeMinutes = 240,
     this.runningFactor,
     this.runningFloorMinutes = 90,
+    this.hardOnFoot = true,
   });
+
+  /// XC-LAUFHART-1: false – the athlete wants no hard sessions on foot at
+  /// all (Einstellungen › Intensitätsmodell); true – [hardRunningOk]
+  /// decides from the running of the weeks before.
+  final bool hardOnFoot;
 
   /// XC-UMFANG-LAUF: Laufen pro Kalenderwoche höchstens dieses Vielfache
   /// des eigenen Laufschnitts der vier Wochen davor, mindestens
@@ -539,6 +558,7 @@ class WeekComposer {
             runLeft,
             plannedHard,
             onHard,
+            hardOnFoot && hardRunningOk(running, monday),
           ),
         ),
         taper: p.taper,
@@ -1016,6 +1036,7 @@ class WeekComposer {
     int? runLeft, [
     Set<CalendarDay> plannedHard = const {},
     void Function(HardTrace trace)? onHard,
+    bool hardRunningOk = true,
   ]) {
     String? hardReason;
     final monday = week.first.day.weekStart;
@@ -1032,7 +1053,9 @@ class WeekComposer {
         d,
         m,
         used,
-        runningOk: runLeft == null || m <= runLeft! + 15,
+        runningOk:
+            (runLeft == null || m <= runLeft! + 15) &&
+            (!kind.isHard || hardRunningOk),
       );
       if (sport == SlotSport.running && runLeft != null) runLeft = runLeft! - m;
       return sport;
@@ -2425,6 +2448,30 @@ class WeekComposer {
     return const [];
   }
 
+  /// XC-LAUFHART-1 · Harte Einheiten zu Fuß (Skigang, Sprunggang bergauf,
+  /// Lauf-Intervalle) erst, wenn Laufen wieder regelmäßig ist: in jeder der
+  /// [hardRunningWeeks] Wochen davor an mindestens [hardRunningMinDays]
+  /// Tagen mindestens [hardRunningMinMinutes] min gelaufen. Bis dahin
+  /// tragen Ski, Rollski, Ercolina oder Rolle die harten Reize. Laufen
+  /// belastet Knochen, Sehnen und Muskeln stoßartig; sie passen sich
+  /// langsamer an als das Herz-Kreislauf-System (Nielsen et al. 2014; die
+  /// Schwelle ist Trainingspraxis).
+  static const hardRunningWeeks = 3;
+  static const hardRunningMinDays = 2;
+  static const hardRunningMinMinutes = 30;
+
+  static bool hardRunningOk(Map<CalendarDay, int> running, CalendarDay monday) {
+    for (var w = 0; w < hardRunningWeeks; w++) {
+      var days = 0;
+      for (var k = 1; k <= 7; k++) {
+        final d = monday.addDays(-7 * w - k);
+        if ((running[d] ?? 0) >= hardRunningMinMinutes) days++;
+      }
+      if (days < hardRunningMinDays) return false;
+    }
+    return true;
+  }
+
   static double _hardSpecificity(SlotSport s) => switch (s) {
     SlotSport.snow => 4,
     SlotSport.rollerSki => 3.5,
@@ -2476,6 +2523,7 @@ class WeekComposer {
       // [ercolinaIntervalEasyMinutes] of warm-up and cool-down are easy
       // (XC-ERCOLINA-4).
       if (s == SlotSport.ercolina) {
+        if (kind == SlotKind.vo2max) return _ercolinaVo2Fits(minutes);
         return kind.isHard
             ? minutes <= ercolinaMaxMinutes + ercolinaIntervalEasyMinutes
             : _ercolinaFit(minutes) != null;

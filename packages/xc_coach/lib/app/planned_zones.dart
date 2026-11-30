@@ -1,6 +1,7 @@
 /// XC-ZONEN-1 · Geplante Intensitätsverteilung im Drei-Zonen-Modell
 /// (unter LT1 · zwischen LT1 und LT2 · über LT2), geschätzt aus dem Aufbau
-/// der Einheiten: Arbeitszeit der Intervalle ohne Pausen, Renntempo-Blöcke der Generalprobe, das Rennen selbst
+/// der Einheiten: Arbeitszeit der Intervalle ohne Pausen, Tempoteile der langen
+/// Einheit, Renntempo-Blöcke der Generalprobe, das Rennen selbst
 /// zwischen den Schwellen. Ein- und Ausfahren und alles Lockere zählt
 /// unten.
 ///
@@ -12,6 +13,7 @@
 library;
 
 import '../intelligence/load/stimulus_models.dart';
+import '../intelligence/workout_selection/long_tempo.dart';
 import '../intelligence/workout_selection/workout_prescription.dart';
 import 'canonical_today.dart';
 import 'control_test.dart';
@@ -43,6 +45,8 @@ class ZoneMinutes {
   static ZoneMinutes of(WorkoutPrescription p) {
     final total = p.totalDurationMinutes;
     if (ControlTest.isControlTest(p)) return ZoneMinutes(total, 0, 0);
+    final tempo = p.longTempoBlockMinutes;
+    if (tempo > 0) return _split(total, 2 * tempo, 0);
     if (p.isAssessmentWorkout) {
       // Stufentest 6 × 4 min: zwei Stufen je Zone.
       return _split(total, 8, 8);
