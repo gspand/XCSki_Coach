@@ -59,6 +59,7 @@ import 'goal_forecast.dart';
 import 'app_sidebar.dart';
 import 'rules_page.dart';
 import 'settings_page.dart';
+import 'equipment_page.dart';
 import 'training_week_page.dart';
 import 'garmin_cycle.dart';
 import 'provider_import.dart';
@@ -992,6 +993,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         actions: SettingsActions(
           goals: () async => goals(),
           trainingWeek: () => sub(TrainingWeekPage(store: s, athlete: id)),
+          equipment: () => sub(EquipmentPage(store: s, athlete: id)),
           strength: () => sub(
             StrengthPage(
               athleteId: id,

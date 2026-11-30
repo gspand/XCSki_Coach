@@ -17,6 +17,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 
 import 'coach_store.dart';
+import 'equipment_page.dart';
 import 'settings_kit.dart';
 import 'training_week_page.dart';
 import 'xc_design.dart';
@@ -26,6 +27,7 @@ class SettingsActions {
   const SettingsActions({
     required this.goals,
     required this.trainingWeek,
+    this.equipment,
     required this.strength,
     required this.rules,
     required this.diagnostics,
@@ -51,6 +53,9 @@ class SettingsActions {
       academy,
       editProfile;
   final Future<void> Function()? cycle;
+
+  /// XC-GERAET-1: Ercolina, Rollski, Rad-Rolle.
+  final Future<void> Function()? equipment;
 
   /// iPhone: Tagesplan auf die Uhr (true) oder Freigabe beenden (false).
   final void Function(bool on)? watch;
@@ -119,7 +124,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   String _goalSummary() {
     final goal = TrainingGoal.primary(
-      s.goals.goalsOf(id).where((g) => g.day == null || !g.day!.isBefore(today)),
+      s.goals
+          .goalsOf(id)
+          .where((g) => g.day == null || !g.day!.isBefore(today)),
       today,
     );
     if (goal == null) return 'Noch kein Ziel';
@@ -139,7 +146,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _rulesSummary(PersonalRuleSet r) {
     final active = r.rules.where((x) => x.enabled).length;
     return switch (active) {
-      0 => r.rules.isEmpty ? 'Keine – der Plan gilt, wie er ist' : 'Alle pausiert',
+      0 =>
+        r.rules.isEmpty ? 'Keine – der Plan gilt, wie er ist' : 'Alle pausiert',
       1 => '1 Regel aktiv',
       _ => '$active Regeln aktiv',
     };
@@ -199,6 +207,15 @@ class _SettingsPageState extends State<SettingsPage> {
               color: c.power,
               onTap: () => open(act.trainingWeek),
             ),
+            if (act.equipment case final equipment?)
+              XcSettingTile(
+                key: const ValueKey('settings-equipment'),
+                icon: Icons.rowing,
+                title: 'Trainingsgeräte',
+                value: equipmentSummary(s, id),
+                color: c.accent,
+                onTap: () => open(equipment),
+              ),
             XcSettingTile(
               key: const ValueKey('settings-strength'),
               icon: Icons.fitness_center,
@@ -318,7 +335,8 @@ class _SettingsPageState extends State<SettingsPage> {
             if (act.watch != null && Platform.isIOS)
               XcSwitchRow(
                 title: 'Tagesplan auf die Apple Watch',
-                subtitle: 'Die Uhr zeigt die Einheit von heute für '
+                subtitle:
+                    'Die Uhr zeigt die Einheit von heute für '
                     '${a.name.split(' ').first}.',
                 value: watched,
                 onChanged: (on) {
@@ -383,10 +401,9 @@ class _ProfileHeader extends StatelessWidget {
                   children: [
                     Text(
                       name,
-                      style: XcType.section(c).copyWith(
-                        color: c.onHero,
-                        fontSize: 20,
-                      ),
+                      style: XcType.section(
+                        c,
+                      ).copyWith(color: c.onHero, fontSize: 20),
                     ),
                     Text(
                       'Plan, Ziele und Daten dieses Profils',

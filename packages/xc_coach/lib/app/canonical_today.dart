@@ -185,7 +185,13 @@ class CanonicalTodayService {
     this.cycleOf,
     this.profileModalitiesOf,
     this.dayOverrideOf,
+    this.equipmentOf,
   });
+
+  /// XC-GERAET-1: the athlete's training equipment – sports added to
+  /// ([on]) or removed from ([off]) every training day of the week.
+  final ({Set<XcModality> on, Set<XcModality> off}) Function(String athleteId)?
+  equipmentOf;
 
   /// XC-TAG-1: time and sports of one date that differ from the weekly
   /// availability (holiday, training camp, ski trip during the week).
@@ -2551,6 +2557,14 @@ class CanonicalTodayService {
             ? fromProfile
             : const {XcModality.skiSkating, XcModality.skiClassic},
       );
+    }
+    // XC-GERAET-1: equipment holds for every training day of the week –
+    // a rest day of the availability stays a rest day.
+    if (equipmentOf?.call(athleteId) case final eq?
+        when (dayDef?.minutes ?? 60) >= 30) {
+      allowed
+        ..addAll(eq.on)
+        ..removeAll(eq.off);
     }
     // XC-SKI-AUTO: skied in the last 14 days (snow is there) and a long
     // window today (≥ 120 min): the ski sports of those sessions are
