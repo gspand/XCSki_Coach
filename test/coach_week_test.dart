@@ -1,3 +1,5 @@
+import 'package:xc_coach/app/control_test.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -145,7 +147,7 @@ void main() {
     () {
       final s = store(raceInDays: 65);
       addTearDown(s.db.dispose);
-    noRamp(s);
+      noRamp(s);
       s.goals.saveAvailability(
         WeeklyAvailability([
           for (var weekday = 1; weekday <= 7; weekday++)
@@ -580,10 +582,8 @@ void main() {
       return s;
     }
 
-    int? cap(CoachStore s) => s.today
-        .of(_jan, now: now)
-        .availability
-        .minuteCaps[XcModality.cycling];
+    int? cap(CoachStore s) =>
+        s.today.of(_jan, now: now).availability.minuteCaps[XcModality.cycling];
 
     test('ohne eigene Einstellung gilt die Grenze, Wochenplan hält sie', () {
       final s = cyclist();
@@ -814,8 +814,13 @@ void main() {
     for (var i = 3; i <= 60; i += 3) {
       for (final m in [XcModality.ercolinaDoublePoling, XcModality.running]) {
         s.storage.saveNormalizedSession(
-          real('h$i${m.key}', DateTime(2026, 11, 26 - i, m == XcModality.running ? 7 : 18),
-              40, m, hr: 135),
+          real(
+            'h$i${m.key}',
+            DateTime(2026, 11, 26 - i, m == XcModality.running ? 7 : 18),
+            40,
+            m,
+            hr: 135,
+          ),
           nowUtcUs: now.microsecondsSinceEpoch,
         );
       }
@@ -829,21 +834,30 @@ void main() {
       ) ??
       false;
 
-  test('easy real training today does not block a targeted session tomorrow', () {
-    final s = withHistory();
-    addTearDown(s.db.dispose);
-    // 90 min lockere Ercolina (HF 120) – Intensität gemessen, aber locker.
-    s.storage.saveNormalizedSession(
-      real('easy', DateTime(2026, 11, 26, 6), 90, XcModality.ercolinaDoublePoling, hr: 120),
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
-    s.today.invalidate(_jan);
-    final week = s.today.week(_jan, now: now, days: 7);
-    expect(week.first.doneMinutes, 90);
-    expect(week.first.isIntense, isFalse);
-    expect(measuredBlock(week[1]), isFalse);
-    expect(measuredBlock(week[2]), isFalse);
-  });
+  test(
+    'easy real training today does not block a targeted session tomorrow',
+    () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      // 90 min lockere Ercolina (HF 120) – Intensität gemessen, aber locker.
+      s.storage.saveNormalizedSession(
+        real(
+          'easy',
+          DateTime(2026, 11, 26, 6),
+          90,
+          XcModality.ercolinaDoublePoling,
+          hr: 120,
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      final week = s.today.week(_jan, now: now, days: 7);
+      expect(week.first.doneMinutes, 90);
+      expect(week.first.isIntense, isFalse);
+      expect(measuredBlock(week[1]), isFalse);
+      expect(measuredBlock(week[2]), isFalse);
+    },
+  );
 
   test('hard real training today blocks intense sessions for two days, '
       'regardless of the sport', () {
@@ -851,8 +865,14 @@ void main() {
     addTearDown(s.db.dispose);
     // Harter Lauf heute; morgen wären Ercolina, Rad oder Lauf möglich.
     s.storage.saveNormalizedSession(
-      real('hard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
-          hr: 172, zones: hardZones),
+      real(
+        'hard',
+        DateTime(2026, 11, 26, 6),
+        45,
+        XcModality.running,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -868,8 +888,14 @@ void main() {
     final s = withHistory();
     addTearDown(s.db.dispose);
     s.storage.saveNormalizedSession(
-      real('hardYesterday', DateTime(2026, 11, 25, 17), 45,
-          XcModality.ercolinaDoublePoling, hr: 172, zones: hardZones),
+      real(
+        'hardYesterday',
+        DateTime(2026, 11, 25, 17),
+        45,
+        XcModality.ercolinaDoublePoling,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -883,13 +909,26 @@ void main() {
     addTearDown(s.db.dispose);
     final start = DateTime(2026, 11, 26, 6);
     s.storage.saveNormalizedSession(
-      real('dupGarmin', start, 45, XcModality.running,
-          source: NormalizedSessionSource.garmin, hr: 172, zones: hardZones),
+      real(
+        'dupGarmin',
+        start,
+        45,
+        XcModality.running,
+        source: NormalizedSessionSource.garmin,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.storage.saveNormalizedSession(
-      real('dupManual', start.add(const Duration(seconds: 30)), 45,
-          XcModality.running, hr: 172, zones: hardZones),
+      real(
+        'dupManual',
+        start.add(const Duration(seconds: 30)),
+        45,
+        XcModality.running,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -898,9 +937,13 @@ void main() {
     expect(week.first.isIntense, isTrue);
     // Ein intensiver Tag, nicht zwei: die Sieben-Tage-Grenze ist nicht erreicht.
     expect(
-      week.sublist(1).any(
-        (d) => d.reason.contains('Zwei intensive Einheiten in den letzten sieben Tagen'),
-      ),
+      week
+          .sublist(1)
+          .any(
+            (d) => d.reason.contains(
+              'Zwei intensive Einheiten in den letzten sieben Tagen',
+            ),
+          ),
       isFalse,
     );
   });
@@ -911,8 +954,14 @@ void main() {
     noRamp(s);
     for (final day in [22, 25]) {
       s.storage.saveNormalizedSession(
-        real('hard$day', DateTime(2026, 11, day, 7), 45, XcModality.running,
-            hr: 172, zones: hardZones),
+        real(
+          'hard$day',
+          DateTime(2026, 11, day, 7),
+          45,
+          XcModality.running,
+          hr: 172,
+          zones: hardZones,
+        ),
         nowUtcUs: now.microsecondsSinceEpoch,
       );
     }
@@ -935,34 +984,50 @@ void main() {
       .where((r) => r.contains('tatsächlich intensiv'))
       .firstOrNull;
 
-  test('RPE intervals without a sensor trigger spacing but are not sensor-measured',
-      () {
-    final s = withHistory();
-    addTearDown(s.db.dispose);
-    s.storage.saveNormalizedSession(
-      real('rpeHard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
-          rpe: 9, title: 'Intervall 5x4'),
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
-    s.today.invalidate(_jan);
-    final week = s.today.week(_jan, now: now, days: 7);
-    expect(week.first.isIntense, isTrue);
-    expect(week.first.doneIntensitySources, {StimulusEvidenceSource.selfReport});
-    expect(week.first.reason, contains('nicht sensorgemessen'));
-    final reason = measuredReason(week[1]);
-    expect(reason, isNotNull, reason: 'vorsichtige Abstandsregel greift');
-    expect(reason, contains('Selbstauskunft'));
-    expect(reason, contains('nicht sensorgemessen'));
-    expect(reason, isNot(contains('sensorgemessen:')));
-    expect(week.sublist(1, 3).any((d) => d.isIntense), isFalse);
-  });
+  test(
+    'RPE intervals without a sensor trigger spacing but are not sensor-measured',
+    () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      s.storage.saveNormalizedSession(
+        real(
+          'rpeHard',
+          DateTime(2026, 11, 26, 6),
+          45,
+          XcModality.running,
+          rpe: 9,
+          title: 'Intervall 5x4',
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+      s.today.invalidate(_jan);
+      final week = s.today.week(_jan, now: now, days: 7);
+      expect(week.first.isIntense, isTrue);
+      expect(week.first.doneIntensitySources, {
+        StimulusEvidenceSource.selfReport,
+      });
+      expect(week.first.reason, contains('nicht sensorgemessen'));
+      final reason = measuredReason(week[1]);
+      expect(reason, isNotNull, reason: 'vorsichtige Abstandsregel greift');
+      expect(reason, contains('Selbstauskunft'));
+      expect(reason, contains('nicht sensorgemessen'));
+      expect(reason, isNot(contains('sensorgemessen:')));
+      expect(week.sublist(1, 3).any((d) => d.isIntense), isFalse);
+    },
+  );
 
   test('sensor data are named as sensor-measured', () {
     final s = withHistory();
     addTearDown(s.db.dispose);
     s.storage.saveNormalizedSession(
-      real('hrHard', DateTime(2026, 11, 26, 6), 45, XcModality.running,
-          hr: 172, zones: hardZones),
+      real(
+        'hrHard',
+        DateTime(2026, 11, 26, 6),
+        45,
+        XcModality.running,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -977,8 +1042,13 @@ void main() {
     final s = withHistory();
     addTearDown(s.db.dispose);
     s.storage.saveNormalizedSession(
-      real('titleOnly', DateTime(2026, 11, 26, 6), 45, XcModality.running,
-          title: 'Intervall 5x4'),
+      real(
+        'titleOnly',
+        DateTime(2026, 11, 26, 6),
+        45,
+        XcModality.running,
+        title: 'Intervall 5x4',
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -995,13 +1065,26 @@ void main() {
     final start = DateTime(2026, 11, 26, 6);
     // Uhr mit HF und manueller Eintrag mit RPE derselben Einheit.
     s.storage.saveNormalizedSession(
-      real('dupWatch', start, 45, XcModality.running,
-          source: NormalizedSessionSource.garmin, hr: 172, zones: hardZones),
+      real(
+        'dupWatch',
+        start,
+        45,
+        XcModality.running,
+        source: NormalizedSessionSource.garmin,
+        hr: 172,
+        zones: hardZones,
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.storage.saveNormalizedSession(
-      real('dupDiary', start.add(const Duration(seconds: 40)), 45,
-          XcModality.running, rpe: 9, title: 'Intervall 5x4'),
+      real(
+        'dupDiary',
+        start.add(const Duration(seconds: 40)),
+        45,
+        XcModality.running,
+        rpe: 9,
+        title: 'Intervall 5x4',
+      ),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     s.today.invalidate(_jan);
@@ -1012,54 +1095,77 @@ void main() {
     expect(week.first.doneIntensitySources, {StimulusEvidenceSource.heartRate});
     expect(measuredReason(week[1]), contains('sensorgemessen: Herzfrequenz'));
     expect(
-      week.sublist(1).any(
-        (d) => d.reason.contains('Zwei intensive Einheiten in den letzten sieben Tagen'),
-      ),
+      week
+          .sublist(1)
+          .any(
+            (d) => d.reason.contains(
+              'Zwei intensive Einheiten in den letzten sieben Tagen',
+            ),
+          ),
       isFalse,
       reason: 'ein Tag, nicht zwei',
     );
   });
 
-  test('an unknown ski threshold schedules one field step test on a snow day',
-      () {
-    final s = store(raceInDays: 65);
-    addTearDown(s.db.dispose);
-    snowWeekends(s);
-    // Enough history that the weekly limits leave the 90 min of a snow day
-    // (the reference of XC-UMFANG-2 are the four weeks before the window).
-    for (var i = 2; i <= 34; i++) {
-      if (i % 7 == 3) continue;
-      s.storage.saveNormalizedSession(
-        real('base$i', DateTime(2026, 11, 26 - i, 7), 45, XcModality.running),
-        nowUtcUs: now.microsecondsSinceEpoch,
+  test(
+    'an unknown ski threshold schedules one field step test on a snow day',
+    () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      snowWeekends(s);
+      // Enough history that the weekly limits leave the 90 min of a snow day
+      // (the reference of XC-UMFANG-2 are the four weeks before the window).
+      for (var i = 2; i <= 34; i++) {
+        if (i % 7 == 3) continue;
+        s.storage.saveNormalizedSession(
+          real('base$i', DateTime(2026, 11, 26 - i, 7), 45, XcModality.running),
+          nowUtcUs: now.microsecondsSinceEpoch,
+        );
+      }
+      s.today.invalidate(_jan);
+      final week = s.today.week(_jan, now: now, days: 14);
+      final tests = [
+        for (var i = 0; i < week.length; i++)
+          if (_stepTest(week[i].prescription)) i,
+      ];
+      expect(
+        tests,
+        hasLength(1),
+        reason: [
+          for (final d in week)
+            '${d.day.key} ${d.minutes} ${d.title} :: ${d.reason}',
+        ].join('\n'),
       );
-    }
-    s.today.invalidate(_jan);
-    final week = s.today.week(_jan, now: now, days: 14);
-    final tests = [
-      for (var i = 0; i < week.length; i++)
-        if (week[i].prescription?.isAssessmentWorkout ?? false) i,
-    ];
-    expect(tests, hasLength(1),
-        reason: [for (final d in week) '${d.day.key} ${d.minutes} ${d.title} :: ${d.reason}'].join('\n'));
-    final i = tests.single;
-    expect(i, greaterThan(0), reason: 'nicht heute');
-    expect(_weekday(week[i].day), greaterThanOrEqualTo(6), reason: 'Schneetag');
-    expect(week[i].prescription!.modality, XcModality.skiSkating);
-    expect(week[i].decision!.actionType, CoachingActionType.diagnosticSession);
-    expect(week[i].isIntense, isTrue);
-    for (var j = i - 2; j <= i + 2; j++) {
-      if (j == i || j < 0 || j >= week.length) continue;
-      expect(week[j].isIntense, isFalse, reason: 'Abstand zu ${week[j].day.key}');
-    }
-    // Im Plan steht nicht nur «Feldstufentest», sondern der ganze Ablauf.
-    final planned = s.plan.days(_jan, now: now)[i];
-    expect(planned.description, isNotNull);
-    expect(planned.description!.missing, isEmpty);
-    expect(planned.description!.isTest, isTrue);
-    expect(planned.description!.test, contains('Gemessen'));
-    expect(planned.description!.test, contains('Laktat'));
-  });
+      final i = tests.single;
+      expect(i, greaterThan(0), reason: 'nicht heute');
+      expect(
+        _weekday(week[i].day),
+        greaterThanOrEqualTo(6),
+        reason: 'Schneetag',
+      );
+      expect(week[i].prescription!.modality, XcModality.skiSkating);
+      expect(
+        week[i].decision!.actionType,
+        CoachingActionType.diagnosticSession,
+      );
+      expect(week[i].isIntense, isTrue);
+      for (var j = i - 2; j <= i + 2; j++) {
+        if (j == i || j < 0 || j >= week.length) continue;
+        expect(
+          week[j].isIntense,
+          isFalse,
+          reason: 'Abstand zu ${week[j].day.key}',
+        );
+      }
+      // Im Plan steht nicht nur «Feldstufentest», sondern der ganze Ablauf.
+      final planned = s.plan.days(_jan, now: now)[i];
+      expect(planned.description, isNotNull);
+      expect(planned.description!.missing, isEmpty);
+      expect(planned.description!.isTest, isTrue);
+      expect(planned.description!.test, contains('Gemessen'));
+      expect(planned.description!.test, contains('Laktat'));
+    },
+  );
 
   test('no step test without training history', () {
     final s = store(raceInDays: 65);
@@ -1067,10 +1173,7 @@ void main() {
     snowWeekends(s);
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 14);
-    expect(
-      week.where((d) => d.prescription?.isAssessmentWorkout ?? false),
-      isEmpty,
-    );
+    expect(week.where((d) => _stepTest(d.prescription)), isEmpty);
   });
 
   test('without snow no ski step test is planned', () {
@@ -1091,96 +1194,116 @@ void main() {
     );
     s.today.invalidate(_jan);
     final week = s.today.week(_jan, now: now, days: 14);
-    expect(
-      week.where((d) => d.prescription?.isAssessmentWorkout ?? false),
-      isEmpty,
-    );
+    expect(week.where((d) => _stepTest(d.prescription)), isEmpty);
   });
 
   // XC-UMFANG-2: Steigerungsgrenze aus dem echten Wochenschnitt.
   int sevenDays(List<CoachDay> w, int from) =>
       w.sublist(from, from + 7).fold(0, (a, d) => a + d.minutes);
 
-  test('volume grows at most 1.3 × the four-week average, capped by budget',
-      () {
-    final s = store(raceInDays: 65);
-    addTearDown(s.db.dispose);
-    s.goals.saveAvailability(
-      WeeklyAvailability([
-        for (var weekday = 1; weekday <= 7; weekday++)
-          WeekdayAvailability(
-            weekday: weekday,
-            minutes: 120,
-            modalities: {TrainingModality.running, TrainingModality.bikeIndoor},
-          ),
-      ]),
-      organizationId: organization,
-      athleteId: _jan,
-      nowUtcUs: now.microsecondsSinceEpoch,
-    );
-    s.setOwnWeeklyMinutes(_jan, 600);
-    // Vier Wochen täglich 25 min = 175 min/Woche, alle Tage bekannt.
-    for (var d = 1; d <= 28; d++) {
-      s.storage.saveNormalizedSession(
-        real(
-          'v$d',
-          DateTime(2026, 11, 26 - d, 7),
-          25,
-          XcModality.running,
-          hr: 135,
-        ),
+  test(
+    'volume grows at most 1.3 × the four-week average, capped by budget',
+    () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (var weekday = 1; weekday <= 7; weekday++)
+            WeekdayAvailability(
+              weekday: weekday,
+              minutes: 120,
+              modalities: {
+                TrainingModality.running,
+                TrainingModality.bikeIndoor,
+              },
+            ),
+        ]),
+        organizationId: organization,
+        athleteId: _jan,
         nowUtcUs: now.microsecondsSinceEpoch,
       );
-    }
-    s.today.invalidate(_jan);
-    final status = s.today.volumeStatus(_jan, now: now);
-    expect(status.historyKnown, isTrue);
-    expect(status.chronicWeeklyMinutes, 175);
-    expect(status.capMinutes, 228, reason: '1,3 × 175');
-    final week = s.today.week(_jan, now: now, days: 14);
-    for (var i = 0; i + 7 <= week.length; i++) {
-      expect(sevenDays(week, i), lessThanOrEqualTo(600), reason: week[i].day.key);
-    }
-    // Erste Woche innerhalb der Grenze (heute eingeschlossen, 15 min
-    // Toleranz für die kürzeste Einheit); das Wachstum über Wochen prüft
-    // der geschlossene Kreislauf (test/audit).
-    expect(sevenDays(week, 0), lessThanOrEqualTo(228 + 15));
-    // XC-PLAN-2: die Grenze trägt wenige sinnvolle Einheiten statt vieler
-    // Mini-Einheiten – kein lockerer Platz unter 45 min (die Dosis der
-    // Einheit selbst darf kürzer sein: 25-min-Läufe belegen noch keine
-    // 45 min, XC-DOSIS).
-    expect(sevenDays(week, 0), greaterThan(150), reason: [for (final d in week) "${d.day.key} ${d.slot} ${d.minutes}"].join("\n"));
-    expect(
-      week
-          .where((d) => d.slot?.kind == SlotKind.easy && !d.slot!.locked)
-          .every((d) => d.slot!.minutes >= 45),
-      isTrue,
-      reason: [for (final d in week) '${d.day.key} ${d.minutes}'].join(' '),
-    );
-    // Heute gilt dieselbe Regel wie für jeden geplanten Tag: nach 28 Tagen
-    // am Stück ist heute Ruhetag (vorher nur im Ausblick).
-    expect(week.first.title, 'Ruhetag');
-    expect(week.first.reason, contains('sechs Trainingstagen'));
-  });
+      s.setOwnWeeklyMinutes(_jan, 600);
+      // Vier Wochen täglich 25 min = 175 min/Woche, alle Tage bekannt.
+      for (var d = 1; d <= 28; d++) {
+        s.storage.saveNormalizedSession(
+          real(
+            'v$d',
+            DateTime(2026, 11, 26 - d, 7),
+            25,
+            XcModality.running,
+            hr: 135,
+          ),
+          nowUtcUs: now.microsecondsSinceEpoch,
+        );
+      }
+      s.today.invalidate(_jan);
+      final status = s.today.volumeStatus(_jan, now: now);
+      expect(status.historyKnown, isTrue);
+      expect(status.chronicWeeklyMinutes, 175);
+      expect(status.capMinutes, 228, reason: '1,3 × 175');
+      final week = s.today.week(_jan, now: now, days: 14);
+      for (var i = 0; i + 7 <= week.length; i++) {
+        expect(
+          sevenDays(week, i),
+          lessThanOrEqualTo(600),
+          reason: week[i].day.key,
+        );
+      }
+      // Erste Woche innerhalb der Grenze (heute eingeschlossen, 15 min
+      // Toleranz für die kürzeste Einheit); das Wachstum über Wochen prüft
+      // der geschlossene Kreislauf (test/audit).
+      expect(sevenDays(week, 0), lessThanOrEqualTo(228 + 15));
+      // XC-PLAN-2: die Grenze trägt wenige sinnvolle Einheiten statt vieler
+      // Mini-Einheiten – kein lockerer Platz unter 45 min (die Dosis der
+      // Einheit selbst darf kürzer sein: 25-min-Läufe belegen noch keine
+      // 45 min, XC-DOSIS).
+      expect(
+        sevenDays(week, 0),
+        greaterThan(150),
+        reason: [
+          for (final d in week) "${d.day.key} ${d.slot} ${d.minutes}",
+        ].join("\n"),
+      );
+      expect(
+        week
+            .where((d) => d.slot?.kind == SlotKind.easy && !d.slot!.locked)
+            .every((d) => d.slot!.minutes >= 45),
+        isTrue,
+        reason: [for (final d in week) '${d.day.key} ${d.minutes}'].join(' '),
+      );
+      // Heute gilt dieselbe Regel wie für jeden geplanten Tag: nach 28 Tagen
+      // am Stück ist heute Ruhetag (vorher nur im Ausblick).
+      expect(week.first.title, 'Ruhetag');
+      expect(week.first.reason, contains('sechs Trainingstagen'));
+    },
+  );
 
-  test('without history the cap starts at 150 min: unknown is not unlimited',
-      () {
-    // Audit 29.11.2026: before, unknown history meant no cap at all – a
-    // beginner, old data or weeks without a watch got the full budget at
-    // once, more than someone with known low training.
-    final s = store(raceInDays: 65);
-    addTearDown(s.db.dispose);
-    final status = s.today.volumeStatus(_jan, now: now);
-    expect(status.historyKnown, isFalse);
-    expect(status.capMinutes, CanonicalTodayService.progressionFloorMinutes);
-  });
+  test(
+    'without history the cap starts at 150 min: unknown is not unlimited',
+    () {
+      // Audit 29.11.2026: before, unknown history meant no cap at all – a
+      // beginner, old data or weeks without a watch got the full budget at
+      // once, more than someone with known low training.
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      final status = s.today.volumeStatus(_jan, now: now);
+      expect(status.historyKnown, isFalse);
+      expect(status.capMinutes, CanonicalTodayService.progressionFloorMinutes);
+    },
+  );
 
   test('a lower own budget wins over the progression cap', () {
     final s = store(raceInDays: 65);
     addTearDown(s.db.dispose);
     for (var d = 1; d <= 28; d++) {
       s.storage.saveNormalizedSession(
-        real('b$d', DateTime(2026, 11, 26 - d, 7), 60, XcModality.running, hr: 135),
+        real(
+          'b$d',
+          DateTime(2026, 11, 26 - d, 7),
+          60,
+          XcModality.running,
+          hr: 135,
+        ),
         nowUtcUs: now.microsecondsSinceEpoch,
       );
     }
@@ -1189,7 +1312,9 @@ void main() {
     // (eigener Test unten); hier geht es nur um Budget gegen Grenze.
     s.rules.save(
       _jan,
-      s.rules.rulesOf(_jan).withVolume(const VolumeSettings(deloadWeeks: false)),
+      s.rules
+          .rulesOf(_jan)
+          .withVolume(const VolumeSettings(deloadWeeks: false)),
       nowUtcUs: now.microsecondsSinceEpoch,
     );
     final status = s.today.volumeStatus(_jan, now: now);
@@ -1241,7 +1366,9 @@ void main() {
       expect(
         week.any((d) => d.reason.contains('Entlastungswoche')),
         isTrue,
-        reason: [for (final d in week) '${d.day.key} ${d.minutes} ${d.reason}'].join('\n'),
+        reason: [
+          for (final d in week) '${d.day.key} ${d.minutes} ${d.reason}',
+        ].join('\n'),
       );
       setVolume(s, const VolumeSettings(deloadWeeks: false));
       expect(s.today.volumeStatus(_jan, now: now).capMinutes, 420);
@@ -1289,3 +1416,8 @@ void main() {
 }
 
 int _weekday(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;
+
+/// A field step test; the control test (XC-KONTROLLE-1) is a test too, but
+/// an easy one with its own rhythm.
+bool _stepTest(WorkoutPrescription? p) =>
+    (p?.isAssessmentWorkout ?? false) && !ControlTest.isControlTest(p);

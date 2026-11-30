@@ -5,6 +5,7 @@ import 'package:xc_coach/app/athlete_onboarding.dart';
 import 'package:xc_coach/app/athlete_state_service.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
+import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -293,6 +294,51 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-KONTROLLE-1: device and steps of the control test.
+  ControlTestSetup controlTestSetup(String athlete) => ControlTestSetup.decode(
+    platform.appState('xc.pref.$athlete.controlTest'),
+  );
+
+  void setControlTestSetup(String athlete, ControlTestSetup value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.controlTest',
+      value: value.encode(),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// The entered control tests, oldest first.
+  List<ControlTestResult> controlTests(String athlete) =>
+      ControlTestResult.decodeAll(
+        platform.appState('xc.pref.$athlete.controlTests'),
+      );
+
+  /// Adds [result]; one per day (a second entry replaces the first).
+  void saveControlTest(String athlete, ControlTestResult result) {
+    final all = [
+      for (final r in controlTests(athlete))
+        if (r.day != result.day) r,
+      result,
+    ];
+    _writeControlTests(athlete, all);
+  }
+
+  void deleteControlTest(String athlete, CalendarDay day) =>
+      _writeControlTests(athlete, [
+        for (final r in controlTests(athlete))
+          if (r.day != day) r,
+      ]);
+
+  void _writeControlTests(String athlete, List<ControlTestResult> all) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.controlTests',
+      value: ControlTestResult.encodeAll(all),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
   final _cycleCache = <String, (DateTime, CycleContext)>{};
 
   /// Forget the cached cycle context after new cycle data.
@@ -459,6 +505,10 @@ class CoachStore {
     },
     classicPreferredOf: classicPreferred,
     untrackedOf: untracked,
+    controlTestOf: (athlete) => ControlTestPlan(
+      setup: controlTestSetup(athlete),
+      lastDone: controlTests(athlete).lastOrNull?.day,
+    ),
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,

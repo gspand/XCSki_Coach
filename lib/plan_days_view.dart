@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:xc_coach/app/planned_zones.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/ui/plan/plan_view_model.dart' show RecoveryUnitView;
 import 'package:xc_coach/ui/recovery/recovery_unit_tile.dart';
@@ -90,6 +91,15 @@ class CoachPlanView extends StatelessWidget {
     final budget = store.ownWeeklyMinutes(athlete);
     // XC-SAISON-1: the arc from this week to the goal.
     final arc = store.today.seasonArc(athlete);
+    // XC-ZONEN-1: the planned intensity distribution per week.
+    final coachDays = store.today.week(athlete, days: 14);
+    String? zonesOf(CalendarDay monday) {
+      final z = ZoneMinutes.ofDays(
+        coachDays.where((d) => d.day.weekStart == monday),
+      );
+      return z.total == 0 ? null : z.label;
+    }
+
     return ColoredBox(
       color: c.page,
       child: LayoutBuilder(
@@ -221,6 +231,7 @@ class CoachPlanView extends StatelessWidget {
                               : 'Übernächste Woche',
                           monday: monday,
                           purpose: arc.purposeOf(monday, short: true),
+                          zones: zonesOf(monday),
                           days: days,
                           today: day,
                           narrow: narrow,
@@ -312,6 +323,7 @@ class _WeekCard extends StatelessWidget {
     required this.onSchedule,
     required this.onAlternative,
     this.purpose,
+    this.zones,
     this.cycle,
     this.exception,
     this.recovery,
@@ -333,6 +345,9 @@ class _WeekCard extends StatelessWidget {
 
   /// XC-SAISON-1: wozu die Woche im Bogen dient.
   final String? purpose;
+
+  /// XC-ZONEN-1: geplante Verteilung unter LT1 / zwischen / über LT2.
+  final String? zones;
   final List<PlanDay> days;
   final CalendarDay today;
   final bool narrow;
@@ -382,6 +397,16 @@ class _WeekCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (zones != null)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.xs),
+              child: Text(
+                'Intensität geplant: $zones (unter LT1 / zwischen den '
+                'Schwellen / über LT2, Zeit)',
+                key: Key('week-zones-${monday.key}'),
+                style: XcType.small(c),
+              ),
+            ),
           if (purpose != null)
             Padding(
               padding: const EdgeInsets.only(top: Gap.xs),

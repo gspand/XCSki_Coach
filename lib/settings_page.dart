@@ -17,6 +17,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 
 import 'coach_store.dart';
+import 'control_test_page.dart';
 import 'equipment_page.dart';
 import 'settings_kit.dart';
 import 'training_week_page.dart';
@@ -194,6 +195,21 @@ class _SettingsPageState extends State<SettingsPage> {
               value: diagnosticsSummary(s, id),
               color: c.lactate,
               onTap: () => open(act.diagnostics),
+            ),
+            XcSettingTile(
+              key: const ValueKey('settings-control-test'),
+              icon: Icons.monitor_heart_outlined,
+              title: 'Kontrolltest',
+              value: controlTestSummary(s, id),
+              color: c.heartRate,
+              onTap: () => open(
+                () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ControlTestPage(store: s, athlete: id, today: today),
+                  ),
+                ),
+              ),
             ),
             XcSettingTile(
               key: const ValueKey('settings-goals'),
