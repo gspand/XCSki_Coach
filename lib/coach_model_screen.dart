@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/athlete_model_service.dart';
 import 'package:xc_coach/app/athlete_onboarding.dart';
-import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/intelligence/technique/technique_model.dart';
 
 import 'coach_store.dart';
@@ -16,13 +15,11 @@ class CoachModelScreen extends StatefulWidget {
     required this.store,
     required this.athlete,
     required this.name,
-    this.onAthleteCreated,
   });
 
   final CoachStore store;
   final String athlete;
   final String name;
-  final ValueChanged<String>? onAthleteCreated;
 
   @override
   State<CoachModelScreen> createState() => _CoachModelScreenState();
@@ -68,13 +65,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Coach-Einblick · ${widget.name}'),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.person_add_alt),
-            label: const Text('Neuer Athlet'),
-            onPressed: _createAthlete,
-          ),
-        ],
       ),
       body: snap == null
           ? const Center(child: CircularProgressIndicator())
@@ -125,11 +115,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
         Wrap(
           spacing: Gap.s,
           children: [
-            OutlinedButton.icon(
-              icon: const Icon(Icons.badge_outlined),
-              label: const Text('Profil'),
-              onPressed: _editProfile,
-            ),
             OutlinedButton.icon(
               icon: const Icon(Icons.downhill_skiing),
               label: const Text('Technik einschätzen'),
@@ -381,98 +366,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     return '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _editProfile() async {
-    final repo = AthleteProfileRepository(s.db);
-    final p = repo.load(widget.athlete);
-    final years = TextEditingController(text: p.trainingYears?.toString() ?? '');
-    final limits = TextEditingController(text: p.limitations ?? '');
-    final sports = {...p.sports};
-    final devices = {...p.devices};
-    const sportOptions = {
-      'skiSkating': 'Skating',
-      'skiClassic': 'Klassisch',
-      'rollerSki': 'Rollski',
-      'ercolina': 'Ercolina',
-      'running': 'Laufen',
-      'cycling': 'Rad',
-      'strength': 'Kraft',
-    };
-    const deviceOptions = {
-      'garmin': 'Garmin',
-      'hrStrap': 'HF-Gurt',
-      'powerMeter': 'Leistungsmesser',
-      'favero': 'Favero',
-      'ercolina': 'Ercolina',
-      'lactateScout': 'Lactate Scout',
-      'strava': 'Strava',
-    };
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: const Text('Athletenprofil'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: years,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Trainingsjahre'),
-                ),
-                const SizedBox(height: Gap.s),
-                const Text('Sportarten'),
-                Wrap(spacing: Gap.xs, children: [
-                  for (final e in sportOptions.entries)
-                    FilterChip(
-                      label: Text(e.value),
-                      selected: sports.contains(e.key),
-                      onSelected: (v) => set(() => v ? sports.add(e.key) : sports.remove(e.key)),
-                    ),
-                ]),
-                const SizedBox(height: Gap.s),
-                const Text('Geräte und Quellen'),
-                Wrap(spacing: Gap.xs, children: [
-                  for (final e in deviceOptions.entries)
-                    FilterChip(
-                      label: Text(e.value),
-                      selected: devices.contains(e.key),
-                      onSelected: (v) => set(() => v ? devices.add(e.key) : devices.remove(e.key)),
-                    ),
-                ]),
-                TextField(
-                  controller: limits,
-                  decoration: const InputDecoration(labelText: 'Einschränkungen (optional)'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
-          ],
-        ),
-      ),
-    );
-    if (saved != true || !mounted) return;
-    final y = double.tryParse(years.text.replaceAll(',', '.'));
-    repo.save(
-      AthleteProfile(
-        athleteId: widget.athlete,
-        // Der Wochenumfang steht in Einstellungen › Trainingswoche.
-        weeklyHoursMax: p.weeklyHoursMax,
-        trainingYears: y != null && y >= 0 ? y : null,
-        sports: sports.toList(),
-        devices: devices.toList(),
-        limitations: limits.text.trim().isEmpty ? null : limits.text.trim(),
-        preferences: p.preferences,
-      ),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
-    );
-    _refresh(invalidate: true);
-  }
-
   Future<void> _editTechnique() async {
     final discipline = switch ((current?.document['goal'] as Map?)?['modality']) {
       'ski_skating' => TechniqueDiscipline.skating,
@@ -545,36 +438,5 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       );
     }
     _refresh(invalidate: true);
-  }
-
-  Future<void> _createAthlete() async {
-    final name = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Neuen Athleten anlegen'),
-        content: TextField(
-          controller: name,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Anlegen')),
-        ],
-      ),
-    );
-    final n = name.text.trim();
-    if (ok != true || n.isEmpty || !mounted) return;
-    final now = DateTime.now().microsecondsSinceEpoch;
-    final id = 'ath-$now';
-    s.onboarding.createAthlete(
-      id: id,
-      organizationId: organization,
-      name: n,
-      nowUtcUs: now,
-    );
-    widget.onAthleteCreated?.call(id);
-    if (mounted) Navigator.of(context).pop();
   }
 }

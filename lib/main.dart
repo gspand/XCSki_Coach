@@ -1070,12 +1070,23 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             _ => null,
           },
           status: () async => status(),
+          // Ein neues Profil bekommt Ziel und Woche wie beim ersten Start.
+          addProfile: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (route) => OnboardingScreen(
+                store: s,
+                onDone: (newId) {
+                  Navigator.of(route).popUntil((r) => r.isFirst);
+                  selectProfile(newId);
+                },
+              ),
+            ),
+          ),
           insight: () => sub(
             CoachModelScreen(
               store: s,
               athlete: id,
               name: a.name,
-              onAthleteCreated: selectProfile,
             ),
           ),
           academy: () => visit(

@@ -90,7 +90,7 @@ class WeekQuality {
       return '${own.first.text} An ${noSport.map(d).join(', ')} passt keine '
           'Sportart in die Zeit: Ski plant der Coach erst ab 90 min. Trag '
           'dort Laufen ein (Trainingswoche) oder ein Gerät (Einstellungen › '
-          'Trainingsgeräte).';
+          'Sportarten & Geräte).';
     }
     return '${own.first.text} Mehr Zeit an den kurzen Tagen oder ein '
         'zweites Zeitfenster (Doppeltag) in der Trainingswoche verteilt den '

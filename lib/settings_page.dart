@@ -1,10 +1,13 @@
 /// Einstellungen: eine Seite statt eines Menüs mit vierzehn Einträgen.
 ///
+/// XC-EINST-1 (Jan, 30.11.2026: «die Einstellungen sind noch Katastrophe»).
 /// Reihenfolge nach der Frage, die man sich stellt: Für wen plane ich
-/// (Profil)? Worauf trainiere ich (Ziel)? Wie viel und wann (Trainingswoche)?
-/// Was kommt dazu (Kraft, Regeln)? Was weiß der Coach über mich
-/// (Diagnostik, Daten)? Wie sieht die App aus? Jede Zeile nennt ihren
-/// aktuellen Stand, damit man sieht, was eingestellt ist, ohne zu öffnen.
+/// (Profil)? Worauf und wie viel (Ziel und Woche)? Wie hart, und wie messe
+/// ich das (Intensität und Tests)? Woher weiß der Coach etwas (Daten)? Jede
+/// Einstellung steht an genau einem Ort, und jede Zeile nennt ihren
+/// aktuellen Stand – beim Umfang auch, was diese Woche wirklich im Plan
+/// steht und welche Grenze kürzt. Jedes Gerät hat seine eigene Datenbank,
+/// darum sieht man hier auf einen Blick, was auf diesem Gerät gilt.
 library;
 
 import 'dart:io';
@@ -22,6 +25,7 @@ import 'intensity_model_page.dart';
 import 'equipment_page.dart';
 import 'settings_kit.dart';
 import 'training_week_page.dart';
+import 'untracked_page.dart';
 import 'xc_design.dart';
 
 /// Was die Einstellungen öffnen; die App-Hülle kennt die Ziele.
@@ -42,6 +46,8 @@ class SettingsActions {
     this.cycle,
     this.watch,
     this.backup,
+    this.untracked,
+    this.addProfile,
   });
 
   final Future<void> Function() goals,
@@ -65,6 +71,12 @@ class SettingsActions {
 
   /// XC-SICHERUNG-1: Sicherung erstellen und einlesen (neues Gerät).
   final Future<void> Function()? backup;
+
+  /// XC-OHNEUHR-1: Zeitraum ohne Aufzeichnung.
+  final Future<void> Function()? untracked;
+
+  /// Ein weiteres Profil anlegen (mit Ziel und Woche, wie beim ersten Start).
+  final Future<void> Function()? addProfile;
 }
 
 /// «2 Stufentests · zuletzt Radfahren 08/2026» – damit die Diagnostik
@@ -74,7 +86,7 @@ String diagnosticsSummary(CoachStore s, String athlete) {
     s.db,
     platform: s.platform,
   ).testsOfAthlete(athlete);
-  if (tests.isEmpty) return 'Noch kein Laktattest · Schwellen und Pulsbereiche';
+  if (tests.isEmpty) return 'Noch keiner · misst deine Schwellen LT1 und LT2';
   final last = tests.first;
   final at = DateTime.fromMicrosecondsSinceEpoch(
     last.startedAtUtcUs,
@@ -137,9 +149,12 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (goal == null) return 'Noch kein Ziel';
     final day = goal.day;
+    final t = goal.targetSeconds;
     return [
       goal.name,
       if (day != null) 'in ${today.daysUntil(day).abs()} Tagen',
+      if (t != null)
+        'Ziel ${t ~/ 3600}:${(t % 3600 ~/ 60).toString().padLeft(2, '0')}',
     ].join(' · ');
   }
 
@@ -167,6 +182,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final hasGoal = _goalSummary() != 'Noch kein Ziel';
     final watched = s.platform.appState('xc.watch.v2.profile') == id;
     final act = widget.actions;
+    Future<void> push(Widget page) =>
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     return XcSettingsPage(
       title: 'Einstellungen',
       children: [
@@ -175,6 +192,7 @@ class _SettingsPageState extends State<SettingsPage> {
           profiles: [for (final p in s.athletes) (p.id, p.name)],
           selected: id,
           onEdit: () => open(act.editProfile),
+          onAdd: act.addProfile == null ? null : () => open(act.addProfile!),
           onSelect: widget.onProfile == null
               ? null
               : (v) {
@@ -184,62 +202,22 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: Gap.l),
         XcSection(
-          title: 'Training',
-          footer:
-              'Der Coach empfiehlt, du entscheidest: Jede Grenze ist '
-              'begründet und lässt sich ändern.',
+          title: 'Ziel und Woche',
           children: [
-            XcSettingTile(
-              key: const ValueKey('settings-diagnostics'),
-              icon: Icons.water_drop_outlined,
-              title: 'Leistungsdiagnostik',
-              value: diagnosticsSummary(s, id),
-              color: c.lactate,
-              onTap: () => open(act.diagnostics),
-            ),
-            XcSettingTile(
-              key: const ValueKey('settings-intensity'),
-              icon: Icons.stacked_bar_chart,
-              title: 'Intensitätsmodell',
-              value: intensityModelSummary(s, id, today),
-              color: c.power,
-              onTap: () => open(
-                () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        IntensityModelPage(store: s, athlete: id, today: today),
-                  ),
-                ),
-              ),
-            ),
-            XcSettingTile(
-              key: const ValueKey('settings-control-test'),
-              icon: Icons.monitor_heart_outlined,
-              title: 'Kontrolltest',
-              value: controlTestSummary(s, id),
-              color: c.heartRate,
-              onTap: () => open(
-                () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        ControlTestPage(store: s, athlete: id, today: today),
-                  ),
-                ),
-              ),
-            ),
             XcSettingTile(
               key: const ValueKey('settings-goals'),
               icon: Icons.flag_outlined,
-              title: 'Wettkampfziele',
+              title: 'Wettkampfziel',
               value: _goalSummary(),
               badge: hasGoal ? null : 'offen',
+              color: c.accent,
               onTap: () => open(act.goals),
             ),
             XcSettingTile(
               key: const ValueKey('settings-week'),
               icon: Icons.date_range_outlined,
               title: 'Trainingswoche',
-              value: trainingWeekSummary(s, id),
+              value: trainingWeekSummary(s, id, today: today),
               color: c.power,
               onTap: () => open(act.trainingWeek),
             ),
@@ -247,7 +225,7 @@ class _SettingsPageState extends State<SettingsPage> {
               XcSettingTile(
                 key: const ValueKey('settings-equipment'),
                 icon: Icons.rowing,
-                title: 'Trainingsgeräte',
+                title: 'Sportarten & Geräte',
                 value: equipmentSummary(s, id),
                 color: c.accent,
                 onTap: () => open(equipment),
@@ -260,6 +238,29 @@ class _SettingsPageState extends State<SettingsPage> {
               color: const Color(0xff7b5cc4),
               onTap: () => open(act.strength),
             ),
+            // XC-ZYKLUS-1: an einem Ort – Planung und Eintrag zusammen.
+            if (act.cycle != null) ...[
+              XcSettingTile(
+                key: const ValueKey('settings-cycle'),
+                icon: Icons.favorite_border,
+                title: 'Zyklus & Befinden',
+                value: 'Periode und Symptome eintragen',
+                color: c.alert,
+                onTap: () => open(act.cycle!),
+              ),
+              XcSwitchRow(
+                key: const ValueKey('settings-cycle-adapt'),
+                title: 'Training an den Zyklus anpassen',
+                subtitle:
+                    'Harte Einheiten bevorzugt in der ersten Zyklushälfte; '
+                    'dein Befinden geht immer vor.',
+                value: s.cycleAdapt(id),
+                onChanged: (v) {
+                  s.setCycleAdapt(id, v);
+                  setState(() {});
+                },
+              ),
+            ],
             XcSettingTile(
               key: const ValueKey('settings-rules'),
               icon: Icons.rule,
@@ -268,18 +269,46 @@ class _SettingsPageState extends State<SettingsPage> {
               color: c.muted,
               onTap: () => open(act.rules),
             ),
-            if (act.cycle != null)
-              XcSettingTile(
-                icon: Icons.favorite_border,
-                title: 'Zyklus & Befinden',
-                value: 'Zyklusangepasst planen, Symptome',
-                color: c.alert,
-                onTap: () => open(act.cycle!),
-              ),
           ],
         ),
         XcSection(
-          title: 'Leistung & Daten',
+          title: 'Intensität und Tests',
+          children: [
+            XcSettingTile(
+              key: const ValueKey('settings-intensity'),
+              icon: Icons.stacked_bar_chart,
+              title: 'Intensitätsmodell',
+              value: intensityModelSummary(s, id, today),
+              color: c.power,
+              onTap: () => open(
+                () => push(
+                  IntensityModelPage(store: s, athlete: id, today: today),
+                ),
+              ),
+            ),
+            XcSettingTile(
+              key: const ValueKey('settings-control-test'),
+              icon: Icons.monitor_heart_outlined,
+              title: 'Kontrolltest',
+              value: controlTestSummary(s, id),
+              color: c.heartRate,
+              onTap: () => open(
+                () =>
+                    push(ControlTestPage(store: s, athlete: id, today: today)),
+              ),
+            ),
+            XcSettingTile(
+              key: const ValueKey('settings-diagnostics'),
+              icon: Icons.water_drop_outlined,
+              title: 'Laktattests',
+              value: diagnosticsSummary(s, id),
+              color: c.lactate,
+              onTap: () => open(act.diagnostics),
+            ),
+          ],
+        ),
+        XcSection(
+          title: 'Daten',
           children: [
             XcSettingTile(
               key: const ValueKey('settings-garmin'),
@@ -290,11 +319,23 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => open(act.garmin),
             ),
             XcSettingTile(
+              key: const ValueKey('settings-sources'),
               icon: Icons.upload_file_outlined,
-              title: 'Datenquellen & Import',
-              value: 'FIT-Dateien, GIULIA, Ercolina',
+              title: 'Dateien importieren',
+              value: 'FIT-Dateien, Strava-Archiv',
               color: c.muted,
               onTap: () => open(act.sources),
+            ),
+            XcSettingTile(
+              key: const ValueKey('settings-untracked'),
+              icon: Icons.watch_off_outlined,
+              title: 'Ohne Uhr trainiert',
+              value: untrackedSummary(s, id),
+              color: c.muted,
+              onTap: () => open(
+                act.untracked ??
+                    () => push(UntrackedPage(store: s, athlete: id)),
+              ),
             ),
             XcSettingTile(
               icon: Icons.fact_check_outlined,
@@ -307,8 +348,8 @@ class _SettingsPageState extends State<SettingsPage> {
               XcSettingTile(
                 key: const ValueKey('settings-backup'),
                 icon: Icons.phonelink_setup_outlined,
-                title: 'Daten sichern & übertragen',
-                value: 'Neues iPhone, vom Mac aufs iPhone',
+                title: 'Sichern & übertragen',
+                value: 'Auf ein neues Gerät, vom Mac aufs iPhone',
                 color: c.muted,
                 onTap: () => open(act.backup!),
               ),
@@ -403,6 +444,7 @@ class _ProfileHeader extends StatelessWidget {
     required this.selected,
     required this.onEdit,
     this.onSelect,
+    this.onAdd,
   });
 
   final String name;
@@ -410,6 +452,7 @@ class _ProfileHeader extends StatelessWidget {
   final String selected;
   final VoidCallback onEdit;
   final ValueChanged<String>? onSelect;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +494,7 @@ class _ProfileHeader extends StatelessWidget {
                       ).copyWith(color: c.onHero, fontSize: 20),
                     ),
                     Text(
-                      'Plan, Ziele und Daten dieses Profils',
+                      'Alles hier gilt für dieses Profil, nur auf diesem Gerät.',
                       style: XcType.small(c).copyWith(color: c.onHeroMuted),
                     ),
                   ],
@@ -465,18 +508,26 @@ class _ProfileHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (onSelect != null && profiles.length > 1) ...[
+          if ((onSelect != null && profiles.length > 1) || onAdd != null) ...[
             const SizedBox(height: Gap.m),
             Wrap(
               spacing: Gap.s,
               runSpacing: Gap.s,
               children: [
-                for (final (pid, pname) in profiles)
-                  ChoiceChip(
-                    key: ValueKey('settings-profile-$pid'),
-                    label: Text(pname.split(' ').first),
-                    selected: pid == selected,
-                    onSelected: (_) => onSelect!(pid),
+                if (onSelect != null && profiles.length > 1)
+                  for (final (pid, pname) in profiles)
+                    ChoiceChip(
+                      key: ValueKey('settings-profile-$pid'),
+                      label: Text(pname.split(' ').first),
+                      selected: pid == selected,
+                      onSelected: (_) => onSelect!(pid),
+                    ),
+                if (onAdd != null)
+                  ActionChip(
+                    key: const ValueKey('settings-add-profile'),
+                    avatar: const Icon(Icons.person_add_alt, size: 18),
+                    label: const Text('Profil hinzufügen'),
+                    onPressed: onAdd,
                   ),
               ],
             ),

@@ -94,18 +94,15 @@ class _ControlTestPageState extends State<ControlTestPage> {
     return XcSettingsPage(
       title: 'Kontrolltest',
       intro:
-          'Alle zwei Wochen dieselbe lockere Messung: drei feste Stufen auf '
-          'demselben Gerät, gemessen wird dein Puls. Sinkt er bei gleicher '
-          'Leistung, ist die Ausdauer bei dieser Last besser geworden '
-          '(Lamberts et al. 2011; Buchheit 2014). Der Coach legt den Test auf '
-          'einen lockeren Tag nach einem Tag ohne harte oder lange Einheit.',
+          'Alle zwei Wochen drei feste, lockere Stufen auf demselben Gerät. '
+          'Sinkt dein Puls bei gleicher Leistung, ist die Ausdauer besser '
+          'geworden (Lamberts et al. 2011; Buchheit 2014).',
       children: [
         XcSection(
           title: 'Einstellung',
           footer:
-              'Gerät und Watt einmal festlegen und dann nicht mehr ändern: '
-              'Nur dieselbe Last ist vergleichbar. Alle drei Stufen liegen '
-              'unter deiner ersten Schwelle (ganze Sätze sprechen geht).',
+              'Gerät und Watt einmal festlegen, dann nicht mehr ändern: nur '
+              'dieselbe Last ist vergleichbar. Alle Stufen in Zone 1.',
           children: [
             XcSwitchRow(
               key: const ValueKey('control-enabled'),
@@ -114,7 +111,7 @@ class _ControlTestPageState extends State<ControlTestPage> {
               onChanged: (on) => _setup(setup.copyWith(enabled: on)),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.s),
+              padding: const EdgeInsets.all(Gap.m),
               child: Wrap(
                 spacing: Gap.s,
                 children: [
@@ -157,85 +154,91 @@ class _ControlTestPageState extends State<ControlTestPage> {
         XcSection(
           title: 'So läuft der Test',
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.s),
-              child: Text(
-                protocol.testProtocol ?? '',
-                key: const ValueKey('control-protocol'),
-                style: XcType.body(c),
-              ),
+            XcText(
+              protocol.testProtocol ?? '',
+              small: true,
+              textKey: const ValueKey('control-protocol'),
             ),
           ],
         ),
         XcSection(
           title: 'Werte eintragen',
-          footer:
-              'Puls: Mittel der letzten zwei Minuten jeder Stufe. Laktat '
-              'nur, wenn du am Ende von Stufe 3 gemessen hast.',
+          footer: 'Puls: Mittel der letzten zwei Minuten jeder Stufe.',
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Tag: ${_day.day}.${_day.month}.${_day.year}',
-                    style: XcType.body(c),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('control-day'),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: DateTime(_day.year, _day.month, _day.day),
-                      firstDate: DateTime(today.year - 2),
-                      lastDate: DateTime(today.year, today.month, today.day),
-                    );
-                    if (picked != null) {
-                      setState(() => _day = CalendarDay.ofLocal(picked));
-                    }
-                  },
-                  child: const Text('Ändern'),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                for (var i = 0; i < 3; i++) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.s, 0),
+              child: Row(
+                children: [
                   Expanded(
-                    child: TextField(
-                      key: ValueKey('control-hr-$i'),
-                      controller: _hr[i],
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: 'Puls ${setup.watts[i]} W',
-                      ),
-                      onChanged: (_) => setState(() {}),
+                    child: Text(
+                      'Tag: ${_day.day}.${_day.month}.${_day.year}',
+                      style: XcType.body(c),
                     ),
                   ),
-                  const SizedBox(width: Gap.s),
+                  TextButton(
+                    key: const ValueKey('control-day'),
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: DateTime(_day.year, _day.month, _day.day),
+                        firstDate: DateTime(today.year - 2),
+                        lastDate: DateTime(today.year, today.month, today.day),
+                      );
+                      if (picked != null) {
+                        setState(() => _day = CalendarDay.ofLocal(picked));
+                      }
+                    },
+                    child: const Text('Ändern'),
+                  ),
                 ],
-                Expanded(
-                  child: TextField(
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(Gap.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      for (var i = 0; i < 3; i++) ...[
+                        if (i > 0) const SizedBox(width: Gap.s),
+                        Expanded(
+                          child: TextField(
+                            key: ValueKey('control-hr-$i'),
+                            controller: _hr[i],
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              labelText: '${setup.watts[i]} W',
+                              suffixText: 'bpm',
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: Gap.s),
+                  TextField(
                     key: const ValueKey('control-lactate'),
                     controller: _lactate,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     decoration: const InputDecoration(
-                      labelText: 'Laktat (opt.)',
+                      labelText: 'Laktat nach Stufe 3 (optional)',
+                      suffixText: 'mmol/l',
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Gap.s),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                key: const ValueKey('control-save'),
-                onPressed: _valid() ? () => _save(setup) : null,
-                child: const Text('Speichern'),
+                  const SizedBox(height: Gap.m),
+                  FilledButton(
+                    key: const ValueKey('control-save'),
+                    onPressed: _valid() ? () => _save(setup) : null,
+                    child: const Text('Speichern'),
+                  ),
+                ],
               ),
             ),
           ],
@@ -243,31 +246,25 @@ class _ControlTestPageState extends State<ControlTestPage> {
         XcSection(
           title: 'Verlauf',
           footer:
-              'Was die Reihe kann: zeigen, ob dieselbe Last leichter geworden '
-              'ist. Was sie nicht kann: sagen, welche Trainingsart das '
-              'bewirkt hat. Dafür sind es zu wenige Messungen mit zu vielen '
-              'Einflüssen (Schlaf, Hitze, Koffein, Tageszeit, Ermüdung). '
-              'Unterschiede unter ${ControlTest.noiseBpm} Schlägen sind '
-              'Messrauschen (typischer Fehler 1–2 %, Buchheit 2014). Neben '
-              'jedem Test steht das Training der 14 Tage davor, zum '
-              'Vergleichen mit eigenen Augen.',
+              'Die Reihe zeigt, ob dieselbe Last leichter geworden ist – nicht, '
+              'welches Training das bewirkt hat. Unter '
+              '${ControlTest.noiseBpm} Schlägen ist es Messrauschen '
+              '(Buchheit 2014). Neben jedem Test steht das Training der 14 '
+              'Tage davor.',
           children: [
             if (all.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Gap.s),
-                child: Text(
-                  'Noch kein Test eingetragen.',
-                  style: XcType.small(c),
-                ),
-              )
+              const XcText('Noch kein Test eingetragen.', small: true)
             else ...[
               if (all.length >= 2)
-                SizedBox(
-                  height: 120,
-                  child: CustomPaint(
-                    key: const ValueKey('control-chart'),
-                    painter: _SeriesPainter(all, c),
-                    size: Size.infinite,
+                Padding(
+                  padding: const EdgeInsets.all(Gap.m),
+                  child: SizedBox(
+                    height: 120,
+                    child: CustomPaint(
+                      key: const ValueKey('control-chart'),
+                      painter: _SeriesPainter(all, c),
+                      size: Size.infinite,
+                    ),
                   ),
                 ),
               for (final (i, r) in all.indexed.toList().reversed)
@@ -295,7 +292,7 @@ class _ControlTestPageState extends State<ControlTestPage> {
     final delta = prev == null ? null : r.heartRates[2] - prev.heartRates[2];
     return Padding(
       key: ValueKey('control-result-${r.day.key}'),
-      padding: const EdgeInsets.symmetric(vertical: Gap.s),
+      padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.s, Gap.s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

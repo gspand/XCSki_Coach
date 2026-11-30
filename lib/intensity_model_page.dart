@@ -13,12 +13,58 @@ import 'coach_store.dart';
 import 'settings_kit.dart';
 import 'xc_design.dart';
 
-/// «Pyramidal · diese Woche 86/12/2 %» für die Einstellungen.
+/// «Pyramidal (Empfehlung) · diese Woche Zone 1/2/3: 83/14/3 %».
 String intensityModelSummary(CoachStore s, String athlete, CalendarDay today) {
   final m = s.today.intensityModel(athlete);
   final t = m.targetOn(today.weekStart);
-  return '${m.kind.label}${m.custom != null ? ' (eigene Verteilung)' : ''} · '
-      'Richtwert ${100 - t.mid - t.high}/${t.mid}/${t.high} %';
+  return [
+    '${m.kind.label}'
+        '${s.intensityChoice(athlete) == IntensityChoice.coach ? ' (Empfehlung)' : ''}',
+    if (m.custom != null) 'eigene Verteilung',
+    'diese Woche ${_split(t.mid, t.high)}',
+  ].join(' · ');
+}
+
+/// Eine Verteilung in den drei Zonen, wie die Einheit sie nennt.
+String _split(int mid, int high) =>
+    'Zone 1/2/3: ${100 - mid - high}/$mid/$high %';
+
+/// Eine Zeile «Titel … Wert» mit kleinem Text darunter.
+class _Line extends StatelessWidget {
+  const _Line(this.title, this.value, {super.key, this.note});
+  final String title, value;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.m, 10, Gap.m, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: XcType.body(c).copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: Gap.s),
+              Text(value, style: XcType.number(c).copyWith(fontSize: 15)),
+            ],
+          ),
+          if (note != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(note!, style: XcType.small(c)),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class IntensityModelPage extends StatefulWidget {
@@ -46,7 +92,6 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = XcColors.of(context);
     final m = s.today.intensityModel(id);
     final choice = s.intensityChoice(id);
     final b = IntensityModel.bounds(m.weeklyMinutes);
@@ -82,97 +127,102 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
       setState(() {});
     }
 
+    void choose(IntensityChoice ch) {
+      s.setIntensityChoice(id, ch);
+      setState(() {});
+    }
+
+    String subtitle(IntensityKind k) => switch (k) {
+      IntensityKind.pyramidal =>
+        'Viel Zone 1, mehr Zone 2 als Zone 3: Schwelle und Renntempo.',
+      IntensityKind.polarised =>
+        'Viel Zone 1, kaum Zone 2, zwei harte Intervalltage.',
+      IntensityKind.sessions =>
+        'Wenige Tage: eine harte Einheit pro Woche, dazu die lange.',
+    };
+
     return XcSettingsPage(
       title: 'Intensitätsmodell',
       intro:
-          'Wie sich deine Trainingszeit auf drei Bereiche verteilt: unter der '
-          'ersten Schwelle (LT1), zwischen den Schwellen und über der zweiten '
-          '(LT2). Der Coach schlägt das Modell aus deinen Daten vor, du '
-          'entscheidest.',
+          'Wie sich deine Zeit auf drei Pulszonen verteilt: Zone 1 unter der '
+          'ersten Schwelle (LT1), Zone 2 dazwischen, Zone 3 über der zweiten '
+          '(LT2) – dieselben Zonen wie in jeder Einheit.',
       children: [
-        XcSection(
-          title: 'So machen wir es',
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.s),
-              child: Text(
-                m.reason,
-                key: const ValueKey('model-reason'),
-                style: XcType.body(c),
-              ),
-            ),
-            if (m.cost != null)
-              XcNote(m.cost!, warn: true, icon: Icons.info_outline),
-          ],
-        ),
         XcSection(
           title: 'Modell',
           children: [
-            Wrap(
-              spacing: Gap.s,
-              children: [
-                for (final ch in IntensityChoice.values)
-                  ChoiceChip(
-                    key: ValueKey('model-${ch.name}'),
-                    label: Text(
-                      ch == IntensityChoice.coach
-                          ? 'Empfehlung (${m.recommended.label})'
-                          : ch.label,
-                    ),
-                    selected: choice == ch,
-                    onSelected: (_) {
-                      s.setIntensityChoice(id, ch);
-                      setState(() {});
-                    },
-                  ),
-              ],
+            XcChoiceRow(
+              key: const ValueKey('model-coach'),
+              title: 'Empfehlung des Coachs',
+              subtitle:
+                  'Zurzeit ${m.recommended.label.toLowerCase()}. Passt sich '
+                  'deinen Daten an.',
+              selected: choice == IntensityChoice.coach,
+              onTap: () => choose(IntensityChoice.coach),
             ),
+            XcChoiceRow(
+              key: const ValueKey('model-pyramidal'),
+              title: 'Pyramidal',
+              subtitle: subtitle(IntensityKind.pyramidal),
+              badge: m.recommended == IntensityKind.pyramidal
+                  ? 'empfohlen'
+                  : null,
+              selected: choice == IntensityChoice.pyramidal,
+              onTap: () => choose(IntensityChoice.pyramidal),
+            ),
+            XcChoiceRow(
+              key: const ValueKey('model-polarised'),
+              title: 'Polarisiert',
+              subtitle: subtitle(IntensityKind.polarised),
+              badge: m.recommended == IntensityKind.polarised
+                  ? 'empfohlen'
+                  : null,
+              selected: choice == IntensityChoice.polarised,
+              onTap: () => choose(IntensityChoice.polarised),
+            ),
+          ],
+        ),
+        XcSection(
+          title: 'Warum',
+          children: [
+            XcText(m.reason, small: true, textKey: const ValueKey('model-reason')),
+            if (m.cost != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.m),
+                child: XcNote(m.cost!, warn: true, icon: Icons.info_outline),
+              ),
           ],
         ),
         XcSection(
           title: 'Rampe bis zum Rennen',
           footer:
-              'Richtwerte für deine Wochen mit geplant etwa '
-              '${(plannedWeekly / 60).toStringAsFixed(1).replaceAll('.', ',')} '
-              'h, Anteil der Zeit unter LT1 / zwischen / über LT2. Mit weniger '
-              'Stunden trägt die Woche etwas mehr Intensität. Die Rampe ist '
-              'Trainingspraxis.',
+              'Richtwerte für Wochen mit geplant etwa '
+              '${hoursText(plannedWeekly)} (Trainingspraxis). Mit weniger '
+              'Stunden trägt die Woche etwas mehr Intensität.',
           children: [
             for (final st in m.steps)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Gap.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${st.title} · ${_date(st.from)}'
-                      '${st.to == null ? '' : '–${_date(st.to!)}'} · '
-                      '${st.split}',
-                      style: XcType.label(c),
-                    ),
-                    Text(st.week, style: XcType.small(c)),
-                  ],
-                ),
+              _Line(
+                '${st.title} · ${_date(st.from)}'
+                    '${st.to == null ? '' : '–${_date(st.to!)}'}',
+                '${100 - st.mid - st.high}/${st.mid}/${st.high} %',
+                note: st.week,
               ),
           ],
         ),
         XcSection(
           title: 'Eigene Verteilung',
           footer:
-              'Du kannst die Verteilung in Leitplanken verschieben: über LT2 '
-              '${b.highMin}–${b.highMax} % (je mehr Umfang, desto weniger), '
-              'zwischen den Schwellen ${b.midMin}–${b.midMax} %, unter LT1 '
-              'nie weniger als 75 %. Darüber hinaus bietet die App nichts an: '
-              'Jede Minute über LT2 braucht Erholung, und der Taper bleibt, '
-              'wie er ist. Weltklasse-Langläufer liegen bei 4–6 % über LT2 '
-              'und 3–7 % dazwischen (Tønnessen et al. 2014).',
+              'Möglich: Zone 3 ${b.highMin}–${b.highMax} %, Zone 2 '
+              '${b.midMin}–${b.midMax} %, Zone 1 mindestens 75 %. '
+              'Weltklasse-Langläufer: 4–6 % Zone 3, 3–7 % Zone 2 '
+              '(Tønnessen et al. 2014). Der Taper bleibt, wie er ist.',
           children: [
             XcSwitchRow(
               key: const ValueKey('model-custom'),
               title: 'Eigene Verteilung',
               subtitle: m.custom == null
-                  ? 'Aus: es gilt die Rampe des Modells.'
-                  : 'An: ${100 - now.mid - now.high}/${now.mid}/${now.high} %.',
+                  ? 'Aus: es gilt die Rampe.'
+                  : 'An: ${_split(now.mid, now.high)}.',
               value: m.custom != null,
               onChanged: (on) {
                 s.setIntensitySplit(
@@ -185,7 +235,7 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
             if (m.custom != null) ...[
               XcStepperRow(
                 valueKey: 'model-mid',
-                title: 'Zwischen den Schwellen',
+                title: 'Zone 2',
                 value: '${now.mid} %',
                 onMinus: now.mid <= b.midMin
                     ? null
@@ -196,7 +246,7 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
               ),
               XcStepperRow(
                 valueKey: 'model-high',
-                title: 'Über LT2',
+                title: 'Zone 3',
                 value: '${now.high} %',
                 onMinus: now.high <= b.highMin
                     ? null
@@ -209,63 +259,28 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
           ],
         ),
         XcSection(
-          title: 'Geplant in den nächsten zwei Wochen',
+          title: 'Im Plan, nächste zwei Wochen',
           footer:
-              'Geschätzt aus dem Aufbau der Einheiten. Deine Uhr misst die '
-              'Herzfrequenz: Sie steigt in kurzen Intervallen verzögert (oben '
-              'weniger), und lockeres Training im Gelände geht bergauf oft '
-              'über LT1 (Mitte mehr).',
+              'Geschätzt aus den Einheiten. Der Puls auf der Uhr zeigt in '
+              'kurzen Intervallen etwas weniger Zone 3, im Gelände mehr '
+              'Zone 2.',
           children: [
             for (final e in planned.entries)
               if (e.value.total > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Gap.xs),
-                  child: Text(
-                    'Woche ab ${_date(e.key)}: ${e.value.label} geplant, '
-                    'Richtwert ${() {
-                      final t = m.targetOn(e.key);
-                      return '${100 - t.mid - t.high}/${t.mid}/${t.high} %';
-                    }()}',
-                    key: ValueKey('model-week-${e.key.key}'),
-                    style: XcType.body(c),
-                  ),
+                _Line(
+                  key: ValueKey('model-week-${e.key.key}'),
+                  'Woche ab ${_date(e.key)}',
+                  e.value.label,
+                  note: () {
+                    final t = m.targetOn(e.key);
+                    return 'Richtwert ${100 - t.mid - t.high}/${t.mid}/${t.high} %';
+                  }(),
                 ),
           ],
         ),
         XcSection(
-          title: 'Harte Einheiten zu Fuß',
-          footer:
-              'Laufen belastet Knochen, Sehnen und Muskeln stoßartig; sie '
-              'passen sich langsamer an als Herz und Kreislauf (Nielsen et '
-              'al. 2014). Skigang, Sprunggang und Lauf-Intervalle plant der '
-              'Coach erst, wenn du in jeder der drei Wochen davor an '
-              'mindestens zwei Tagen 30 min oder mehr gelaufen bist. Bis '
-              'dahin tragen Ski, Rollski, Ercolina oder Rolle die harten '
-              'Einheiten. Die Schwelle ist Trainingspraxis.',
-          children: [
-            XcSwitchRow(
-              key: const ValueKey('model-hard-on-foot'),
-              title: 'Harte Einheiten zu Fuß erlauben',
-              subtitle: s.hardOnFoot(id)
-                  ? 'An: wenn dein Laufen der letzten Wochen es trägt.'
-                  : 'Aus: harte Einheiten nur auf Ski, Rollski, Ercolina '
-                        'oder Rolle.',
-              value: s.hardOnFoot(id),
-              onChanged: (on) {
-                s.setHardOnFoot(id, on);
-                setState(() {});
-              },
-            ),
-          ],
-        ),
-        XcSection(
           title: 'Wann der Coach bremst',
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.s),
-              child: Text(m.stopRule, style: XcType.small(c)),
-            ),
-          ],
+          children: [XcText(m.stopRule, small: true)],
         ),
       ],
     );

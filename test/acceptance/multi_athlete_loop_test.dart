@@ -240,7 +240,7 @@ void main() {
         expect(sa.decision['title'], isNot(sb.decision['title']));
 
         final steps = store.onboarding.steps(b, now: now);
-        expect(steps.firstWhere((s) => s.key.name == 'profile').done, isFalse);
+        expect(steps.any((s) => s.key.name == 'profile'), isFalse);
         expect(steps.firstWhere((s) => s.key.name == 'goal').done, isTrue);
       },
     );
