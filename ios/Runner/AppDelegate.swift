@@ -7,6 +7,7 @@ import WatchConnectivity
   private let pendingKey = "xc.watch.outgoing.v2"
   private var channel: FlutterMethodChannel?
   private var awake: FlutterMethodChannel?
+  private var storage: FlutterMethodChannel?
 
   override func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     if WCSession.isSupported() {
@@ -27,6 +28,17 @@ import WatchConnectivity
       }
       UIApplication.shared.isIdleTimerDisabled = on
       reply(nil)
+    }
+    // Freier Speicher für «Daten sichern & übertragen» (lib/device_storage.dart).
+    storage = FlutterMethodChannel(name: "at.skybase.xcski/storage", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    storage?.setMethodCallHandler { call, reply in
+      guard call.method == "freeBytes" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      let home = URL(fileURLWithPath: NSHomeDirectory())
+      let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+      reply(values?.volumeAvailableCapacityForImportantUsage.map { Int($0) })
     }
     channel = FlutterMethodChannel(name: "at.skybase.xcski/watch", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel?.setMethodCallHandler { [weak self] call, reply in
