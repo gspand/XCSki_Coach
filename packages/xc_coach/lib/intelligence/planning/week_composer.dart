@@ -129,15 +129,17 @@ class PastDay {
     this.minutes, {
     this.intense = false,
     this.runningMinutes = 0,
-    this.plannedHard = false,
+    this.missedHard = false,
   });
   final CalendarDay day;
   final int minutes;
   final bool intense;
 
-  /// XC-HART-1: the week's plan had a hard session here; it counts toward
-  /// the week's hard sessions whether it was done or not.
-  final bool plannedHard;
+  /// XC-HART-1: this calendar week's plan showed a hard session here and
+  /// it was not trained. It counts toward the week's hard sessions (a
+  /// missed key session is dropped, not stacked onto the next days), but
+  /// not for the spacing: no hard work happened.
+  final bool missedHard;
 
   /// Davon gelaufen (XC-UMFANG-LAUF).
   final int runningMinutes;
@@ -499,9 +501,9 @@ class WeekComposer {
       for (final p in past)
         if (p.intense) p.day,
     };
-    final plannedHard = <CalendarDay>{
+    final missedHard = <CalendarDay>{
       for (final p in past)
-        if (p.plannedHard) p.day,
+        if (p.missedHard) p.day,
     };
     // Vor dem ersten bekannten Tag ist nichts bekannt – kein Ruhetag.
     final historyStart = past.isEmpty
@@ -564,7 +566,7 @@ class WeekComposer {
             intense,
             restBefore,
             runLeft,
-            plannedHard,
+            missedHard,
             onHard,
             hardOnFoot && hardRunningOk(running, monday),
           ),
@@ -591,8 +593,6 @@ class WeekComposer {
           '${p.rehearsal ? '/rehearsal' : ''} days=${[for (final d in week) '${k(d.day)}:${d.availableMinutes}${d.fixedRest ? 'R' : ''}${d.locked != null ? 'L${d.locked!.minutes}${d.locked!.intense ? 'i' : ''}' : ''}${d.exception ? 'X' : ''}{${d.sports.map((x) => x.name).join(',')}}'].join(' ')}'
           ' intense=${[for (final d in intense)
             if (!d.isBefore(monday.addDays(-7)) && d.isBefore(monday.addDays(7))) k(d)].join(',')}'
-          ' planned=${[for (final d in plannedHard)
-            if (!d.isBefore(monday.addDays(-7))) k(d)].join(',')}'
           ' -> ${[for (final s in slots) '${k(s.day)}:${s.kind.name}${s.minutes}${s.sport?.name ?? ''}'].join(' ')}',
         );
       }
@@ -1060,7 +1060,7 @@ class WeekComposer {
     Set<CalendarDay> intense,
     bool Function(CalendarDay) restBefore,
     int? runLeft, [
-    Set<CalendarDay> plannedHard = const {},
+    Set<CalendarDay> missedHard = const {},
     void Function(HardTrace trace)? onHard,
     bool hardRunningOk = true,
   ]) {
@@ -1096,7 +1096,7 @@ class WeekComposer {
     for (var d = monday; d.isBefore(first); d = d.addDays(1)) {
       final m = minutes[d] ?? 0;
       spent += m;
-      if (intense.contains(d) || plannedHard.contains(d)) hardDone++;
+      if (intense.contains(d) || missedHard.contains(d)) hardDone++;
       if (p.longMinutes > 0 &&
           m >= math.max(90, (p.longMinutes * .8).round())) {
         longDone = true;
