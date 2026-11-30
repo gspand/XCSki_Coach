@@ -314,9 +314,13 @@ class GiuliaGarminBridge {
     } on GarminFailure catch (e) {
       result.notes.add(e.message);
     } on TimeoutException {
-      result.notes.add('Keine Verbindung. Wird beim nächsten Öffnen wiederholt');
+      result.notes.add(
+        'Keine Verbindung. Wird beim nächsten Öffnen wiederholt',
+      );
     } on http.ClientException {
-      result.notes.add('Keine Verbindung. Wird beim nächsten Öffnen wiederholt');
+      result.notes.add(
+        'Keine Verbindung. Wird beim nächsten Öffnen wiederholt',
+      );
     } finally {
       result.imported = imported.imported.length;
       if (imported.imported.isNotEmpty) {
@@ -362,7 +366,10 @@ class GiuliaGarminUpload {
   GarminSession session;
   Future<void> Function(GarminSession)? onSession;
 
-  static final url = Uri.https('connectapi.garmin.com', '/upload-service/upload');
+  static final url = Uri.https(
+    'connectapi.garmin.com',
+    '/upload-service/upload',
+  );
 
   Future<({String kind, String? activityId})> send(
     Uint8List fit,
@@ -425,7 +432,8 @@ class GiuliaGarminUpload {
       return (kind: 'uploaded', activityId: idOf(successes));
     }
     throw GarminFailure(switch (res.statusCode) {
-      401 => 'Die Garmin-Anmeldung ist abgelaufen. Bitte erneut mit Garmin anmelden',
+      401 =>
+        'Die Garmin-Anmeldung ist abgelaufen. Bitte erneut mit Garmin anmelden',
       403 => 'Garmin hat den Upload abgelehnt (HTTP 403)',
       429 => 'Garmin bremst gerade. Wird später wiederholt',
       _ => 'Garmin hat das Training nicht angenommen (HTTP ${res.statusCode})',

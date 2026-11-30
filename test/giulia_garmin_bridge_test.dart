@@ -146,8 +146,10 @@ void main() {
       final client = MockClient((r) async {
         if (r.url.host == 'connectapi.garmin.com') {
           expect(r.url.path, '/upload-service/upload');
-          expect(r.headers['authorization'] ?? r.headers['Authorization'],
-              'Bearer garmin-jan');
+          expect(
+            r.headers['authorization'] ?? r.headers['Authorization'],
+            'Bearer garmin-jan',
+          );
           final body = latin1.decode(r.bodyBytes);
           expect(body, contains('filename="giulia-ercolina-'));
           expect(body, contains('.fit"'));
@@ -196,7 +198,10 @@ void main() {
           );
         }
         if (path == '/account/trainings/gi_ipadipadipadipad/up-new-1/data') {
-          return http.Response.bytes(_package('new', 'own-athlete', _start), 200);
+          return http.Response.bytes(
+            _package('new', 'own-athlete', _start),
+            200,
+          );
         }
         if (path == '/account/trainings/gi_ipadipadipadipad/up-new-1/health') {
           return http.Response.bytes(_health('new', _start), 200);
@@ -220,11 +225,16 @@ void main() {
       expect(uploads, hasLength(1));
       expect(
         store.db.raw
-            .select("SELECT COUNT(*) AS n FROM heart_rate_sample WHERE session_id = 'new'")
+            .select(
+              "SELECT COUNT(*) AS n FROM heart_rate_sample WHERE session_id = 'new'",
+            )
             .single['n'],
         120,
       );
-      expect(store.platform.appState(GiuliaGarminBridge.doneKey('new')), '9001');
+      expect(
+        store.platform.appState(GiuliaGarminBridge.doneKey('new')),
+        '9001',
+      );
       // Garmin's copy is recognised and stays out of the book.
       expect(isGiuliaEcho(store, 'own-athlete', _start + 3000000), isTrue);
       expect(isGiuliaEcho(store, 'own-athlete', _start + 60000000), isFalse);
@@ -236,77 +246,89 @@ void main() {
     },
   );
 
-  test('Garmin duplicate counts as done; missing Garmin sign-in waits', () async {
-    var garminCalls = 0;
-    final client = MockClient((r) async {
-      if (r.url.host == 'connectapi.garmin.com') {
-        garminCalls++;
-        return http.Response(
-          jsonEncode({
-            'detailedImportResult': {
-              'successes': [],
-              'failures': [
-                {
-                  'internalId': 77,
-                  'messages': [
-                    {'code': 202, 'content': 'Duplicate Activity.'},
-                  ],
-                },
+  test(
+    'Garmin duplicate counts as done; missing Garmin sign-in waits',
+    () async {
+      var garminCalls = 0;
+      final client = MockClient((r) async {
+        if (r.url.host == 'connectapi.garmin.com') {
+          garminCalls++;
+          return http.Response(
+            jsonEncode({
+              'detailedImportResult': {
+                'successes': [],
+                'failures': [
+                  {
+                    'internalId': 77,
+                    'messages': [
+                      {'code': 202, 'content': 'Duplicate Activity.'},
+                    ],
+                  },
+                ],
+              },
+            }),
+            409,
+          );
+        }
+        final path = r.url.path.replaceFirst('/giulia/api', '');
+        if (path == '/account/trainings') {
+          return http.Response(
+            jsonEncode({
+              'trainings': [
+                for (final (id, athlete) in [
+                  ('jan1', 'own-athlete'),
+                  ('kar1', 'karina-puercher'),
+                ])
+                  {
+                    'installation_id': 'gi_ipadipadipadipad',
+                    'upload_id': 'up-$id',
+                    'session_id': id,
+                    'athlete': athlete,
+                    'started_at_utc_us': _start,
+                    'ended_at_utc_us': _start + 120000000,
+                  },
               ],
-            },
-          }),
-          409,
-        );
-      }
-      final path = r.url.path.replaceFirst('/giulia/api', '');
-      if (path == '/account/trainings') {
-        return http.Response(
-          jsonEncode({
-            'trainings': [
-              for (final (id, athlete) in [
-                ('jan1', 'own-athlete'),
-                ('kar1', 'karina-puercher'),
-              ])
-                {
-                  'installation_id': 'gi_ipadipadipadipad',
-                  'upload_id': 'up-$id',
-                  'session_id': id,
-                  'athlete': athlete,
-                  'started_at_utc_us': _start,
-                  'ended_at_utc_us': _start + 120000000,
-                },
-            ],
-          }),
-          200,
-        );
-      }
-      final m = RegExp(r'/up-(\w+)/data$').firstMatch(path);
-      if (m != null) {
-        final id = m.group(1)!;
-        return http.Response.bytes(
-          _package(id, id == 'jan1' ? 'own-athlete' : 'karina-puercher', _start),
-          200,
-        );
-      }
-      return http.Response(jsonEncode({'user': {}}), 200);
-    });
-    final bridge = GiuliaGarminBridge(store, client, vault: vault, now: () => _now);
-    await bridge.signIn('jan@example.com', 'pw');
-    bridge
-      ..setEnabled('own-athlete', true)
-      ..setEnabled('karina-puercher', true);
-    final result = await bridge.run();
-    expect(result.alreadyInGarmin, 1);
-    expect(garminCalls, 1);
-    expect(store.platform.appState(GiuliaGarminBridge.doneKey('jan1')), '77');
-    // Karina has no Garmin sign-in here: imported, but not marked as sent.
-    expect(store.platform.appState(GiuliaGarminBridge.doneKey('kar1')), isNull);
-    expect(result.notes.single, contains('Garmin-Anmeldung'));
-    expect(
-      store.db.raw.select("SELECT 1 FROM session WHERE id = 'kar1'"),
-      hasLength(1),
-    );
-  });
+            }),
+            200,
+          );
+        }
+        final m = RegExp(r'/up-(\w+)/data$').firstMatch(path);
+        if (m != null) {
+          final id = m.group(1)!;
+          return http.Response.bytes(
+            _package(id, id == 'jan1' ? 'own-athlete' : 'karina-puercher', _start),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'user': {}}), 200);
+      });
+      final bridge = GiuliaGarminBridge(
+        store,
+        client,
+        vault: vault,
+        now: () => _now,
+      );
+      await bridge.signIn('jan@example.com', 'pw');
+      bridge
+        ..setEnabled('own-athlete', true)
+        ..setEnabled('karina-puercher', true);
+      final result = await bridge.run();
+      expect(result.alreadyInGarmin, 1);
+      expect(garminCalls, 1);
+      expect(store.platform.appState(GiuliaGarminBridge.doneKey('jan1')), '77');
+      // Karina has no Garmin sign-in here: imported, but not marked as sent.
+      expect(
+        store.platform.appState(GiuliaGarminBridge.doneKey('kar1')),
+        isNull,
+      );
+      expect(result.notes.single, contains('Garmin-Anmeldung'));
+      expect(
+        store.db.raw.select("SELECT 1 FROM session WHERE id = 'kar1'"),
+        hasLength(1),
+      );
+  
+    },
+  );
 
   test('switching off and on keeps the original start', () {
     final bridge = GiuliaGarminBridge(
@@ -316,7 +338,9 @@ void main() {
       now: () => _now,
     );
     bridge.setEnabled('own-athlete', true);
-    final since = store.platform.appState(GiuliaGarminBridge.enabledKey('own-athlete'));
+    final since = store.platform.appState(
+      GiuliaGarminBridge.enabledKey('own-athlete'),
+    );
     expect(DateTime.parse(since!), _now.subtract(giuliaBridgeLookback));
     bridge.setEnabled('own-athlete', true);
     expect(
