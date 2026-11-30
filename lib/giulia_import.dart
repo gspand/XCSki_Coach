@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:xc_coach/app/ercolina_normalization.dart';
+import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/core/models.dart';
 import 'package:xc_coach/core/stroke_metrics.dart';
 import 'package:xc_coach/database/session_repository.dart';
@@ -342,6 +343,11 @@ void normalizeImportedTrainings(CoachStore store, GiuliaImportReport report) {
     }
   }
   for (final athlete in report.imported.map((t) => t.athlete).toSet()) {
+    // XC-ERCOLINA-KALIB-1: a new calibrated session can move the threshold.
+    TrainingProfiles(
+      platform: store.platform,
+      sessions: sessions,
+    ).refreshEstimate(athlete, nowUtcUs: now);
     store.today.invalidate(athlete);
   }
 }

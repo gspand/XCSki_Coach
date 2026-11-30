@@ -19,6 +19,8 @@ library;
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:xc_coach/app/ercolina_calibration.dart';
+import 'package:xc_coach/database/session_repository.dart';
 import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/platform.dart';
@@ -307,9 +309,21 @@ class IntensityReferences {
       final t = StepTestReference.latest(store, athlete, sport);
       if (t != null) tests[sport] = t;
     }
-    final estimate = PerformanceEstimate.decode(
+    // XC-ERCOLINA-KALIB-1: a stored threshold only counts when its session
+    // was recorded with calibrated firmware (older values are off by up to
+    // 20 %); the next start or import rebuilds it from calibrated sessions.
+    final stored = PerformanceEstimate.decode(
       store.platform.appState('profile.$athlete.estimate'),
     );
+    final estimate =
+        stored != null &&
+            ercolinaPowerCalibrated(
+              SessionRepository(
+                store.db,
+              ).sessionById(stored.sessionId)?.firmwareVersion,
+            )
+        ? stored
+        : null;
     final lactate = LactateHeartRelation.load(store, athlete);
     return IntensityReferences(
       maxHr: (maxRow?['value_numeric'] as num?)?.round(),
@@ -1568,7 +1582,9 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
                 '${refs.ercolinaThreshold == null ? '' : '; die Schätzung aus der Dauerleistung lag bei ${refs.ercolinaThreshold!.round()} W'}; '
                 'Prozentwerte aus dem Ercolina-Protokoll ${workout.id}.'
           : ftp == null
-          ? 'Keine Ercolina-Schwelle bestimmt.'
+          ? 'Keine Ercolina-Schwelle bestimmt: Sie entsteht aus Einheiten mit '
+                'kalibrierter Sensor-Firmware (ab $ercolinaCalibratedSinceFirmware) '
+                'der letzten 6 Wochen; bis dahin gibt es keine Wattvorgabe.'
           : 'Ercolina-Schwelle ${ftp.round()} W aus der besten Dauerleistung '
                 '(90 % der besten 8 min bzw. 95 % der besten 20 min)'
                 '${refs.ercolinaDate == null ? '' : ' am ${_date(refs.ercolinaDate!)}'}; '
