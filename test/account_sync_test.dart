@@ -351,4 +351,67 @@ void main() {
       expect(_state(device.store, 'xc.pref.own-athlete.classic'), 'nachher');
     },
   );
+
+  test(
+    'Hochladen lässt sich abbrechen; am Konto bleibt nichts liegen',
+    () async {
+      if (!available) return markTestSkipped('Node 22 fehlt');
+      final mac = _Device('${dir.path}/abbruch', base);
+      addTearDown(mac.close);
+      _session(mac.store, 'c1', _now);
+      await mac.client.register('abbruch@example.com', 'geheim123');
+
+      // Mitten im Senden: der Strom bleibt offen, dann wird abgebrochen.
+      final body = StreamController<List<int>>();
+      body.add(List.filled(64 * 1024, 7));
+      final abort = Completer<void>();
+      var sent = 0;
+      final put = mac.client.putSnapshot(
+        body.stream,
+        coversSeq: 0,
+        schema: AccountSync.profileFormat + 1,
+        abort: abort.future,
+        sent: (b) => sent = b,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(sent, 64 * 1024);
+      abort.complete();
+      await expectLater(
+        put,
+        throwsA(
+          isA<AccountFailure>().having((e) => e.code, 'code', 'cancelled'),
+        ),
+      );
+      await body.close();
+      expect((await mac.client.state()).snapshot, isNull);
+
+      // Über AccountSync: Abbrechen vor dem Senden, dann normal hochladen.
+      final sync = mac.sync;
+      final steps = <String>[];
+      await expectLater(
+        sync.upload(
+          progress: (step, _) {
+            steps.add(step);
+            if (step == 'Hochladen') unawaited(AccountSync.cancel());
+          },
+        ),
+        throwsA(
+          isA<AccountFailure>().having((e) => e.code, 'code', 'cancelled'),
+        ),
+      );
+      expect(AccountSync.running, isFalse);
+      expect(sync.linkedAccount, isNull);
+      expect((await mac.client.state()).snapshot, isNull);
+
+      steps.clear();
+      await sync.upload(progress: (step, _) => steps.add(step));
+      expect(sync.linkedAccount, isNotNull);
+      expect(steps.any((s) => s.startsWith('Hochladen · ')), isTrue);
+      expect((await mac.client.state()).snapshot, isNotNull);
+
+      // Abmelden geht auch, wenn gerade nichts läuft, und trennt das Gerät.
+      await sync.signOut();
+      expect(sync.linkedAccount, isNull);
+    },
+  );
 }

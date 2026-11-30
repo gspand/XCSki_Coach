@@ -19,6 +19,7 @@
 ///   senden. Wer zuletzt ändert, gewinnt pro Zeile.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -166,11 +167,34 @@ class AccountSync {
       throw const AccountFailure('Der Abgleich läuft bereits.');
     }
     _running = true;
+    final abort = _abort = Completer<void>();
+    final done = Completer<void>();
+    _current = done.future;
     try {
       return await work();
     } finally {
       _running = false;
+      if (identical(_abort, abort)) _abort = null;
+      _current = null;
+      done.complete();
     }
+  }
+
+  static Completer<void>? _abort;
+  static Future<void>? _current;
+
+  /// Bricht ein laufendes Hoch- oder Herunterladen ab und wartet, bis es
+  /// beendet ist. Am Konto ändert sich dadurch nichts.
+  static Future<void> cancel() async {
+    final a = _abort;
+    if (a != null && !a.isCompleted) a.complete();
+    await _current;
+  }
+
+  Future<void>? get _abortTrigger => _abort?.future;
+
+  void _checkCancelled() {
+    if (_abort?.isCompleted ?? false) throw accountCancelled;
   }
 
   /// Nach der Anmeldung: was liegt am Konto, was auf dem Gerät (nur das
@@ -224,11 +248,14 @@ class AccountSync {
             progress: (f) => progress('Hochladen', f),
           );
           progress('Hochladen', null);
+          _checkCancelled();
           final done = await client.putSnapshot(
             source.stream,
             coversSeq: state.headSeq,
             schema: profileFormat + giuliaSchemaVersion,
             replace: replace,
+            abort: _abortTrigger,
+            sent: (b) => progress('Hochladen · ${megabytes(b)}', null),
           );
           if (done.sha256 != await source.sha256) {
             throw const AccountFailure(
@@ -272,7 +299,9 @@ class AccountSync {
       await client.downloadSnapshot(
         file,
         progress: (f) => progress('Herunterladen', f),
+        abort: _abortTrigger,
       );
+      _checkCancelled();
       progress('Prüfsumme', null);
       if (await _hashInBackground(file.path) != snap.sha256) {
         throw const AccountFailure(
@@ -320,6 +349,7 @@ class AccountSync {
         final touched = <String>{};
         GiuliaImportReport? trainings;
         for (var round = 0; round < 4; round++) {
+          _checkCancelled();
           final state = await client.state();
           final cursor = _meta('cursor');
           if (state.snapshot == null) {
@@ -474,6 +504,7 @@ class AccountSync {
 
   /// Abmelden: das Gerät behält seine Daten, gleicht aber nicht mehr ab.
   Future<void> signOut() async {
+    await cancel();
     await client.logout();
     log.uninstall();
   }
@@ -481,9 +512,16 @@ class AccountSync {
   /// Konto und alle Daten am Server löschen. Die Daten auf diesem Gerät
   /// bleiben.
   Future<void> deleteAccount(String password) async {
+    await cancel();
     await client.deleteAccount(password);
     log.uninstall();
   }
+}
+
+/// «12,3 MB» für die Fortschrittsanzeige.
+String megabytes(int bytes) {
+  final mb = bytes / 1e6;
+  return '${mb.toStringAsFixed(mb < 10 ? 1 : 0).replaceAll('.', ',')} MB';
 }
 
 /// Für Diagnose und Tests: Text der Änderungsdatei.

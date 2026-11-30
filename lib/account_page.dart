@@ -2,10 +2,13 @@
 ///
 /// Ein Konto für GIULIA und XC Ski Coach. Angemeldet gleichen alle Geräte
 /// Plan, Trainingsbuch, Laktattests, Ziele und Einstellungen über den
-/// GIULIA-Server ab. Beim ersten Mal entscheidet niemand still: ein leeres
-/// Konto bekommt die Daten dieses Geräts, ein leeres Gerät die des Kontos,
-/// und haben beide Daten, wählt der Sportler.
+/// GIULIA-Server ab. Beim ersten Mal geschieht nichts still: der Sportler
+/// sieht, was am Konto und was hier liegt, und tippt selbst auf Hoch- oder
+/// Herunterladen. Beides zeigt Fortschritt und lässt sich jederzeit
+/// abbrechen; Abmelden bricht es ebenfalls ab.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
@@ -35,8 +38,6 @@ class AccountPage extends StatefulWidget {
 
   final CoachStore store;
   final AccountSync sync;
-
-  /// Tauscht das Archiv gegen den Stand des Kontos; die App öffnet neu.
 
   /// Nach einem Abgleich mit empfangenen Änderungen.
   final VoidCallback? onSynced;
@@ -76,6 +77,8 @@ class _AccountPageState extends State<AccountPage> {
 
   @override
   void dispose() {
+    // Wer die Seite verlässt, bricht ein laufendes Hochladen ab.
+    if (busy) unawaited(AccountSync.cancel());
     email.dispose();
     password.dispose();
     super.dispose();
@@ -90,7 +93,13 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  /// Nur der jüngste Lauf zeigt sein Ergebnis (Abmelden während eines
+  /// Hochladens startet einen neuen Lauf).
+  int _generation = 0;
+
   Future<void> _run(Future<String> Function() action) async {
+    final g = ++_generation;
+    bool current() => mounted && g == _generation;
     setState(() {
       busy = true;
       message = '';
@@ -100,9 +109,9 @@ class _AccountPageState extends State<AccountPage> {
     });
     try {
       final result = await KeepAwake.during(action);
-      if (mounted) setState(() => message = result);
+      if (current()) setState(() => message = result);
     } on AccountFailure catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           message = e.message;
           failed = true;
@@ -110,21 +119,21 @@ class _AccountPageState extends State<AccountPage> {
         });
       }
     } on BackupRejected catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           message = e.message;
           failed = true;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           message = 'Das hat nicht geklappt: $e';
           failed = true;
         });
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (current()) setState(() => busy = false);
     }
   }
 
@@ -174,30 +183,43 @@ class _AccountPageState extends State<AccountPage> {
     return _prepare();
   }
 
-  /// Erster Abgleich dieses Geräts: leeres Konto → hochladen, leeres Gerät
-  /// → herunterladen, sonst fragen.
+  /// Erster Abgleich dieses Geräts: zeigt nur, was am Konto und was hier
+  /// liegt. Hoch- oder heruntergeladen wird erst auf Tippen, nie still.
   Future<String> _prepare() async {
     final p = await sync.plan();
-    switch (p.kind) {
-      case FirstSync.upload:
-        return _upload(replace: false);
-      case FirstSync.download:
-        return _download();
-      case FirstSync.ask:
-        setState(() => plan = p);
-        return '';
-    }
+    if (mounted) setState(() => plan = p);
+    return '';
+  }
+
+  /// Abbrechen: am Konto ändert sich nichts.
+  Future<void> _cancel() async {
+    await AccountSync.cancel();
+  }
+
+  Future<void> _signOutNow() async {
+    await AccountSync.cancel();
+    if (mounted) await _run(_signOut);
   }
 
   Future<String> _upload({required bool replace}) async {
-    await sync.upload(replace: replace, progress: _progress);
+    try {
+      await sync.upload(replace: replace, progress: _progress);
+    } on AccountFailure catch (e) {
+      if (e.code != 'cancelled') rethrow;
+      return 'Hochladen abgebrochen. Am Konto hat sich nichts geändert.';
+    }
     setState(() => plan = null);
     return 'Dein Profil ist jetzt auf dem Konto, ohne andere Profile dieses '
         'Geräts. Andere Geräte holen es nach der Anmeldung.';
   }
 
   Future<String> _download() async {
-    await sync.download(progress: _progress);
+    try {
+      await sync.download(progress: _progress);
+    } on AccountFailure catch (e) {
+      if (e.code != 'cancelled') rethrow;
+      return 'Herunterladen abgebrochen. Hier hat sich nichts geändert.';
+    }
     widget.onSynced?.call();
     setState(() => plan = null);
     return 'Dein Profil hat jetzt den Stand des Kontos. Andere Profile auf '
@@ -428,37 +450,52 @@ class _AccountPageState extends State<AccountPage> {
         '${describeArchive(p.local)}';
   }
 
-  Widget _choice(SyncPlan p, XcColors c) => XcSection(
-    title: 'Welche Daten sollen gelten?',
-    footer:
-        'Was du nicht wählst, geht nicht verloren: der Stand dieses Geräts '
-        'bleibt als «vorheriger Stand» unter Sichern & übertragen, der Stand '
-        'des Kontos bleibt auf den anderen Geräten.',
-    children: [
-      XcSettingTile(
-        key: const ValueKey('account-take'),
-        icon: Icons.cloud_download_outlined,
-        title: 'Daten vom Konto übernehmen',
-        value: _accountStand(p),
-        color: c.accent,
-        onTap: busy ? null : () => _run(_download),
-      ),
-      XcSettingTile(
-        key: const ValueKey('account-push'),
-        icon: Icons.cloud_upload_outlined,
-        title: 'Dieses Gerät aufs Konto laden',
-        value: 'Wenn hier der vollständigere Stand liegt, z. B. am Mac',
-        color: c.muted,
-        onTap: busy
-            ? null
-            : () async {
-                if (await _confirmReplaceAccount()) {
-                  await _run(() => _upload(replace: true));
-                }
-              },
-      ),
-    ],
-  );
+  Widget _choice(SyncPlan p, XcColors c) {
+    final here = describeArchive(p.local);
+    final old = p.state.snapshot != null;
+    Future<void> push() async {
+      if (p.kind == FirstSync.upload && !old) {
+        await _run(() => _upload(replace: false));
+      } else if (await _confirmReplaceAccount()) {
+        await _run(() => _upload(replace: true));
+      }
+    }
+
+    return XcSection(
+      title: switch (p.kind) {
+        FirstSync.upload => 'Dieses Gerät verbinden',
+        FirstSync.download => 'Daten vom Konto holen',
+        FirstSync.ask => 'Welche Daten sollen gelten?',
+      },
+      footer:
+          'Nichts startet von selbst. Hoch- und Herunterladen zeigen den '
+          'Fortschritt und lassen sich jederzeit abbrechen; dann ändert sich '
+          'am Konto nichts. Aufs Konto kommt nur das geöffnete Profil.',
+      children: [
+        if (p.kind != FirstSync.upload)
+          XcSettingTile(
+            key: const ValueKey('account-take'),
+            icon: Icons.cloud_download_outlined,
+            title: 'Daten vom Konto übernehmen',
+            value: _accountStand(p),
+            color: c.accent,
+            onTap: busy ? null : () => _run(_download),
+          ),
+        if (!p.local.isEmpty || p.kind == FirstSync.upload)
+          XcSettingTile(
+            key: const ValueKey('account-push'),
+            icon: Icons.cloud_upload_outlined,
+            title: 'Mein Profil aufs Konto laden',
+            value: p.kind == FirstSync.upload
+                ? '${old ? 'Ersetzt den Stand im alten Format. ' : ''}'
+                      'Hier: $here'
+                : 'Wenn hier der vollständigere Stand liegt, z. B. am Mac',
+            color: p.kind == FirstSync.upload ? c.accent : c.muted,
+            onTap: busy ? null : push,
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -466,7 +503,9 @@ class _AccountPageState extends State<AccountPage> {
     final linked = signedIn && sync.linkedAccount != null;
     final mail = accountEmail(widget.store);
     return PopScope(
-      canPop: !busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && busy) unawaited(AccountSync.cancel());
+      },
       child: XcSettingsPage(
         title: 'Konto & Abgleich',
         intro:
@@ -532,7 +571,8 @@ class _AccountPageState extends State<AccountPage> {
                   title: 'Abmelden',
                   value: 'Die Daten bleiben auf diesem Gerät',
                   color: c.muted,
-                  onTap: busy ? null : () => _run(_signOut),
+                  // Auch während eines Hochladens: bricht es zuerst ab.
+                  onTap: _signOutNow,
                 ),
                 XcSettingTile(
                   key: const ValueKey('account-delete'),
@@ -547,6 +587,15 @@ class _AccountPageState extends State<AccountPage> {
           ],
           if (busy) ...[
             LinearProgressIndicator(value: fraction),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const ValueKey('account-cancel'),
+                onPressed: _cancel,
+                icon: const Icon(Icons.close),
+                label: const Text('Abbrechen'),
+              ),
+            ),
             if (step.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: Gap.xs),
