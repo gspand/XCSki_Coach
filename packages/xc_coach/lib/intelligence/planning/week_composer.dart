@@ -1263,6 +1263,13 @@ class WeekComposer {
     });
     // XC-ERCOLINA-1: one Ercolina session a week where the device is there.
     left = _ercolinaWeek(week, slots, seconds, left, minEasy, taper: p.taper);
+    // A programme directly after the main session shares the day's window
+    // when the day has no second window: growing the main session must
+    // leave it room (Jan's Friday on a new phone: 120 min bike + 30 min
+    // Ercolina in a 120-min window).
+    int windowOf(ComposerDay d) =>
+        d.availableMinutes -
+        (d.secondMinutes > 0 ? 0 : (seconds[d.day]?.minutes ?? 0));
 
     if (fillWeek && left >= 15 && !p.taper) {
       ComposerDay? dayOf(CalendarDay d) =>
@@ -1280,17 +1287,14 @@ class WeekComposer {
         final s = slots[longDay.day]!;
         grow(
           s,
-          math.min(
-            longDay.availableMinutes,
-            math.max(90, (p.minutes / 3).round()),
-          ),
+          math.min(windowOf(longDay), math.max(90, (p.minutes / 3).round())),
         );
       }
       for (final d in hardDays) {
         final s = slots[d.day];
         final day = dayOf(d.day);
         if (s == null || !s.kind.isHard || day == null || left < 15) continue;
-        grow(s, math.min(day.availableMinutes, maxHardSlotMinutes));
+        grow(s, math.min(windowOf(day), maxHardSlotMinutes));
       }
     }
 
@@ -1323,12 +1327,12 @@ class WeekComposer {
       final byDay = [...easy]..sort((a, b) => a.day.compareTo(b.day));
       for (final d in byDay) {
         if (!besideLong(d.day)) {
-          grow(d, math.min(d.availableMinutes, belowLong));
+          grow(d, math.min(windowOf(d), belowLong));
         }
       }
       for (final d in hardDays) {
         if (slots[d.day]?.kind.isHard ?? false) {
-          grow(d, math.min(d.availableMinutes, maxHardSlotMinutes));
+          grow(d, math.min(windowOf(d), maxHardSlotMinutes));
         }
       }
       // The long session, at most a third of the week and 30 min above the
@@ -1342,7 +1346,7 @@ class WeekComposer {
         grow(
           longDay,
           math.min(
-            longDay.availableMinutes,
+            windowOf(longDay),
             math.min(
               math.max(90, (p.minutes / 3).round()),
               math.max(slots[longDay.day]!.minutes, longest + 30),
@@ -1358,7 +1362,7 @@ class WeekComposer {
           grow(
             d,
             math.min(
-              d.availableMinutes,
+              windowOf(d),
               math.min(
                 belowLong,
                 math.max(mediumCap, (longNow * neighbourShare).round()),

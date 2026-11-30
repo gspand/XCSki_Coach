@@ -8,6 +8,8 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/app/training_equipment.dart';
+import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -340,6 +342,93 @@ void main() {
   for (final e in shortDose.entries) {
     test('Zusagen halten: ${e.key}', () {
       final s = withHistory(ercolinaMinutes: 25);
+      addTearDown(s.db.dispose);
+      e.value(s);
+      final log = StringBuffer();
+      gateTrace = true;
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    });
+  }
+
+  // XC-GATE-3: Jans neues iPhone (Build 67, 30.11.2026): «immer noch keine
+  // Ercolina-Einheiten, Radfahren max 1,5 h wird nicht genommen». Jedes
+  // Gerät hat seine eigene Datenbank: keine Historie, nur was auf dem Gerät
+  // eingestellt ist.
+  CoachStore newPhone() {
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Steiralauf',
+        day: const CalendarDay(2027, 1, 30),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 8520,
+      ),
+      id: 'g',
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    s.today.invalidate(_a);
+    return s;
+  }
+
+  void bikeRule(CoachStore s, RuleSportScope scope) {
+    s.rules.save(
+      _a,
+      PersonalRuleSet([
+        PersonalTrainingRule(
+          id: 'rad-max',
+          kind: PersonalRuleKind.maxDuration,
+          sport: scope,
+          minutes: 90,
+        ),
+      ], s.rules.rulesOf(_a).volume),
+      nowUtcUs: 4,
+    );
+    s.today.invalidate(_a);
+  }
+
+  /// Jans Woche vom Mac auf dem Telefon: ohne den alten Rad-Schlüssel, den
+  /// die App nicht mehr schreibt.
+  void janPhone(CoachStore s) {
+    janReal(s);
+    s.platform.setAppState(
+      key: 'xc.limit.$_a.cyclingMinutes',
+      value: '',
+      nowUtcUs: 5,
+    );
+    s
+      ..clearEquipmentCache(_a)
+      ..today.invalidate(_a);
+  }
+
+  final phone = <String, void Function(CoachStore)>{
+    'neues iPhone, Onboarding-Vorgabe, Ercolina-Schalter an': (s) {
+      week(s, _onboarding, sports: onboardingSports);
+      s.setEquipment(_a, Equipment.ercolina, true);
+    },
+    'neues iPhone, keine Verfügbarkeit, Ercolina-Schalter an': (s) =>
+        s.setEquipment(_a, Equipment.ercolina, true),
+    'neues iPhone, Onboarding mit Ercolina': (s) => week(
+      s,
+      _onboarding,
+      sports: {...onboardingSports, TrainingModality.ercolina},
+    ),
+    'neues iPhone, Jans Woche': janPhone,
+    'neues iPhone, Jans Woche, Regel «Radfahren höchstens 1,5 h»': (s) {
+      janPhone(s);
+      bikeRule(s, RuleSportScope.cycling);
+    },
+    'neues iPhone, Jans Woche, Regel «Rolle höchstens 1,5 h»': (s) {
+      janPhone(s);
+      bikeRule(s, RuleSportScope.indoorCycling);
+    },
+  };
+  for (final e in phone.entries) {
+    test('Zusagen halten: ${e.key}', () {
+      final s = newPhone();
       addTearDown(s.db.dispose);
       e.value(s);
       final log = StringBuffer();

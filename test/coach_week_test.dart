@@ -628,7 +628,9 @@ void main() {
         nowUtcUs: now.microsecondsSinceEpoch,
       );
       s.today.invalidate(_jan);
-      expect(cap(s), isNull, reason: 'die Höchstdauer-Regel begrenzt selbst');
+      // XC-GATE-3: the rule is the cap of the sport, so the stretch to the
+      // day's share cannot lengthen the ride again.
+      expect(cap(s), 75, reason: 'die Höchstdauer-Regel ist die Grenze');
       for (final d in s.today.week(_jan, now: now, days: 7)) {
         if (d.prescription?.modality == XcModality.cycling) {
           expect(d.minutes, lessThanOrEqualTo(75), reason: d.day.key);
