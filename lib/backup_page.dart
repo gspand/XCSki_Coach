@@ -1,0 +1,342 @@
+/// Einstellungen › Daten sichern & übertragen (XC-SICHERUNG-1).
+///
+/// Neues iPhone oder Mac → iPhone: auf dem alten Gerät eine Sicherung
+/// erstellen, auf dem neuen einlesen. Vor dem Ersetzen zeigt die Seite, was
+/// auf dem Gerät ist und was in der Datei ist, und fragt nach.
+library;
+
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'archive_backup.dart';
+import 'coach_store.dart';
+import 'keep_awake.dart';
+import 'settings_kit.dart';
+import 'xc_design.dart';
+
+/// «Jan, Karina · 1412 Aufzeichnungen · 3 Stufentests · zuletzt 29.11.2026»
+String describeArchive(ArchiveSummary s) {
+  final last = s.lastSession;
+  return [
+    if (s.profiles.isNotEmpty) s.profiles.join(', '),
+    '${s.sessions} ${s.sessions == 1 ? 'Aufzeichnung' : 'Aufzeichnungen'}',
+    '${s.tests} ${s.tests == 1 ? 'Stufentest' : 'Stufentests'}',
+    if (last != null) 'zuletzt ${last.day}.${last.month}.${last.year}',
+  ].join(' · ');
+}
+
+String _size(int bytes) => bytes >= 1024 * 1024
+    ? '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB'
+    : '${(bytes / 1024).ceil()} KB';
+
+ArchiveSummary _write((String, String) a) => writeBackup(a.$1, a.$2);
+StagedImport _stage((String, String) a) => stageImport(a.$1, a.$2);
+
+class BackupPage extends StatefulWidget {
+  const BackupPage({
+    super.key,
+    required this.store,
+    required this.archivePath,
+    required this.onReplace,
+  });
+
+  final CoachStore store;
+  final String archivePath;
+
+  /// Schließt das Archiv, tauscht es gegen die geprüfte Kopie und startet
+  /// die App mit den eingelesenen Daten neu.
+  final Future<void> Function(StagedImport staged) onReplace;
+
+  @override
+  State<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends State<BackupPage> {
+  bool busy = false;
+  String message = '';
+  bool failed = false;
+
+  String get _directory => File(widget.archivePath).parent.path;
+  File get _previous => File('$_directory/$previousArchiveFileName');
+
+  ArchiveSummary _here() => summarizeArchive(
+    widget.store.db,
+    bytes: File(widget.archivePath).existsSync()
+        ? File(widget.archivePath).lengthSync()
+        : 0,
+  );
+
+  Future<void> _run(Future<String> Function() action) async {
+    setState(() {
+      busy = true;
+      message = '';
+      failed = false;
+    });
+    try {
+      // Große Archive brauchen eine Weile; das Telefon soll dabei nicht
+      // sperren und die App anhalten.
+      final result = await KeepAwake.during(action);
+      if (mounted) setState(() => message = result);
+    } on BackupRejected catch (e) {
+      if (mounted) {
+        setState(() {
+          message = e.message;
+          failed = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          message = 'Das hat nicht geklappt: $e';
+          failed = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<String> _export(BuildContext anchor) async {
+    final name = backupFileName(DateTime.now());
+    final desktop = !(Platform.isIOS || Platform.isAndroid);
+    String destination;
+    if (desktop) {
+      final location = await getSaveLocation(
+        suggestedName: name,
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'XC Ski Coach Sicherung',
+            extensions: [backupExtension],
+          ),
+        ],
+      );
+      if (location == null) return '';
+      destination = location.path;
+    } else {
+      final temp = await getTemporaryDirectory();
+      // Ältere Sicherungen aus früheren Weitergaben nicht ansammeln.
+      for (final old in temp.listSync().whereType<File>()) {
+        if (old.path.endsWith('.$backupExtension')) old.deleteSync();
+      }
+      destination = '${temp.path}/$name';
+    }
+    final summary = await compute(_write, (widget.archivePath, destination));
+    if (desktop) {
+      return 'Gesichert: ${describeArchive(summary)} (${_size(summary.bytes)}). '
+          'Per AirDrop oder iCloud Drive aufs iPhone bringen und dort '
+          '«Sicherung einlesen» wählen.';
+    }
+    if (!anchor.mounted) return '';
+    final box = anchor.findRenderObject() as RenderBox?;
+    final result = await Share.shareXFiles(
+      [XFile(destination, mimeType: 'application/octet-stream')],
+      subject: name,
+      sharePositionOrigin: box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size,
+    );
+    if (result.status == ShareResultStatus.dismissed) {
+      return 'Abgebrochen. Es wurde nichts weitergegeben.';
+    }
+    return 'Sicherung weitergegeben: ${describeArchive(summary)} '
+        '(${_size(summary.bytes)}).';
+  }
+
+  Future<String> _import() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'XC Ski Coach Sicherung',
+          extensions: [backupExtension],
+          mimeTypes: ['application/octet-stream'],
+          uniformTypeIdentifiers: ['public.data'],
+        ),
+      ],
+    );
+    if (file == null) return '';
+    try {
+      return await _replaceWith(file.path, fromBackup: true);
+    } finally {
+      // iOS legt eine Kopie der gewählten Datei im App-Temp-Ordner ab; die
+      // Datei des Nutzers (Mac, Dateien-App) bleibt unberührt.
+      if (Platform.isIOS || Platform.isAndroid) {
+        final temp = [
+          Directory.systemTemp.path,
+          (await getTemporaryDirectory()).path,
+        ];
+        final copy = File(file.path);
+        if (temp.any(file.path.startsWith) && copy.existsSync()) {
+          copy.deleteSync();
+        }
+      }
+    }
+  }
+
+  Future<String> _replaceWith(String source, {required bool fromBackup}) async {
+    final staged = await compute(_stage, (source, _directory));
+    if (!mounted) {
+      staged.discard();
+      return '';
+    }
+    final ok = await _confirm(staged.summary, fromBackup: fromBackup);
+    if (ok != true || !mounted) {
+      staged.discard();
+      return 'Nichts geändert.';
+    }
+    final replace = widget.onReplace;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await replace(staged);
+    return '';
+  }
+
+  Future<bool?> _confirm(ArchiveSummary incoming, {required bool fromBackup}) {
+    final here = _here();
+    return showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final c = XcColors.of(dialog);
+        Widget block(String label, ArchiveSummary s) => Padding(
+          padding: const EdgeInsets.only(bottom: Gap.s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: XcType.small(c)),
+              const SizedBox(height: 2),
+              Text(describeArchive(s), style: XcType.body(c)),
+            ],
+          ),
+        );
+        return AlertDialog(
+          title: Text(
+            fromBackup
+                ? 'Sicherung einlesen?'
+                : 'Vorherigen Stand zurückholen?',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                block(
+                  fromBackup ? 'In der Sicherung' : 'Vorheriger Stand',
+                  incoming,
+                ),
+                block('Jetzt auf diesem Gerät (wird ersetzt)', here),
+                const SizedBox(height: Gap.s),
+                Text(
+                  'Der jetzige Stand bleibt als «vorheriger Stand» auf dem '
+                  'Gerät und lässt sich hier zurückholen. Garmin danach unter '
+                  'Einstellungen › Garmin Connect neu verbinden.',
+                  style: XcType.small(c),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              key: const ValueKey('backup-confirm'),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Ersetzen'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final here = _here();
+    final previous = _previous.existsSync();
+    final desktop = !(Platform.isIOS || Platform.isAndroid);
+    return PopScope(
+      canPop: !busy,
+      child: XcSettingsPage(
+        title: 'Daten sichern & übertragen',
+        intro:
+            'Deine Daten liegen nur auf diesem Gerät. Für ein neues iPhone: '
+            'hier eine Sicherung erstellen und auf dem neuen Gerät einlesen. '
+            'Das geht auch vom Mac aufs iPhone.',
+        children: [
+          XcSection(
+            title: 'Auf diesem Gerät',
+            children: [
+              XcSettingTile(
+                icon: Icons.inventory_2_outlined,
+                title: describeArchive(here),
+                value: _size(here.bytes),
+              ),
+            ],
+          ),
+          XcSection(
+            title: 'Sichern',
+            footer:
+                'Enthält Profile, Trainingsbuch, Laktattests, Ziele, '
+                'Trainingswoche, Tagesentscheidungen, Check-ins und '
+                'Einstellungen. Die Garmin-Anmeldung ist nicht dabei.',
+            children: [
+              Builder(
+                builder: (anchor) => XcSettingTile(
+                  key: const ValueKey('backup-export'),
+                  icon: Icons.ios_share_outlined,
+                  title: 'Sicherung erstellen',
+                  value: desktop
+                      ? 'Als Datei speichern, dann per AirDrop aufs iPhone'
+                      : 'Per AirDrop, Dateien oder Mail weitergeben',
+                  onTap: busy ? null : () => _run(() => _export(anchor)),
+                ),
+              ),
+            ],
+          ),
+          XcSection(
+            title: 'Einlesen',
+            footer:
+                'Ersetzt alle Daten auf diesem Gerät durch die Sicherung. '
+                'Vorher siehst du, was drin ist, und bestätigst. Danach '
+                'Garmin neu verbinden.',
+            children: [
+              XcSettingTile(
+                key: const ValueKey('backup-import'),
+                icon: Icons.download_outlined,
+                title: 'Sicherung einlesen',
+                value: 'Datei aus Dateien, iCloud Drive oder AirDrop wählen',
+                onTap: busy ? null : () => _run(_import),
+              ),
+              if (previous)
+                XcSettingTile(
+                  key: const ValueKey('backup-previous'),
+                  icon: Icons.history,
+                  title: 'Vorherigen Stand zurückholen',
+                  value: 'Der Stand vor dem letzten Einlesen',
+                  onTap: busy
+                      ? null
+                      : () => _run(
+                          () => _replaceWith(_previous.path, fromBackup: false),
+                        ),
+                ),
+            ],
+          ),
+          if (busy) const LinearProgressIndicator(),
+          if (message.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.s),
+              child: XcNote(
+                message,
+                warn: failed,
+                icon: failed ? Icons.error_outline : Icons.check_circle_outline,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
