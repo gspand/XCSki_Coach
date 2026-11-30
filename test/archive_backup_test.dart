@@ -61,13 +61,24 @@ void main() {
           '${dir.path}/${backupFileName(DateTime(2026, 11, 30, 9, 5))}';
       expect(backup, endsWith('XC-Ski-Coach-2026-11-30-0905.xcbackup'));
 
-      final written = writeBackup('${dir.path}/old.db', backup);
+      final steps = <String>[];
+      final written = writeBackup(
+        '${dir.path}/old.db',
+        backup,
+        progress: (s, _) => steps.add(s),
+      );
       expect(written.profiles, ['Jan', 'Karina']);
       expect(written.sessions, 1);
-      expect(written.bytes, greaterThan(0));
-      // Eine einzige Datei, ohne WAL daneben.
-      expect(File('$backup-wal').existsSync(), isFalse);
-      expect(File('$backup.partial').existsSync(), isFalse);
+      expect(steps, containsAll(['Schnappschuss', 'Komprimieren']));
+      // Eine gzip-Datei, kleiner als das Archiv, ohne Reste daneben.
+      final head = File(backup).openSync()..setPositionSync(0);
+      expect(head.readSync(2), [0x1f, 0x8b]);
+      head.closeSync();
+      expect(written.bytes, File(backup).lengthSync());
+      expect(written.bytes, lessThan(File('${dir.path}/old.db').lengthSync()));
+      for (final rest in ['-wal', '.partial', '.snapshot']) {
+        expect(File('$backup$rest').existsSync(), isFalse);
+      }
 
       // Neues iPhone: frisch eingerichtetes, leeres Archiv, offen.
       final phone = Directory('${dir.path}/phone')..createSync();
@@ -76,6 +87,11 @@ void main() {
       final fresh = CoachStore(GiuliaDatabase.open(live));
       expect(summarizeArchive(fresh.db).sessions, 0);
 
+      // Platzbedarf: entpackte Kopie + bisheriges Archiv + Reserve.
+      expect(
+        importSpaceNeeded(backup, live),
+        greaterThan(written.bytes + File(live).lengthSync()),
+      );
       final staged = stageImport(backup, phone.path);
       expect(staged.summary.sessions, 1);
       expect(staged.summary.lastSession, isNotNull);
@@ -134,7 +150,7 @@ void main() {
     );
 
     final newer = '${dir.path}/neuer.db';
-    writeBackup(live, newer);
+    s.db.raw.execute('VACUUM INTO ?', [newer]);
     sqlite3.open(newer)
       ..execute('PRAGMA user_version = ${giuliaSchemaVersion + 1}')
       ..dispose();
@@ -156,6 +172,59 @@ void main() {
     );
     expect(s.storage.loadNormalizedSessions('own-athlete'), hasLength(1));
   });
+
+  test('Unkomprimierte Sicherung (Build 71) wird ebenso eingelesen', () {
+    final old = oldPhone('${dir.path}/old.db');
+    addTearDown(old.db.dispose);
+    final plain = '${dir.path}/plain.xcbackup';
+    old.db.raw.execute('VACUUM INTO ?', [plain]);
+    final staged = stageImport(plain, dir.path);
+    expect(staged.summary.sessions, 1);
+    staged.discard();
+  });
+
+  test('Abgeschnittene Übertragung wird abgelehnt, ohne Reste', () {
+    final old = oldPhone('${dir.path}/old.db');
+    addTearDown(old.db.dispose);
+    final backup = '${dir.path}/ganz.xcbackup';
+    writeBackup('${dir.path}/old.db', backup);
+    final bytes = File(backup).readAsBytesSync();
+    final cut = File('${dir.path}/halb.xcbackup')
+      ..writeAsBytesSync(bytes.sublist(0, bytes.length ~/ 2));
+    final target = Directory('${dir.path}/neu')..createSync();
+    expect(
+      () => stageImport(cut.path, target.path),
+      throwsA(isA<BackupRejected>()),
+    );
+    expect(target.listSync(), isEmpty);
+  });
+
+  test(
+    'Sichern und Einlesen laufen im Hintergrund-Isolate mit Fortschritt',
+    () async {
+      final old = oldPhone('${dir.path}/old.db');
+      addTearDown(old.db.dispose);
+      final backup = '${dir.path}/iso.xcbackup';
+      final seen = <(String, double?)>[];
+      final written = await writeBackupInBackground(
+        '${dir.path}/old.db',
+        backup,
+        (s, f) => seen.add((s, f)),
+      );
+      expect(written.sessions, 1);
+      final target = Directory('${dir.path}/neu')..createSync();
+      final staged = await stageImportInBackground(
+        backup,
+        target.path,
+        (s, f) => seen.add((s, f)),
+      );
+      expect(staged.summary.sessions, 1);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.map((e) => e.$1), containsAll(['Komprimieren', 'Entpacken']));
+      expect(seen.where((e) => e.$1 == 'Entpacken').last.$2, 1.0);
+      staged.discard();
+    },
+  );
 
   testWidgets(
     'Einstellungen öffnen «Daten sichern & übertragen» mit dem Gerätestand',
@@ -179,8 +248,8 @@ void main() {
       await tester.tap(find.byTooltip('Einstellungen'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey('settings-backup')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('settings-backup')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings-backup')));
       await tester.pumpAndSettle();
       expect(find.text('Daten sichern & übertragen'), findsWidgets);
       expect(

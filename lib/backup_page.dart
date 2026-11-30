@@ -8,13 +8,13 @@ library;
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'archive_backup.dart';
 import 'coach_store.dart';
+import 'device_storage.dart';
 import 'keep_awake.dart';
 import 'settings_kit.dart';
 import 'xc_design.dart';
@@ -33,9 +33,6 @@ String describeArchive(ArchiveSummary s) {
 String _size(int bytes) => bytes >= 1024 * 1024
     ? '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB'
     : '${(bytes / 1024).ceil()} KB';
-
-ArchiveSummary _write((String, String) a) => writeBackup(a.$1, a.$2);
-StagedImport _stage((String, String) a) => stageImport(a.$1, a.$2);
 
 class BackupPage extends StatefulWidget {
   const BackupPage({
@@ -60,6 +57,31 @@ class _BackupPageState extends State<BackupPage> {
   bool busy = false;
   String message = '';
   bool failed = false;
+  String step = '';
+  double? fraction;
+
+  void _progress(String s, double? f) {
+    if (mounted) {
+      setState(() {
+        step = s;
+        fraction = f;
+      });
+    }
+  }
+
+  /// Bricht vor dem Schreiben ab, wenn das Gerät meldet, dass [needed]
+  /// Bytes nicht frei sind.
+  Future<void> _ensureSpace(int needed) async {
+    final free = await DeviceStorage.freeBytes();
+    if (free != null && free < needed) {
+      throw BackupRejected(
+        'Zu wenig freier Speicher: nötig sind etwa ${_size(needed)}, frei '
+        'sind ${_size(free)}. Es wurde nichts geändert. Bitte Platz '
+        'schaffen (Einstellungen › Allgemein › iPhone-Speicher) und erneut '
+        'versuchen.',
+      );
+    }
+  }
 
   String get _directory => File(widget.archivePath).parent.path;
   File get _previous => File('$_directory/$previousArchiveFileName');
@@ -76,6 +98,8 @@ class _BackupPageState extends State<BackupPage> {
       busy = true;
       message = '';
       failed = false;
+      step = '';
+      fraction = null;
     });
     try {
       // Große Archive brauchen eine Weile; das Telefon soll dabei nicht
@@ -125,7 +149,14 @@ class _BackupPageState extends State<BackupPage> {
       }
       destination = '${temp.path}/$name';
     }
-    final summary = await compute(_write, (widget.archivePath, destination));
+    // Schnappschuss (so groß wie das Archiv) plus komprimierte Datei.
+    final archive = File(widget.archivePath).lengthSync();
+    await _ensureSpace(archive + archive ~/ 3 + 100 * 1024 * 1024);
+    final summary = await writeBackupInBackground(
+      widget.archivePath,
+      destination,
+      _progress,
+    );
     if (desktop) {
       return 'Gesichert: ${describeArchive(summary)} (${_size(summary.bytes)}). '
           'Per AirDrop oder iCloud Drive aufs iPhone bringen und dort '
@@ -178,7 +209,9 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<String> _replaceWith(String source, {required bool fromBackup}) async {
-    final staged = await compute(_stage, (source, _directory));
+    await _ensureSpace(importSpaceNeeded(source, widget.archivePath));
+    final staged = await stageImportInBackground(source, _directory, _progress);
+    _progress('', null);
     if (!mounted) {
       staged.discard();
       return '';
@@ -325,7 +358,19 @@ class _BackupPageState extends State<BackupPage> {
                 ),
             ],
           ),
-          if (busy) const LinearProgressIndicator(),
+          if (busy) ...[
+            LinearProgressIndicator(value: fraction),
+            if (step.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: Gap.xs),
+                child: Text(
+                  fraction == null
+                      ? '$step …'
+                      : '$step · ${(fraction! * 100).round()} %',
+                  style: XcType.small(XcColors.of(context)),
+                ),
+              ),
+          ],
           if (message.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: Gap.s),
