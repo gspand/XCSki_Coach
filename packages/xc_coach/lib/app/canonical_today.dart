@@ -1166,7 +1166,10 @@ class CanonicalTodayService {
     final intense = <CalendarDay>{
       ...realIntenseDays(athleteId, state, today, moment).keys,
       for (final s in slots)
-        if (s.kind.isHard) s.day,
+        if (s.kind.isHard ||
+            (s.kind == SlotKind.long &&
+                s.day.weekStart == rehearsalWeekOf(athleteId, raceDay)))
+          s.day,
     };
     final availability = _weeklyOf(athleteId);
     final sides = sideRaces(athleteId, raceDay);
@@ -1280,7 +1283,10 @@ class CanonicalTodayService {
           }
           minutes[s.day] = s.totalMinutes;
           plannedMinutes += s.totalMinutes;
+          // XC-GENERALPROBE-1: the rehearsal counts as intense for the
+          // spacing of the next week's hard days, as in the composer.
           if (s.kind.isHard ||
+              (p.rehearsal && s.kind == SlotKind.long) ||
               (s.locked &&
                   (days.firstWhere((d) => d.day == s.day).locked?.intense ??
                       false))) {
@@ -1535,9 +1541,24 @@ class CanonicalTodayService {
           : const [SlotKind.threshold, SlotKind.vo2max];
       label = 'Aufbauwoche';
     }
-    final longMinutes = longShare == 0
+    var longMinutes = longShare == 0
         ? 0
         : (((minutes * longShare) / 15).round() * 15).clamp(90, 210);
+    // XC-TAPER-2: the last long session before the taper (its week ends
+    // within two weeks of the race) is at most as long as the race: the
+    // endurance is built, what is left is freshness (Mujika & Padilla 2003;
+    // Bosquet et al. 2007: taper of 8–14 days). The race-length cap is
+    // Trainingspraxis.
+    final raceSeconds = state.goal?.targetDurationSeconds;
+    if (longMinutes > 0 &&
+        raceDay != null &&
+        raceSeconds != null &&
+        monday.addDays(6).daysUntil(raceDay) <= 14) {
+      longMinutes = math.min(
+        longMinutes,
+        math.max(90, ((raceSeconds / 60) / 15).round() * 15),
+      );
+    }
     return WeekPrescription(
       minutes: minutes,
       hard: hard,

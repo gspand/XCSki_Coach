@@ -15,6 +15,7 @@ import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/equipment_page.dart';
 import 'package:xc_ski_coach/main.dart';
@@ -765,6 +766,26 @@ void main() {
         ),
       );
       expect(probe.note, contains('Renntempo'));
+      // Nach der Generalprobe zwei lockere Tage vor dem nächsten harten.
+      for (final d in plan) {
+        final gap = probe.day.daysUntil(d.day);
+        if (gap < 1 || gap > 2) continue;
+        expect(d.slot?.kind.isHard ?? false, isFalse, reason: d.day.key);
+      }
+      // XC-TAPER-2: die letzte lange Einheit vor dem Taper höchstens so
+      // lang wie das Rennen (Zielzeit 2:22 → 135 min).
+      final arc = s.today.seasonArc(_a, now: january);
+      for (final w in arc.weeks) {
+        if (w.monday != const CalendarDay(2027, 1, 11)) continue;
+        expect(w.prescription.longMinutes, lessThanOrEqualTo(135));
+      }
+      for (final d in plan) {
+        if (d.slot?.kind != SlotKind.long ||
+            d.day.daysUntil(const CalendarDay(2027, 1, 30)) > 14) {
+          continue;
+        }
+        expect(d.slot!.minutes, lessThanOrEqualTo(135), reason: d.day.key);
+      }
       // Fünf Wochen vor dem Rennen: VO₂max als kurze Intervalle.
       for (final d in plan) {
         final p = d.prescription;
