@@ -1,0 +1,134 @@
+/// GIULIA-Trainings (auch Ercolina) vom Konto ins Trainingsbuch.
+///
+/// GIULIA lädt jedes abgeschlossene Training aufs Konto hoch. Angemeldet
+/// holt XC bei jedem Abgleich, was hier noch fehlt, und übernimmt es über
+/// denselben Weg wie ein Trainingspaket aus einer Datei
+/// ([importTelemetryPackage]). Danach gelten die Ercolina-Regeln wie für
+/// jedes andere übernommene Training ([normalizeImportedTrainings]).
+library;
+
+import 'dart:convert';
+
+import 'account_client.dart';
+import 'coach_store.dart';
+import 'giulia_import.dart';
+
+/// Pakete, die schon einmal abgelehnt wurden (Session → Prüfsumme). Sie
+/// werden erst wieder geholt, wenn GIULIA ein anderes Paket hochlädt.
+const _skipKey = 'xc.sync.trainings.skip';
+
+/// Höchstens so viele Pakete je Abgleich; der Rest kommt beim nächsten.
+const trainingsPerRun = 25;
+
+/// Holt neue Trainings des Kontos. [owner] ist das eigene Profil auf
+/// diesem Gerät. Ein GIULIA-Profil, das hier unbekannt ist, wird ihm nur
+/// zugeordnet, wenn es das einzige unbekannte im Konto ist und das eigene
+/// Profil noch keine GIULIA-Trainings hat. Ein zweites Profil (z. B. jemand
+/// anderes am selben iPad) wird nie geraten, sondern als abgelehnt gemeldet.
+Future<GiuliaImportReport> importAccountTrainings(
+  CoachStore store,
+  AccountClient client, {
+  String? owner,
+}) async {
+  final report = GiuliaImportReport();
+  final db = store.db.raw;
+  final skip = _readSkip(store);
+  final all = await client.trainings();
+  final present = <String, String>{
+    for (final t in all)
+      for (final r in db.select('SELECT athlete_id FROM session WHERE id = ?', [
+        t.sessionId,
+      ]))
+        t.sessionId: r['athlete_id'] as String,
+  };
+  final todo = [
+    for (final t in all)
+      if (!present.containsKey(t.sessionId) && skip[t.sessionId] != t.sha256) t,
+  ];
+  if (todo.isEmpty) return report;
+  // Neueste zuerst: die letzte Einheit soll gleich im Plan zählen.
+  todo.sort((a, b) => b.startedUs.compareTo(a.startedUs));
+  final now = DateTime.now().microsecondsSinceEpoch;
+  var ownerUsed = present.values.contains(owner);
+  final unknown = <String, List<AccountTraining>>{};
+
+  void take(AccountTraining t, List<int> bytes) {
+    final before = report.rejected.length;
+    try {
+      importTelemetryPackage(store, bytes, report);
+    } on FormatException catch (e) {
+      report.rejected.add('${t.sessionId}: ${e.message}');
+    }
+    if (report.rejected.length > before) skip[t.sessionId] = t.sha256;
+  }
+
+  for (final t in todo.take(trainingsPerRun)) {
+    final bytes = await client.trainingData(t);
+    final packaged = _tryPackaged(bytes);
+    final resolved = packaged == null ? null : _resolve(store, packaged);
+    if (packaged != null && resolved == null) {
+      // Erst entscheiden, wenn alle unbekannten Profile bekannt sind.
+      (unknown[packaged] ??= []).add(t);
+      continue;
+    }
+    if (resolved == owner) ownerUsed = true;
+    take(t, bytes);
+  }
+  if (unknown.isNotEmpty) {
+    final assign = owner != null && !ownerUsed && unknown.length == 1;
+    if (assign) {
+      store.platform.setAppState(
+        key: 'xc.giulia.profile.${unknown.keys.single}',
+        value: owner,
+        nowUtcUs: now,
+      );
+    }
+    // Zugeordnet: übernehmen. Sonst als «nicht zugeordnet» melden; das
+    // Paket wird erst wieder geholt, wenn GIULIA es neu hochlädt.
+    for (final MapEntry(key: packaged, value: list) in unknown.entries) {
+      for (final t in list) {
+        if (assign) {
+          take(t, await client.trainingData(t));
+        } else {
+          report.rejected.add(
+            '${t.sessionId}: Profil $packaged ist keinem Profil zugeordnet',
+          );
+          skip[t.sessionId] = t.sha256;
+        }
+      }
+    }
+  }
+  store.platform.setAppState(
+    key: _skipKey,
+    value: jsonEncode(skip),
+    nowUtcUs: now,
+  );
+  normalizeImportedTrainings(store, report);
+  return report;
+}
+
+String? _tryPackaged(List<int> bytes) {
+  try {
+    return packagedAthleteId(bytes);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Das XC-Profil zu einem GIULIA-Profil, oder null, wenn es keines gibt.
+String? _resolve(CoachStore store, String packaged) {
+  final mapped = store.platform.appState('xc.giulia.profile.$packaged');
+  final id = mapped ?? packaged;
+  return store.db.raw.select('SELECT 1 FROM athlete WHERE id = ?', [id]).isEmpty
+      ? null
+      : id;
+}
+
+Map<String, String> _readSkip(CoachStore store) {
+  try {
+    return (jsonDecode(store.platform.appState(_skipKey) ?? '{}') as Map)
+        .cast<String, String>();
+  } catch (_) {
+    return {};
+  }
+}

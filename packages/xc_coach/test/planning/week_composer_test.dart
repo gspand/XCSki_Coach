@@ -391,6 +391,55 @@ void main() {
     expect(s.kind, SlotKind.threshold, reason: show(after));
     expect(s.reason, contains('Schwelle statt VO₂max'));
   });
+
+  test('XC-ERHOLUNG-3: a recovered morning releases the hard day after two '
+      'easy days; Friday before Saturday', () {
+    // Hard on Tuesday, easy Wednesday and Thursday; today is Friday, the
+    // long session is on Sunday. The athlete's planning assumption is three
+    // easy days (minHardGapDays 4).
+    final monday = CalendarDay(2026, 12, 7);
+    final today = monday.addDays(4);
+    List<ComposerDay> days(bool recovered) => [
+      for (var k = 0; k < 3; k++)
+        ComposerDay(
+          day: today.addDays(k),
+          availableMinutes: const [90, 120, 240][k],
+          sports: {SlotSport.ercolina, SlotSport.cycling, SlotSport.running},
+          recovered: k == 0 && recovered,
+        ),
+    ];
+    const slow = WeekComposer(minHardGapDays: 4);
+    List<DaySlot> plan(bool recovered) => slow.compose(
+      days: days(recovered),
+      past: [
+        PastDay(monday, 60),
+        PastDay(monday.addDays(1), 90, intense: true),
+        PastDay(monday.addDays(2), 60),
+        PastDay(monday.addDays(3), 60),
+      ],
+      prescriptionOf: (_, _) => const WeekPrescription(
+        minutes: 600,
+        hard: [SlotKind.threshold, SlotKind.threshold],
+        longMinutes: 180,
+      ),
+    );
+    final held = plan(false);
+    expect(
+      held.firstWhere((s) => s.day == today).kind.isHard,
+      isFalse,
+      reason: show(held),
+    );
+    final released = plan(true);
+    final fri = released.firstWhere((s) => s.day == today);
+    expect(fri.kind.isHard, isTrue, reason: show(released));
+    expect(fri.reason, contains('Heute freigegeben: Nach 2 lockeren Tagen'));
+    // Saturday stays easy, so the long Sunday comes on fresh legs.
+    expect(
+      released.firstWhere((s) => s.day == today.addDays(1)).kind.isHard,
+      isFalse,
+      reason: show(released),
+    );
+  });
 }
 
 int _weekdayOf(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

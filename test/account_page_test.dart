@@ -54,6 +54,8 @@ void main() {
     expect(find.text('Konto & Abgleich'), findsWidgets);
     expect(find.byKey(const ValueKey('account-email')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-password')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-apple')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-google')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('account-toggle')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Konto anlegen'), findsOneWidget);

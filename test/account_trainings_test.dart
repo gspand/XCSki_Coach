@@ -1,0 +1,256 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_ski_coach/account_client.dart';
+import 'package:xc_ski_coach/account_trainings.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+
+// XC-KONTO-2: GIULIA-Trainings (Ercolina) kommen über das Konto ins
+// Trainingsbuch, ohne Datei und ohne Garmin.
+
+final _start = DateTime.utc(2026, 11, 28, 17).microsecondsSinceEpoch;
+
+List<int> _package(String id, String athlete, {String device = 'erg-new'}) =>
+    gzip.encode(
+      utf8.encode(
+        jsonEncode({
+          'export_format': 'giulia.raw-session.v2',
+          'telemetry_format': 'giulia.telemetry.v1',
+          'session': {'session_id': id, 'athlete_id': athlete},
+          'stored_session': {
+            'id': id,
+            'organization_id': 'giulia-org',
+            'athlete_id': athlete,
+            'device_id': device,
+            'recorded_by_user_id': 'giulia-user',
+            'started_at_utc_us': _start,
+            'ended_at_utc_us': _start + 1800000000,
+            'recording_state': 'completed',
+            'algorithm_version': 'v1',
+            'processing_config_json': '{}',
+            'updated_at_utc_us': _start,
+            'movement_type': 'ercolina_double_poling',
+          },
+          'heart_rate_samples': [],
+          'intervals': [],
+          'derived_samples': [],
+          'raw_sensor_frames': [],
+          'raw_samples': [],
+          'strokes': [
+            for (var i = 0; i < 20; i++)
+              {
+                'start_us': i * 2000000,
+                'end_us': i * 2000000 + 700000,
+                'recovery_us': 1300000,
+                'work_j': 150.0,
+                'impulse_ns': 80.0,
+                'mean_power_w': 210.0,
+                'peak_power_w': 480.0,
+                'peak_force_n': 310.0,
+                'left_work_j': 75.0,
+                'right_work_j': 75.0,
+                'quality': 'good',
+                'technique': 'doublePole',
+                'signed_work_available': true,
+                'firmware_events': [],
+              },
+          ],
+          'events': [],
+          'side_stroke_records': [],
+          'raw_device_frames': [],
+          'device': {
+            'id': device,
+            'model': 'GIULIA Ercolina',
+            'hardware_version': 'B',
+            'firmware_version': '0.23.46',
+            'serial_number': 'X1',
+            'kind': 'training',
+          },
+        }),
+      ),
+    );
+
+/// Der GIULIA-Server, soweit ihn der Abruf braucht.
+class _Server {
+  final packages = <String, List<int>>{};
+  final downloads = <String>[];
+  http.Client get client => MockClient((req) async {
+    expect(req.headers['authorization'], 'Bearer gi_x.secret');
+    final p = req.url.path.replaceFirst('/giulia/api', '');
+    if (p == '/account/trainings') {
+      return http.Response(
+        jsonEncode({
+          'trainings': [
+            for (final e in packages.entries)
+              {
+                'installation_id': 'gi_ipad',
+                'upload_id': 's_${e.key}',
+                'session_id': e.key,
+                'started_at_utc_us': _start,
+                'ended_at_utc_us': _start,
+                'strokes': 20,
+                'bytes': e.value.length,
+                'sha256': crypto.sha256.convert(e.value).toString(),
+              },
+          ],
+        }),
+        200,
+      );
+    }
+    final m = RegExp(r'^/account/trainings/gi_ipad/s_(.+)/data$').firstMatch(p);
+    if (m != null && packages[m[1]] != null) {
+      downloads.add(m[1]!);
+      return http.Response.bytes(packages[m[1]]!, 200);
+    }
+    return http.Response('{"error":"not_found"}', 404);
+  });
+}
+
+void main() {
+  late Directory dir;
+  late CoachStore store;
+  late _Server server;
+  late AccountClient client;
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('account-trainings');
+    store = CoachStore(GiuliaDatabase.open('${dir.path}/xc.db'))
+      ..createProfiles();
+    server = _Server();
+    client = AccountClient(
+      server.client,
+      base: 'https://example.invalid/giulia/api',
+      vault: MemoryTokenVault()..token = 'gi_x.secret',
+    );
+  });
+  tearDown(() {
+    store.db.dispose();
+    dir.deleteSync(recursive: true);
+  });
+
+  int sessions(String athlete) =>
+      store.db.raw.select(
+            'SELECT COUNT(*) n FROM session WHERE athlete_id = ?',
+            [athlete],
+          ).single['n']
+          as int;
+
+  test('neue Ercolina-Einheit kommt ins eigene Profil, Gerät wird angelegt, '
+      'nur einmal geladen', () async {
+    server.packages['e1'] = _package('e1', 'own-athlete');
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.imported, [(athlete: 'own-athlete', session: 'e1')]);
+    expect(r.rejected, isEmpty);
+    expect(sessions('own-athlete'), 1);
+    expect(
+      store.db.raw
+          .select("SELECT model FROM device WHERE id = 'erg-new'")
+          .single['model'],
+      'GIULIA Ercolina',
+    );
+    expect(
+      store.db.raw
+          .select("SELECT COUNT(*) n FROM stroke WHERE session_id = 'e1'")
+          .single['n'],
+      20,
+    );
+    final again = await importAccountTrainings(
+      store,
+      client,
+      owner: 'own-athlete',
+    );
+    expect(again.imported, isEmpty);
+    expect(server.downloads, ['e1']);
+  });
+
+  test(
+    'ein einziges unbekanntes GIULIA-Profil gehört dem eigenen Profil',
+    () async {
+      server.packages['g1'] = _package('g1', 'giulia-generic-1');
+      server.packages['g2'] = _package('g2', 'giulia-generic-1');
+      final r = await importAccountTrainings(
+        store,
+        client,
+        owner: 'own-athlete',
+      );
+      expect(r.imported.map((t) => t.athlete).toSet(), {'own-athlete'});
+      expect(sessions('own-athlete'), 2);
+      expect(
+        store.platform.appState('xc.giulia.profile.giulia-generic-1'),
+        'own-athlete',
+      );
+    },
+  );
+
+  test('ein zweites Profil am selben Konto wird nicht geraten', () async {
+    server.packages['own'] = _package('own', 'own-athlete');
+    server.packages['k1'] = _package('k1', 'giulia-generic-2');
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.imported, [(athlete: 'own-athlete', session: 'own')]);
+    expect(r.rejected.single, contains('giulia-generic-2'));
+    expect(store.platform.appState('xc.giulia.profile.giulia-generic-2'), null);
+    // Abgelehnt wird nicht bei jedem Abgleich neu geladen.
+    await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(server.downloads.where((d) => d == 'k1'), hasLength(1));
+  });
+
+  test('Apple-Anmeldung: Installation, Browser, Rückweg nach xcski://', () async {
+    final calls = <String>[];
+    final vault = MemoryTokenVault();
+    final c = AccountClient(
+      MockClient((req) async {
+        final p = req.url.path.replaceFirst('/giulia/api', '');
+        calls.add('${req.method} $p');
+        if (p == '/install') {
+          return http.Response(
+            '{"installation_id":"gi_a","token":"gi_a.s"}',
+            201,
+          );
+        }
+        expect(req.headers['authorization'], 'Bearer gi_a.s');
+        if (p == '/account/oauth/start') {
+          expect(jsonDecode(req.body), {'provider': 'apple', 'app': 'xc'});
+          return http.Response(
+            '{"provider":"apple","state":"st1","authorization_url":"https://appleid.apple.com/auth"}',
+            201,
+          );
+        }
+        if (p == '/account/oauth/complete') {
+          expect(jsonDecode(req.body), {'state': 'st1', 'code': 'c1'});
+          return http.Response(
+            '{"user":{"id":"gu_1","email":"jan@example.com"},"created":false,"linked":true}',
+            200,
+          );
+        }
+        return http.Response('{"error":"not_found"}', 404);
+      }),
+      base: 'https://example.invalid/giulia/api',
+      vault: vault,
+    );
+    final account = await c.signInWith('apple', (url) async {
+      expect(url.host, 'appleid.apple.com');
+      return Uri.parse('xcski://account/callback?state=st1&code=c1');
+    });
+    expect(account.id, 'gu_1');
+    expect(vault.token, 'gi_a.s');
+    expect(calls, [
+      'POST /install',
+      'POST /account/oauth/start',
+      'POST /account/oauth/complete',
+    ]);
+
+    // Abgebrochen: kein halber Anmeldestand bleibt zurück.
+    await expectLater(
+      c.signInWith(
+        'apple',
+        (_) async => Uri.parse('xcski://account/callback?error=cancelled'),
+      ),
+      throwsA(isA<AccountFailure>()),
+    );
+    expect(vault.token, isNull);
+  });
+}

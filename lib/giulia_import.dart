@@ -16,6 +16,7 @@ import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/core/models.dart';
 import 'package:xc_coach/core/stroke_metrics.dart';
 import 'package:xc_coach/database/session_repository.dart';
+import 'package:xc_coach/domain/platform.dart' show DeviceKind;
 import 'package:xc_coach/metrics/virtual_ski_track.dart';
 
 import 'coach_store.dart';
@@ -144,6 +145,14 @@ void importGiuliaArchive(
   }
 }
 
+/// The GIULIA profile a server telemetry package was recorded under.
+String? packagedAthleteId(List<int> gzipBytes) {
+  final package = jsonDecode(utf8.decode(gzip.decode(gzipBytes)));
+  final stored = package is Map ? package['stored_session'] : null;
+  final id = stored is Map ? stored['athlete_id'] : null;
+  return id is String && id.isNotEmpty ? id : null;
+}
+
 /// Restores one finished training from a server telemetry package.
 void importTelemetryPackage(
   CoachStore store,
@@ -179,11 +188,41 @@ void importTelemetryPackage(
       : db.select('SELECT organization_id FROM athlete WHERE id = ?', [
           athleteId,
         ]).firstOrNull?['organization_id'];
-  final deviceOrganization = deviceId == null
+  var deviceOrganization = deviceId == null
       ? null
       : db.select('SELECT organization_id FROM device WHERE id = ?', [
           deviceId,
         ]).firstOrNull?['organization_id'];
+  // A GIULIA unit seen for the first time (packages from the account carry
+  // its identity): it joins the training book of the profile, as in GIULIA's
+  // own restore. A unit of another training book is never moved.
+  if (organization != null &&
+      deviceId != null &&
+      deviceOrganization == null &&
+      package['device'] is Map) {
+    final device = _object(package['device']);
+    if (device['id'] != deviceId) {
+      report.rejected.add('$sessionId: Gerät im Paket passt nicht');
+      return;
+    }
+    store.platform.registerDevice(
+      id: deviceId,
+      organizationId: organization as String,
+      bleIdentifier: 'restored-$deviceId',
+      displayName: (device['model'] as String?) ?? deviceId,
+      nowUtcUs: stored['started_at_utc_us'] as int,
+      kind:
+          DeviceKind.values
+              .where((k) => k.name == device['kind'])
+              .firstOrNull ??
+          DeviceKind.training,
+      model: device['model'] as String?,
+      hardwareVersion: device['hardware_version'] as String?,
+      firmwareVersion: device['firmware_version'] as String?,
+      serialNumber: device['serial_number'] as String?,
+    );
+    deviceOrganization = organization;
+  }
   if (organization == null || deviceOrganization != organization) {
     final start = DateTime.fromMicrosecondsSinceEpoch(
       stored['started_at_utc_us'] as int,
