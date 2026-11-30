@@ -570,6 +570,24 @@ class WeekComposer {
                 minutes[d] ?? 0,
             ].fold(0, (a, b) => a + b),
       );
+      // Diagnose für das Release-Gate auf echten Daten (keine
+      // Gesundheitswerte): Eingaben und Ergebnis je Woche, für den
+      // 14-Tage-Plan und den Saisonbogen.
+      if (const bool.fromEnvironment('XC_COMPOSER_PRINT')) {
+        String k(CalendarDay d) => d.key.substring(5);
+        // ignore: avoid_print
+        print(
+          'composer ${monday.key} p=${p.minutes}/'
+          '${p.hard.map((h) => h.name).join(',')}/long${p.longMinutes}'
+          '${p.taper ? '/taper' : ''}${p.deload ? '/deload' : ''}'
+          '${p.rehearsal ? '/rehearsal' : ''} days=${[for (final d in week) '${k(d.day)}:${d.availableMinutes}${d.fixedRest ? 'R' : ''}${d.locked != null ? 'L${d.locked!.minutes}${d.locked!.intense ? 'i' : ''}' : ''}${d.exception ? 'X' : ''}{${d.sports.map((x) => x.name).join(',')}}'].join(' ')}'
+          ' intense=${[for (final d in intense)
+            if (!d.isBefore(monday.addDays(-7)) && d.isBefore(monday.addDays(7))) k(d)].join(',')}'
+          ' planned=${[for (final d in plannedHard)
+            if (!d.isBefore(monday.addDays(-7))) k(d)].join(',')}'
+          ' -> ${[for (final s in slots) '${k(s.day)}:${s.kind.name}${s.minutes}${s.sport?.name ?? ''}'].join(' ')}',
+        );
+      }
       for (final s in slots) {
         minutes[s.day] = s.totalMinutes;
         final run =
