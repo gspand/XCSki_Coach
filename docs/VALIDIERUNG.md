@@ -1,6 +1,6 @@
 # Validierung mit echten Daten (Konzept 5.3)
 
-Stand 29.11.2026, main 98d2588 (Build 50), Jans Archiv auf seinem Mac. Ausgewertet sind nur Kennzahlen; Rohdaten haben den Mac nicht verlassen. Karinas Daten fehlen noch.
+Stand 29.11.2026, main 98d2588 (Build 50); Nachträge bis Build 63 (30.11.2026) in den Abschnitten unten, Jans Archiv auf seinem Mac. Ausgewertet sind nur Kennzahlen; Rohdaten haben den Mac nicht verlassen. Karinas Daten fehlen noch.
 
 ## Ergebnis in einem Satz
 
@@ -61,7 +61,15 @@ Stand 29.11.2026, main 22f1b50 (Build 61, PR #47). `real_replay_test` PASS in 2:
 - Der größte Rest der Lücke in Aufbauwochen ist die Häufigkeitsregel: Bei höchstens vier Trainingstagen setzt der Coach eine harte Einheit, nicht zwei (Seiler 2010; XC-WOCHE-9). Das ist ein Effekt des Replays, kein Planerfehler. Jan trainierte in diesen Wochen selbst und nicht nach Plan. Ein nachgestellter Athlet, der dem Plan folgt, bekommt in jeder Aufbauwoche zwei (44 von 44, `test/audit/irregular_athlete_replay_test.dart`).
 - In Entlastungswochen bleibt die eine harte Einheit jetzt auch bei verbrauchtem Budget (Hickson et al. 1985; Mujika & Padilla 2003). In Fenster A fehlt sie noch zweimal aus Zeitgründen: An keinem freien Tag waren 60 min eingetragen.
 
-**Qualitätszahl.** Ab Build 62 druckt der Replay die Qualitätszahl jedes Wochenplans, so wie er am Montag stand (XC-WOCHE-12): Durchschnitt, Minimum, Planerfehler und Verstöße, die die Verfügbarkeit erzwingt. Die Closed-Loop-Simulation (`test/audit/closed_loop_simulation_test.dart`) prüft sie in zehn Szenarien. Jede Woche ist ohne Planerfehler, der Schnitt liegt bei mindestens 95, gemessen 98 bis 100.
+**Qualitätszahl (Abschluss-Build 63, main a5d6c63).** Der Replay prüft jeden Wochenplan, so wie er am Montag stand, gegen die Bauregeln (XC-WOCHE-12). Die Closed-Loop-Simulation prüft dieselbe Zahl in zehn Szenarien: ohne Planerfehler, Schnitt mindestens 95, gemessen 98 bis 100.
+
+| | Fenster A (64 Wochen) | Fenster B (220 Wochen) |
+|---|---|---|
+| Qualitätszahl Ø / Minimum | 99,5 / 98 | 99,8 / 98 |
+| Planerfehler | 0 | 0 |
+| Durch Verfügbarkeit: lange Einheit nach hartem Tag | 15 | 17 |
+
+Build 62 zeigte in Fenster A noch viermal zwei Ruhetage am Stück (Ø 98,9, Minimum 90). Ursache war eine Trainingsserie über den Wochenwechsel: Nach fünf echten Trainingstagen und einem harten Montag machte die Serienregel den Dienstag zum Ruhetag, obwohl die Woche schon den Mittwoch als Ruhetag hatte. Seit XC-WOCHE-13 übernimmt der geplante Ruhetag dann die Minuten. Das Wochenraster prüft jetzt auch mit Vorwoche (7056 Wochen, 0 Planerfehler). Die übrigen «lang nach hart» sind Wochenenden mit Schnee nur an Samstag und Sonntag; harte und lange Einheit liegen dann bewusst beide auf Schnee (XC-WOCHE-11).
 
 ## Ziel und Prognose
 
