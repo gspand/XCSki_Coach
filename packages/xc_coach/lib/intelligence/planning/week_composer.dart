@@ -619,7 +619,10 @@ class WeekComposer {
     bool isErcolina(DaySlot s) =>
         (s.sport == SlotSport.ercolina && s.minutes > 0) ||
         (s.secondSport == SlotSport.ercolina && s.secondMinutes > 0);
-    final wanted = math.max(1, ercolinaPerWeek);
+    final wanted = ercolinaWantedOf(
+      ercolinaPerWeek,
+      out.where((s) => s.totalMinutes > 0).length,
+    );
     while (!taper &&
         out.where(isErcolina).length < wanted &&
         out.where((s) => s.totalMinutes > 0).length >=
@@ -1556,6 +1559,13 @@ class WeekComposer {
   /// history (three days of 45 min) never had one – Jan switched the device
   /// on and saw nothing (30.11.2026). Trainingspraxis.
   static const ercolinaMinTrainingDays = 3;
+
+  /// Ercolina sessions a week asks for: the athlete's own frequency (one or
+  /// two), but one in a week of three training days, so that the ski or
+  /// running sessions are not crowded out (XC-ROLLE-1, Karina's 3-day
+  /// build weeks in the gate on 30.11.2026). Trainingspraxis.
+  static int ercolinaWantedOf(int perWeek, int trainingDays) =>
+      trainingDays <= ercolinaMinTrainingDays ? 1 : math.max(1, perWeek);
 
   int _ercolinaWeek(
     List<ComposerDay> week,
