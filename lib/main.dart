@@ -30,6 +30,8 @@ import 'package:xc_coach/products/garmin_fit_import.dart';
 import 'package:xc_coach/ui/lala/lala_area.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
 import 'coach_model_screen.dart';
+import 'archive_backup.dart';
+import 'backup_page.dart';
 import 'coach_store.dart';
 import 'dashboard.dart';
 import 'workout_header.dart';
@@ -277,6 +279,7 @@ class ArchiveStart extends StatefulWidget {
 class _ArchiveStartState extends State<ArchiveStart> {
   CoachStore? store;
   String? error;
+  String? path;
 
   @override
   void initState() {
@@ -289,7 +292,8 @@ class _ArchiveStartState extends State<ArchiveStart> {
     try {
       final directory = await getApplicationSupportDirectory();
       await directory.create(recursive: true);
-      final path = '${directory.path}/xc-coach.db';
+      final path = '${directory.path}/$archiveFileName';
+      this.path = path;
       if (!File(path).existsSync()) {
         await compute(_createEmptyArchive, path);
       }
@@ -300,13 +304,33 @@ class _ArchiveStartState extends State<ArchiveStart> {
     }
   }
 
+  /// XC-SICHERUNG-1: Archiv gegen eine eingelesene Sicherung tauschen.
+  /// Erst verschwindet die App-Oberfläche, dann wird die Verbindung
+  /// geschlossen und die Datei getauscht, dann öffnet die App neu.
+  Future<void> replace(StagedImport staged) async {
+    final current = store;
+    final live = path;
+    if (current == null || live == null) return;
+    setState(() => store = null);
+    await WidgetsBinding.instance.endOfFrame;
+    try {
+      commitImport(staged, live: current.db, livePath: live);
+    } catch (e) {
+      staged.discard();
+      current.db.dispose();
+      if (mounted) setState(() => error = 'Einlesen abgebrochen: $e');
+      return;
+    }
+    await open();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (store case final s?) {
       if (s.needsOnboarding) {
         return OnboardingScreen(store: s, onDone: (_) => setState(() {}));
       }
-      return CoachHome(store: s);
+      return CoachHome(store: s, archivePath: path, onReplace: replace);
     }
     return Scaffold(
       body: SafeArea(
@@ -339,8 +363,17 @@ class _ArchiveStartState extends State<ArchiveStart> {
 }
 
 class CoachHome extends StatefulWidget {
-  const CoachHome({super.key, required this.store});
+  const CoachHome({
+    super.key,
+    required this.store,
+    this.archivePath,
+    this.onReplace,
+  });
   final CoachStore store;
+
+  /// Archivdatei und Tausch für «Daten sichern & übertragen»; null in Tests.
+  final String? archivePath;
+  final Future<void> Function(StagedImport staged)? onReplace;
   @override
   State<CoachHome> createState() => _CoachHomeState();
 }
@@ -1026,6 +1059,13 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
             GarminConnectScreen(archive: GarminArchive(s, id), name: a.name),
           ),
           sources: () => sub(Connections(store: s, athlete: a)),
+          backup: switch ((widget.archivePath, widget.onReplace)) {
+            (final path?, final replace?) => () => visit(
+              BackupPage(store: s, archivePath: path, onReplace: replace),
+              refresh: true,
+            ),
+            _ => null,
+          },
           status: () async => status(),
           insight: () => sub(
             CoachModelScreen(

@@ -39,6 +39,7 @@ class SettingsActions {
     required this.editProfile,
     this.cycle,
     this.watch,
+    this.backup,
   });
 
   final Future<void> Function() goals,
@@ -59,6 +60,9 @@ class SettingsActions {
 
   /// iPhone: Tagesplan auf die Uhr (true) oder Freigabe beenden (false).
   final void Function(bool on)? watch;
+
+  /// XC-SICHERUNG-1: Sicherung erstellen und einlesen (neues Gerät).
+  final Future<void> Function()? backup;
 }
 
 /// «2 Stufentests · zuletzt Radfahren 08/2026» – damit die Diagnostik
@@ -267,6 +271,15 @@ class _SettingsPageState extends State<SettingsPage> {
               color: c.muted,
               onTap: () => open(act.status),
             ),
+            if (act.backup != null)
+              XcSettingTile(
+                key: const ValueKey('settings-backup'),
+                icon: Icons.phonelink_setup_outlined,
+                title: 'Daten sichern & übertragen',
+                value: 'Neues iPhone, vom Mac aufs iPhone',
+                color: c.muted,
+                onTap: () => open(act.backup!),
+              ),
           ],
         ),
         XcSection(
