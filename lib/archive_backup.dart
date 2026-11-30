@@ -105,6 +105,36 @@ ArchiveSummary summarizeArchive(GiuliaDatabase db, {int bytes = 0}) {
   );
 }
 
+/// Wie [summarizeArchive], aber nur für ein Profil (Konto-Abgleich).
+ArchiveSummary summarizeProfile(GiuliaDatabase db, String athleteId) {
+  final name =
+      db.raw.select('SELECT name FROM athlete WHERE id = ?', [
+            athleteId,
+          ]).firstOrNull?['name']
+          as String?;
+  final sessions = db.raw.select(
+    'SELECT count(*) AS n, max(started_at_utc_us) AS last '
+    'FROM xc_normalized_session WHERE athlete_id = ?',
+    [athleteId],
+  ).single;
+  final tests =
+      db.raw.select(
+            'SELECT count(*) AS n FROM xc_performance_test WHERE athlete_id = ?',
+            [athleteId],
+          ).single['n']
+          as int;
+  final last = sessions['last'] as int?;
+  return ArchiveSummary(
+    profiles: [if (name != null) name.split(' ').first],
+    sessions: sessions['n'] as int,
+    tests: tests,
+    lastSession: last == null
+        ? null
+        : DateTime.fromMicrosecondsSinceEpoch(last, isUtc: true).toLocal(),
+    bytes: 0,
+  );
+}
+
 /// Nutzerlesbarer Grund, warum eine Datei nicht eingelesen wird.
 class BackupRejected implements Exception {
   const BackupRejected(this.message);

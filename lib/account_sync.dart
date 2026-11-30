@@ -1,5 +1,10 @@
 /// Plan und Daten auf jedem Gerät gleich (XC-KONTO-1).
 ///
+/// Ein Konto gehört einem Profil (XC-KONTO-4). Liegen auf einem Gerät
+/// mehrere Profile (am Mac Jan und Karina), kommt nur das Profil aufs
+/// Konto, das beim Verbinden offen war. Die anderen bleiben auf dem Gerät
+/// und werden beim Übernehmen vom Konto nie angefasst.
+///
 /// Ablauf mit Konto:
 /// * Das erste Gerät lädt sein ganzes Archiv als Sicherungsdatei
 ///   (XC-SICHERUNG-1) aufs Konto. Am besten der Mac: dort liegt alles.
@@ -54,7 +59,7 @@ class SyncResult {
     this.received = 0,
     this.sent = 0,
     this.touched = const {},
-    this.reload,
+    this.reloaded = false,
     this.needsSetup = false,
     this.trainings,
   });
@@ -65,10 +70,10 @@ class SyncResult {
   final int sent;
   final Set<String> touched;
 
-  /// Das Konto wurde von einem anderen Gerät neu geladen: die App tauscht
-  /// ihr Archiv gegen diesen Stand (eigene offene Änderungen kommen danach
-  /// wieder dazu).
-  final StagedImport? reload;
+  /// Das Konto wurde von einem anderen Gerät neu geladen: dieses Profil hat
+  /// jetzt den Stand des Kontos (eigene offene Änderungen kamen danach
+  /// wieder dazu). Die App bewertet alles neu.
+  final bool reloaded;
 
   /// Angemeldet, aber dieses Gerät ist noch nicht verbunden.
   final bool needsSetup;
@@ -118,9 +123,22 @@ class AccountSync {
   final String archivePath;
   final AccountClient client;
 
-  /// Das eigene Profil auf diesem Gerät; bekommt GIULIA-Trainings eines
-  /// hier noch unbekannten GIULIA-Profils ([importAccountTrainings]).
+  /// Das geöffnete Profil. Beim Verbinden wird es das Profil des Kontos;
+  /// danach gilt immer das gespeicherte ([profile]).
   final String? owner;
+
+  /// Das Profil, das mit dem Konto abgeglichen wird.
+  String? get profile => log.installed ? log.meta('profile') : null;
+
+  /// Kennzeichen der Profil-Schnappschüsse (XC-KONTO-4) in `X-XC-Schema`.
+  /// Ältere Schnappschüsse sind ganze Archive aller Profile; sie werden
+  /// nie eingelesen, sondern beim Verbinden ersetzt. Eine ältere App sieht
+  /// eine «neuere Version» und gleicht nicht mehr ab, bis sie aktualisiert
+  /// ist.
+  static const profileFormat = 100000;
+
+  static bool isProfileSnapshot(SnapshotInfo? s) =>
+      s != null && s.schema >= profileFormat;
 
   static bool _running = false;
   static bool get running => _running;
@@ -133,7 +151,8 @@ class AccountSync {
   int _meta(String key) => int.tryParse(log.meta(key) ?? '') ?? 0;
 
   /// Mit diesem Konto verbunden (Archiv hat den Abgleichstand).
-  String? get linkedAccount => log.installed ? log.meta('account') : null;
+  String? get linkedAccount =>
+      log.installed && log.meta('profile') != null ? log.meta('account') : null;
 
   DateTime? get lastSync {
     final v = int.tryParse(log.installed ? log.meta('last') ?? '' : '');
@@ -154,11 +173,12 @@ class AccountSync {
     }
   }
 
-  /// Nach der Anmeldung: was liegt am Konto, was auf dem Gerät?
+  /// Nach der Anmeldung: was liegt am Konto, was auf dem Gerät (nur das
+  /// geöffnete Profil)? Ein Schnappschuss im alten Format zählt als leer.
   Future<SyncPlan> plan() async {
     final state = await client.state();
-    final local = summarizeArchive(store.db);
-    final kind = state.snapshot == null
+    final local = summarizeProfile(store.db, _owner);
+    final kind = !isProfileSnapshot(state.snapshot)
         ? FirstSync.upload
         : local.isEmpty
         ? FirstSync.download
@@ -166,30 +186,48 @@ class AccountSync {
     return SyncPlan(kind, state, local);
   }
 
-  /// Lädt das ganze Archiv dieses Geräts aufs Konto. [replace]: auch wenn
-  /// das Konto schon Daten hat (der Sportler hat es so gewählt).
+  String get _owner {
+    final o = owner;
+    if (o == null) {
+      throw const AccountFailure('Kein Profil geöffnet.');
+    }
+    return o;
+  }
+
+  /// Lädt das geöffnete Profil aufs Konto, ohne andere Profile. [replace]:
+  /// auch wenn das Konto schon Daten hat (der Sportler hat es so gewählt).
   Future<void> upload({bool replace = false, SyncProgress progress = _quiet}) =>
       _exclusive(() async {
         final account = await client.me();
         final state = await client.state();
+        final profile = _owner;
+        // Ein Schnappschuss im alten Format (ganzes Archiv) wird ersetzt,
+        // samt seiner Änderungen.
+        if (state.snapshot != null && !isProfileSnapshot(state.snapshot)) {
+          replace = true;
+        }
         // Erst aufzeichnen, dann den Schnappschuss nehmen: was während des
         // Hochladens geändert wird, geht danach als Änderung mit.
         log.install();
         log.clear();
         log.setMeta('account', account.id);
+        log.setMeta('profile', profile);
         log.setMeta('epoch', '0');
         log.setMeta('cursor', '0');
         try {
           // Ohne Kopie auf der Platte: der Mac hat dafür keinen Platz.
-          final source = ArchiveStream.open(
+          final source = ArchiveStream.profile(
             archivePath,
+            profile: profile,
+            schema: giuliaSchemaVersion,
+            device: deviceLabel(),
             progress: (f) => progress('Hochladen', f),
           );
-          progress('Hochladen', 0);
+          progress('Hochladen', null);
           final done = await client.putSnapshot(
             source.stream,
             coversSeq: state.headSeq,
-            schema: giuliaSchemaVersion,
+            schema: profileFormat + giuliaSchemaVersion,
             replace: replace,
           );
           if (done.sha256 != await source.sha256) {
@@ -204,29 +242,31 @@ class AccountSync {
         } catch (_) {
           // Ohne Kontostand gilt das Gerät als nicht verbunden.
           log.setMeta('account', null);
+          log.setMeta('profile', null);
           rethrow;
         }
       });
 
-  /// Holt das Archiv des Kontos als geprüfte Kopie. Die App tauscht danach
-  /// ihr Archiv (bisheriger Stand bleibt als «vorheriger Stand»).
-  Future<StagedImport> download({SyncProgress progress = _quiet}) =>
-      _exclusive(() => _download(progress));
+  /// Übernimmt den Stand des Kontos für das geöffnete Profil. Nur dessen
+  /// Zeilen werden ersetzt; andere Profile auf dem Gerät bleiben, wie sie
+  /// sind.
+  Future<void> download({SyncProgress progress = _quiet}) =>
+      _exclusive(() => _download(progress, _owner));
 
-  Future<StagedImport> _download(SyncProgress progress) async {
+  Future<void> _download(SyncProgress progress, String profile) async {
     final account = await client.me();
     final state = await client.state();
     final snap = state.snapshot;
-    if (snap == null) {
+    if (snap == null || !isProfileSnapshot(snap)) {
       throw const AccountFailure('Am Konto liegen noch keine Daten.');
     }
-    if (snap.schema > giuliaSchemaVersion) {
+    if (snap.schema - profileFormat > giuliaSchemaVersion) {
       throw const AccountFailure(
         'Die Daten am Konto stammen aus einer neueren App-Version. Bitte '
         'zuerst XC Ski Coach aktualisieren.',
       );
     }
-    final file = File('$_dir/xc-coach.konto-download.$backupExtension');
+    final file = File('$_dir/xc-coach.konto-download.gz');
     try {
       progress('Herunterladen', 0);
       await client.downloadSnapshot(
@@ -234,32 +274,31 @@ class AccountSync {
         progress: (f) => progress('Herunterladen', f),
       );
       progress('Prüfsumme', null);
-      final path = file.path;
-      if (await _hashInBackground(path) != snap.sha256) {
+      if (await _hashInBackground(file.path) != snap.sha256) {
         throw const AccountFailure(
           'Die Daten kamen unvollständig an. Bitte erneut versuchen.',
         );
       }
-      final staged = await stageImportInBackground(path, _dir, progress);
-      try {
-        final db = sqlite3.open(staged.path);
-        try {
-          final copy = SyncLog(db);
-          copy.install();
-          copy.clear();
-          copy.setMeta('account', account.id);
-          copy.setMeta('epoch', '${state.epoch}');
-          copy.setMeta('cursor', '${snap.seq}');
-          copy.setMeta('applying', null);
-          if (File(_stashPath).existsSync()) copy.setMeta('stash', _stashPath);
-        } finally {
-          db.dispose();
-        }
-      } catch (_) {
-        staged.discard();
-        rethrow;
-      }
-      return staged;
+      progress('Übernehmen', null);
+      log.install();
+      final lines = file
+          .openRead()
+          .transform(gzip.decoder)
+          .transform(utf8.decoder)
+          .transform(const LineSplitter());
+      await log.replaceProfile(
+        profile,
+        lines,
+        afterApply: () {
+          log.clear();
+          log.setMeta('account', account.id);
+          log.setMeta('profile', profile);
+          log.setMeta('epoch', '${state.epoch}');
+          log.setMeta('cursor', '${snap.seq}');
+          log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
+        },
+      );
+      store.today.invalidate(profile);
     } finally {
       if (file.existsSync()) file.deleteSync();
     }
@@ -269,8 +308,11 @@ class AccountSync {
   Future<SyncResult> sync({SyncProgress progress = _quiet}) =>
       _exclusive(() async {
         if (await client.vault.read() == null) return const SyncResult();
-        final account = log.installed ? log.meta('account') : null;
-        if (account == null) return const SyncResult(needsSetup: true);
+        final account = linkedAccount;
+        final profile = this.profile;
+        if (account == null || profile == null) {
+          return const SyncResult(needsSetup: true);
+        }
         log.install(); // neue oder migrierte Tabellen
         _replayStash();
         var received = 0;
@@ -285,10 +327,17 @@ class AccountSync {
             log.setMeta('account', null);
             return const SyncResult(needsSetup: true);
           }
+          if (!isProfileSnapshot(state.snapshot)) {
+            // Ein Gerät mit einer älteren App hat das ganze Archiv geladen.
+            // Dieses Gerät lädt sein Profil neu hoch; das alte fällt weg.
+            log.setMeta('account', null);
+            return const SyncResult(needsSetup: true);
+          }
           if (state.epoch != _meta('epoch') ||
               (state.batches.isNotEmpty && cursor + 1 < state.oldestSeq) ||
               cursor > state.headSeq) {
-            return SyncResult(reload: await _reload(progress));
+            await _reload(progress, profile);
+            return const SyncResult(reloaded: true);
           }
           for (final b in state.batches.where((b) => b.seq > cursor)) {
             progress('Empfangen', null);
@@ -319,7 +368,12 @@ class AccountSync {
             progress('Trainings', null);
             trainings = await _trainings();
           }
-          final stale = await _push(state.epoch, (n) => sent += n, progress);
+          final stale = await _push(
+            state.epoch,
+            profile,
+            (n) => sent += n,
+            progress,
+          );
           if (!stale) {
             log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
             return SyncResult(
@@ -339,7 +393,7 @@ class AccountSync {
   /// übrigen Daten nicht auf; der nächste Lauf versucht es wieder.
   Future<GiuliaImportReport?> _trainings() async {
     try {
-      final r = await importAccountTrainings(store, client, owner: owner);
+      final r = await importAccountTrainings(store, client, owner: profile);
       return r.imported.isEmpty && r.rejected.isEmpty && r.heartRates == 0
           ? null
           : r;
@@ -352,6 +406,7 @@ class AccountSync {
   /// Sendet offene Änderungen; true, wenn ein anderes Gerät schneller war.
   Future<bool> _push(
     int epoch,
+    String profile,
     void Function(int) count,
     SyncProgress progress,
   ) async {
@@ -359,8 +414,14 @@ class AccountSync {
       final batch = log.collect(
         schema: giuliaSchemaVersion,
         device: deviceLabel(),
+        profile: profile,
       );
       if (batch == null) return false;
+      if (batch.records == 0) {
+        // Nur Zeilen anderer Profile: sie bleiben hier.
+        log.acknowledge(batch.entries);
+        continue;
+      }
       progress('Senden', null);
       try {
         final seq = await client.postBatch(
@@ -384,14 +445,19 @@ class AccountSync {
 
   /// Ein anderes Gerät hat das Konto neu geladen: eigene offene Änderungen
   /// zurückstellen, Kontostand holen; nach dem Tausch kommen sie wieder dazu.
-  Future<StagedImport> _reload(SyncProgress progress) async {
+  Future<void> _reload(SyncProgress progress, String profile) async {
     final all = log.collect(
       schema: giuliaSchemaVersion,
       device: deviceLabel(),
+      profile: profile,
       maxBytes: 1 << 62,
     );
-    if (all != null) File(_stashPath).writeAsBytesSync(all.bytes, flush: true);
-    return _download(progress);
+    if (all != null && all.records > 0) {
+      File(_stashPath).writeAsBytesSync(all.bytes, flush: true);
+      log.setMeta('stash', _stashPath);
+    }
+    await _download(progress, profile);
+    _replayStash();
   }
 
   void _replayStash() {

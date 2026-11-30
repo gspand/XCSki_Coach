@@ -222,6 +222,15 @@ void main() {
     },
   );
 
+  test('Trainings eines anderen Profils am Konto bleiben draußen', () async {
+    server.packages['kp'] = _package('kp', 'karina-puercher');
+    server.packages['jp'] = _package('jp', 'own-athlete');
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.imported, [(athlete: 'own-athlete', session: 'jp')]);
+    expect(r.otherProfile, 1);
+    expect(sessions('karina-puercher'), 0);
+  });
+
   test('ein zweites Profil am selben Konto wird nicht geraten', () async {
     server.packages['own'] = _package('own', 'own-athlete');
     server.packages['k1'] = _package('k1', 'giulia-generic-2');

@@ -12,12 +12,15 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:sqlite3/sqlite3.dart';
+
+import 'sync_log.dart';
 
 class ArchiveStream {
   ArchiveStream._(this.stream, this.sha256);
@@ -31,7 +34,33 @@ class ArchiveStream {
   static ArchiveStream open(
     String source, {
     void Function(double fraction)? progress,
-  }) {
+  }) => _spawn(_work, source, progress);
+
+  /// Nur ein Profil (XC-KONTO-4): seine Zeilen und die geteilten
+  /// Stammdaten als gzip-Änderungsdatei, gelesen in einer Lesetransaktion.
+  /// Zeilen anderer Profile verlassen das Gerät nicht.
+  static ArchiveStream profile(
+    String source, {
+    required String profile,
+    required int schema,
+    required String device,
+    void Function(double fraction)? progress,
+  }) => _spawn(
+    _workProfile,
+    jsonEncode({
+      'source': source,
+      'profile': profile,
+      'schema': schema,
+      'device': device,
+    }),
+    progress,
+  );
+
+  static ArchiveStream _spawn(
+    Future<void> Function((SendPort, String)) entry,
+    String source,
+    void Function(double fraction)? progress,
+  ) {
     final hash = Completer<String>();
     late StreamController<List<int>> out;
     SendPort? worker;
@@ -79,7 +108,7 @@ class ArchiveStream {
               out.close();
           }
         });
-        isolate = await Isolate.spawn(_work, (inbox!.sendPort, source));
+        isolate = await Isolate.spawn(entry, (inbox!.sendPort, source));
       },
       onResume: () {
         if (waiting) more();
@@ -172,6 +201,71 @@ Future<void> _work((SendPort, String) args) async {
       raf.closeSync();
     }
     hasher.close();
+    out.send(('done', digest.value.toString()));
+  } catch (e) {
+    out.send(('error', e is StateError ? e.message : '$e'));
+  } finally {
+    try {
+      db?.execute('COMMIT');
+    } catch (_) {}
+    db?.dispose();
+    inbox.close();
+  }
+}
+
+Future<void> _workProfile((SendPort, String) args) async {
+  final (out, json) = args;
+  final a = jsonDecode(json) as Map<String, Object?>;
+  final inbox = ReceivePort();
+  out.send(inbox.sendPort);
+  var credit = Completer<bool>();
+  inbox.listen((m) {
+    if (!credit.isCompleted) credit.complete(m == 'more');
+  });
+  Future<bool> next() async {
+    final ok = await credit.future;
+    credit = Completer<bool>();
+    return ok;
+  }
+
+  Database? db;
+  try {
+    if (!await next()) return;
+    db = sqlite3.open(a['source'] as String, mode: OpenMode.readOnly);
+    db.execute('PRAGMA busy_timeout = 10000');
+    // Eine Lesetransaktion: ein Stand, auch wenn die App weiterschreibt.
+    db.execute('BEGIN');
+    final digest = _Digest();
+    final hasher = crypto.sha256.startChunkedConversion(digest);
+    final buffer = BytesBuilder(copy: false);
+    final gz = GZipCodec(level: 6).encoder.startChunkedConversion(
+      _Collect((c) {
+        hasher.add(c);
+        buffer.add(c);
+      }),
+    );
+    final header = jsonEncode({
+      'v': 2,
+      'kind': 'profile',
+      'profile': a['profile'],
+      'schema': a['schema'],
+      'device': a['device'],
+    });
+    gz.add(utf8.encode('$header\n'));
+    for (final line in SyncLog(db).exportProfile(a['profile'] as String)) {
+      gz.add(utf8.encode('$line\n'));
+      if (buffer.length >= 256 * 1024) {
+        out.send(TransferableTypedData.fromList([buffer.takeBytes()]));
+        if (!await next()) return;
+      }
+    }
+    gz.close();
+    if (buffer.length > 0) {
+      out.send(TransferableTypedData.fromList([buffer.takeBytes()]));
+      if (!await next()) return;
+    }
+    hasher.close();
+    out.send(('progress', 1.0));
     out.send(('done', digest.value.toString()));
   } catch (e) {
     out.send(('error', e is StateError ? e.message : '$e'));

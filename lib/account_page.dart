@@ -30,7 +30,6 @@ class AccountPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.sync,
-    required this.onReplace,
     this.onSynced,
   });
 
@@ -38,7 +37,6 @@ class AccountPage extends StatefulWidget {
   final AccountSync sync;
 
   /// Tauscht das Archiv gegen den Stand des Kontos; die App öffnet neu.
-  final Future<void> Function(StagedImport staged) onReplace;
 
   /// Nach einem Abgleich mit empfangenen Änderungen.
   final VoidCallback? onSynced;
@@ -194,34 +192,25 @@ class _AccountPageState extends State<AccountPage> {
   Future<String> _upload({required bool replace}) async {
     await sync.upload(replace: replace, progress: _progress);
     setState(() => plan = null);
-    return 'Dieses Gerät ist jetzt der Stand des Kontos. Andere Geräte holen '
-        'ihn nach der Anmeldung.';
+    return 'Dein Profil ist jetzt auf dem Konto, ohne andere Profile dieses '
+        'Geräts. Andere Geräte holen es nach der Anmeldung.';
   }
 
   Future<String> _download() async {
-    final staged = await sync.download(progress: _progress);
-    if (!mounted) {
-      staged.discard();
-      return '';
-    }
-    final replace = widget.onReplace;
-    Navigator.of(context).popUntil((r) => r.isFirst);
-    await replace(staged);
-    return '';
+    await sync.download(progress: _progress);
+    widget.onSynced?.call();
+    setState(() => plan = null);
+    return 'Dein Profil hat jetzt den Stand des Kontos. Andere Profile auf '
+        'diesem Gerät bleiben unverändert.';
   }
 
   Future<String> _syncNow() async {
     final r = await sync.sync(progress: _progress);
     if (r.needsSetup) return _prepare();
-    if (r.reload case final staged?) {
-      if (!mounted) {
-        staged.discard();
-        return '';
-      }
-      final replace = widget.onReplace;
-      Navigator.of(context).popUntil((r) => r.isFirst);
-      await replace(staged);
-      return '';
+    if (r.reloaded) {
+      widget.onSynced?.call();
+      return 'Ein anderes Gerät hat das Konto neu geladen. Dein Profil hat '
+          'jetzt diesen Stand.';
     }
     final t = r.trainings;
     final fresh = t?.imported.length ?? 0;
@@ -485,7 +474,8 @@ class _AccountPageState extends State<AccountPage> {
             'Trainingsbuch, Laktattests, Ziele und Einstellungen auf jedem '
             'Gerät gleich, und deine GIULIA- und Ercolina-Trainings kommen '
             'von selbst ins Trainingsbuch. Die Daten liegen verschlüsselt '
-            'auf dem GIULIA-Server, nur für dich.',
+            'auf dem GIULIA-Server, nur für dich. Aufs Konto kommt nur das '
+            'geöffnete Profil, nie die anderen Profile dieses Geräts.',
         children: [
           if (!checked)
             const Padding(

@@ -27,6 +27,9 @@ class GiuliaImportReport {
 
   /// Herzfrequenzwerte, die vom Konto dazukamen.
   int heartRates = 0;
+
+  /// Trainings eines anderen Profils am selben Konto, nicht übernommen.
+  int otherProfile = 0;
   final rejected = <String>[];
 
   String get summary =>

@@ -23,20 +23,27 @@ import 'package:xc_ski_coach/sync_log.dart';
 final _now = DateTime.utc(2026, 11, 30, 9);
 int get _us => DateTime.now().microsecondsSinceEpoch;
 
-void _session(CoachStore s, String id, DateTime at) =>
-    s.storage.saveNormalizedSession(
-      garminSession({
-        'providerActivityId': id,
-        'title': 'Skating $id',
-        'activityType': 'cross_country_skiing',
-        'startedAt': at.toIso8601String(),
-        'elapsedTime': 3600,
-        'movingTime': 3550,
-        'distance': 14.5,
-        'averageHr': 141,
-      }, 'own-athlete'),
-      nowUtcUs: at.microsecondsSinceEpoch,
-    );
+void _session(
+  CoachStore s,
+  String id,
+  DateTime at, {
+  String athlete = 'own-athlete',
+}) => s.storage.saveNormalizedSession(
+  garminSession({
+    'providerActivityId': id,
+    'title': 'Skating $id',
+    'activityType': 'cross_country_skiing',
+    'startedAt': at.toIso8601String(),
+    'elapsedTime': 3600,
+    'movingTime': 3550,
+    'distance': 14.5,
+    'averageHr': 141,
+  }, athlete),
+  nowUtcUs: at.microsecondsSinceEpoch,
+);
+
+int _own(CoachStore s, [String athlete = 'own-athlete']) =>
+    summarizeProfile(s.db, athlete).sessions;
 
 String? _state(CoachStore s, String key) => s.platform.appState(key);
 void _set(CoachStore s, String key, String value) =>
@@ -56,14 +63,12 @@ class _Device {
   late CoachStore store;
   String get path => '$dir/$archiveFileName';
   AccountClient get client => AccountClient(http_, base: base, vault: vault);
-  AccountSync get sync =>
-      AccountSync(store: store, archivePath: path, client: client);
-
-  /// Wie ArchiveStart.replace: Verbindung zu, Datei tauschen, neu öffnen.
-  void replace(StagedImport staged) {
-    commitImport(staged, live: store.db, livePath: path);
-    store = CoachStore(GiuliaDatabase.open(path));
-  }
+  AccountSync get sync => AccountSync(
+    store: store,
+    archivePath: path,
+    client: client,
+    owner: 'own-athlete',
+  );
 
   void close() {
     store.db.dispose();
@@ -121,7 +126,10 @@ void main() {
       addTearDown(mac.close);
       addTearDown(phone.close);
 
-      // Mac: das ganze Archiv, eine Einstellung, eine Tagesentscheidung.
+      // Mac: Jans Archiv, eine Einstellung, eine Tagesentscheidung, und
+      // Karinas Profil, das nie aufs Konto darf.
+      _session(mac.store, 'k1', _now, athlete: 'karina-puercher');
+      _set(mac.store, 'xc.pref.karina-puercher.classic', 'karina');
       _session(mac.store, 'a1', _now);
       _session(mac.store, 'a2', _now.add(const Duration(days: 1)));
       _set(mac.store, 'xc.pref.own-athlete.classic', '1');
@@ -142,9 +150,12 @@ void main() {
       await phone.client.login('JAN@example.com', 'geheim123');
       final phonePlan = await phone.sync.plan();
       expect(phonePlan.kind, FirstSync.download);
-      phone.replace(await phone.sync.download());
-      expect(summarizeArchive(phone.store.db).sessions, 2);
+      await phone.sync.download();
+      expect(_own(phone.store), 2);
       expect(_state(phone.store, 'xc.pref.own-athlete.classic'), '1');
+      // Nichts von Karina hat das Gerät verlassen.
+      expect(_own(phone.store, 'karina-puercher'), 0);
+      expect(_state(phone.store, 'xc.pref.karina-puercher.classic'), isNull);
       expect(await phone.sync.sync(), isA<SyncResult>());
 
       // iPhone ändert: Einstellung, neue Einheit, Gerätewert bleibt lokal.
@@ -156,12 +167,17 @@ void main() {
       expect(sent.sent, greaterThan(0));
       expect(phone.sync.pendingChanges, 0);
 
+      // Karina trainiert am Mac: bleibt dort.
+      _session(mac.store, 'k2', _now, athlete: 'karina-puercher');
+      _set(mac.store, 'xc.pref.karina-puercher.classic', 'neu');
+
       final got = await mac.sync.sync();
       expect(got.received, greaterThan(0));
       expect(_state(mac.store, 'xc.pref.own-athlete.classic'), '0');
       expect(_state(mac.store, 'xc.pref.own-athlete.hardOnFoot'), '1');
       expect(_state(mac.store, 'xc.ui.theme'), 'dark');
-      expect(summarizeArchive(mac.store.db).sessions, 3);
+      expect(_own(mac.store), 3);
+      expect(_own(mac.store, 'karina-puercher'), 2);
       // Eingespielt, nicht erneut aufgezeichnet.
       expect(mac.sync.pendingChanges, 0);
 
@@ -172,6 +188,8 @@ void main() {
       await mac.sync.sync();
       await phone.sync.sync();
       expect(_state(phone.store, 'xc.pref.own-athlete.hardOnFoot'), isNull);
+      expect(_own(phone.store, 'karina-puercher'), 0);
+      expect(_state(phone.store, 'xc.pref.karina-puercher.classic'), isNull);
 
       // Beide ändern denselben Wert offline: wer zuletzt abgleicht, gewinnt,
       // und am Ende stimmen beide überein.
@@ -191,8 +209,7 @@ void main() {
       _set(mac.store, 'xc.pref.own-athlete.intensityModel', 'mac-neu');
       await mac.sync.upload(replace: true);
       final reload = await phone.sync.sync();
-      expect(reload.reload, isNotNull);
-      phone.replace(reload.reload!);
+      expect(reload.reloaded, isTrue);
       expect(
         _state(phone.store, 'xc.pref.own-athlete.intensityModel'),
         'mac-neu',
@@ -201,11 +218,8 @@ void main() {
       expect(_state(phone.store, 'xc.pref.own-athlete.controlTest'), 'offen');
       await mac.sync.sync();
       expect(_state(mac.store, 'xc.pref.own-athlete.controlTest'), 'offen');
-      // Der Stand vor dem Neuladen liegt auf dem iPhone bereit.
-      expect(
-        File('${phone.dir}/$previousArchiveFileName').existsSync(),
-        isTrue,
-      );
+      expect(_own(phone.store), 3);
+      expect(_own(phone.store, 'karina-puercher'), 0);
     },
   );
 
@@ -227,6 +241,20 @@ void main() {
     expect((await b.sync.sync()).needsSetup, isTrue);
     expect(summarizeArchive(b.store.db).sessions, 1);
 
+    // «Daten vom Konto übernehmen» ersetzt nur das eigene Profil.
+    _session(b.store, 'kb', _now, athlete: 'karina-puercher');
+    await b.sync.download();
+    expect(_own(b.store), 1);
+    expect(
+      b.store.db.raw
+          .select(
+            "SELECT count(*) n FROM normalized_session_record WHERE source_id LIKE '%y1%'",
+          )
+          .single['n'],
+      0,
+    );
+    expect(_own(b.store, 'karina-puercher'), 1);
+
     await b.sync.signOut();
     expect(await b.vault.read(), isNull);
     expect(SyncLog(b.store.db.raw).installed, isFalse);
@@ -244,6 +272,39 @@ void main() {
       throwsA(isA<AccountFailure>()),
     );
   });
+
+  test(
+    'Altes Gesamtarchiv am Konto wird durch das eigene Profil ersetzt',
+    () async {
+      if (!available) return markTestSkipped('Node 22 fehlt');
+      final old = _Device('${dir.path}/old', base);
+      final mac = _Device('${dir.path}/mac2', base);
+      addTearDown(old.close);
+      addTearDown(mac.close);
+      await old.client.register('alt@example.com', 'geheim123');
+      // Wie Build 85: ganzes Archiv, Schema ohne Profil-Kennzeichen.
+      await old.client.putSnapshot(
+        Stream.value(gzip.encode(utf8.encode('ganzes Archiv'))),
+        coversSeq: 0,
+        schema: 36,
+      );
+      _session(mac.store, 'm1', _now);
+      _session(mac.store, 'mk', _now, athlete: 'karina-puercher');
+      await mac.client.login('alt@example.com', 'geheim123');
+      expect((await mac.sync.plan()).kind, FirstSync.upload);
+      await mac.sync.upload();
+      final state = await mac.client.state();
+      expect(AccountSync.isProfileSnapshot(state.snapshot), isTrue);
+      expect(state.epoch, 2);
+      // Der hochgeladene Stand enthält Karina nicht.
+      final file = File('${dir.path}/snap.gz');
+      await mac.client.downloadSnapshot(file);
+      final text = utf8.decode(gzip.decode(file.readAsBytesSync()));
+      expect(text, contains('own-athlete'));
+      expect(text, isNot(contains('karina-puercher')));
+      expect(text, isNot(contains('mk')));
+    },
+  );
 
   test(
     'Archiv-Strom: konsistenter Stand, obwohl die App weiterschreibt',
@@ -282,8 +343,10 @@ void main() {
         'vorher',
       );
       expect(
-        db.select('SELECT count(*) AS n FROM normalized_session_record').single['n'],
-      40,
+        db
+            .select('SELECT count(*) AS n FROM normalized_session_record')
+            .single['n'],
+        40,
       );
       expect(_state(device.store, 'xc.pref.own-athlete.classic'), 'nachher');
     },

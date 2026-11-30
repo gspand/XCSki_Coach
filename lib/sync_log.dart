@@ -11,6 +11,12 @@
 /// Gerätegebundene Werte bleiben auf dem Gerät: die Anbindung an Garmin und
 /// Strava, der Anmeldestand des Garmin-Verlaufs, das Erscheinungsbild und
 /// das zuletzt geöffnete Profil.
+///
+/// Ein Konto gehört einem Profil (XC-KONTO-4): Auf dem Mac liegen mehrere
+/// Profile (Jan, Karina), aufs Konto kommt nur das eigene. Jede Zeile hat
+/// darum einen Besitzer ([ownerSql]); gesendet werden nur Zeilen dieses
+/// Profils und geteilte Stammdaten (Organisation, Geräte), nie die eines
+/// anderen Profils.
 library;
 
 import 'dart:convert';
@@ -20,7 +26,61 @@ import 'dart:typed_data';
 import 'package:sqlite3/sqlite3.dart';
 
 /// Tabellen, die nur dieses Gerät betreffen.
-const _localTables = {'sync_outbox', 'athlete_state_refresh_queue'};
+const _localTables = {
+  'sync_outbox',
+  'athlete_state_refresh_queue',
+  'audit_log',
+};
+
+/// Stammdaten ohne Besitzer: sie gehen mit jedem Profil mit.
+const _sharedTables = {
+  'organization',
+  'app_user',
+  'team',
+  'membership',
+  'device',
+  'sensor',
+  'calibration',
+};
+
+/// Besitzer über eine Elterntabelle: Spalte → (Tabelle, Schlüsselspalte).
+const _ownerVia = [
+  ('session_id', 'session', 'id'),
+  ('test_id', 'performance_test', 'id'),
+  ('workout_id', 'workout', 'id'),
+  ('zone_set_id', 'training_zone_set', 'id'),
+  ('canonical_activity_id', 'canonical_activity', 'id'),
+];
+
+/// SQL für den Besitzer einer Zeile von [table] (Spalten [columns]) mit dem
+/// Zeilennamen [row] (`NEW`, `OLD` oder ein Tabellenalias): die Profil-ID,
+/// `''` für geteilte Stammdaten, `'?'`, wenn er sich nicht bestimmen lässt
+/// (solche Zeilen werden nie gesendet).
+String ownerSql(String table, List<String> columns, String row) {
+  String c(String col) => '$row.${_q(col)}';
+  if (_sharedTables.contains(table)) return "''";
+  if (table == 'athlete') return c('id');
+  if (table == 'app_state') {
+    // Schlüssel wie xc.pref.<profil>.classic gehören dem Profil im Namen.
+    return "COALESCE((SELECT a.id FROM athlete a WHERE instr(${c('key')}, "
+        "'.' || a.id || '.') > 0 OR ${c('key')} LIKE '%.' || a.id "
+        "ORDER BY length(a.id) DESC LIMIT 1), '')";
+  }
+  if (columns.contains('athlete_id'))
+    return "COALESCE(${c('athlete_id')}, '?')";
+  for (final (col, parent, key) in _ownerVia) {
+    if (columns.contains(col)) {
+      return "COALESCE((SELECT athlete_id FROM ${_q(parent)} "
+          "WHERE ${_q(key)} = ${c(col)}), '?')";
+    }
+  }
+  if (table == 'external_activity_sample') {
+    return "COALESCE((SELECT athlete_id FROM external_activity_import i "
+        "WHERE i.provider_id = ${c('provider_id')} "
+        "AND i.source_id = ${c('source_id')} LIMIT 1), '?')";
+  }
+  return "'?'";
+}
 
 /// `app_state`-Schlüssel, die auf dem Gerät bleiben.
 const localStatePrefixes = [
@@ -156,10 +216,18 @@ class SyncLog {
   /// Migration neu angelegt hat, bekommen ihre Trigger wieder).
   void install() {
     ensureMeta(db);
+    // Protokoll einer früheren Fassung ohne Besitzer: neu anlegen.
+    if (installed &&
+        !db
+            .select('PRAGMA table_info($changeTable)')
+            .any((c) => c['name'] == 'owner')) {
+      _dropTriggers();
+      db.execute('DROP TABLE $changeTable');
+    }
     db.execute(
       'CREATE TABLE IF NOT EXISTS $changeTable ('
       'tbl TEXT NOT NULL, pk TEXT NOT NULL, stamp INTEGER NOT NULL, '
-      'PRIMARY KEY (tbl, pk)) WITHOUT ROWID',
+      'owner TEXT NOT NULL, PRIMARY KEY (tbl, pk)) WITHOUT ROWID',
     );
     final existing = {
       for (final r in db.select(
@@ -178,9 +246,11 @@ class SyncLog {
         String key(String row) =>
             'json_array(${t.key.map((c) => '$row.${_q(c)}').join(', ')})';
         String record(String row) =>
-            'INSERT INTO $changeTable(tbl, pk, stamp) '
-            "VALUES ('${t.name}', ${key(row)}, $stamp) "
-            'ON CONFLICT(tbl, pk) DO UPDATE SET stamp = excluded.stamp;';
+            'INSERT INTO $changeTable(tbl, pk, stamp, owner) '
+            "VALUES ('${t.name}', ${key(row)}, $stamp, "
+            '${ownerSql(t.name, t.columns, row)}) '
+            'ON CONFLICT(tbl, pk) DO UPDATE SET stamp = excluded.stamp, '
+            'owner = excluded.owner;';
         var when = guard;
         if (t.name == 'app_state') {
           // Gerätegebundene Schlüssel nie aufzeichnen.
@@ -217,14 +287,18 @@ class SyncLog {
 
   /// Entfernt Trigger und Protokoll (Abmelden, Konto gelöscht).
   void uninstall() {
+    _dropTriggers();
+    db.execute('DROP TABLE IF EXISTS $changeTable');
+    db.execute('DROP TABLE IF EXISTS $metaTable');
+  }
+
+  void _dropTriggers() {
     for (final r in db.select(
       "SELECT name FROM sqlite_master WHERE type = 'trigger' "
       "AND name LIKE '$_prefix%'",
     )) {
       db.execute('DROP TRIGGER IF EXISTS ${_q(r['name'] as String)}');
     }
-    db.execute('DROP TABLE IF EXISTS $changeTable');
-    db.execute('DROP TABLE IF EXISTS $metaTable');
   }
 
   /// Vergisst alle aufgezeichneten Änderungen (der Stand ist im Schnappschuss).
@@ -257,6 +331,7 @@ class SyncLog {
   CollectedBatch? collect({
     required int schema,
     required String device,
+    required String profile,
     int maxBytes = 16 * 1024 * 1024,
   }) {
     if (!installed) return null;
@@ -268,11 +343,14 @@ class SyncLog {
     var size = 0;
     var records = 0;
     for (final c in db.select(
-      'SELECT tbl, pk, stamp FROM $changeTable ORDER BY stamp',
+      'SELECT tbl, pk, stamp, owner FROM $changeTable ORDER BY stamp',
     )) {
       final name = c['tbl'] as String;
       final pk = c['pk'] as String;
       entries.add((name, pk, c['stamp'] as int));
+      // Zeilen eines anderen Profils verlassen das Gerät nie; quittieren.
+      final owner = c['owner'] as String;
+      if (owner != profile && owner != '') continue;
       final t = tables[name];
       if (t == null) continue; // Tabelle gibt es nicht mehr: quittieren.
       final key = jsonDecode(pk) as List<Object?>;
@@ -318,6 +396,113 @@ class SyncLog {
     } finally {
       stmt.dispose();
     }
+  }
+
+  // ---------------------------------------------------------------- snapshot
+
+  /// Alle Zeilen von [profile] und die geteilten Stammdaten als Zeilen einer
+  /// Änderungsdatei (ohne Kopfzeile), Tabelle für Tabelle. Läuft in einer
+  /// Lesetransaktion des Aufrufers und hält nie mehr als eine Zeile.
+  Iterable<String> exportProfile(String profile) sync* {
+    for (final t in _tables()) {
+      final stmt = db.prepare(
+        'SELECT * FROM ${_q(t.name)} AS r '
+        'WHERE ${ownerSql(t.name, t.columns, 'r')} IN (?, \'\')',
+      );
+      try {
+        final cursor = stmt.selectCursor([profile]);
+        while (cursor.moveNext()) {
+          final row = cursor.current;
+          yield jsonEncode({
+            't': t.name,
+            'k': [for (final k in t.key) _encode(row[k])],
+            'r': {for (final col in t.columns) col: _encode(row[col])},
+          });
+        }
+      } finally {
+        stmt.dispose();
+      }
+    }
+  }
+
+  /// Ersetzt alle Zeilen von [profile] durch [lines] (Zeilen einer
+  /// Änderungsdatei, die erste ist der Kopf). Andere Profile bleiben, wie
+  /// sie sind. Eine Transaktion: bricht etwas ab, bleibt alles beim Alten.
+  /// [afterApply] läuft in derselben Transaktion.
+  Future<int> replaceProfile(
+    String profile,
+    Stream<String> lines, {
+    void Function()? afterApply,
+  }) async {
+    final tables = {for (final t in _tables()) t.name: t};
+    var count = 0;
+    db.execute('PRAGMA foreign_keys = OFF');
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      setMeta('applying', '1');
+      // Kinder vor Eltern: ihr Besitzer hängt an der Elternzeile.
+      final ordered = tables.values.toList()
+        ..sort((a, b) {
+          int rank(_Table t) {
+            final sql = ownerSql(t.name, t.columns, 'r');
+            return t.name == 'athlete'
+                ? 2
+                : sql.contains('SELECT')
+                ? 0
+                : 1;
+          }
+
+          return rank(a).compareTo(rank(b));
+        });
+      for (final t in ordered) {
+        if (t.name == 'app_state') {
+          // Gerätegebundene Werte bleiben, auch die dieses Profils.
+          for (final r in db.select(
+            'SELECT key FROM app_state AS r '
+            'WHERE ${ownerSql(t.name, t.columns, 'r')} = ?',
+            [profile],
+          )) {
+            final key = r['key'] as String;
+            if (!isLocalStateKey(key)) {
+              db.execute('DELETE FROM app_state WHERE key = ?', [key]);
+            }
+          }
+          continue;
+        }
+        db.execute(
+          'DELETE FROM ${_q(t.name)} AS r '
+          'WHERE ${ownerSql(t.name, t.columns, 'r')} = ?',
+          [profile],
+        );
+      }
+      var first = true;
+      await for (final line in lines) {
+        if (first) {
+          first = false;
+          continue;
+        }
+        if (line.isEmpty) continue;
+        final m = jsonDecode(line) as Map<String, Object?>;
+        final row = m['r'] as Map<String, Object?>?;
+        final record = SyncRecord(
+          m['t'] as String,
+          [for (final k in m['k'] as List) _decode(k)],
+          row == null
+              ? null
+              : {for (final e in row.entries) e.key: _decode(e.value)},
+        );
+        if (_upsert(tables, record, null)) count++;
+      }
+      setMeta('applying', null);
+      afterApply?.call();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      db.execute('PRAGMA foreign_keys = ON');
+    }
+    return count;
   }
 
   // ---------------------------------------------------------------- apply
@@ -381,60 +566,7 @@ class SyncLog {
           ? db.prepare('SELECT 1 FROM $changeTable WHERE tbl = ? AND pk = ?')
           : null;
       for (final r in records) {
-        final t = tables[r.table];
-        if (t == null || r.key.length != t.key.length) continue;
-        if (pendingHere != null &&
-            pendingHere.select([r.table, jsonEncode(r.key)]).isNotEmpty) {
-          continue;
-        }
-        if (t.name == 'app_state' &&
-            r.key.first is String &&
-            isLocalStateKey(r.key.first as String)) {
-          continue;
-        }
-        touched.add(t.name);
-        final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
-        final row = r.row;
-        if (row == null) {
-          db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
-          continue;
-        }
-        // Spalten einer älteren App-Version fehlen hier: Standardwert.
-        final cols = [
-          for (final c in t.columns)
-            if (row.containsKey(c)) c,
-        ];
-        final values = [for (final c in cols) row[c]];
-        final names = cols.map(_q).join(', ');
-        final marks = List.filled(cols.length, '?').join(', ');
-        if (!t.hasPrimaryKey) {
-          db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
-          db.execute(
-            'INSERT INTO ${_q(t.name)}($names) VALUES ($marks)',
-            values,
-          );
-          continue;
-        }
-        final updates = [
-          for (final c in cols)
-            if (!t.key.contains(c)) '${_q(c)} = excluded.${_q(c)}',
-        ];
-        try {
-          db.execute(
-            'INSERT INTO ${_q(t.name)}($names) VALUES ($marks) '
-            'ON CONFLICT(${t.key.map(_q).join(', ')}) DO '
-            '${updates.isEmpty ? 'NOTHING' : 'UPDATE SET ${updates.join(', ')}'}',
-            values,
-          );
-        } on SqliteException catch (e) {
-          // Ein anderer eindeutiger Schlüssel ist belegt: der Stand des
-          // Kontos gewinnt, die widersprechende Zeile weicht.
-          if (e.extendedResultCode != 2067) rethrow;
-          db.execute(
-            'INSERT OR REPLACE INTO ${_q(t.name)}($names) VALUES ($marks)',
-            values,
-          );
-        }
+        if (_upsert(tables, r, pendingHere)) touched.add(r.table);
       }
       pendingHere?.dispose();
       setMeta('applying', null);
@@ -445,6 +577,65 @@ class SyncLog {
       rethrow;
     }
     return touched;
+  }
+
+  /// Spielt eine Zeile ein; false, wenn sie übersprungen wurde.
+  bool _upsert(
+    Map<String, _Table> tables,
+    SyncRecord r,
+    PreparedStatement? pendingHere,
+  ) {
+    final t = tables[r.table];
+    if (t == null || r.key.length != t.key.length) return false;
+    if (pendingHere != null &&
+        pendingHere.select([r.table, jsonEncode(r.key)]).isNotEmpty) {
+      return false;
+    }
+    if (t.name == 'app_state' &&
+        r.key.first is String &&
+        isLocalStateKey(r.key.first as String)) {
+      return false;
+    }
+    final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
+    final row = r.row;
+    if (row == null) {
+      db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
+      return true;
+    }
+    // Spalten einer älteren App-Version fehlen hier: Standardwert.
+    final cols = [
+      for (final c in t.columns)
+        if (row.containsKey(c)) c,
+    ];
+    final values = [for (final c in cols) row[c]];
+    final names = cols.map(_q).join(', ');
+    final marks = List.filled(cols.length, '?').join(', ');
+    if (!t.hasPrimaryKey) {
+      db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
+      db.execute('INSERT INTO ${_q(t.name)}($names) VALUES ($marks)', values);
+      return true;
+    }
+    final updates = [
+      for (final c in cols)
+        if (!t.key.contains(c)) '${_q(c)} = excluded.${_q(c)}',
+    ];
+    try {
+      db.execute(
+        'INSERT INTO ${_q(t.name)}($names) VALUES ($marks) '
+        'ON CONFLICT(${t.key.map(_q).join(', ')}) DO '
+        '${updates.isEmpty ? 'NOTHING' : 'UPDATE SET ${updates.join(', ')}'}',
+        values,
+      );
+    } on SqliteException catch (e) {
+      // Ein anderer eindeutiger Schlüssel ist belegt: der Stand des
+      // Kontos gewinnt, die widersprechende Zeile weicht.
+      if (e.extendedResultCode != 2067) rethrow;
+      db.execute(
+        'INSERT OR REPLACE INTO ${_q(t.name)}($names) VALUES ($marks)',
+        values,
+      );
+    }
+    return true;
   }
 
   /// Zeichnet alle Einträge von [records] als eigene Änderungen auf, z. B.
