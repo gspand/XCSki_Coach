@@ -41,7 +41,6 @@ import 'garmin_personal.dart';
 import 'heart_rate_estimate.dart';
 import 'data_status.dart';
 import 'plan_days_view.dart';
-import 'targets_view.dart';
 import 'today_home.dart';
 import 'overview_page.dart';
 import 'diary_page.dart';
@@ -54,6 +53,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'schedule.dart';
 import 'month_plan.dart';
 import 'scout_screen.dart';
+import 'session_sheet.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
 import 'connections.dart';
 import 'onboarding.dart';
@@ -853,9 +853,10 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             WorkoutHeader(workout: vm, planNote: today.dayNote),
-            if (s.plan.days(id).first.targets case final t?) ...[
+            if (s.plan.days(id).first case final d
+                when !d.isRest && !d.isUnplanned) ...[
               const SizedBox(height: 12),
-              TrainingTargetsView(targets: t),
+              SessionSheetView(sheet: SessionSheet.ofDay(d), framed: true),
             ],
             const SizedBox(height: 12),
             GarminTrainingStatus(

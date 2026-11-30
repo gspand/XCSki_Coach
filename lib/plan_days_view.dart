@@ -15,7 +15,7 @@ import 'plan_evidence.dart';
 import 'season_arc_view.dart';
 import 'targets_view.dart';
 import 'today_home.dart';
-import 'workout_description_view.dart';
+import 'session_sheet.dart';
 import 'unit_kind.dart';
 import 'xc_design.dart';
 import 'training_week_page.dart' show limitSentence;
@@ -623,7 +623,9 @@ class _PlanDayRowState extends State<_PlanDayRow> {
     final d = widget.day;
     final tone = planTone(d, c);
     final date = d.day;
-    final targets = mainTargetSummary(d.targets);
+    final sheet = SessionSheet.ofDay(d);
+    final targets = sheet.summary;
+    final firstHow = sheet.how?.split(RegExp(r'(?<=[.!?])\s+')).first;
     final changed = d.revision > 1 && d.changeNote != null;
     final studies = studiesFor(d);
     final intensityLabel = d.isRest
@@ -728,12 +730,14 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                               ),
                           ],
                         ),
-                        if (d.description case final w?) ...[
+                        // Zugeklappt: ein Satz und die Hauptzeile. Aufgeklappt
+                        // steht beides unten, also hier nicht noch einmal.
+                        if (!open && firstHow != null) ...[
                           const SizedBox(height: 4),
                           Text(
-                            w.main,
-                            maxLines: open ? null : 2,
-                            overflow: open ? null : TextOverflow.ellipsis,
+                            firstHow,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: XcType.small(c).copyWith(color: c.ink),
                           ),
                         ],
@@ -750,7 +754,7 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             ),
                           ),
                         ],
-                        if (targets != null && targets.isNotEmpty) ...[
+                        if (!open && targets != null && targets.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Text(
                             targets,
@@ -778,11 +782,15 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (d.description case final w?) ...[
-                        WorkoutDescriptionView(description: w, framed: false),
-                        const SizedBox(height: 14),
-                      ],
+                      if (!d.isRest && !d.isUnplanned)
+                        SessionSheetView(sheet: sheet)
+                      else if ((d.reason ?? '').isNotEmpty)
+                        Text(
+                          d.reason!,
+                          style: XcType.small(c).copyWith(color: c.ink),
+                        ),
                       if (d.second case final s?) ...[
+                        const SizedBox(height: 18),
                         SectionLabel(
                           'Zweiteinheit · ${s.time}'
                           '${s.fasted ? ' · nüchtern' : ''}',
@@ -790,75 +798,30 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                           c,
                         ),
                         Text(
-                          '${s.title} · ${formatMinutes(s.minutes)}. Immer '
-                          'locker: Sie trägt Umfang, ohne die Haupteinheit zu '
-                          'stören.',
-                          style: XcType.small(c).copyWith(color: c.ink),
+                          '${s.title} · ${formatMinutes(s.minutes)}, immer '
+                          'locker.',
+                          style: XcType.small(
+                            c,
+                          ).copyWith(color: c.ink, fontWeight: FontWeight.w700),
                         ),
-                        if (s.description case final w?) ...[
+                        if (s.description != null) ...[
                           const SizedBox(height: 6),
-                          WorkoutDescriptionView(description: w, framed: false),
+                          SessionSheetView(
+                            sheet: SessionSheet.of(
+                              description: s.description,
+                              targets: null,
+                              unit: UnitKind.easy,
+                              modality: s.modality,
+                              title: s.title,
+                              minutes: s.minutes,
+                            ),
+                          ),
                         ],
-                        const SizedBox(height: 14),
                       ],
-                      if (d.purpose != null || (d.reason ?? '').isNotEmpty) ...[
-                        SectionLabel(
-                          'Warum genau diese Einheit',
-                          Icons.lightbulb_outline,
-                          c,
-                        ),
-                        if (d.purpose != null)
-                          Text(
-                            d.purpose!,
-                            style: XcType.number(c).copyWith(fontSize: 14.5),
-                          ),
-                        for (final r in _sentences(d.reason ?? ''))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Text(
-                              '• $r',
-                              style: XcType.small(c).copyWith(color: c.ink),
-                            ),
-                          ),
-                        const SizedBox(height: 14),
-                      ],
-                      SectionLabel(
-                        'Auf welcher Basis',
-                        Icons.dataset_outlined,
-                        c,
-                      ),
-                      if (d.phase != null) _Line('Phase', d.phase!, c),
-                      if (d.targets case final t?) ...[
-                        for (final s in t.sources)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 3),
-                            child: Text(
-                              s,
-                              style: XcType.small(
-                                c,
-                              ).copyWith(fontSize: 12.5, height: 1.35),
-                            ),
-                          ),
-                        if (t.calibration != null)
-                          Text(
-                            'Nächster Schritt: ${t.calibration}',
-                            style: XcType.small(
-                              c,
-                            ).copyWith(fontSize: 12.5, color: c.warn),
-                          ),
-                        const SizedBox(height: 14),
-                        SectionLabel(
-                          'So gehst du vor',
-                          Icons.directions_run,
-                          c,
-                        ),
-                        TrainingTargetsView(
-                          targets: t,
-                          framed: false,
-                          showBasis: false,
-                        ),
-                      ],
-                      if (studies.isNotEmpty || changed) ...[
+                      const SizedBox(height: 8),
+                      if (studies.isNotEmpty ||
+                          changed ||
+                          (d.targets?.sources.isNotEmpty ?? false)) ...[
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton.icon(
@@ -870,12 +833,42 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                             label: Text(
                               [
                                 if (studies.isNotEmpty) 'Studien',
+                                if (d.targets?.sources.isNotEmpty ?? false)
+                                  'Werte',
                                 if (changed) 'Änderungen',
-                              ].join(' und '),
+                              ].join(' · '),
                             ),
                           ),
                         ),
                         if (more) ...[
+                          if (d.targets case final t?
+                              when t.sources.isNotEmpty) ...[
+                            const SizedBox(height: Gap.s),
+                            Text(
+                              'WORAUF DIE WERTE BERUHEN',
+                              style: XcType.label(c),
+                            ),
+                            for (final src in t.sources)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  src,
+                                  style: XcType.small(
+                                    c,
+                                  ).copyWith(fontSize: 12, height: 1.35),
+                                ),
+                              ),
+                            if (t.calibration case final cal?)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Genauer wird es so: $cal',
+                                  style: XcType.small(
+                                    c,
+                                  ).copyWith(fontSize: 12, height: 1.35),
+                                ),
+                              ),
+                          ],
                           if (studies.isNotEmpty) ...[
                             const SizedBox(height: Gap.s),
                             Text(
@@ -957,33 +950,4 @@ class _PlanDayRowState extends State<_PlanDayRow> {
       ),
     );
   }
-}
-
-/// «A. B. C.» → [A, B, C]; the coach's reasons as single points.
-List<String> _sentences(String text) => [
-  for (final p in text.split(RegExp(r'(?<=[.!?])\s+')))
-    if (p.trim().isNotEmpty) p.trim(),
-];
-
-class _Line extends StatelessWidget {
-  const _Line(this.label, this.text, this.c);
-  final String label, text;
-  final XcColors c;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$label: ',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          TextSpan(text: text),
-        ],
-      ),
-      style: XcType.small(c).copyWith(color: c.ink),
-    ),
-  );
 }

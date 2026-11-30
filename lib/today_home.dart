@@ -14,8 +14,7 @@ import 'package:xc_coach/ui/today/today_view_model.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
-import 'targets_view.dart';
-import 'workout_description_view.dart';
+import 'session_sheet.dart';
 import 'workout_header.dart';
 
 const _ink = Color(0xff172d29),
@@ -184,18 +183,12 @@ class TodayHome extends StatelessWidget {
                         )
                       else
                         hero,
-                      if (plan.first.description case final w?) ...[
+                      if (!plan.first.isRest && !plan.first.isUnplanned) ...[
                         const SizedBox(height: 14),
-                        WorkoutDescriptionView(
+                        SessionSheetView(
                           key: const ValueKey('today-description'),
-                          description: w,
-                        ),
-                      ],
-                      if (plan.first.targets case final t?) ...[
-                        const SizedBox(height: 14),
-                        TrainingTargetsView(
-                          key: const ValueKey('today-targets'),
-                          targets: t,
+                          sheet: SessionSheet.ofDay(plan.first),
+                          framed: true,
                         ),
                       ],
                       const SizedBox(height: 14),
