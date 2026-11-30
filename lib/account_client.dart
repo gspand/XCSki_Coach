@@ -41,8 +41,14 @@ class AccountTraining {
       upload = j['upload_id'] as String,
       sessionId = j['session_id'] as String,
       startedUs = j['started_at_utc_us'] as int? ?? 0,
-      sha256 = j['sha256'] as String? ?? '';
+      endedUs = j['ended_at_utc_us'] as int?,
+      sha256 = j['sha256'] as String? ?? '',
+      healthSha256 = j['health_sha256'] as String?;
   final String installation;
+  final int? endedUs;
+
+  /// Set when GIULIA uploaded the heart rate (only with consent).
+  final String? healthSha256;
   final int startedUs;
   final String upload;
   final String sessionId;
@@ -388,6 +394,13 @@ class AccountClient {
     '/account/trainings/${Uri.encodeComponent(t.installation)}/'
         '${Uri.encodeComponent(t.upload)}/data',
     timeout: const Duration(minutes: 3),
+  )).bodyBytes;
+
+  /// The heart-rate package (gzip, `giulia.health.v1`) of a training.
+  Future<List<int>> trainingHealth(AccountTraining t) async => (await _send(
+    'GET',
+    '/account/trainings/${Uri.encodeComponent(t.installation)}/'
+        '${Uri.encodeComponent(t.upload)}/health',
   )).bodyBytes;
 
   // ---------------------------------------------------------------- sync

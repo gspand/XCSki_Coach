@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:xc_coach/external_data/garmin_fit/fit_streams.dart';
 import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_ski_coach/account_client.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/garmin_history_job.dart';
 import 'package:xc_ski_coach/garmin_login.dart';
@@ -98,7 +99,6 @@ void main() {
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
-      GiuliaGarminBridge.installationKey: 'gi_xc.secret',
       GarminHistoryJob.sessionKey('own-athlete'): GarminSession(
         accessToken: 'garmin-jan',
         refreshToken: 'r',
@@ -169,9 +169,6 @@ void main() {
         expect(r.url.host, 'bikepacking.skybasevario.com');
         expect(r.headers['Authorization'], 'Bearer gi_xc.secret');
         final path = r.url.path.replaceFirst('/giulia/api', '');
-        if (path == '/account/login') {
-          return http.Response(jsonEncode({'user': {}}), 200);
-        }
         if (path == '/account/trainings') {
           listCalls++;
           return http.Response(
@@ -208,18 +205,28 @@ void main() {
         }
         fail('unexpected ${r.method} ${r.url}');
       });
+      final account = MemoryTokenVault();
       final bridge = GiuliaGarminBridge(
         store,
         client,
+        account: AccountClient(client, vault: account),
         vault: vault,
         now: () => _now,
       );
-      // Not signed in: nothing happens.
+      bridge.setEnabled('own-athlete', true);
+      // Not signed in to the XC/GIULIA account: nothing happens.
       expect((await bridge.run()).uploaded, 0);
       expect(listCalls, 0);
 
-      await bridge.signIn('jan@example.com', 'pw');
-      bridge.setEnabled('own-athlete', true);
+      account.token = 'gi_xc.secret';
+      // Not in the book yet (the account sync brings it): waits.
+      expect((await bridge.run()).uploaded, 0);
+      expect(uploads, isEmpty);
+      importTelemetryPackage(
+        store,
+        _package('new', 'own-athlete', _start),
+        GiuliaImportReport(),
+      );
       final first = await bridge.run();
       expect(first.uploaded, 1, reason: first.summary);
       expect(uploads, hasLength(1));
@@ -302,13 +309,26 @@ void main() {
         }
         return http.Response(jsonEncode({'user': {}}), 200);
       });
+      for (final (id, athlete) in [
+        ('jan1', 'own-athlete'),
+        ('kar1', 'karina-puercher'),
+      ]) {
+        importTelemetryPackage(
+          store,
+          _package(id, athlete, _start),
+          GiuliaImportReport(),
+        );
+      }
       final bridge = GiuliaGarminBridge(
         store,
         client,
+        account: AccountClient(
+          client,
+          vault: MemoryTokenVault()..token = 'gi_xc.secret',
+        ),
         vault: vault,
         now: () => _now,
       );
-      await bridge.signIn('jan@example.com', 'pw');
       bridge
         ..setEnabled('own-athlete', true)
         ..setEnabled('karina-puercher', true);
@@ -316,7 +336,7 @@ void main() {
       expect(result.alreadyInGarmin, 1);
       expect(garminCalls, 1);
       expect(store.platform.appState(GiuliaGarminBridge.doneKey('jan1')), '77');
-      // Karina has no Garmin sign-in here: imported, but not marked as sent.
+      // Karina has no Garmin sign-in here: not marked as sent, tried again.
       expect(
         store.platform.appState(GiuliaGarminBridge.doneKey('kar1')),
         isNull,

@@ -569,15 +569,15 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
 
   void startGarmin() {
     syncTimer?.cancel();
-    unawaited(syncAccount());
+    // The account sync brings new GIULIA trainings into the book; the
+    // Garmin bridge then sends them on.
+    unawaited(syncAccount().then((_) => sendGiuliaToGarmin()));
     unawaited(syncGarmin(id));
     // Signed in with Garmin: continue loading the full history.
     unawaited(GarminHistoryJob.of(s, id).resume());
-    unawaited(sendGiuliaToGarmin());
     syncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
-      unawaited(syncAccount());
+      unawaited(syncAccount().then((_) => sendGiuliaToGarmin()));
       unawaited(syncGarmin(id));
-      unawaited(sendGiuliaToGarmin());
     });
   }
 
@@ -585,8 +585,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   /// switched it on (see giulia_garmin_bridge.dart). Never throws.
   Future<void> sendGiuliaToGarmin() async {
     try {
-      final result = await GiuliaGarminBridge(s, garminClient).run();
-      if (mounted && result.imported > 0) changed();
+      await GiuliaGarminBridge(s, garminClient).run();
     } on MissingPluginException {
       // No platform key store when rendering a widget test.
     } catch (_) {

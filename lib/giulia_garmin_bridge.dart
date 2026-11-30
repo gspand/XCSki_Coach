@@ -5,10 +5,10 @@
 /// sign-in (as in Garmin's app, see [GarminLogin]); with it, finished
 /// GIULIA trainings go up like a file import on connect.garmin.com.
 ///
-/// Flow, per finished training on the GIULIA account:
-///  1. download the server package (and the heart-rate package),
-///  2. take it into the XC training book ([importTelemetryPackage]); this
-///     also says whose training it is (profile mapping),
+/// Flow, per finished training on the GIULIA account (= XC account):
+///  1. the account sync has taken it into the training book and assigned
+///     its profile ([importAccountTrainings]),
+///  2. download the package again plus the heart-rate package,
 ///  3. build the FIT file from the package exactly as GIULIA measured it,
 ///  4. upload it with that athlete's Garmin sign-in.
 ///
@@ -27,6 +27,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:xc_coach/core/models.dart';
 
+import 'account_client.dart';
 import 'coach_store.dart';
 import 'garmin_history_job.dart';
 import 'garmin_login.dart';
@@ -55,7 +56,6 @@ bool isGiuliaEcho(CoachStore store, String athlete, int startedAtUtcUs) {
 class GiuliaBridgeResult {
   int uploaded = 0;
   int alreadyInGarmin = 0;
-  int imported = 0;
   final notes = <String>[];
 
   String get summary {
@@ -73,18 +73,23 @@ class GiuliaGarminBridge {
   GiuliaGarminBridge(
     this.store,
     this.client, {
+    AccountClient? account,
     this.vault = GiuliaGarmin.deviceVault,
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now;
+  }) : account = account ?? AccountClient(client),
+       now = now ?? DateTime.now;
 
   final CoachStore store;
   final http.Client client;
+
+  /// The XC account (= GIULIA account), signed in under Einstellungen ›
+  /// Daten › Konto. It also brings the trainings into the book.
+  final AccountClient account;
+
+  /// Holds each profile's Garmin sign-in.
   final FlutterSecureStorage vault;
   final DateTime Function() now;
 
-  static const base = GiuliaGarmin.base;
-  static const installationKey = 'xc.giulia.account.installation';
-  static const _emailKey = 'xc.giulia.account.email';
   static String enabledKey(String athlete) => 'xc.giulia.bridge.$athlete.since';
   static String doneKey(String sessionId) => 'xc.giulia.bridge.done.$sessionId';
   static String echoPrefix(String athlete) => 'xc.giulia.bridge.echo.$athlete.';
@@ -93,7 +98,7 @@ class GiuliaGarminBridge {
   /// Latest outcome, also for the settings screen.
   static final status = ValueNotifier<String>('');
 
-  String? get accountEmail => store.platform.appState(_emailKey);
+  Future<bool> get signedIn async => await account.vault.read() != null;
   String get lastStatus => store.platform.appState(statusKey) ?? '';
 
   bool enabledFor(String athlete) =>
@@ -119,79 +124,6 @@ class GiuliaGarminBridge {
     }
   }
 
-  // GIULIA account ---------------------------------------------------------
-
-  Future<http.Response> _giulia(
-    String method,
-    String path, {
-    String? token,
-    Map<String, Object?>? body,
-  }) async {
-    final req = http.Request(method, Uri.parse('$base$path'))
-      ..followRedirects = false;
-    if (token != null) req.headers['Authorization'] = 'Bearer $token';
-    if (body != null) {
-      req.headers['Content-Type'] = 'application/json';
-      req.body = jsonEncode(body);
-    }
-    return client
-        .send(req)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 60));
-  }
-
-  Future<GarminJson> _json(
-    String method,
-    String path, {
-    String? token,
-    Map<String, Object?>? body,
-  }) async {
-    final res = await _giulia(method, path, token: token, body: body);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw GarminFailure(switch (res.statusCode) {
-        401 => 'GIULIA: E-Mail oder Passwort stimmt nicht.',
-        429 => 'GIULIA bremst gerade Anmeldungen. Bitte später erneut.',
-        _ => 'GIULIA hat nicht geantwortet (HTTP ${res.statusCode}).',
-      }, res.statusCode);
-    }
-    return jsonDecode(utf8.decode(res.bodyBytes)) as GarminJson;
-  }
-
-  /// Signs this app in to the GIULIA account (own installation, the GIULIA
-  /// app on the iPad stays signed in).
-  Future<void> signIn(String email, String password) async {
-    var token = await vault.read(key: installationKey);
-    if (token == null || token.isEmpty) {
-      final issued = await _json('POST', '/install');
-      token = issued['token'] as String?;
-      if (token == null || token.isEmpty) {
-        throw const GarminFailure(
-          'GIULIA hat keinen Geräteschlüssel ausgegeben.',
-        );
-      }
-      await vault.write(key: installationKey, value: token);
-    }
-    await _json(
-      'POST',
-      '/account/login',
-      token: token,
-      body: {'email': email.trim(), 'password': password},
-    );
-    _set(_emailKey, email.trim());
-  }
-
-  Future<void> signOut() async {
-    final token = await vault.read(key: installationKey);
-    if (token != null) {
-      try {
-        await _giulia('POST', '/account/logout', token: token);
-      } catch (_) {
-        /* Signed out locally either way. */
-      }
-    }
-    store.platform.clearAppState(_emailKey);
-  }
-
   // Run ----------------------------------------------------------------------
 
   static final _running = Expando<Future<GiuliaBridgeResult>>();
@@ -208,18 +140,10 @@ class GiuliaGarminBridge {
       ))
         row['athlete'] as String,
     ];
-    if (athletes.isEmpty || accountEmail == null) return result;
-    final token = await vault.read(key: installationKey);
-    if (token == null) return result;
-    final imported = GiuliaImportReport();
+    if (athletes.isEmpty || !await signedIn) return result;
     try {
-      final list = await _json('GET', '/account/trainings', token: token);
-      final rows = (list['trainings'] as List).cast<GarminJson>()
-        ..sort(
-          (a, b) => ((a['started_at_utc_us'] as int?) ?? 0).compareTo(
-            (b['started_at_utc_us'] as int?) ?? 0,
-          ),
-        );
+      final rows = await account.trainings()
+        ..sort((a, b) => a.startedUs.compareTo(b.startedUs));
       final since = {
         for (final a in athletes)
           a: DateTime.parse(
@@ -229,42 +153,31 @@ class GiuliaGarminBridge {
       final earliest = since.values.reduce((a, b) => a < b ? a : b);
       final sessions = <String, GarminSession?>{};
       for (final row in rows) {
-        final sessionId = row['session_id'] as String?;
-        final started = row['started_at_utc_us'] as int?;
-        if (sessionId == null ||
-            started == null ||
-            row['ended_at_utc_us'] == null ||
+        final sessionId = row.sessionId;
+        final started = row.startedUs;
+        if (row.endedUs == null ||
             started < earliest ||
             store.platform.appState(doneKey(sessionId)) != null) {
           continue;
         }
-        final path =
-            '/account/trainings/${row['installation_id']}/${row['upload_id']}';
-        final data = await _bytes('$path/data', token);
-        final before = imported.rejected.length;
-        try {
-          importTelemetryPackage(store, data, imported);
-        } on FormatException catch (e) {
-          result.notes.add('Training $sessionId unlesbar: ${e.message}');
-          continue;
-        }
-        if (imported.rejected.length > before) {
-          // Not assigned to a profile here yet: tried again next time.
-          result.notes.add(imported.rejected.last);
-          continue;
-        }
+        // The account sync brings the training into the book and assigns
+        // its profile; until then it waits here.
         final athlete =
             store.db.raw.select('SELECT athlete_id FROM session WHERE id = ?', [
                   sessionId,
                 ]).firstOrNull?['athlete_id']
                 as String?;
-        if (athlete == null || !since.containsKey(athlete)) continue;
-        if (started < since[athlete]!) continue;
+        if (athlete == null ||
+            !since.containsKey(athlete) ||
+            started < since[athlete]!) {
+          continue;
+        }
+        final data = await account.trainingData(row);
         var heart = const <HeartRateSample>[];
-        if (row['health_sha256'] != null) {
+        if (row.healthSha256 != null) {
           try {
             heart = readHealthPackage(
-              await _bytes('$path/health', token),
+              await account.trainingHealth(row),
               sessionId,
             );
             storeHeartRates(store, sessionId, heart);
@@ -313,6 +226,8 @@ class GiuliaGarminBridge {
       }
     } on GarminFailure catch (e) {
       result.notes.add(e.message);
+    } on AccountFailure catch (e) {
+      result.notes.add(e.message);
     } on TimeoutException {
       result.notes.add(
         'Keine Verbindung. Wird beim nächsten Öffnen wiederholt',
@@ -321,11 +236,6 @@ class GiuliaGarminBridge {
       result.notes.add(
         'Keine Verbindung. Wird beim nächsten Öffnen wiederholt',
       );
-    } finally {
-      result.imported = imported.imported.length;
-      if (imported.imported.isNotEmpty) {
-        normalizeImportedTrainings(store, imported);
-      }
     }
     final text = result.summary;
     final stamp = now().toLocal();
@@ -334,17 +244,6 @@ class GiuliaGarminBridge {
     _set(statusKey, line);
     status.value = line;
     return result;
-  }
-
-  Future<List<int>> _bytes(String path, String token) async {
-    final res = await _giulia('GET', path, token: token);
-    if (res.statusCode != 200) {
-      throw GarminFailure(
-        'GIULIA-Training nicht abrufbar (HTTP ${res.statusCode}).',
-        res.statusCode,
-      );
-    }
-    return res.bodyBytes;
   }
 
   static String _fileName(GiuliaFitInput input) {
