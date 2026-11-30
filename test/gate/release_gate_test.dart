@@ -311,6 +311,32 @@ void main() {
     }
     janReal(s);
   };
+  // XC-ERCOLINA-3 (Mac, Build 66): Jans Dosis ist 35 min – eine einzelne
+  // 47-min-Einheit, wiederholt 30 min. Der Mittwoch (45 min) bekam trotzdem
+  // 45 min lockeren Doppelstock als Haupteinheit.
+  shortDose['Jans echte Woche, Ercolina-Dosis 35'] = (s) {
+    final evening = DateTime(today.year, today.month, today.day, 18);
+    for (final (d, minutes) in [(3, 47), (5, 30), (8, 30), (12, 30)]) {
+      final start = evening.subtract(Duration(days: d));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'd35-$d',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'd35-$d',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: minutes * 60,
+          movingTimeSeconds: minutes * 60,
+          modality: XcModality.ercolinaDoublePoling,
+          isIndoor: true,
+          title: 'Ercolina',
+          distanceMetres: 0,
+        ),
+        nowUtcUs: 1,
+      );
+    }
+    janReal(s);
+  };
   for (final e in shortDose.entries) {
     test('Zusagen halten: ${e.key}', () {
       final s = withHistory(ercolinaMinutes: 25);

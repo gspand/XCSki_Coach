@@ -112,6 +112,7 @@ List<Broken> checkPromises(
   final secondWindow =
       availability?.days.any((d) => !d.restDay && d.secondMinutes > 0) ?? false;
 
+  final ercolinaDose = s.today.ercolinaDoseMinutes(athlete, now: at);
   // Der sichtbare 14-Tage-Plan, Tag für Tag.
   final planned = <CalendarDay, _Day>{};
   for (final d in plan) {
@@ -135,6 +136,23 @@ List<Broken> checkPromises(
       second: d.secondMinutes,
       running: p?.modality == XcModality.running,
     );
+    // XC-ERCOLINA-3: no Ercolina session over the dose the plan shows.
+    if (d.doneMinutes == null && !(d.slot?.locked ?? false)) {
+      for (final (m, minutes) in [
+        (p?.modality, d.mainMinutes),
+        (d.second?.prescription?.modality, d.secondMinutes),
+      ]) {
+        if (_isErc(m) && minutes > ercolinaDose) {
+          broken.add(
+            Broken(
+              Promise.ercolina,
+              'Tag ${d.day.key}',
+              'Ercolina $minutes min über der Dosis von $ercolinaDose min',
+            ),
+          );
+        }
+      }
+    }
     // Der Tag zeigt, was die Woche plant: nicht 15 min kürzer, keine harte
     // Einheit als Technik, kein Trainingstag als Ruhetag. Erlaubt ist das
     // nur mit Erholungswerten (Readiness), die der Tag nennt.
