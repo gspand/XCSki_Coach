@@ -29,6 +29,9 @@ import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/coach_plan.dart';
+import 'package:xc_ski_coach/session_sheet.dart';
+import 'package:xc_ski_coach/training_targets.dart';
 
 /// Die Zusagen, mit dem Satz, den Jan dafür bekommen hat.
 enum Promise {
@@ -69,6 +72,10 @@ enum Promise {
   controlTest(
     'Kontrolltest höchstens alle zwei Wochen, auf einem lockeren Tag nach '
     'einem Tag ohne harte oder lange Einheit, auf dem eingestellten Gerät',
+  ),
+  sessionSheet(
+    'Aufgeklappte Einheit: jede Aussage einmal, ein Pulsbereich, ein '
+    'Zonensystem, kein Gelände und kein Einlaufen auf Geräten drinnen',
   );
 
   const Promise(this.text);
@@ -128,6 +135,7 @@ List<Broken> checkPromises(
   final arc = s.today.seasonArc(athlete, now: at);
   final plan = s.today.week(athlete, now: at, days: 14);
   final has = s.equipment(athlete);
+  final refs = IntensityReferences.load(s, athlete, now: at);
   log?.writeln(
     'Ercolina-Dosis: ${s.today.ercolinaDoseReport(athlete, now: at)}',
   );
@@ -500,6 +508,23 @@ List<Broken> checkPromises(
         );
       }
     }
+    // XC-EINHEIT-1 (Jan, Build 76: «das ist ja 90 % Müll»): die
+    // aufgeklappte Einheit, wie sie auf dem Bildschirm steht.
+    if (d.doneMinutes == null && d.mainMinutes > 0) {
+      final pd = PlanDay.fromCoachDay(d, today, refs);
+      final sheet = SessionSheet.ofDay(pd);
+      for (final problem in sessionSheetProblems(sheet, pd)) {
+        broken.add(
+          Broken(Promise.sessionSheet, d.day.key, '${d.title}: $problem'),
+        );
+      }
+      if (const bool.fromEnvironment('XC_SHEET_PRINT')) {
+        log?.writeln('--- ${d.day.key} ${pd.title} [${pd.modality}]');
+        for (final p in sheet.paragraphs) {
+          log?.writeln('  $p');
+        }
+      }
+    }
     // Jede Einheit vollständig beschrieben.
     if (d.doneMinutes == null && d.mainMinutes > 0) {
       final w = describeCoachDay(d);
@@ -833,4 +858,60 @@ void resetToFreshInstall(CoachStore s, String athlete) {
   s.setOwnWeeklyMinutes(athlete, null);
   s.clearEquipmentCache(athlete);
   s.today.invalidate(athlete);
+}
+
+/// XC-EINHEIT-1: was auf der aufgeklappten Einheit nicht stehen darf.
+List<String> sessionSheetProblems(SessionSheet sheet, PlanDay d) {
+  final out = <String>[];
+  final paragraphs = sheet.texts;
+  // Kein Absatz doppelt, und kein Satz in zwei Absätzen.
+  final seen = <String>{};
+  for (final p in paragraphs) {
+    for (final sentence in p.split(RegExp(r'(?<=[.!?])\s+'))) {
+      final key = sentence.trim().toLowerCase();
+      if (key.length < 25) continue;
+      if (!seen.add(key)) out.add('Satz doppelt: «$sentence»');
+    }
+  }
+  final text = [displayTitle(d.title), ...sheet.paragraphs].join(' ');
+  final m = XcModality.values.where((x) => x.label == d.modality).firstOrNull;
+  if (isIndoorSession(m, d.title)) {
+    for (final w in indoorWrongWords.allMatches(text)) {
+      out.add('«${w[0]}» auf ${d.modality}');
+    }
+  }
+  // Ein Zonensystem: keine Olympiatoppen-Stufen, RPE, % HFmax oder Z1/Z2.
+  for (final z in RegExp(
+    r'\b(I[1-5]\b|RPE|% ?HFmax|% ?HRmax|Z[1-5]\b|Olympiatoppen)',
+  ).allMatches(text)) {
+    out.add('fremdes Zonensystem «${z[0]}»');
+  }
+  // Coach-Sprache.
+  for (final j in RegExp(
+    r'(Athleten-Präferenz|Cross-Training|Verwandtschaft|Exposition)',
+  ).allMatches(text)) {
+    out.add('Coach-Sprache «${j[0]}»');
+  }
+  // Ein Hauptteil mit Minuten; höchstens ein Pulsbereich pro Zeile.
+  if (sheet.steps.where((s) => s.main).length != 1) {
+    out.add('kein eindeutiger Hauptteil');
+  }
+  for (final s in sheet.steps) {
+    if (RegExp(r'bpm').allMatches(s.target).length > 1) {
+      out.add('zwei Pulsbereiche in «${s.label}»');
+    }
+  }
+  // Auf- und Abwärmen überlappen den Hauptteil nicht.
+  final main = sheet.steps.where((s) => s.main).firstOrNull;
+  final lo = RegExp(r'(\d+)–\d+ bpm').firstMatch(main?.target ?? '');
+  if (lo != null && d.unit != null && !d.unit!.isHard) {
+    for (final s in sheet.steps.where((s) => !s.main)) {
+      final top = RegExp(r'unter (\d+) bpm').firstMatch(s.target);
+      if (top != null && int.parse(top[1]!) > int.parse(lo[1]!)) {
+        out.add('«${s.label}» reicht in den Hauptteil');
+      }
+    }
+  }
+  if (sheet.how == null && sheet.test == null) out.add('kein «So geht’s»');
+  return out;
 }

@@ -118,7 +118,12 @@ String placeOf(XcModality modality, String? terrain) {
     XcModality.strength => 'Matte, Kraftraum oder Zuhause',
     XcModality.other || XcModality.unknown => 'Nach Wahl',
   };
-  final t = terrain?.trim() ?? '';
+  // Drinnen gibt es kein Gelände: «Steigungen drosseln» auf der Ercolina
+  // oder der Matte verwirrt nur (Jan, Build 76).
+  final indoor =
+      modality == XcModality.ercolinaDoublePoling ||
+      modality == XcModality.strength;
+  final t = indoor ? '' : terrain?.trim() ?? '';
   return ['$material; Pulsgurt oder Uhr', if (t.isNotEmpty) t].join('. ');
 }
 
@@ -312,11 +317,30 @@ WorkoutDescription describePrescription(
   }
   String warmup, main, cooldown, pauses;
   {
-    final parts = p.structureDescription
-        .split(RegExp(r',\s+(?=\d)|\.\s+'))
-        .map(_trim)
-        .where((s) => s.isNotEmpty)
-        .toList();
+    // Sätze bleiben Sätze: was mit «. » getrennt war, wird wieder mit
+    // «. » verbunden, nicht mit Komma (sonst liest sich der Hauptteil als
+    // eine einzige Aufzählung).
+    final pieces = <({String text, bool sentence})>[];
+    {
+      var from = 0;
+      final s = p.structureDescription;
+      for (final m in RegExp(r',\s+(?=\d)|\.\s+').allMatches(s)) {
+        pieces.add((
+          text: s.substring(from, m.start),
+          sentence: m[0]!.startsWith('.'),
+        ));
+        from = m.end;
+      }
+      pieces.add((text: s.substring(from), sentence: true));
+    }
+    final ends = <String, bool>{};
+    final parts = <String>[];
+    for (final x in pieces) {
+      final t = _trim(x.text);
+      if (t.isEmpty) continue;
+      parts.add(t);
+      ends[t] = x.sentence;
+    }
     String? warm, cool, pauseSentence;
     final core = <String>[];
     for (var i = 0; i < parts.length; i++) {
@@ -346,7 +370,14 @@ WorkoutDescription describePrescription(
         (p.cooldownMinutes > 0
             ? 'Die letzten ${p.cooldownMinutes} min davon locker ausklingen lassen'
             : 'Die letzten 5 min davon locker ausklingen lassen');
-    final body = core.isEmpty ? _trim(p.structureDescription) : core.join(', ');
+    final body = core.isEmpty
+        ? _trim(p.structureDescription)
+        : [
+            for (var i = 0; i < core.length; i++)
+              i == core.length - 1
+                  ? core[i]
+                  : '${core[i]}${ends[core[i]] == true ? '.' : ','}',
+          ].join(' ');
     main = RegExp(r'\d+\s*(min|s|h)').hasMatch(body)
         ? body
         : '${p.workMinutes} min: $body';

@@ -99,6 +99,21 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
     }
+    // XC-EINHEIT-1: the plan with today's unit opened, as Jan opens it.
+    if (wanted('plan-offen')) {
+      await tester.pumpWidget(app(CoachHome(store: s)));
+      await settle(tester);
+      await tester.tap(find.text('Plan').last);
+      await settle(tester);
+      final more = find.byIcon(Icons.expand_more);
+      await tester.ensureVisible(more.first);
+      await tester.tap(more.first, warnIfMissed: false);
+      await settle(tester);
+      await tester.ensureVisible(find.byIcon(Icons.expand_less).first);
+      await settle(tester);
+      await save('plan-offen');
+      await tester.pumpWidget(const SizedBox());
+    }
     // A finished workout of today: the analysis with full data, with only
     // a summary (old watch), and Heute in its done state.
     final done = <String, Widget Function(CoachStore)>{

@@ -23,6 +23,7 @@ import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 import 'package:xc_coach/workout_engine/ercolina_canonical_library.dart';
 
@@ -845,6 +846,9 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   final deviations = <String>[];
   String? lactateCheck;
   late TargetBand easy, main, pause;
+  // XC-EINHEIT-1: Tempoteil der langen Einheit (Zone 2) und Endspurt
+  // (Zone 3), je mit eigenem Bereich.
+  late TargetBand tempo, finish;
 
   final reference = refs.tests['cycling'] ?? refs.tests['running'];
   final relation = refs.lactate[lactateSportOf(p.modality)];
@@ -946,6 +950,13 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
               );
       }(),
     };
+    tempo = band((l1 + .6 * (l2 - l1)).round(), l2 - 3, null, null);
+    finish = band(
+      l2 + 3,
+      refs.maxHr == null ? l2 + 14 : math.min(l2 + 14, refs.maxHr! - 4),
+      null,
+      null,
+    );
     final age = test.ageYears(refs.today);
     sources.add(
       test.method == _trainingMethod
@@ -1028,6 +1039,8 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     );
     easy = pct(.60, .68);
     pause = pct(.60, .70);
+    tempo = pct(.82, .87);
+    finish = pct(.87, .92);
     main = switch (level) {
       _Level.easy => pct(.60, .68, la),
       _Level.base => pct(.65, .72, la),
@@ -1099,27 +1112,64 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
   }
   final power = p.modality == XcModality.cycling && main.wattLow != null;
 
-  final phases = <TargetPhase>[
-    if (structure.warmup > 0)
-      TargetPhase(name: 'Einrollen', minutes: structure.warmup, band: easy),
-    if (structure.reps > 1) ...[
-      TargetPhase(
-        name: 'Intervall',
-        minutes: structure.work,
-        repeats: structure.reps,
-        band: main,
-      ),
-      TargetPhase(
-        name: 'Pause',
-        minutes: structure.pause,
-        repeats: structure.reps - 1,
-        band: pause,
-      ),
-    ] else
-      TargetPhase(name: 'Hauptteil', minutes: structure.main, band: main),
-    if (structure.cooldown > 0)
-      TargetPhase(name: 'Ausrollen', minutes: structure.cooldown, band: easy),
-  ];
+  // XC-EINHEIT-1: Die lange Einheit mit Tempoteil ist kein Intervall
+  // («2 × 25 min» im Text): Grundteil in Zone 1, Tempo in Zone 2, Endspurt
+  // in Zone 3, je mit eigenem Bereich.
+  final z = p.longTempoZoneMinutes;
+  // Der Planer legt den lockeren Umfang teils in Ein- und Auslaufen; die
+  // Ansicht zeigt kurze Ränder und den Rest als Grundteil.
+  final warmLong = math.min(p.warmupMinutes, 15);
+  final coolLong = math.min(p.cooldownMinutes, 10);
+  final easyLong =
+      p.totalDurationMinutes - warmLong - coolLong - z.mid - z.high;
+  final phases = p.hasLongTempo && easyLong > 0
+      ? <TargetPhase>[
+          if (warmLong > 0)
+            TargetPhase(name: 'Einrollen', minutes: warmLong, band: easy),
+          TargetPhase(name: 'Hauptteil', minutes: easyLong, band: main),
+          if (p.longTempoBlockMinutes > 0)
+            TargetPhase(
+              name: 'Tempo',
+              minutes: p.longTempoBlockMinutes,
+              repeats: 2,
+              band: tempo,
+            )
+          else if (z.mid > 0)
+            TargetPhase(name: 'Tempo', minutes: z.mid, band: tempo),
+          if (z.high > 0)
+            TargetPhase(name: 'Endspurt', minutes: z.high, band: finish),
+          if (coolLong > 0)
+            TargetPhase(name: 'Ausrollen', minutes: coolLong, band: easy),
+        ]
+      : <TargetPhase>[
+          if (structure.warmup > 0)
+            TargetPhase(
+              name: 'Einrollen',
+              minutes: structure.warmup,
+              band: easy,
+            ),
+          if (structure.reps > 1) ...[
+            TargetPhase(
+              name: 'Intervall',
+              minutes: structure.work,
+              repeats: structure.reps,
+              band: main,
+            ),
+            TargetPhase(
+              name: 'Pause',
+              minutes: structure.pause,
+              repeats: structure.reps - 1,
+              band: pause,
+            ),
+          ] else
+            TargetPhase(name: 'Hauptteil', minutes: structure.main, band: main),
+          if (structure.cooldown > 0)
+            TargetPhase(
+              name: 'Ausrollen',
+              minutes: structure.cooldown,
+              band: easy,
+            ),
+        ];
   return TrainingTargets(
     phases: phases,
     steering: steering,
