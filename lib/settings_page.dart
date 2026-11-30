@@ -18,6 +18,7 @@ import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dar
 
 import 'coach_store.dart';
 import 'control_test_page.dart';
+import 'intensity_model_page.dart';
 import 'equipment_page.dart';
 import 'settings_kit.dart';
 import 'training_week_page.dart';
@@ -195,6 +196,21 @@ class _SettingsPageState extends State<SettingsPage> {
               value: diagnosticsSummary(s, id),
               color: c.lactate,
               onTap: () => open(act.diagnostics),
+            ),
+            XcSettingTile(
+              key: const ValueKey('settings-intensity'),
+              icon: Icons.stacked_bar_chart,
+              title: 'Intensitätsmodell',
+              value: intensityModelSummary(s, id, today),
+              color: c.power,
+              onTap: () => open(
+                () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        IntensityModelPage(store: s, athlete: id, today: today),
+                  ),
+                ),
+              ),
             ),
             XcSettingTile(
               key: const ValueKey('settings-control-test'),

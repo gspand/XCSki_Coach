@@ -123,6 +123,7 @@ void main() {
     required bool ramp,
     CalendarDay? race,
     bool dense = true,
+    int quality = 2,
   }) {
     final text = show(arc);
     expect(arc.weeks, isNotEmpty, reason: text);
@@ -175,7 +176,8 @@ void main() {
           );
         }
       }
-      // Build weeks carry intensity: two hard sessions; in the rehearsal
+      // Build weeks carry intensity: two hard sessions, one with at most
+      // three training days (XC-MODELL-1, sessions model); in the rehearsal
       // week the rehearsal (long session with race-pace blocks) is one of
       // them (XC-GENERALPROBE-1).
       if (w.focus == BlockFocus.threshold ||
@@ -183,7 +185,7 @@ void main() {
           w.focus == BlockFocus.specific) {
         expect(
           w.hardCount + (w.prescription.rehearsal ? 1 : 0),
-          2,
+          quality,
           reason: '${w.monday.key}\n$text',
         );
       }
@@ -341,6 +343,7 @@ void main() {
               ramp: ramp,
               race: race,
               dense: p.value.where((m) => m > 0).length >= 5,
+              quality: p.value.where((m) => m > 0).length <= 3 ? 1 : 2,
             );
           });
         }

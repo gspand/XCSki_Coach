@@ -6,6 +6,7 @@ import 'package:xc_coach/app/athlete_state_service.dart';
 import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/control_test.dart';
+import 'package:xc_coach/app/intensity_model.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -294,6 +295,52 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-MODELL-1: the intensity model the athlete chose.
+  IntensityChoice intensityChoice(String athlete) => IntensityChoice.parse(
+    platform.appState('xc.pref.$athlete.intensityModel'),
+  );
+
+  void setIntensityChoice(String athlete, IntensityChoice value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.intensityModel',
+      value: value.name,
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-LAUFHART-1: false – no hard sessions on foot; default true (the
+  /// coach decides from the running of the weeks before).
+  bool hardOnFoot(String athlete) =>
+      platform.appState('xc.pref.$athlete.hardOnFoot') != 'off';
+
+  void setHardOnFoot(String athlete, bool value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.hardOnFoot',
+      value: value ? '' : 'off',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-MODELL-2: the athlete's own split (middle, top in %); null: ramp.
+  ({int mid, int high})? intensitySplit(String athlete) {
+    final v = platform.appState('xc.pref.$athlete.intensitySplit')?.split('/');
+    if (v == null || v.length != 2) return null;
+    final mid = int.tryParse(v[0]), high = int.tryParse(v[1]);
+    if (mid == null || high == null) return null;
+    return (mid: mid, high: high);
+  }
+
+  void setIntensitySplit(String athlete, ({int mid, int high})? value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.intensitySplit',
+      value: value == null ? '' : '${value.mid}/${value.high}',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
   /// XC-KONTROLLE-1: device and steps of the control test.
   ControlTestSetup controlTestSetup(String athlete) => ControlTestSetup.decode(
     platform.appState('xc.pref.$athlete.controlTest'),
@@ -505,6 +552,9 @@ class CoachStore {
     },
     classicPreferredOf: classicPreferred,
     untrackedOf: untracked,
+    intensityChoiceOf: intensityChoice,
+    intensitySplitOf: intensitySplit,
+    hardOnFootOf: hardOnFoot,
     controlTestOf: (athlete) => ControlTestPlan(
       setup: controlTestSetup(athlete),
       lastDone: controlTests(athlete).lastOrNull?.day,

@@ -904,7 +904,7 @@ class WorkoutFamily {
       primaryStimulus: StimulusType.vo2max,
       primaryNeed: TrainingNeedType.vo2max,
       minDurationMinutes: 30,
-      maxDurationMinutes: 50,
+      maxDurationMinutes: 65, // E10 5 × 5 min: 62 min
       recoveryCost: RecoveryCost.high,
       affectedSystems: {TrainedSystem.upperBody, TrainedSystem.systemic},
       isUpperBodyDominant: true,

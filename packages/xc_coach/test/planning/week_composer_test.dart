@@ -4,7 +4,11 @@ import 'package:xc_coach/intelligence/planning/week_composer.dart';
 
 /// Jan's real availability (29.11.2026): Mo 60, Tu 60, We 45, Th fixed
 /// rest, Fr 120, Sa/Su 240 with snow; Ercolina, bike, running every day.
-List<ComposerDay> janWeek(CalendarDay monday, {bool snow = true, int weeks = 1}) => [
+List<ComposerDay> janWeek(
+  CalendarDay monday, {
+  bool snow = true,
+  int weeks = 1,
+}) => [
   for (var k = 0; k < 7 * weeks; k++)
     () {
       final d = monday.addDays(k);
@@ -32,6 +36,60 @@ void main() {
   final monday = CalendarDay(2026, 11, 30);
   const composer = WeekComposer();
 
+  test('XC-LAUFHART-1: hard running only with running in the legs', () {
+    WeekPrescription p(CalendarDay _, Map<CalendarDay, int> _) =>
+        const WeekPrescription(
+          minutes: 600,
+          hard: [SlotKind.threshold, SlotKind.vo2max],
+          longMinutes: 180,
+        );
+    final none = composer.compose(days: janWeek(monday), prescriptionOf: p);
+    final hardOnFoot = [
+      for (final s in none)
+        if (s.kind.isHard && s.sport == SlotSport.running) s,
+    ];
+    expect(hardOnFoot, isEmpty, reason: show(none));
+    // Running on two days with 30 min or more in each of the three weeks
+    // before.
+    final runs = [
+      for (final k in [2, 5, 9, 12, 16, 19])
+        PastDay(monday.addDays(-k), 40, runningMinutes: 40),
+    ];
+    final regular = composer.compose(
+      days: janWeek(monday),
+      prescriptionOf: p,
+      past: runs,
+    );
+    expect(
+      regular.where((s) => s.kind.isHard && s.sport == SlotSport.running),
+      isNotEmpty,
+      reason: show(regular),
+    );
+    // One week with a single run is not enough.
+    final gap = composer.compose(
+      days: janWeek(monday),
+      prescriptionOf: p,
+      past: [
+        for (final r in runs)
+          if (r.day != monday.addDays(-12)) r,
+      ],
+    );
+    expect(
+      gap.where((s) => s.kind.isHard && s.sport == SlotSport.running),
+      isEmpty,
+      reason: show(gap),
+    );
+    // The athlete's switch: never on foot.
+    final off = const WeekComposer(
+      hardOnFoot: false,
+    ).compose(days: janWeek(monday), prescriptionOf: p, past: runs);
+    expect(
+      off.where((s) => s.kind.isHard && s.sport == SlotSport.running),
+      isEmpty,
+      reason: show(off),
+    );
+  });
+
   test("Jan's week at 375 min: key sessions first, no mini sessions", () {
     final w = composer.compose(
       days: janWeek(monday),
@@ -42,7 +100,10 @@ void main() {
       ),
     );
     expect(w.where((s) => s.kind.isHard).length, 2);
-    expect(w.where((s) => s.kind == SlotKind.long).single.sport, SlotSport.snow);
+    expect(
+      w.where((s) => s.kind == SlotKind.long).single.sport,
+      SlotSport.snow,
+    );
     for (final s in w.where((s) => s.kind == SlotKind.easy)) {
       expect(s.minutes, greaterThanOrEqualTo(45), reason: show(w));
     }
@@ -62,11 +123,19 @@ void main() {
     // XC-WOCHE-11: the minutes the short weekdays cannot carry lengthen the
     // hard day (a longer easy part around the intervals), not a second
     // long day.
-    expect(show(w), 'e60e t60r e45r r0 e120c v120s l180s e60e t60r e45r r0 e120c v120s l195s');
+    // XC-LAUFHART-1: without running in the four weeks before, the hard
+    // session is not on foot (Ercolina instead).
+    expect(
+      show(w),
+      'e60e t60e e45r r0 e120c v120s l180s e60e t60e e45r r0 e120c v120s l195s',
+    );
     for (var k = 0; k < 14; k += 7) {
       final week = w.sublist(k, k + 7);
       // Two hard days at least three days apart, the long one on snow.
-      final hard = [for (var i = 0; i < 7; i++) if (week[i].kind.isHard) i];
+      final hard = [
+        for (var i = 0; i < 7; i++)
+          if (week[i].kind.isHard) i,
+      ];
       expect(hard, hasLength(2));
       expect(hard[1] - hard[0], greaterThanOrEqualTo(3));
       expect(week.last.kind, SlotKind.long);
@@ -90,7 +159,10 @@ void main() {
     // XC-WOCHE-9: under 240 min one hard day and no separate long one.
     expect(w.where((s) => s.kind.isHard), hasLength(1));
     expect(w.where((s) => s.kind == SlotKind.long), isEmpty);
-    expect(w.where((s) => s.kind == SlotKind.easy).every((s) => s.minutes >= 45), isTrue);
+    expect(
+      w.where((s) => s.kind == SlotKind.easy).every((s) => s.minutes >= 45),
+      isTrue,
+    );
     expect(w.fold(0, (a, s) => a + s.minutes), inInclusiveRange(185, 215));
   });
 
@@ -101,7 +173,11 @@ void main() {
           ComposerDay(
             day: monday.addDays(k),
             availableMinutes: k % 7 >= 5 ? 120 : 60,
-            sports: {SlotSport.running, SlotSport.cycling, if (k % 7 >= 5) SlotSport.snow},
+            sports: {
+              SlotSport.running,
+              SlotSport.cycling,
+              if (k % 7 >= 5) SlotSport.snow,
+            },
           ),
       ],
       prescriptionOf: (_, _) => const WeekPrescription(
@@ -148,9 +224,7 @@ void main() {
   test('a streak from the real days ends with a rest day today', () {
     final w = composer.compose(
       days: janWeek(monday),
-      past: [
-        for (var k = 1; k <= 10; k++) PastDay(monday.addDays(-k), 40),
-      ],
+      past: [for (var k = 1; k <= 10; k++) PastDay(monday.addDays(-k), 40)],
       prescriptionOf: (_, _) => const WeekPrescription(minutes: 375),
     );
     expect(w.first.kind, SlotKind.rest);
@@ -162,7 +236,10 @@ void main() {
       days: janWeek(monday).take(3).toList(),
       prescriptionOf: (_, _) => const WeekPrescription(minutes: 600),
     );
-    expect(w.fold(0, (a, s) => a + s.minutes), lessThanOrEqualTo(600 * 3 ~/ 7 + 15));
+    expect(
+      w.fold(0, (a, s) => a + s.minutes),
+      lessThanOrEqualTo(600 * 3 ~/ 7 + 15),
+    );
   });
 
   group('XC-HART-3 · Entlastungswoche hält die harte Einheit', () {
