@@ -2794,7 +2794,7 @@ class CanonicalTodayService {
           : exception?.minutes ?? dayDef?.minutes ?? assumed,
       assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
-      minuteCaps: _minuteCaps(athleteId, dayDef?.modalities),
+      minuteCaps: _minuteCaps(athleteId, dayDef?.modalities, day),
       environment: hasSnow
           ? TrainingEnvironment.outdoorSnow
           : (hasErcolina
@@ -2817,7 +2817,38 @@ class CanonicalTodayService {
   /// Personal limits per modality. A stored limit wins. Otherwise the
   /// indoor cycling default applies; a personal maximum for cycling replaces
   /// it, a personal minimum above it raises it.
+  ///
+  /// XC-GATE-3: a personal «höchstens» rule is a cap of its own. It used to
+  /// shorten only the library unit; the stretch to the week's share of the
+  /// day came after it and made the ride 120 min again (Jan's new iPhone,
+  /// Build 67: «Radfahren max 1,5 h wird nicht genommen»).
   Map<XcModality, int> _minuteCaps(
+    String athleteId,
+    Set<TrainingModality>? dayModalities,
+    CalendarDay day,
+  ) {
+    final caps = _defaultCaps(athleteId, dayModalities);
+    for (final r in _rulesOn(athleteId, day).rules) {
+      if (!r.enabled ||
+          r.kind != PersonalRuleKind.maxDuration ||
+          r.intensity != RuleIntensityScope.all ||
+          r.minutes == null ||
+          (r.weekdays.isNotEmpty &&
+              !r.weekdays.contains(
+                DateTime(day.year, day.month, day.day).weekday,
+              ))) {
+        continue;
+      }
+      for (final m in XcModality.values) {
+        if (!r.sport.matches(m)) continue;
+        final c = caps[m];
+        if (c == null || r.minutes! < c) caps[m] = r.minutes!;
+      }
+    }
+    return caps;
+  }
+
+  Map<XcModality, int> _defaultCaps(
     String athleteId,
     Set<TrainingModality>? dayModalities,
   ) {

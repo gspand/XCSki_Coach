@@ -176,3 +176,31 @@ Der erste Lauf gegen die Datenbank des Macs ließ Build 65 scheitern.
   gleichmäßig. Die normalen Tage einer Taperwoche tragen die übliche Woche
   der letzten vier Wochen, höchstens das Budget, nicht ein Soll, das die
   Verfügbarkeit nie erreicht.
+
+### Neues iPhone (XC-GATE-3, Build 67)
+
+Jan auf dem neuen iPhone: «immer noch keine Ercolina-Einheiten, Radfahren
+max 1,5 h wird nicht genommen». Jedes Gerät hat seine eigene Datenbank; das
+Telefon hat keine Historie und nur, was dort eingestellt ist. Sechs neue
+Lagen «neues iPhone» bilden das nach: Onboarding mit und ohne Ercolina,
+Ercolina-Schalter an (mit und ohne Wochenzeiten), Jans Woche, Jans Woche mit
+der Regel «Radfahren höchstens 1,5 h» und mit «Rolle höchstens 1,5 h».
+
+- **Rad-Regel gestreckt.** Die Regel kürzte die Einheit der Bibliothek;
+  danach streckte der Planer sie auf den Anteil des Tags (120 min). Jetzt
+  ist jede «höchstens»-Regel ohne Intensitätsbezug eine Obergrenze der
+  Sportart an ihren Tagen. Die Rollen-Regel gilt weiter nur an Tagen ohne
+  Rad draußen.
+- **Ercolina ohne Historie 105 min.** Mit eigenem Umfang und ausgeschalteter
+  Steigerungsgrenze folgte die Dosis dem Tagesanteil; ein Rad-Tag wurde zum
+  E7-Programm mit 105 min. Die Ercolina-Dosis gilt jetzt immer (Einstieg
+  30 min, dann die Stufen von XC-ERCOLINA-3).
+- **Tag über seinem Zeitfenster.** Freitag 120 min: 120 min Rad plus 30 min
+  Ercolina direkt danach. Das Auffüllen der Woche sah das Programm danach
+  nicht. Jetzt teilt es sich das Fenster.
+- Das Gate prüft neu an jedem Plantag: das Zeitfenster und die eigene
+  «höchstens»-Regel fürs Rad.
+- Der alte Schlüssel `xc.limit.<id>.cyclingMinutes` (Rad 90 min auf dem Mac)
+  wird von der App nicht mehr geschrieben. Auf einem neuen Gerät gilt die
+  Grenze nur als eigene Regel; die Rollen-Vorgabe 90 min gilt an Tagen ohne
+  Rad draußen.

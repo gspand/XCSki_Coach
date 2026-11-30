@@ -128,10 +128,16 @@ class DailyDecisionEngine {
   static int _doseCeiling(
     int ceiling,
     DayAvailability availability,
-    List<SafetyConstraint> constraints,
-  ) {
+    List<SafetyConstraint> constraints, {
+    XcModality? modality,
+  }) {
     final target = availability.targetMinutes;
-    if (!availability.doseFollowsTarget ||
+    // XC-ERCOLINA-3: the Ercolina dose holds even with the athlete's own
+    // volume. It grows in planned steps (30, 35 … 55 min), and the week
+    // plan shows it. On a new phone without history the trainer day became
+    // the 105-min E7 programme (gate, 30.11.2026).
+    if (modality == XcModality.ercolinaDoublePoling ||
+        !availability.doseFollowsTarget ||
         target == null ||
         target <= ceiling ||
         constraints.any(
@@ -474,6 +480,7 @@ class DailyDecisionEngine {
           dose.ceilingMinutes,
           availability,
           safetyConstraints,
+          modality: family.modality,
         ),
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
@@ -644,6 +651,7 @@ class DailyDecisionEngine {
         _ceilingForPrescription(p, state),
         availability,
         safetyConstraints,
+        modality: p.modality,
       );
       // Bei Intervallen ist ein Teil der Gesamtdauer lockeres Ein- und
       // Ausfahren. Bis zu 15 min davon gelten nicht als belegte Dauerarbeit.
@@ -1000,6 +1008,7 @@ class DailyDecisionEngine {
         dose.ceilingMinutes,
         availability,
         safetyConstraints,
+        modality: p.modality,
       );
       if (ceiling < effectiveAvailableMinutes &&
           p.totalDurationMinutes >= ceiling) {

@@ -14,6 +14,7 @@ import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/personal_training_rule_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
@@ -113,6 +114,16 @@ List<Broken> checkPromises(
       availability?.days.any((d) => !d.restDay && d.secondMinutes > 0) ?? false;
 
   final ercolinaDose = s.today.ercolinaDoseMinutes(athlete, now: at);
+  final bikeMaxes = [
+    for (final r in s.rules.rulesOf(athlete).rules)
+      if (r.enabled &&
+          r.kind == PersonalRuleKind.maxDuration &&
+          (r.sport == RuleSportScope.cycling || r.sport == RuleSportScope.all))
+        ?r.minutes,
+  ];
+  final int? bikeMax = bikeMaxes.isEmpty
+      ? null
+      : bikeMaxes.reduce((a, b) => a < b ? a : b);
   // Der sichtbare 14-Tage-Plan, Tag für Tag.
   final planned = <CalendarDay, _Day>{};
   for (final d in plan) {
@@ -136,6 +147,46 @@ List<Broken> checkPromises(
       second: d.secondMinutes,
       running: p?.modality == XcModality.running,
     );
+    // XC-GATE-3: the day fits its time window; a programme directly after
+    // the main session shares it when the day has no second window.
+    if (d.doneMinutes == null &&
+        !(d.slot?.locked ?? false) &&
+        s.dayException(athlete, d.day) == null) {
+      final def = availability?.weekday(
+        DateTime(d.day.year, d.day.month, d.day.day).weekday,
+      );
+      final window = def == null || def.restDay
+          ? null
+          : def.minutes + (def.hasSecond ? def.secondMinutes : 0);
+      if (window != null && window > 0 && d.minutes > window) {
+        broken.add(
+          Broken(
+            Promise.rules,
+            'Tag ${d.day.key}',
+            '${d.minutes} min geplant, das Zeitfenster hat $window min',
+          ),
+        );
+      }
+    }
+    // XC-GATE-3: a personal «höchstens» rule for cycling holds on every
+    // planned ride (Jan, Build 67: «Radfahren max 1,5 h wird nicht
+    // genommen»).
+    if (d.doneMinutes == null && !(d.slot?.locked ?? false)) {
+      for (final (m, minutes) in [
+        (p?.modality, d.mainMinutes),
+        (d.second?.prescription?.modality, d.secondMinutes),
+      ]) {
+        if (m == XcModality.cycling && bikeMax != null && minutes > bikeMax) {
+          broken.add(
+            Broken(
+              Promise.rules,
+              'Tag ${d.day.key}',
+              'Rad $minutes min über deiner Regel «höchstens $bikeMax min»',
+            ),
+          );
+        }
+      }
+    }
     // XC-ERCOLINA-3: no Ercolina session over the dose the plan shows.
     if (d.doneMinutes == null && !(d.slot?.locked ?? false)) {
       for (final (m, minutes) in [
