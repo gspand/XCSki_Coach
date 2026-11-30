@@ -117,7 +117,11 @@ List<Broken> checkPromises(
     log?.writeln(
       'Plan ${d.day.key}: Platz ${d.slot?.kind.name} ${d.slot?.minutes} '
       '${d.slot?.sport?.name} → ${p?.modality.name} ${d.minutes} min '
-      '«${d.title}» ${d.decision?.coachingReason ?? ''} '
+      '«${d.title}»'
+      '${d.second?.prescription == null ? '' : ' + Zweiteinheit ${d.second!.prescription!.modality.name} ${d.secondMinutes} min «${d.second!.prescription!.title}»'}'
+      '${d.slot?.locked ?? false ? ' [fest]' : ''} '
+      '[${s.today.dayDiagnostics(athlete, d.day)}] '
+      '${d.decision?.coachingReason ?? ''} '
       '${const bool.fromEnvironment('XC_GATE_TRACE') || _trace ? d.decision?.backwardTrace : ''}',
     );
     planned[d.day] = _Day(
@@ -292,7 +296,21 @@ List<Broken> checkPromises(
         !taper &&
         training >= 4 &&
         !days.any((d) => d.ercolina)) {
-      broken.add(Broken(Promise.ercolina, where, 'keine Ercolina-Einheit'));
+      final allowed = [
+        for (final d in days)
+          if (RegExp(
+            r'Plätze [^·]*ercolina',
+          ).hasMatch(s.today.dayDiagnostics(athlete, d.day)))
+            '${d.day.day}.${d.day.month}. (${d.kind?.name})',
+      ];
+      broken.add(
+        Broken(
+          Promise.ercolina,
+          where,
+          'keine Ercolina-Einheit; Ercolina möglich an: '
+          '${allowed.isEmpty ? 'keinem Tag' : allowed.join(', ')}',
+        ),
+      );
     }
     // Die lange Einheit; unter 4 h pro Woche keine eigene (XC-WOCHE-9).
     if (!taper &&

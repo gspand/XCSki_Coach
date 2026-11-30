@@ -107,6 +107,31 @@ Der erste Lauf gegen die Datenbank des Macs ließ Build 65 scheitern.
   Ercolina-Einheiten, frisch installiert, mit Onboarding-Woche und mit 13 h
   eigenem Umfang. Eine vierte Lage hat ein Zweitfenster an jedem Tag.
 
+### Zweiter Lauf (PR #54)
+
+- **Eigene Einstellungen: drei Wochen ohne Ercolina.** Die Ercolina war nicht
+  ausgeschaltet; die Vermutung aus PR #53 war falsch. Der Planer hatte die
+  Ercolina als kurzes Programm nach der Samstagseinheit gesetzt. Der neue
+  Schritt «keine zwei sehr langen Tage» kürzte den Samstag neben der langen
+  Einheit am Sonntag und strich dabei zuerst diese Zweiteinheit. Jetzt läuft
+  die Kürzung zuerst und behält eine Ercolina-Zweiteinheit. Danach sichert
+  der Ercolina-Schritt die Woche.
+- Jans gespeicherte Woche vom Mac ist jetzt eine eigene Gate-Lage: Ercolina,
+  Rad und Laufen an jedem Tag, Ski Sa/So, Do frei, 13 h, Steigerung aus,
+  Klassisch bevorzugt.
+- **Der Bericht zeigt pro Tag**, welche Sportarten erlaubt sind, eine Wahl
+  oder Ausnahme, Regeln, die Ercolina ausschließen, und die Zweiteinheit mit
+  Sportart und Titel. Ein Ercolina-Fehler nennt die Tage, an denen sie
+  möglich gewesen wäre.
+- **Ohne Zweitfenster** heißt eine solche Einheit «Zweiteinheit direkt
+  danach» statt «mittags»: Sie folgt der Haupteinheit.
+- **Freitag mit Ski**, obwohl die Woche dort keinen Ski nennt: Das ist
+  XC-SKI-AUTO. Ab 120 min Zeit und mit Skieinheiten in den letzten 14 Tagen
+  erlaubt der Coach Ski, weil Schnee liegt.
+- Die Wochenprüfung zählt eine Zweiteinheit mit, wenn sie Platz für mehr
+  Umfang sucht. Sonst hätte sie die Kürzung neben dem langen Tag als
+  vermeidbar gemeldet.
+
 ## Was das Gate nicht automatisch prüfen kann
 
 - **Das iPhone selbst.** Das Gate liest die Datenbank des Macs. Was auf dem

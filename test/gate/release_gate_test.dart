@@ -230,6 +230,56 @@ void main() {
       s.today.invalidate(_a);
     },
   };
+  // XC-GATE-2: Jans gespeicherte Woche vom Mac (30.11.2026): Ercolina, Rad
+  // und Laufen an jedem Tag, Ski nur Sa/So, Do frei, kein langer Tag und
+  // kein Zweitfenster gesetzt; 13 h eigener Umfang, Steigerung aus,
+  // Klassisch bevorzugt, Rad drinnen höchstens 90 min.
+  void janReal(CoachStore s) {
+    const base = {
+      TrainingModality.ercolina,
+      TrainingModality.bikeIndoor,
+      TrainingModality.bikeOutdoor,
+      TrainingModality.running,
+    };
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var wd = 1; wd <= 7; wd++)
+          WeekdayAvailability(
+            weekday: wd,
+            minutes: const [60, 60, 45, 60, 120, 240, 240][wd - 1],
+            restDay: wd == 4,
+            modalities: wd >= 6
+                ? {
+                    ...base,
+                    TrainingModality.skiSkating,
+                    TrainingModality.skiClassic,
+                  }
+                : base,
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    s
+      ..setOwnWeeklyMinutes(_a, 780)
+      ..setClassicPreferred(_a, true);
+    s.rules.save(
+      _a,
+      s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: 2,
+    );
+    s.platform.setAppState(
+      key: 'xc.limit.$_a.cyclingMinutes',
+      value: '90',
+      nowUtcUs: 3,
+    );
+    s
+      ..clearEquipmentCache(_a)
+      ..today.invalidate(_a);
+  }
+
+  shortDose['Jans echte Woche vom Mac'] = janReal;
   for (final e in shortDose.entries) {
     test('Zusagen halten: ${e.key}', () {
       final s = withHistory(ercolinaMinutes: 25);
