@@ -265,8 +265,8 @@ class IntensityModel {
     }
     final race = raceMinutes == null
         ? 'Ohne Rennen mit Zielzeit'
-        : 'Dein Rennen dauert etwa ${raceMinutes ~/ 60}:'
-              '${(raceMinutes % 60).toString().padLeft(2, '0')} h und läuft '
+        : 'Deine Zielzeit verlangt etwa ${raceMinutes ~/ 60}:'
+              '${(raceMinutes % 60).toString().padLeft(2, '0')} h im Rennen, '
               'zum größten Teil zwischen den Schwellen';
     return (
       kind: IntensityKind.pyramidal,

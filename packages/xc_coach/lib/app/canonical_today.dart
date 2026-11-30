@@ -59,6 +59,7 @@ import '../intelligence/planning/week_quality.dart';
 import '../intelligence/training_need/training_need_engine.dart';
 import '../intelligence/training_need/training_need_result.dart';
 import '../intelligence/workout_selection/ercolina_focus.dart';
+import '../intelligence/workout_selection/easy_sprints.dart';
 import '../intelligence/workout_selection/long_tempo.dart';
 import '../intelligence/workout_selection/availability_context.dart';
 import '../intelligence/workout_selection/modality_dose.dart';
@@ -374,6 +375,7 @@ class CanonicalTodayService {
     _slotMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _controlMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _tempoMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _sprintMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _prescriptionMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _modelMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -497,6 +499,7 @@ class CanonicalTodayService {
       needs: first.needs,
     );
     final tempoDays = longTempoDays(athleteId, moment, first.state);
+    final sprintDays = this.sprintDays(athleteId, moment, first.state);
     // A test prescribed for today counts: no second one in the horizon.
     var assessmentPlanned =
         first.decision.actionType == CoachingActionType.diagnosticSession;
@@ -694,6 +697,7 @@ class CanonicalTodayService {
         availability: availability,
         controlTest: controlDays.contains(day),
         longTempo: tempoDays.contains(day),
+        sprints: sprintDays.contains(day),
         // On an easy day the spacing rule, when it holds, names the reason.
         intensityBlock:
             _spacingBlock(
@@ -1956,6 +1960,7 @@ class CanonicalTodayService {
     ObjectiveRecoveryContext? recovery,
     bool controlTest = false,
     bool longTempo = false,
+    bool sprints = false,
   }) {
     final decision = _decideSlotInner(
       athleteId: athleteId,
@@ -1986,7 +1991,15 @@ class CanonicalTodayService {
       if (recovery == null ||
           recovery.status == ObjectiveRecoveryStatus.normal ||
           recovery.status == ObjectiveRecoveryStatus.unknown) {
-        final tempo = p.withLongTempo();
+        final raceDate = state.goal?.raceDate;
+        final style = LongTempoStyle.forDaysToRace(
+          raceDate == null
+              ? null
+              : day.daysUntil(
+                  CalendarDay(raceDate.year, raceDate.month, raceDate.day),
+                ),
+        );
+        final tempo = p.withLongTempo(style: style);
         if (!identical(tempo, p)) {
           return DailyCoachingDecision(
             decisionDate: decision.decisionDate,
@@ -1994,10 +2007,11 @@ class CanonicalTodayService {
             actionType: decision.actionType,
             prescribedWorkout: tempo,
             coachingReason:
-                '${decision.coachingReason} Aufbauwoche: die lange Einheit '
-                'trägt zwei Tempoblöcke zwischen den Schwellen – Renntempo '
-                'auf müden Beinen, wie im 50-km-Rennen (Maunder et al. 2021; '
-                'Blocklänge Trainingspraxis).',
+                '${decision.coachingReason} ${switch (style) {
+                  LongTempoStyle.blocks => 'Aufbauwoche: die lange Einheit trägt zwei Tempoblöcke zwischen den Schwellen – Renntempo auf müden Beinen (Maunder et al. 2021; Blocklänge Trainingspraxis).',
+                  LongTempoStyle.finish => 'Sechs Wochen vor dem Rennen: die lange Einheit wird progressiv und schließt mit Tempo zwischen den Schwellen (Torvik et al. 2021; Maunder et al. 2021).',
+                  LongTempoStyle.hardFinish => 'Drei Wochen vor dem Rennen: die lange Einheit schließt mit Tempo und einem kurzen Endspurt über der zweiten Schwelle, wie das Ende des Rennens (Torvik et al. 2021).',
+                }}',
             confidence: decision.confidence,
             backwardTrace: decision.backwardTrace,
             primaryNeed: decision.primaryNeed,
@@ -2012,6 +2026,48 @@ class CanonicalTodayService {
       return decision;
     }
     final setup = controlTestOf?.call(athleteId)?.setup;
+    // XC-SPRINT-1: once a week short sprints in an easy session.
+    if (sprints &&
+        !controlTest &&
+        p != null &&
+        slot.kind == SlotKind.easy &&
+        planned == null &&
+        override == null &&
+        decision.actionType == CoachingActionType.prescribedWorkout &&
+        !_isHardPrescription(p) &&
+        (recovery == null ||
+            recovery.status == ObjectiveRecoveryStatus.normal ||
+            recovery.status == ObjectiveRecoveryStatus.unknown)) {
+      final raceDate = state.goal?.raceDate;
+      final withSprints = p.withSprints(
+        daysToRace: raceDate == null
+            ? null
+            : day.daysUntil(
+                CalendarDay(raceDate.year, raceDate.month, raceDate.day),
+              ),
+      );
+      if (!identical(withSprints, p)) {
+        return DailyCoachingDecision(
+          decisionDate: decision.decisionDate,
+          athleteId: athleteId,
+          actionType: decision.actionType,
+          prescribedWorkout: withSprints,
+          coachingReason:
+              '${decision.coachingReason} Einmal pro Woche kurze Sprints in '
+              'einer lockeren Einheit: Schnelligkeit für Antritte, ohne die '
+              'Erholung eines harten Tages (Torvik et al. 2021).',
+          confidence: decision.confidence,
+          backwardTrace: decision.backwardTrace,
+          primaryNeed: decision.primaryNeed,
+          secondaryNeeds: decision.secondaryNeeds,
+          safetyConstraintsApplied: decision.safetyConstraintsApplied,
+          rejectedAlternatives: decision.rejectedAlternatives,
+          dataLimitations: decision.dataLimitations,
+          femaleContext: decision.femaleContext,
+        );
+      }
+      return decision;
+    }
     if (!controlTest ||
         setup == null ||
         planned != null ||
@@ -2053,12 +2109,14 @@ class CanonicalTodayService {
 
   final Map<String, Set<CalendarDay>> _controlMemo = {};
   final Map<String, Set<CalendarDay>> _tempoMemo = {};
+  final Map<String, Set<CalendarDay>> _sprintMemo = {};
   final Map<String, Map<CalendarDay, WeekPrescription>> _prescriptionMemo = {};
 
-  /// XC-TEMPO-1 · Die Tage, deren lange Einheit einen Tempoteil trägt: der
-  /// lange Platz jeder Aufbauwoche mit harten Reizen (keine Entlastung,
-  /// kein Taper, keine Generalprobe, nicht die letzte Woche vor dem Taper),
-  /// wenn der Tag davor und der Tag danach nicht hart sind.
+  /// XC-TEMPO-1/2 · Die Tage, deren lange Einheit einen Tempoteil trägt:
+  /// der lange Platz jeder Woche mit harten Reizen (keine Entlastung, kein
+  /// Taper, keine Generalprobe), wenn der Tag davor und der Tag danach
+  /// nicht hart sind. Die letzte lange Einheit vor dem Taper (höchstens
+  /// Renndauer, XC-TAPER-2) trägt den harten Schluss.
   Set<CalendarDay> longTempoDays(
     String athleteId,
     DateTime moment,
@@ -2077,13 +2135,15 @@ class CanonicalTodayService {
     for (var i = 0; i < slots.length; i++) {
       final s = slots[i];
       if (s.kind != SlotKind.long || s.locked) continue;
-      if (LongTempoPrescription.blockFor(s.minutes) < 15) continue;
+      if (LongTempoPrescription.blockFor(s.minutes) < 15 &&
+          LongTempoPrescription.finishFor(s.minutes) < 20) {
+        continue;
+      }
       final w = weeks[s.day.weekStart];
       if (w == null ||
           w.deload ||
           w.taper ||
           w.rehearsal ||
-          w.longMax != null ||
           w.hard.isEmpty ||
           !model.wantsTempo(s.day.weekStart, w.minutes)) {
         continue;
@@ -2096,6 +2156,50 @@ class CanonicalTodayService {
       out.add(s.day);
     }
     return _tempoMemo[key] = out;
+  }
+
+  /// XC-SPRINT-1 · Je Kalenderwoche ein lockerer Platz mit kurzen Sprints:
+  /// mindestens [EasySprintsPrescription.minMinutes], auf Schnee, Rollski
+  /// oder Rad (nicht zu Fuß, nicht Ercolina), der Tag danach nicht hart und
+  /// nicht in den drei Tagen vor dem Rennen. Schnee vor Rollski vor Rad,
+  /// sonst der früheste.
+  Set<CalendarDay> sprintDays(
+    String athleteId,
+    DateTime moment,
+    XCAthleteState state,
+  ) {
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    final cached = _sprintMemo[key];
+    if (cached != null) return cached;
+    final slots = slotsOf(athleteId, moment, state);
+    final raceDate = state.goal?.raceDate;
+    final raceDay = raceDate == null
+        ? null
+        : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
+    int rank(SlotSport? s) => switch (s) {
+      SlotSport.snow => 0,
+      SlotSport.rollerSki => 1,
+      SlotSport.cycling => 2,
+      _ => 9,
+    };
+    final best = <CalendarDay, DaySlot>{};
+    for (var i = 0; i < slots.length; i++) {
+      final s = slots[i];
+      if (s.kind != SlotKind.easy ||
+          s.locked ||
+          s.minutes < EasySprintsPrescription.minMinutes ||
+          rank(s.sport) > 2) {
+        continue;
+      }
+      if (raceDay != null && s.day.daysUntil(raceDay) < 3) continue;
+      final next = i + 1 < slots.length ? slots[i + 1] : null;
+      if (next?.kind.isHard ?? false) continue;
+      final w = s.day.weekStart;
+      final b = best[w];
+      if (b == null || rank(s.sport) < rank(b.sport)) best[w] = s;
+    }
+    return _sprintMemo[key] = {for (final s in best.values) s.day};
   }
 
   /// XC-KONTROLLE-1 · Die Tage des Kontrolltests im Plan ab heute: alle
@@ -3172,6 +3276,7 @@ class CanonicalTodayService {
               needs: needs,
             ).contains(day),
             longTempo: longTempoDays(athleteId, moment, state).contains(day),
+            sprints: sprintDays(athleteId, moment, state).contains(day),
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
     // stand er jeden Tag für morgen im Plan und wurde nie «heute».

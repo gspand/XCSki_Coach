@@ -45,8 +45,10 @@ class ZoneMinutes {
   static ZoneMinutes of(WorkoutPrescription p) {
     final total = p.totalDurationMinutes;
     if (ControlTest.isControlTest(p)) return ZoneMinutes(total, 0, 0);
-    final tempo = p.longTempoBlockMinutes;
-    if (tempo > 0) return _split(total, 2 * tempo, 0);
+    if (p.hasLongTempo) {
+      final t = p.longTempoZoneMinutes;
+      return _split(total, t.mid, t.high);
+    }
     if (p.isAssessmentWorkout) {
       // Stufentest 6 × 4 min: zwei Stufen je Zone.
       return _split(total, 8, 8);
