@@ -296,8 +296,9 @@ class _BackupPageState extends State<BackupPage> {
       child: XcSettingsPage(
         title: 'Daten sichern & übertragen',
         intro:
-            'Deine Daten liegen nur auf diesem Gerät. Für ein neues iPhone: '
-            'hier eine Sicherung erstellen und auf dem neuen Gerät einlesen. '
+            'Mit Konto (Einstellungen › Konto & Abgleich) gleichen sich alle '
+            'Geräte von selbst ab. Ohne Konto liegen die Daten nur hier: für '
+            'ein neues iPhone eine Sicherung erstellen und dort einlesen. '
             'Das geht auch vom Mac aufs iPhone.',
         children: [
           XcSection(

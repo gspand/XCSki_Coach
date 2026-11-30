@@ -1,0 +1,515 @@
+/// Einstellungen › Konto & Abgleich (XC-KONTO-1).
+///
+/// Ein Konto für GIULIA und XC Ski Coach. Angemeldet gleichen alle Geräte
+/// Plan, Trainingsbuch, Laktattests, Ziele und Einstellungen über den
+/// GIULIA-Server ab. Beim ersten Mal entscheidet niemand still: ein leeres
+/// Konto bekommt die Daten dieses Geräts, ein leeres Gerät die des Kontos,
+/// und haben beide Daten, wählt der Sportler.
+library;
+
+import 'package:flutter/material.dart';
+
+import 'account_client.dart';
+import 'account_sync.dart';
+import 'archive_backup.dart';
+import 'backup_page.dart' show describeArchive;
+import 'coach_store.dart';
+import 'keep_awake.dart';
+import 'settings_kit.dart';
+import 'xc_design.dart';
+
+const _emailKey = 'xc.sync.email';
+
+/// Angezeigte E-Mail des angemeldeten Kontos (nur auf diesem Gerät).
+String? accountEmail(CoachStore s) => s.platform.appState(_emailKey);
+
+class AccountPage extends StatefulWidget {
+  const AccountPage({
+    super.key,
+    required this.store,
+    required this.sync,
+    required this.onReplace,
+    this.onSynced,
+  });
+
+  final CoachStore store;
+  final AccountSync sync;
+
+  /// Tauscht das Archiv gegen den Stand des Kontos; die App öffnet neu.
+  final Future<void> Function(StagedImport staged) onReplace;
+
+  /// Nach einem Abgleich mit empfangenen Änderungen.
+  final VoidCallback? onSynced;
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool register = false;
+  bool busy = false;
+  bool signedIn = false;
+  bool checked = false;
+  String message = '';
+  bool failed = false;
+  String step = '';
+  double? fraction;
+  SyncPlan? plan;
+
+  AccountSync get sync => widget.sync;
+
+  @override
+  void initState() {
+    super.initState();
+    email.text = accountEmail(widget.store) ?? '';
+    sync.client.vault.read().catchError((Object _) => null).then((t) {
+      if (!mounted) return;
+      setState(() {
+        signedIn = t != null;
+        checked = true;
+      });
+      if (signedIn && sync.linkedAccount == null) _run(_prepare);
+    });
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  void _progress(String s, double? f) {
+    if (mounted) {
+      setState(() {
+        step = s;
+        fraction = f;
+      });
+    }
+  }
+
+  Future<void> _run(Future<String> Function() action) async {
+    setState(() {
+      busy = true;
+      message = '';
+      failed = false;
+      step = '';
+      fraction = null;
+    });
+    try {
+      final result = await KeepAwake.during(action);
+      if (mounted) setState(() => message = result);
+    } on AccountFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          message = e.message;
+          failed = true;
+          if (e.code == 'unauthorized') signedIn = false;
+        });
+      }
+    } on BackupRejected catch (e) {
+      if (mounted) {
+        setState(() {
+          message = e.message;
+          failed = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          message = 'Das hat nicht geklappt: $e';
+          failed = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<String> _signIn() async {
+    final mail = email.text.trim();
+    final pass = password.text;
+    final account = register
+        ? await sync.client.register(mail, pass)
+        : await sync.client.login(mail, pass);
+    password.clear();
+    widget.store.platform.setAppState(
+      key: _emailKey,
+      value: account.email,
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    setState(() => signedIn = true);
+    if (sync.linkedAccount == account.id) return await _syncNow();
+    return _prepare();
+  }
+
+  /// Erster Abgleich dieses Geräts: leeres Konto → hochladen, leeres Gerät
+  /// → herunterladen, sonst fragen.
+  Future<String> _prepare() async {
+    final p = await sync.plan();
+    switch (p.kind) {
+      case FirstSync.upload:
+        return _upload(replace: false);
+      case FirstSync.download:
+        return _download();
+      case FirstSync.ask:
+        setState(() => plan = p);
+        return '';
+    }
+  }
+
+  Future<String> _upload({required bool replace}) async {
+    await sync.upload(replace: replace, progress: _progress);
+    setState(() => plan = null);
+    return 'Dieses Gerät ist jetzt der Stand des Kontos. Andere Geräte holen '
+        'ihn nach der Anmeldung.';
+  }
+
+  Future<String> _download() async {
+    final staged = await sync.download(progress: _progress);
+    if (!mounted) {
+      staged.discard();
+      return '';
+    }
+    final replace = widget.onReplace;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await replace(staged);
+    return '';
+  }
+
+  Future<String> _syncNow() async {
+    final r = await sync.sync(progress: _progress);
+    if (r.needsSetup) return _prepare();
+    if (r.reload case final staged?) {
+      if (!mounted) {
+        staged.discard();
+        return '';
+      }
+      final replace = widget.onReplace;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await replace(staged);
+      return '';
+    }
+    if (r.received > 0) widget.onSynced?.call();
+    if (r.received == 0 && r.sent == 0) return 'Alles abgeglichen.';
+    return 'Abgeglichen: ${r.received} empfangen, ${r.sent} gesendet.';
+  }
+
+  Future<String> _signOut() async {
+    await sync.signOut();
+    setState(() {
+      signedIn = false;
+      plan = null;
+    });
+    return 'Abgemeldet. Die Daten bleiben auf diesem Gerät.';
+  }
+
+  Future<String> _delete() async {
+    final pass = await _askPassword(
+      'Konto löschen?',
+      'Das Konto und alle Daten am Server werden endgültig gelöscht, auch '
+          'für GIULIA. Die Daten auf diesem Gerät bleiben. Zum Bestätigen '
+          'das Passwort eingeben.',
+      'Endgültig löschen',
+    );
+    if (pass == null) return '';
+    await sync.deleteAccount(pass);
+    widget.store.platform.setAppState(
+      key: _emailKey,
+      value: '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    setState(() {
+      signedIn = false;
+      plan = null;
+    });
+    return 'Konto und Serverdaten gelöscht. Die Daten auf diesem Gerät bleiben.';
+  }
+
+  Future<bool> _confirmReplaceAccount() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Dieses Gerät aufs Konto laden?'),
+          content: const Text(
+            'Der Stand am Konto wird durch die Daten dieses Geräts ersetzt. '
+            'Andere Geräte laden ihn beim nächsten Abgleich neu; ihr '
+            'bisheriger Stand bleibt dort als «vorheriger Stand» erhalten.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              key: const ValueKey('account-replace-confirm'),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Ersetzen'),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<String?> _askPassword(String title, String text, String action) {
+    final field = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(text),
+            const SizedBox(height: Gap.s),
+            TextField(
+              controller: field,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Passwort'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, field.text),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(d).colorScheme.error,
+            ),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ).whenComplete(field.dispose);
+  }
+
+  String _when(DateTime? t) {
+    if (t == null) return 'noch nie';
+    String two(int v) => v.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final today =
+        t.year == now.year && t.month == now.month && t.day == now.day;
+    return today
+        ? 'heute ${two(t.hour)}:${two(t.minute)}'
+        : '${t.day}.${t.month}.${t.year} ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  Widget _signInForm(XcColors c) => XcSection(
+    title: register ? 'Konto anlegen' : 'Anmelden',
+    footer: register
+        ? 'Mindestens 8 Zeichen. Mit diesem Konto meldest du dich auch in '
+              'GIULIA an.'
+        : 'Hast du schon ein GIULIA-Konto, gilt es auch hier.',
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(Gap.m),
+        child: AutofillGroup(
+          child: Column(
+            children: [
+              TextField(
+                key: const ValueKey('account-email'),
+                controller: email,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'E-Mail'),
+              ),
+              const SizedBox(height: Gap.s),
+              TextField(
+                key: const ValueKey('account-password'),
+                controller: password,
+                obscureText: true,
+                autofillHints: [
+                  register ? AutofillHints.newPassword : AutofillHints.password,
+                ],
+                decoration: const InputDecoration(labelText: 'Passwort'),
+                onSubmitted: (_) => busy ? null : _run(_signIn),
+              ),
+              const SizedBox(height: Gap.m),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const ValueKey('account-submit'),
+                  onPressed: busy ? null : () => _run(_signIn),
+                  child: Text(register ? 'Konto anlegen' : 'Anmelden'),
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('account-toggle'),
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        register = !register;
+                        message = '';
+                      }),
+                child: Text(
+                  register
+                      ? 'Ich habe schon ein Konto'
+                      : 'Noch kein Konto? Konto anlegen',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  String _accountStand(SyncPlan p) {
+    final snap = p.state.snapshot;
+    final at = snap == null || snap.createdS == 0
+        ? ''
+        : ' am ${_when(DateTime.fromMillisecondsSinceEpoch(snap.createdS * 1000))}';
+    return 'Stand vom ${snap?.device ?? 'anderen Gerät'}$at. Hier jetzt: '
+        '${describeArchive(p.local)}';
+  }
+
+  Widget _choice(SyncPlan p, XcColors c) => XcSection(
+    title: 'Welche Daten sollen gelten?',
+    footer:
+        'Was du nicht wählst, geht nicht verloren: der Stand dieses Geräts '
+        'bleibt als «vorheriger Stand» unter Sichern & übertragen, der Stand '
+        'des Kontos bleibt auf den anderen Geräten.',
+    children: [
+      XcSettingTile(
+        key: const ValueKey('account-take'),
+        icon: Icons.cloud_download_outlined,
+        title: 'Daten vom Konto übernehmen',
+        value: _accountStand(p),
+        color: c.accent,
+        onTap: busy ? null : () => _run(_download),
+      ),
+      XcSettingTile(
+        key: const ValueKey('account-push'),
+        icon: Icons.cloud_upload_outlined,
+        title: 'Dieses Gerät aufs Konto laden',
+        value: 'Wenn hier der vollständigere Stand liegt, z. B. am Mac',
+        color: c.muted,
+        onTap: busy
+            ? null
+            : () async {
+                if (await _confirmReplaceAccount()) {
+                  await _run(() => _upload(replace: true));
+                }
+              },
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    final linked = signedIn && sync.linkedAccount != null;
+    final mail = accountEmail(widget.store);
+    return PopScope(
+      canPop: !busy,
+      child: XcSettingsPage(
+        title: 'Konto & Abgleich',
+        intro:
+            'Ein Konto für GIULIA und XC Ski Coach. Angemeldet sind Plan, '
+            'Trainingsbuch, Laktattests, Ziele und Einstellungen auf jedem '
+            'Gerät gleich. Die Daten liegen verschlüsselt auf dem '
+            'GIULIA-Server, nur für dich.',
+        children: [
+          if (!checked)
+            const Padding(
+              padding: EdgeInsets.all(Gap.l),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (!signedIn)
+            _signInForm(c)
+          else ...[
+            XcSection(
+              title: 'Angemeldet',
+              children: [
+                XcSettingTile(
+                  icon: Icons.account_circle_outlined,
+                  title: (mail == null || mail.isEmpty) ? 'Konto' : mail,
+                  value: linked
+                      ? 'Zuletzt abgeglichen: ${_when(sync.lastSync)}'
+                            '${sync.pendingChanges > 0 ? ' · ${sync.pendingChanges} Änderungen offen' : ''}'
+                      : 'Dieses Gerät ist noch nicht verbunden',
+                  color: c.accent,
+                ),
+                if (linked)
+                  XcSettingTile(
+                    key: const ValueKey('account-sync'),
+                    icon: Icons.sync,
+                    title: 'Jetzt abgleichen',
+                    value: 'Läuft sonst beim Öffnen und alle 5 Minuten',
+                    onTap: busy ? null : () => _run(_syncNow),
+                  ),
+              ],
+            ),
+            if (plan case final p? when !linked) _choice(p, c),
+            XcSection(
+              title: 'Konto',
+              children: [
+                if (linked)
+                  XcSettingTile(
+                    key: const ValueKey('account-reupload'),
+                    icon: Icons.cloud_upload_outlined,
+                    title: 'Dieses Gerät aufs Konto laden',
+                    value: 'Ersetzt den Stand am Konto, nach Rückfrage',
+                    color: c.muted,
+                    onTap: busy
+                        ? null
+                        : () async {
+                            if (await _confirmReplaceAccount()) {
+                              await _run(() => _upload(replace: true));
+                            }
+                          },
+                  ),
+                XcSettingTile(
+                  key: const ValueKey('account-signout'),
+                  icon: Icons.logout,
+                  title: 'Abmelden',
+                  value: 'Die Daten bleiben auf diesem Gerät',
+                  color: c.muted,
+                  onTap: busy ? null : () => _run(_signOut),
+                ),
+                XcSettingTile(
+                  key: const ValueKey('account-delete'),
+                  icon: Icons.delete_outline,
+                  title: 'Konto löschen',
+                  value: 'Konto und alle Daten am Server, endgültig',
+                  color: c.warn,
+                  onTap: busy ? null : () => _run(_delete),
+                ),
+              ],
+            ),
+          ],
+          if (busy) ...[
+            LinearProgressIndicator(value: fraction),
+            if (step.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: Gap.xs),
+                child: Text(
+                  fraction == null
+                      ? '$step …'
+                      : '$step · ${(fraction! * 100).round()} %',
+                  style: XcType.small(c),
+                ),
+              ),
+          ],
+          if (message.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.s),
+              child: XcNote(
+                message,
+                warn: failed,
+                icon: failed ? Icons.error_outline : Icons.check_circle_outline,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
