@@ -43,6 +43,8 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Eigener Umfang | Die Vorgabe ist der eigene Umfang (außer Taper und eingeschalteter Entlastungswoche). Der Plan legt ihn, außer die Verfügbarkeit begrenzt, und die Woche sagt es. |
 | Ercolina | Wer eine hat (Einstellung oder Historie), bekommt in jeder normalen Woche eine Einheit. Ausnahmen: Taper und weniger als drei Trainingstage. |
 | Rad heißt, was es ist | An Tagen ohne Rad draußen heißt eine Rad-Einheit «Rolle …», an Tagen mit Rad draußen «Rad …» (XC-ROLLE-1). |
+| Rollski bleibt Rollski | Ein Rollski-Platz wird Rollski; ein Tag mit einer Rollski-Technik bekommt nur diese (XC-ROLLE-2). |
+| Eine Ercolina pro Tag | Nie zwei Ercolina-Einheiten an einem Tag (XC-ERCOLINA-4). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
 | Schwelle | Ein Block mit Schwerpunkt Schwelle hat Schwelleneinheiten. |
@@ -231,3 +233,24 @@ Ercolina.»
   (zwei pro Woche nach Häufigkeit). Das Gate verlangte zwei Ercolina in
   Wochen mit drei Tagen. Neu verlangen Planer und Gate dort eine
   (`WeekComposer.ercolinaWantedOf`). Lage «drei Trainingstage, Ercolina oft».
+
+### Ercolina als Trainingsform, Rolle und Rollski je Tag (XC-ERCOLINA-4, XC-ROLLE-2)
+
+Jan: «auf meinem alten Handy ist das jetzt jeden Montag 1 h Rad + 30 min
+locker Ercolina … wir haben ja die ganzen Einheiten für die Ercolina!»
+
+- **Altes Handy vs. Mac.** Die 206 Ercolina-Aufzeichnungen liegen nur in der
+  Mac-Datenbank (Import vom Gerät). Das Telefon sieht nur Garmin, also
+  weniger Blöcke, kürzere Dosis und eine Ercolina pro Woche. Mit der
+  Sicherung (XC-SICHERUNG-1) vom Mac aufs iPhone plant das Telefon wie der
+  Mac. Ohne Historie gelten jetzt zwei pro Woche statt einer.
+- **Dosis.** Bis zum längsten Block (47 → 50 min), eigene Dauer wählbar,
+  Intervalle zählen nur die Arbeit.
+- **Harte Ercolina.** Ohne Schnee trägt die Ercolina die zweite harte
+  Einheit (z. B. E10 VO2max 5 × 5).
+- **Rollski-Fehler.** Ein Tag mit Ercolina galt als «drinnen»; Rollski war
+  dort nie möglich, der Rollski-Platz wurde Rad. Die neue Prüfung «Rollski
+  bleibt Rollski» schlägt ohne den Fix fehl.
+- Lagen: «Jans echte Woche, Ercolina fast täglich, einmal 47 min», «eigene
+  Ercolina-Dauer 60 min», «ohne Schnee, …», «Jans Woche, Rolle Mo–Fr, Rad
+  draußen Sa/So», «Jans Woche, Rollski klassisch Di/Do, Skating Sa».

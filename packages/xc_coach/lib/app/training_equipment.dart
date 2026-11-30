@@ -19,7 +19,8 @@ enum Equipment {
     'ercolina',
     'Ercolina',
     'Doppelstock-Zuggerät: Oberkörperausdauer für das Renntempo im Flachen, '
-        'einmal pro Woche im Plan.',
+        'ein- bis dreimal pro Woche im Plan, als eigene Einheit, nach einer '
+        'Lauf- oder Rad-Einheit oder als Doppelstock-Intervalle.',
     {XcModality.ercolinaDoublePoling},
   ),
   rollerSki(
@@ -32,13 +33,10 @@ enum Equipment {
       XcModality.rollerSkiClassic,
       XcModality.rollerSkiDoublePoling,
     },
-  ),
-  indoorBike(
-    'indoorBike',
-    'Rad-Rolle',
-    'Rad drinnen, unabhängig vom Wetter: lockere Grundlage und Erholung.',
-    {XcModality.cycling},
   );
+  // XC-ROLLE-2: the Rad-Rolle is a sport of the weekday (Trainingswoche),
+  // next to Rad draußen – Jan chooses it per day (30.11.2026). It is no
+  // longer a device for the whole week.
 
   const Equipment(this.key, this.label, this.purpose, this.modalities);
 
@@ -51,20 +49,18 @@ enum Equipment {
   /// Die Modalitäten, die das Gerät an jedem Trainingstag erlaubt.
   final Set<XcModality> modalities;
 
-  /// Die Modalität, die in der Historie das Gerät belegt; die Rolle lässt
-  /// sich von einer Ausfahrt nicht unterscheiden.
-  bool provenBy(XcModality m) => switch (this) {
-    Equipment.indoorBike => false,
-    _ => modalities.contains(m),
-  };
+  /// Die Modalität, die in der Historie das Gerät belegt.
+  bool provenBy(XcModality m) => modalities.contains(m);
 
   static const evidenceDays = 180;
 
-  /// Die Sportart der Wochenverfügbarkeit, die das Gerät nennt.
-  TrainingModality get trainingModality => switch (this) {
-    Equipment.ercolina => TrainingModality.ercolina,
-    Equipment.rollerSki => TrainingModality.rollerSki,
-    Equipment.indoorBike => TrainingModality.bikeIndoor,
+  /// Die Sportarten der Wochenverfügbarkeit, die das Gerät nennen.
+  Set<TrainingModality> get trainingModalities => switch (this) {
+    Equipment.ercolina => const {TrainingModality.ercolina},
+    Equipment.rollerSki => const {
+      TrainingModality.rollerSkiSkating,
+      TrainingModality.rollerSkiClassic,
+    },
   };
 }
 

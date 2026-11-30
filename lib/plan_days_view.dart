@@ -147,9 +147,9 @@ class CoachPlanView extends StatelessWidget {
                           valueKey: 'plan-equipment-hint',
                           icon: Icons.fitness_center,
                           text:
-                              'Hast du eine Ercolina, Rollski oder eine '
-                              'Rad-Rolle? Der Coach plant nur ein, was du '
-                              'hast. Tippe hier und gib deine Geräte an.',
+                              'Hast du eine Ercolina oder Rollski? Der Coach '
+                              'plant nur ein, was du hast. Tippe hier und gib '
+                              'deine Geräte an.',
                           onTap: onEquipment,
                         ),
                       ],

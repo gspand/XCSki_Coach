@@ -243,8 +243,11 @@ class AthleteStateService {
     for (final s in trainingSessions(
       storage.loadNormalizedSessions(
         athleteId,
-        fromUtcUs: DateTime(from.year, from.month, from.day)
-            .microsecondsSinceEpoch,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
         toUtcUs: toUtc.microsecondsSinceEpoch,
         limit: null,
       ),
@@ -253,7 +256,10 @@ class AthleteStateService {
           s.plausibleDurationForCoach &&
           s.modality == XcModality.cycling &&
           s.movingTimeSeconds >= 1800)
-        if ((s.externalMetrics.averagePowerWatt, s.internalMetrics.averageHeartRateBpm)
+        if ((
+              s.externalMetrics.averagePowerWatt,
+              s.internalMetrics.averageHeartRateBpm,
+            )
             case (final w?, final h?) when w > 0 && h > 0)
           (day: CalendarDay.ofLocal(s.startedAtLocal), watts: w, heartRate: h),
   ];
@@ -444,7 +450,8 @@ class AthleteStateService {
         TrainingModality.bikeIndoor ||
         TrainingModality.bikeOutdoor => XcModality.cycling,
         TrainingModality.running => XcModality.running,
-        TrainingModality.rollerSki => XcModality.rollerSkiSkating,
+        TrainingModality.rollerSkiSkating => XcModality.rollerSkiSkating,
+        TrainingModality.rollerSkiClassic => XcModality.rollerSkiClassic,
       };
 
   XcModality _mapDiagnosticSport(DiagnosticSport sport) => switch (sport) {

@@ -17,6 +17,7 @@ import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/personal_rules/personal_training_rules.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -69,6 +70,7 @@ class _Day {
     required this.ercolina,
     required this.second,
     required this.running,
+    this.snow = false,
   });
   final CalendarDay day;
   final int minutes;
@@ -76,6 +78,7 @@ class _Day {
   final bool ercolina;
   final int second;
   final bool running;
+  final bool snow;
 }
 
 /// Set to see the engine's trace per day in the log.
@@ -148,6 +151,7 @@ List<Broken> checkPromises(
       ercolina: _isErc(p?.modality) || _isErc(d.second?.prescription?.modality),
       second: d.secondMinutes,
       running: p?.modality == XcModality.running,
+      snow: p != null && ModalityDoseModel.isSnow(p.modality),
     );
     // XC-GATE-3: the day fits its time window; a programme directly after
     // the main session shares it when the day has no second window.
@@ -199,8 +203,7 @@ List<Broken> checkPromises(
       final outdoor =
           def?.modalities.contains(TrainingModality.bikeOutdoor) ?? false;
       final trainer =
-          has.contains(Equipment.indoorBike) ||
-          (def?.modalities.contains(TrainingModality.bikeIndoor) ?? false);
+          def?.modalities.contains(TrainingModality.bikeIndoor) ?? false;
       for (final w in [d.prescription, d.second?.prescription]) {
         if (w?.modality != XcModality.cycling) continue;
         final rolle = w!.title.startsWith('Rolle ');
@@ -215,13 +218,73 @@ List<Broken> checkPromises(
         }
       }
     }
+    // XC-ROLLE-2: the week planned Rollski there – the day is skied on
+    // roller skis, not turned into a ride (Ercolina made the day «indoor»).
+    if (d.doneMinutes == null &&
+        d.slot?.sport == SlotSport.rollerSki &&
+        !(d.prescription?.modality.isRollerSkiing ?? true)) {
+      broken.add(
+        Broken(
+          Promise.ride,
+          'Tag ${d.day.key}',
+          'Rollski-Platz wird «${d.prescription!.title}»',
+        ),
+      );
+    }
+    // XC-ROLLE-2: a weekday that names a Rollski technique gets only that
+    // one (unless the date has its own exception).
+    if (d.doneMinutes == null && s.dayException(athlete, d.day) == null) {
+      final def = availability?.weekday(
+        DateTime(d.day.year, d.day.month, d.day.day).weekday,
+      );
+      final skate =
+          def?.modalities.contains(TrainingModality.rollerSkiSkating) ?? false;
+      final classic =
+          def?.modalities.contains(TrainingModality.rollerSkiClassic) ?? false;
+      if (skate != classic) {
+        for (final w in [d.prescription, d.second?.prescription]) {
+          final m = w?.modality;
+          final wrong = skate
+              ? m == XcModality.rollerSkiClassic ||
+                    m == XcModality.rollerSkiDoublePoling
+              : m == XcModality.rollerSkiSkating;
+          if (wrong) {
+            broken.add(
+              Broken(
+                Promise.ride,
+                'Tag ${d.day.key}',
+                '«${w!.title}», der Tag nennt nur '
+                    '${skate ? 'Rollski Skating' : 'Rollski klassisch'}',
+              ),
+            );
+          }
+        }
+      }
+    }
+    // XC-ERCOLINA-4: one Ercolina session a day – the second session of a
+    // day is never the same device as its main session.
+    if (_isErc(p?.modality) && _isErc(d.second?.prescription?.modality)) {
+      broken.add(
+        Broken(
+          Promise.ercolina,
+          'Tag ${d.day.key}',
+          'zweimal Ercolina an einem Tag (${d.mainMinutes} + '
+              '${d.secondMinutes} min)',
+        ),
+      );
+    }
     // XC-ERCOLINA-3: no Ercolina session over the dose the plan shows.
     if (d.doneMinutes == null && !(d.slot?.locked ?? false)) {
       for (final (m, minutes) in [
         (p?.modality, d.mainMinutes),
         (d.second?.prescription?.modality, d.secondMinutes),
       ]) {
-        if (_isErc(m) && minutes > ercolinaDose) {
+        // Intervals: warm-up and cool-down do not count (XC-ERCOLINA-4).
+        final hard = m == p?.modality && (d.slot?.kind.isHard ?? false);
+        if (_isErc(m) &&
+            minutes >
+                ercolinaDose +
+                    (hard ? WeekComposer.ercolinaIntervalEasyMinutes : 0)) {
           broken.add(
             Broken(
               Promise.ercolina,
@@ -340,6 +403,7 @@ List<Broken> checkPromises(
                 x.secondSport == SlotSport.ercolina,
             second: x.secondMinutes,
             running: x.sport == SlotSport.running,
+            snow: x.sport == SlotSport.snow,
           ),
     ];
     log?.writeln(
@@ -399,6 +463,7 @@ List<Broken> checkPromises(
         : WeekComposer.ercolinaWantedOf(
             s.today.ercolinaPerWeek(athlete, now: at),
             training,
+            snowDays: days.where((d) => d.snow && d.minutes > 0).length,
           );
     if (has.contains(Equipment.ercolina) &&
         !taper &&

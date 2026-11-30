@@ -154,7 +154,8 @@ class CoachStore {
       for (final e in Equipment.values)
         if (settings.has(
           e,
-          (sessions[e] ?? 0) + (listed.contains(e.trainingModality) ? 1 : 0),
+          (sessions[e] ?? 0) +
+              (listed.any(e.trainingModalities.contains) ? 1 : 0),
         ))
           e,
     };
@@ -181,6 +182,23 @@ class CoachStore {
     _equipment.remove(athlete);
     today.invalidate(athlete);
   }
+
+  /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself, or null
+  /// when the coach decides from the history.
+  int? ercolinaMinutes(String athlete) =>
+      int.tryParse(platform.appState(_ercolinaKey(athlete)) ?? '');
+
+  void setErcolinaMinutes(String athlete, int? minutes) {
+    platform.setAppState(
+      key: _ercolinaKey(athlete),
+      value: minutes?.toString() ?? '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  static String _ercolinaKey(String athlete) =>
+      'xc.personal.$athlete.ercolinaMinutes';
 
   /// XC-TAG-1: time and sports of one date instead of the weekly
   /// availability (holiday, ski trip during the week). Null: the week rule.
@@ -427,15 +445,14 @@ class CoachStore {
     classicPreferredOf: classicPreferred,
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
+    ercolinaMinutesOf: ercolinaMinutes,
     equipmentOf: (athlete) {
       final has = equipment(athlete);
       return (
         on: {for (final e in has) ...e.modalities},
-        // Without the trainer the bike still goes outside: only Ercolina
-        // and roller skis leave the week.
         off: {
           for (final e in Equipment.values)
-            if (!has.contains(e) && e != Equipment.indoorBike) ...e.modalities,
+            if (!has.contains(e)) ...e.modalities,
         },
       );
     },

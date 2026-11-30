@@ -192,7 +192,13 @@ class CanonicalTodayService {
     this.profileModalitiesOf,
     this.dayOverrideOf,
     this.equipmentOf,
+    this.ercolinaMinutesOf,
   });
+
+  /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself
+  /// (Trainingsgeräte › Ercolina-Dauer). The coach recommends, the athlete
+  /// decides: it replaces the dose from the history.
+  final int? Function(String athleteId)? ercolinaMinutesOf;
 
   /// XC-GERAET-1: the athlete's training equipment – sports added to
   /// ([on]) or removed from ([off]) every training day of the week.
@@ -945,30 +951,57 @@ class CanonicalTodayService {
     fillWeek:
         (ownVolumeOf?.call(athleteId) ?? false) &&
         !personalRulesOf(athleteId).volume.autoRampUp,
-    ercolinaMaxMinutes: _ercolinaDoseOf(state).ceilingMinutes,
-    ercolinaDoseReason: _ercolinaDoseOf(state).reason,
+    ercolinaMaxMinutes: _ercolinaDoseOf(athleteId, state).ceilingMinutes,
+    ercolinaDoseReason: _ercolinaDoseOf(athleteId, state).reason,
     ercolinaPerWeek: ercolinaPerWeekOf(state),
   );
 
   /// The Ercolina dose the planner uses: its length and the reason for it.
-  PlausibleDose _ercolinaDoseOf(XCAthleteState state) =>
+  PlausibleDose _ercolinaDoseOf(String athleteId, XCAthleteState state) {
+    final dose = ercolinaRecommendation(state);
+    final own = ercolinaMinutesOf?.call(athleteId);
+    if (own == null) return dose;
+    return PlausibleDose(
+      modality: XcModality.ercolinaDoublePoling,
+      ceilingMinutes: own,
+      evidence: ExposureEvidence.established,
+      confidence: dose.confidence,
+      reason:
+          'Deine Angabe: Einheiten bis $own min. Aus deiner Historie '
+          'empfiehlt der Coach ${dose.ceilingMinutes} min.',
+      signals: [...dose.signals, 'eigen=$own'],
+    );
+  }
+
+  /// The Ercolina dose from the history alone, without the own setting.
+  PlausibleDose ercolinaRecommendation(XCAthleteState state) =>
       engine.doseModel.doseFor(
         modality: XcModality.ercolinaDoublePoling,
         exposure: state.skiExposure.exposureOf(XcModality.ercolinaDoublePoling),
         coverage: state.dataCoverage,
       );
 
+  /// [ercolinaRecommendation] for [athleteId] today.
+  PlausibleDose ercolinaRecommendationFor(String athleteId, {DateTime? now}) =>
+      ercolinaRecommendation(of(athleteId, now: now).state);
+
   /// XC-ERCOLINA-3: the athlete's own Ercolina frequency – training blocks
   /// in 28 days over four weeks, one or two a week. Two technique
   /// programmes fit the variety rule (the same kind at most twice in seven
   /// days); the plan follows what the athlete does.
-  static int ercolinaPerWeekOf(XCAthleteState state) =>
-      (state.skiExposure
-                  .exposureOf(XcModality.ercolinaDoublePoling)
-                  .sessionCount28d /
-              4)
-          .round()
-          .clamp(1, 2);
+  ///
+  /// XC-ERCOLINA-4: no Ercolina block in 28 days on this device (a new
+  /// iPhone sees only Garmin; the Ercolina recordings live on the Mac)
+  /// – the device is there, so two a week, the entry rhythm for a
+  /// specific device (Trainingspraxis). Jan, 30.11.2026: «jeden Montag
+  /// 1 h Rad + 30 min Ercolina» on the old phone.
+  static int ercolinaPerWeekOf(XCAthleteState state) {
+    final n = state.skiExposure
+        .exposureOf(XcModality.ercolinaDoublePoling)
+        .sessionCount28d;
+    if (n == 0) return 2;
+    return (n / 4).round().clamp(1, WeekComposer.maxErcolinaPerWeek);
+  }
 
   /// [ercolinaPerWeekOf] for [athleteId] today.
   int ercolinaPerWeek(String athleteId, {DateTime? now}) =>
@@ -1831,7 +1864,7 @@ class CanonicalTodayService {
                   'die Haupteinheit zu stören.',
         // XC-ERCOLINA-3: why the Ercolina part has its length.
         if (slot.secondSport == SlotSport.ercolina)
-          'Ercolina-Dauer: ${_ercolinaDoseOf(state).reason}',
+          'Ercolina-Dauer: ${_ercolinaDoseOf(athleteId, state).reason}',
       ].join(' '),
     );
     final decision = _decideSlot(
@@ -2605,7 +2638,7 @@ class CanonicalTodayService {
   /// reason and signals (counts and minutes, no raw data).
   /// XC-ERCOLINA-3: the Ercolina dose ceiling the planner uses, in minutes.
   int ercolinaDoseMinutes(String athleteId, {DateTime? now}) =>
-      _ercolinaDoseOf(of(athleteId, now: now).state).ceilingMinutes;
+      _ercolinaDoseOf(athleteId, of(athleteId, now: now).state).ceilingMinutes;
 
   String ercolinaDoseReport(String athleteId, {DateTime? now}) {
     final state = of(athleteId, now: now).state;
@@ -2659,9 +2692,10 @@ class CanonicalTodayService {
           TrainingModality.running => {XcModality.running},
           TrainingModality.bikeIndoor ||
           TrainingModality.bikeOutdoor => {XcModality.cycling},
-          TrainingModality.rollerSki => {
-            XcModality.rollerSkiSkating,
+          TrainingModality.rollerSkiSkating => {XcModality.rollerSkiSkating},
+          TrainingModality.rollerSkiClassic => {
             XcModality.rollerSkiClassic,
+            XcModality.rollerSkiDoublePoling,
           },
         },
     };
@@ -2686,6 +2720,26 @@ class CanonicalTodayService {
       allowed
         ..addAll(eq.on)
         ..removeAll(eq.off);
+    }
+    // XC-ROLLE-2: a weekday that names a Rollski technique decides it –
+    // it wins over the Rollski switch, which only says «any technique on
+    // every training day» (Jan, 30.11.2026: Rollski Skating und klassisch
+    // tageweise wählbar). Coach recommends, athlete decides.
+    final dayRoller = {
+      for (final tm in dayDef?.modalities ?? const <TrainingModality>{})
+        ...switch (tm) {
+          TrainingModality.rollerSkiSkating => {XcModality.rollerSkiSkating},
+          TrainingModality.rollerSkiClassic => {
+            XcModality.rollerSkiClassic,
+            XcModality.rollerSkiDoublePoling,
+          },
+          _ => const <XcModality>{},
+        },
+    };
+    if (dayRoller.isNotEmpty) {
+      allowed
+        ..removeAll(_rollerSki)
+        ..addAll(dayRoller);
     }
     // XC-SKI-AUTO: skied in the last 14 days (snow is there) and a long
     // window today (≥ 120 min): the ski sports of those sessions are
@@ -2795,9 +2849,12 @@ class CanonicalTodayService {
       assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
       minuteCaps: _minuteCaps(athleteId, dayDef?.modalities, day),
+      // XC-ROLLE-2: a day with the Ercolina and Rollski is still a road
+      // day – «indoor» made Rollski infeasible wherever the Ercolina was
+      // allowed, and the Rollski slot became a bike ride (30.11.2026).
       environment: hasSnow
           ? TrainingEnvironment.outdoorSnow
-          : (hasErcolina
+          : (hasErcolina && !allowed.any((m) => m.isRollerSkiing)
                 ? TrainingEnvironment.indoorErcolina
                 : TrainingEnvironment.outdoorTrailOrRoad),
       hasSnow: hasSnow,
@@ -2806,14 +2863,12 @@ class CanonicalTodayService {
       doseFollowsTarget:
           (ownVolumeOf?.call(athleteId) ?? false) &&
           !personalRulesOf(athleteId).volume.autoRampUp,
+      ercolinaMinutes: ercolinaMinutesOf?.call(athleteId),
       indoorRide:
           allowed.contains(XcModality.cycling) &&
           !(dayDef?.modalities.contains(TrainingModality.bikeOutdoor) ??
               false) &&
-          ((dayDef?.modalities.contains(TrainingModality.bikeIndoor) ??
-                  false) ||
-              (equipmentOf?.call(athleteId).on.contains(XcModality.cycling) ??
-                  false)),
+          (dayDef?.modalities.contains(TrainingModality.bikeIndoor) ?? false),
     );
   }
 
@@ -3284,3 +3339,9 @@ enum EntryReason {
   const EntryReason(this.label);
   final String label;
 }
+
+const _rollerSki = {
+  XcModality.rollerSkiSkating,
+  XcModality.rollerSkiClassic,
+  XcModality.rollerSkiDoublePoling,
+};

@@ -152,6 +152,8 @@ void main() {
       final log = StringBuffer();
       gateTrace = true;
       final broken = checkPromises(s, _a, now: now, log: log);
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }
@@ -198,6 +200,8 @@ void main() {
       final log = StringBuffer();
       gateTrace = true;
       final broken = checkPromises(s, _a, now: now, log: log);
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }
@@ -288,7 +292,9 @@ void main() {
   // 30.11.2026: 206 Aufzeichnungen in 90 Tagen, Median 16 min, 30 min
   // wiederholt). Der Plan folgt seiner Häufigkeit: zwei Ercolina-Programme
   // pro Woche, das zweite direkt nach einer Haupteinheit.
-  shortDose['Jans echte Woche, Ercolina fast täglich'] = (s) {
+  /// Fast täglich kurz auf der Ercolina (Jan auf dem Mac: drei Blöcke à
+  /// 6 min am Abend); [longest] > 0 legt einen längeren Block dazu.
+  void frequentErcolina(CoachStore s, {int longest = 0}) {
     final evening = DateTime(today.year, today.month, today.day, 18);
     for (var d = 1; d <= 27; d++) {
       for (var k = 0; k < 3; k++) {
@@ -313,7 +319,49 @@ void main() {
         );
       }
     }
+    if (longest > 0) {
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        7,
+      ).subtract(const Duration(days: 4));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'long-erc',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'long-erc',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: longest * 60,
+          movingTimeSeconds: longest * 60,
+          modality: XcModality.ercolinaDoublePoling,
+          isIndoor: true,
+          title: 'Doppelstock',
+          distanceMetres: 0,
+        ),
+        nowUtcUs: 1,
+      );
+    }
+  }
+
+  shortDose['Jans echte Woche, Ercolina fast täglich'] = (s) {
+    frequentErcolina(s);
     janReal(s);
+  };
+  // XC-ERCOLINA-4 (Jan, 30.11.2026: «wir haben eines der besten
+  // Trainingsgeräte für Langlauf, dann sollen wir das auch nutzen»): fast
+  // täglich, einmal 47 min. Der längste Block trägt die Dosis (50 min); mit
+  // Schnee am Wochenende eine Ercolina weniger als ohne.
+  shortDose['Jans echte Woche, Ercolina fast täglich, einmal 47 min'] = (s) {
+    frequentErcolina(s, longest: 47);
+    janReal(s);
+  };
+  // Die eigene Ercolina-Dauer (Trainingsgeräte) ersetzt die Dosis.
+  shortDose['Jans echte Woche, eigene Ercolina-Dauer 60 min'] = (s) {
+    frequentErcolina(s);
+    janReal(s);
+    s.setErcolinaMinutes(_a, 60);
   };
   // XC-ERCOLINA-3 (Mac, Build 66): Jans Dosis ist 35 min – eine einzelne
   // 47-min-Einheit, wiederholt 30 min. Der Mittwoch (45 min) bekam trotzdem
@@ -349,9 +397,36 @@ void main() {
       final log = StringBuffer();
       gateTrace = true;
       final broken = checkPromises(s, _a, now: now, log: log);
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }
+
+  // XC-ERCOLINA-4: eine Woche ohne Schnee und Rollski. Die Ercolina ist dann
+  // das skispezifischste Gerät: bis zu drei Einheiten, die zweite harte
+  // Einheit darf Doppelstock-Intervalle sein.
+  test('Zusagen halten: ohne Schnee, Ercolina fast täglich, einmal 47 min', () {
+    final s = withHistory(ercolina: false);
+    addTearDown(s.db.dispose);
+    frequentErcolina(s, longest: 47);
+    week(
+      s,
+      const [60, 60, 45, 0, 105, 105, 105],
+      sports: {
+        TrainingModality.ercolina,
+        TrainingModality.running,
+        TrainingModality.bikeIndoor,
+      },
+    );
+    final log = StringBuffer();
+    gateTrace = true;
+    final broken = checkPromises(s, _a, now: now, log: log);
+    // ignore: avoid_print
+    if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    expect(s.today.ercolinaDoseMinutes(_a, now: now), 50);
+  });
 
   // XC-ROLLE-1, Karinas Lage auf dem Mac (30.11.2026): drei Trainingstage,
   // Ercolina oft genutzt. Eine Woche mit drei Tagen verlangt eine Ercolina,
@@ -447,21 +522,26 @@ void main() {
       ..today.invalidate(_a);
   }
 
-  /// Trainingswoche › Rad › Rolle: kein Rad draußen, die Rolle als Gerät.
-  void rolle(CoachStore s) {
+  /// Trainingswoche › Rad › Rolle: an jedem Trainingstag die Rolle statt
+  /// Rad draußen ([days]: nur diese Wochentage, XC-ROLLE-2).
+  void rolle(CoachStore s, {Set<int>? days}) {
     final a = s.goals.availabilityOf(_a)!;
     s.goals.saveAvailability(
       WeeklyAvailability([
         for (final d in a.days)
-          d.copyWith(
-            modalities: {...d.modalities}..remove(TrainingModality.bikeOutdoor),
-          ),
+          d.restDay || !(days?.contains(d.weekday) ?? true)
+              ? d
+              : d.copyWith(
+                  modalities: {...d.modalities}
+                    ..remove(TrainingModality.bikeOutdoor)
+                    ..add(TrainingModality.bikeIndoor),
+                ),
       ]),
       organizationId: organization,
       athleteId: _a,
       nowUtcUs: 6,
     );
-    s.setEquipment(_a, Equipment.indoorBike, true);
+    s.today.invalidate(_a);
   }
 
   final phone = <String, void Function(CoachStore)>{
@@ -492,6 +572,55 @@ void main() {
       rolle(s);
       bikeRule(s, RuleSportScope.indoorCycling);
     },
+    // XC-ROLLE-2: «Sportarten, die ich tageweise auswähle, sollen auch
+    // Radfahren innen sein» – Rolle unter der Woche, Rad draußen am
+    // Wochenende.
+    'neues iPhone, Jans Woche, Rolle Mo–Fr, Rad draußen Sa/So': (s) {
+      janPhone(s);
+      rolle(s, days: {1, 2, 3, 4, 5});
+      final a = s.goals.availabilityOf(_a)!;
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (final d in a.days)
+            d.weekday >= 6
+                ? d.copyWith(
+                    modalities: {...d.modalities}
+                      ..remove(TrainingModality.bikeIndoor)
+                      ..add(TrainingModality.bikeOutdoor),
+                  )
+                : d,
+        ]),
+        organizationId: organization,
+        athleteId: _a,
+        nowUtcUs: 7,
+      );
+      bikeRule(s, RuleSportScope.indoorCycling);
+    },
+    // XC-ROLLE-2: «auch Rollski Skating und Rollski klassisch soll zur
+    // Auswahl stehen» – Technik je Tag, Rollski-Schalter an.
+    'neues iPhone, Jans Woche, Rollski klassisch Di/Do, Skating Sa': (s) {
+      janPhone(s);
+      s.setEquipment(_a, Equipment.rollerSki, true);
+      final a = s.goals.availabilityOf(_a)!;
+      s.goals.saveAvailability(
+        WeeklyAvailability([
+          for (final d in a.days)
+            d.restDay
+                ? d
+                : d.copyWith(
+                    modalities: {
+                      ...d.modalities,
+                      if (d.weekday == 2 || d.weekday == 4)
+                        TrainingModality.rollerSkiClassic,
+                      if (d.weekday == 6) TrainingModality.rollerSkiSkating,
+                    },
+                  ),
+        ]),
+        organizationId: organization,
+        athleteId: _a,
+        nowUtcUs: 7,
+      );
+    },
     'neues iPhone, Onboarding-Vorgabe, Rad: Rolle, Ercolina an': (s) {
       week(s, _onboarding, sports: onboardingSports);
       rolle(s);
@@ -506,6 +635,8 @@ void main() {
       final log = StringBuffer();
       gateTrace = true;
       final broken = checkPromises(s, _a, now: now, log: log);
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }

@@ -586,8 +586,14 @@ class WeekComposer {
     var lost = 0;
     ComposerDay? dayOf(CalendarDay d) =>
         week.where((w) => w.day == d).firstOrNull;
+    // A ride needs its shortest library unit (45 min): below it the day
+    // became a second Ercolina session (XC-ERCOLINA-4).
     int combinedFloorOf(DaySlot s, ComposerDay d) => s.sport == SlotSport.snow
         ? snowMinimumMinutes
+        // XC-ROLLE-2: a Rollski session below 45 min is not worth the
+        // set-up; the Ercolina second session turned it into Ercolina twice.
+        : s.sport == SlotSport.cycling || s.sport == SlotSport.rollerSki
+        ? math.min(45, d.availableMinutes)
         : math.min(combinedMainMinutes, d.availableMinutes);
 
     // 1. No two very long days in a row.
@@ -622,6 +628,9 @@ class WeekComposer {
     final wanted = ercolinaWantedOf(
       ercolinaPerWeek,
       out.where((s) => s.totalMinutes > 0).length,
+      snowDays: out
+          .where((s) => s.sport == SlotSport.snow && s.minutes > 0)
+          .length,
     );
     while (!taper &&
         out.where(isErcolina).length < wanted &&
@@ -1126,6 +1135,12 @@ class WeekComposer {
       hardDays = hardDays.take(1).toList();
       hardReason ??= 'Häufigkeit';
     }
+    // XC-ERCOLINA-4: the second hard session of a week without snow or
+    // roller skis may go on the Ercolina: double-poling intervals are the
+    // most ski-specific hard work at home, and the week keeps one systemic
+    // key session (running) next to it (Holmberg et al. 2005; Sandbakk &
+    // Holmberg 2017). Trainingspraxis.
+    final hardUsed = <SlotSport, int>{};
     for (final d in hardDays) {
       // Ist der Wochenumfang aufgebraucht, entfällt der zweite Reiz.
       // In der Entlastungswoche bleibt die eine harte Einheit, auch wenn
@@ -1144,18 +1159,45 @@ class WeekComposer {
         taper: p.taper,
         noSnow: tight && d.sports.any((x) => x != SlotSport.snow),
       );
+      var minutesHard = m;
+      SlotSport? sport;
+      final em = math.min(m, ercolinaMaxMinutes + ercolinaIntervalEasyMinutes);
+      if (hardUsed.isNotEmpty &&
+          !hardUsed.containsKey(SlotSport.ercolina) &&
+          !p.taper &&
+          em >= minErcolinaHardMinutes(kind) &&
+          !d.sports.any(
+            (x) => x == SlotSport.snow || x == SlotSport.rollerSki,
+          ) &&
+          _sportFor(kind, d, em, hardUsed) == SlotSport.ercolina) {
+        sport = SlotSport.ercolina;
+        minutesHard = em;
+      }
+      sport ??= pick(kind, d, m, const {});
+      if (sport != null) hardUsed[sport] = (hardUsed[sport] ?? 0) + 1;
+      final ercolinaHard = sport == SlotSport.ercolina;
       slots[d.day] = DaySlot(
         day: d.day,
         kind: kind,
-        minutes: m,
-        sport: pick(kind, d, m, const {}),
-        reason: kind == SlotKind.threshold
+        minutes: minutesHard,
+        sport: sport,
+        reason: ercolinaHard
+            ? (kind == SlotKind.threshold
+                  ? 'Zweite Schlüsseleinheit der Woche an der Schwelle, im '
+                        'Doppelstock auf der Ercolina: Ohne Schnee und Rollski '
+                        'ist das die skispezifischste harte Arbeit; das '
+                        'Renntempo im Flachen hängt an der Doppelstockleistung '
+                        '(Holmberg et al. 2005).'
+                  : 'Zweite Schlüsseleinheit der Woche im VO₂max-Bereich, im '
+                        'Doppelstock auf der Ercolina: skispezifisch ohne '
+                        'Schnee (Holmberg et al. 2005).')
+            : kind == SlotKind.threshold
             ? 'Schlüsseleinheit der Woche an der Schwelle (LT2): sie hebt das '
                   'Tempo, das du über die Renndistanz halten kannst.'
             : 'Schlüsseleinheit der Woche im VO₂max-Bereich: sie hebt die '
                   'aerobe Obergrenze.',
       );
-      budget -= m;
+      budget -= minutesHard;
     }
 
     // 4./5. Lockere Tage und Ruhetage.
@@ -1560,12 +1602,37 @@ class WeekComposer {
   /// on and saw nothing (30.11.2026). Trainingspraxis.
   static const ercolinaMinTrainingDays = 3;
 
-  /// Ercolina sessions a week asks for: the athlete's own frequency (one or
-  /// two), but one in a week of three training days, so that the ski or
+  /// Ercolina sessions a week asks for: the athlete's own frequency (one to
+  /// three), but one in a week of three or four training days, so that the ski or
   /// running sessions are not crowded out (XC-ROLLE-1, Karina's 3-day
   /// build weeks in the gate on 30.11.2026). Trainingspraxis.
-  static int ercolinaWantedOf(int perWeek, int trainingDays) =>
-      trainingDays <= ercolinaMinTrainingDays ? 1 : math.max(1, perWeek);
+  ///
+  /// XC-ERCOLINA-4: snow decides too. With two or more snow sessions the
+  /// week is ski-specific already and has one Ercolina less; without
+  /// snow the Ercolina is the most specific device there is
+  /// (Jan, 30.11.2026: «wir haben jetzt eines der besten Trainingsgeräte
+  /// für Langlauf, dann sollen wir das auch nutzen»). Trainingspraxis.
+  static int ercolinaWantedOf(
+    int perWeek,
+    int trainingDays, {
+    int snowDays = 0,
+  }) {
+    if (trainingDays <= ercolinaMinTrainingDays + 1) return 1;
+    final own = perWeek.clamp(1, maxErcolinaPerWeek);
+    return snowDays >= 2 ? math.max(1, own - 1) : own;
+  }
+
+  /// Warm-up and cool-down minutes of an Ercolina interval session that do
+  /// not count against its dose (as in the decision engine).
+  static const ercolinaIntervalEasyMinutes = 15;
+
+  /// The shortest Ercolina hard programme of [kind]: E14 progressive 60 min
+  /// for the threshold, E5 VO₂max 35 min.
+  static int minErcolinaHardMinutes(SlotKind kind) =>
+      kind == SlotKind.threshold ? 60 : 35;
+
+  /// At most this many Ercolina sessions a week (XC-ERCOLINA-4).
+  static const maxErcolinaPerWeek = 3;
 
   int _ercolinaWeek(
     List<ComposerDay> week,
@@ -2209,9 +2276,12 @@ class WeekComposer {
       // Ercolina only up to its dose: above it the day's unit was cut to
       // the dose and the rest of the day was lost (60 → 25 min).
       // An easy Ercolina day has the length of a device programme.
+      // A hard Ercolina session counts its intervals: up to
+      // [ercolinaIntervalEasyMinutes] of warm-up and cool-down are easy
+      // (XC-ERCOLINA-4).
       if (s == SlotSport.ercolina) {
         return kind.isHard
-            ? minutes <= math.min(75, ercolinaMaxMinutes)
+            ? minutes <= ercolinaMaxMinutes + ercolinaIntervalEasyMinutes
             : _ercolinaFit(minutes) != null;
       }
       if (s == SlotSport.running && !kind.isHard) return minutes <= 75;

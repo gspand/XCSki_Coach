@@ -51,7 +51,12 @@ class DayAvailability {
     this.targetMinutes,
     this.doseFollowsTarget = false,
     this.indoorRide = false,
+    this.ercolinaMinutes,
   });
+
+  /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself; it
+  /// replaces the dose from the history.
+  final int? ercolinaMinutes;
 
   /// XC-ROLLE-1: cycling today means the indoor trainer – the athlete has
   /// one and the day does not list riding outside. The plan then names the
@@ -131,6 +136,7 @@ class DayAvailability {
     Map<XcModality, int>? minuteCaps,
     bool? doseFollowsTarget,
     bool? indoorRide,
+    int? ercolinaMinutes,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -148,6 +154,7 @@ class DayAvailability {
       targetMinutes: targetMinutes ?? this.targetMinutes,
       doseFollowsTarget: doseFollowsTarget ?? this.doseFollowsTarget,
       indoorRide: indoorRide ?? this.indoorRide,
+      ercolinaMinutes: ercolinaMinutes ?? this.ercolinaMinutes,
     );
   }
 
