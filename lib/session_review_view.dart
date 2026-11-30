@@ -202,10 +202,10 @@ class SessionIntensityCard extends StatelessWidget {
       figureUnit: s == null ? null : 'locker',
       source: s == null
           ? 'Ohne Puls keine Intensität.'
-          : '${s.basis} Drei Bereiche nach Seiler (2010): unter LT1 baut '
-                'Grundlage, zwischen den Schwellen ist Schwellentraining, über '
-                'LT2 hochintensiv. Spitzen-Langläufer trainieren rund 90 % der '
-                'Einheiten unter LT1 (Seiler & Kjerland 2006). Pulswerte über '
+          : '${s.basis} Drei Zonen nach Seiler (2010): Zone 1 unter LT1 baut '
+                'Grundlage, Zone 2 zwischen den Schwellen ist Schwellentraining, '
+                'Zone 3 über LT2 hochintensiv. Spitzen-Langläufer trainieren '
+                'rund 90 % der Einheiten in Zone 1 (Seiler & Kjerland 2006). Pulswerte über '
                 '220 bpm gelten als Sensorfehler und fallen weg.',
       child: s == null
           ? Padding(

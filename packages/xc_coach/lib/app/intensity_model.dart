@@ -256,9 +256,9 @@ class IntensityModel {
         kind: IntensityKind.polarised,
         reason:
             'Wir trainieren polarisiert, weil dein Rennen mit etwa '
-            '$raceMinutes min kurz ist: Es läuft zu großen Teilen über der '
-            'zweiten Schwelle, also zählen harte Intervalle mehr als Tempo '
-            'dazwischen (Stöggl & Sperlich 2014; Rosenblat et al. 2019: '
+            '$raceMinutes min kurz ist: Es läuft zu großen Teilen in Zone 3, '
+            'also zählen harte Intervalle mehr als Tempo in Zone 2 '
+            '(Stöggl & Sperlich 2014; Rosenblat et al. 2019: '
             'im Mittel kein klarer Vorteil eines Modells).$recovery',
       );
     }
@@ -266,16 +266,16 @@ class IntensityModel {
         ? 'Ohne Rennen mit Zielzeit'
         : 'Deine Zielzeit verlangt etwa ${raceMinutes ~/ 60}:'
               '${(raceMinutes % 60).toString().padLeft(2, '0')} h im Rennen, '
-              'zum größten Teil zwischen den Schwellen';
+              'zum größten Teil in Zone 2';
     return (
       kind: IntensityKind.pyramidal,
       reason:
           'Wir trainieren pyramidal. $race; dieses Tempo üben Schwelle, '
           'Renntempo und Tempo in der langen Einheit. Spitzen-Langläufer '
-          'trainieren nach Einheiten pyramidal, nach Zeit 88–91 % unter der '
-          'ersten Schwelle (Tønnessen et al. 2014; Seiler & Kjerland 2006). '
+          'trainieren nach Einheiten pyramidal, nach Zeit 88–91 % in Zone 1 '
+          '(Tønnessen et al. 2014; Seiler & Kjerland 2006). '
           'Bei deinem Wochenumfang hält eine feste Mitte und ein kleiner, zum '
-          'Rennen wachsender Anteil über der zweiten Schwelle die Belastung '
+          'Rennen wachsender Anteil in Zone 3 die Belastung '
           'tragbar.$recovery',
     );
   }
@@ -344,10 +344,10 @@ class IntensityModel {
               mid: 12 + midUp,
               high: 2 + highUp,
               text:
-                  'Eine Schwelleneinheit, eine zweite Einheit zwischen den '
-                  'Schwellen (Renntempo oder Schwelle) und die lange Einheit '
-                  'mit Tempoteil, wenn kein harter Tag daneben liegt; über '
-                  'LT2 nur kurz am Ende der Schwellen-Wiederholungen.',
+                  'Eine Schwelleneinheit, eine zweite Einheit in Zone 2 '
+                  '(Renntempo oder Schwelle) und die lange Einheit mit '
+                  'Tempoteil, wenn kein harter Tag daneben liegt; Zone 3 nur '
+                  'kurz am Ende der Schwellen-Wiederholungen.',
             ),
           );
         }
@@ -403,8 +403,8 @@ class IntensityModel {
             mid: 3,
             high: highMax,
             text:
-                'Zwei Tage mit harten Intervallen über LT2, kaum Zeit '
-                'dazwischen; in den letzten acht Wochen eine der beiden als '
+                'Zwei Tage mit harten Intervallen in Zone 3, kaum Zeit in Zone 2; '
+                'in den letzten acht Wochen eine der beiden als '
                 'Renntempo.',
           ),
         );
@@ -440,13 +440,13 @@ class IntensityModel {
       cost = switch (kind) {
         IntensityKind.polarised =>
           'Deine Wahl statt der Empfehlung (${rec.kind.label}): mehr Zeit '
-              'über der zweiten Schwelle, zwei harte Intervalltage pro Woche. '
+              'in Zone 3, zwei harte Intervalltage pro Woche. '
               'Jeder harte Tag braucht Erholung, bevor der nächste kommt'
               '${slowRecovery ? ' – bei dir etwa drei Tage' : ''}; dafür '
               'weniger Tempo im Renntempo-Bereich.',
         IntensityKind.pyramidal =>
           'Deine Wahl statt der Empfehlung (${rec.kind.label}): mehr Zeit '
-              'zwischen den Schwellen und eine zweite Qualitätseinheit pro '
+              'in Zone 2 und eine zweite Qualitätseinheit pro '
               'Woche${trainingDays <= 3 ? ' – bei $trainingDays '
                         'Trainingstagen bleibt dann wenig lockere Zeit zum '
                         'Erholen' : ''}.',
@@ -476,16 +476,14 @@ class IntensityModel {
   /// Tag machen. Sie beschreibt XC-ERHOLUNG-2 und XC-REAKTION-1, keine
   /// zweite Logik.
   static const stopRuleText =
-      'Wann der Coach eine harte Einheit locker macht: Liegt dein '
-      'HRV-Sieben-Tage-Schnitt unter deiner Normalspanne (Basis minus eine '
-      'halbe Standardabweichung, Vesterinen et al. 2016; Javaloyes et al. '
-      '2019) oder dein Ruhepuls 5 Schläge oder mehr über deinem Mittel, wird '
-      'die harte Einheit des Tages locker; bei 8 Schlägen oder deutlich '
-      'niedriger HRV nur noch locker und kurz. Erholst du dich nach harten '
-      'Tagen langsam, liegen drei statt zwei lockere Tage dazwischen. Bei '
-      'Fieber oder Beschwerden unterhalb des Halses: kein Training, bis du '
-      '24 Stunden beschwerdefrei bist, dann zwei lockere Tage '
-      '(Trainingspraxis). Wird das Tempo in einer Intervalleinheit von '
-      'Wiederholung zu Wiederholung langsamer, die Intervalle beenden und '
-      'locker zu Ende fahren.';
+      'Wann der Coach eine harte Einheit locker macht: Liegt deine HRV der '
+      'letzten sieben Tage unter deinem Normalbereich oder dein Ruhepuls '
+      '5 Schläge über dem Mittel, wird der harte Tag locker; ab 8 Schlägen '
+      'nur locker und kurz (Vesterinen et al. 2016; Javaloyes et al. 2019). '
+      'Erholst du dich langsam, liegen drei statt zwei lockere Tage '
+      'zwischen harten. '
+      'Bei Fieber oder Beschwerden unterhalb des Halses: Pause bis 24 h '
+      'beschwerdefrei, dann zwei lockere Tage. Wirst du in einer '
+      'Intervalleinheit von Wiederholung zu Wiederholung langsamer: '
+      'beenden und locker heimfahren.';
 }

@@ -401,8 +401,7 @@ class _WeekCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: Gap.xs),
               child: Text(
-                'Intensität geplant: $zones (unter LT1 / zwischen den '
-                'Schwellen / über LT2, Zeit)',
+                'Intensität geplant: $zones (Zone 1 / 2 / 3, Zeit)',
                 key: Key('week-zones-${monday.key}'),
                 style: XcType.small(c),
               ),

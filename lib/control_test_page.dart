@@ -15,6 +15,15 @@ import 'coach_store.dart';
 import 'settings_kit.dart';
 import 'xc_design.dart';
 
+/// XC-KONTROLLE-2: der Trend der Reihe mit den Erholungswerten und dem
+/// Training der App; null: kein Hinweis.
+ControlTestTrend? controlTestTrend(CoachStore s, String athlete) =>
+    ControlTestTrend.of(
+      s.controlTests(athlete),
+      recoveryOn: (d) => s.today.recoveryOf?.call(athlete, d)?.status,
+      trainingBefore: (d) => s.today.controlTestBlock(athlete, d).minutes,
+    );
+
 /// «3 Tests · zuletzt 12.12.» für die Einstellungen.
 String controlTestSummary(CoachStore s, String athlete) {
   final setup = s.controlTestSetup(athlete);
@@ -23,6 +32,9 @@ String controlTestSummary(CoachStore s, String athlete) {
   final where = '${setup.device.label} ${setup.watts.join('/')} W';
   if (all.isEmpty) return 'Alle zwei Wochen · $where · noch kein Wert';
   final last = all.last.day;
+  if (controlTestTrend(s, athlete) != null) {
+    return 'Zweimal höher · Vorschlag ansehen';
+  }
   return '${all.length} ${all.length == 1 ? 'Test' : 'Tests'} · zuletzt '
       '${last.day}.${last.month}. · $where';
 }
@@ -255,6 +267,31 @@ class _ControlTestPageState extends State<ControlTestPage> {
             if (all.isEmpty)
               const XcText('Noch kein Test eingetragen.', small: true)
             else ...[
+              if (controlTestTrend(s, id) case final t?)
+                Container(
+                  key: const ValueKey('control-trend'),
+                  margin: const EdgeInsets.only(bottom: Gap.s),
+                  padding: const EdgeInsets.all(Gap.s),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: c.warn),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(t.title, style: XcType.label(c)),
+                      const SizedBox(height: 4),
+                      Text(t.proposal, style: XcType.small(c)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Ein Vorschlag, du entscheidest. Zwei Werte über dem '
+                        'Messrauschen bei normaler Erholung; bei belasteten '
+                        'Werten erklärt die Ermüdung den Puls.',
+                        style: XcType.small(c),
+                      ),
+                    ],
+                  ),
+                ),
               if (all.length >= 2)
                 Padding(
                   padding: const EdgeInsets.all(Gap.m),
