@@ -515,9 +515,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       XcSection(
         title: 'Welche Geräte hast du?',
         footer:
-            'Der Coach plant nur ein, was du hast: Ercolina für Doppelstock '
-            'und Rollski. Ändern kannst du das jederzeit unter '
-            'Einstellungen › Trainingsgeräte.',
+            'Der Coach plant nur ein, was du hast. Ändern kannst du das '
+            'unter Einstellungen › Sportarten & Geräte.',
         children: [_chips(_devices, keyPrefix: 'onboarding-device-')],
       ),
       XcSection(

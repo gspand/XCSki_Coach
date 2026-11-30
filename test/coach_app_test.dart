@@ -94,7 +94,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Einstellungen'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Wettkampfziele').last);
+      await tester.tap(find.text('Wettkampfziel').last);
       await tester.pumpAndSettle();
       expect(find.text('Deine Saisonziele'), findsOneWidget);
       await tester.pageBack();

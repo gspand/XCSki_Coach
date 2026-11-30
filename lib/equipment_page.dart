@@ -1,6 +1,7 @@
-/// Einstellungen › Trainingsgeräte (XC-GERAET-1): Ercolina, Rollski und
-/// Rad-Rolle für die ganze Woche, mit dem, was der Plan diese Woche daraus
-/// macht.
+/// Einstellungen › Sportarten & Geräte (XC-GERAET-1, XC-EINST-1): Ercolina
+/// und Rollski für die ganze Woche, Rad (Rolle oder draußen), klassisch und
+/// harte Einheiten zu Fuß – alles, womit trainiert wird, an einem Ort, mit
+/// dem, was der Plan diese Woche daraus macht.
 ///
 /// Jan, 30.11.2026: «warum keine Ercolina-Einheiten? wo sind die mir zur
 /// Verfügung stehenden Trainingsgeräte?» – die Geräte standen nur als
@@ -11,20 +12,33 @@ import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 
 import 'coach_store.dart';
 import 'settings_kit.dart';
+import 'training_week_page.dart';
+import 'xc_design.dart';
 
 const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-/// «Ercolina · Rad-Rolle» für die Einstellungsübersicht.
+/// XC-ROLLE-1: wie Rad in die Woche kommt.
+enum _Bike { off, trainer, outdoor }
+
+/// «Ercolina · Rollski · Rolle» für die Einstellungsübersicht: Geräte, Rad
+/// und, wenn abgeschaltet, harte Einheiten zu Fuß.
 String equipmentSummary(CoachStore s, String athlete) {
   final has = s.equipment(athlete);
-  if (has.isEmpty) return 'Keine Geräte – Laufen, Rad und Ski';
-  return [
+  final days = athleteAvailability(s, athlete).days.where((d) => !d.restDay);
+  bool any(TrainingModality t) => days.any((d) => d.modalities.contains(t));
+  final parts = [
     for (final e in Equipment.values)
       if (has.contains(e)) e.label,
-  ].join(' · ');
+    if (any(TrainingModality.bikeIndoor)) 'Rolle',
+    if (any(TrainingModality.bikeOutdoor)) 'Rad draußen',
+    if (s.classicPreferred(athlete)) 'viel klassisch',
+    if (!s.hardOnFoot(athlete)) 'hart nicht zu Fuß',
+  ];
+  return parts.isEmpty ? 'Kein Gerät, kein Rad' : parts.join(' · ');
 }
 
 /// Wo [e] in [days] vorkommt: «Mo 45 min, Do 30 min als Zweiteinheit».
@@ -72,18 +86,16 @@ class _EquipmentPageState extends State<EquipmentPage> {
     final sessions = s.equipmentSessions(id, now: widget.now);
     final week = s.today.week(id, now: widget.now, days: 7);
     return XcSettingsPage(
-      title: 'Trainingsgeräte',
+      title: 'Sportarten & Geräte',
       intro:
-          'Was du zum Trainieren hast. Ein Gerät gilt für jeden '
-          'Trainingstag deiner Woche; der Coach plant es ein, wo es passt. Rad '
-          'draußen und Rad-Rolle wählst du je Tag in der Trainingswoche.',
+          'Womit du trainieren kannst. Welche Sportart an welchem Tag geht, '
+          'stellst du je Tag in der Trainingswoche ein.',
       children: [
         XcSection(
+          title: 'Geräte',
           footer:
-              'Ohne eigene Angabe zählt deine Historie: Wer in den letzten '
-              '${Equipment.evidenceDays} Tagen auf einem Gerät trainiert hat, '
-              'hat es. Laufen, Rad draußen, Rad-Rolle und Ski stehen in der '
-              'Trainingswoche je Wochentag.',
+              'Ohne deine Angabe zählt die Historie: Was du in den letzten '
+              '${Equipment.evidenceDays} Tagen genutzt hast, hast du.',
           children: [
             for (final e in Equipment.values)
               XcSwitchRow(
@@ -92,8 +104,7 @@ class _EquipmentPageState extends State<EquipmentPage> {
                 subtitle: [
                   e.purpose,
                   if (settings.explicit[e] == null && (sessions[e] ?? 0) > 0)
-                    'Aus deiner Historie: an ${sessions[e]} Tagen genutzt '
-                        '(letzte ${Equipment.evidenceDays} Tage).',
+                    'Aus deiner Historie: an ${sessions[e]} Tagen genutzt.',
                 ].join(' '),
                 effect: !has.contains(e)
                     ? null
@@ -110,6 +121,120 @@ class _EquipmentPageState extends State<EquipmentPage> {
           ],
         ),
         if (has.contains(Equipment.ercolina)) _ercolinaDose(),
+        _bikeSection(),
+        XcSection(
+          title: 'Technik und Belastung',
+          children: [
+            XcSwitchRow(
+              key: const ValueKey('classic-preferred'),
+              title: 'Viel klassisch laufen',
+              subtitle: 'An Schneetagen öfter Klassisch als Skating.',
+              value: s.classicPreferred(id),
+              onChanged: (v) {
+                s.setClassicPreferred(id, v);
+                setState(() {});
+              },
+            ),
+            // XC-LAUFHART-1: welche Sportart harte Einheiten trägt, gehört
+            // zu den Sportarten, nicht zum Intensitätsmodell.
+            XcSwitchRow(
+              key: const ValueKey('model-hard-on-foot'),
+              title: 'Harte Einheiten zu Fuß',
+              subtitle:
+                  'Skigang, Sprunggang und Lauf-Intervalle erst, wenn du drei '
+                  'Wochen lang zweimal pro Woche 30 min gelaufen bist – '
+                  'Sehnen passen sich langsamer an als das Herz (Nielsen et '
+                  'al. 2014).',
+              effect: s.hardOnFoot(id)
+                  ? null
+                  : 'Aus: harte Einheiten nur auf Ski, Rollski, Ercolina '
+                        'oder Rad.',
+              value: s.hardOnFoot(id),
+              onChanged: (on) {
+                s.setHardOnFoot(id, on);
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// XC-ROLLE-1/2 (Jan, 30.11.2026: «immer Rad im Plan, aber das ist ja
+  /// eigentlich Rad-Rolle»): Rad draußen und Rad-Rolle sind Sportarten des
+  /// Wochentags. Diese Wahl setzt sie an allen Trainingstagen auf einmal;
+  /// einen einzelnen Tag ändert man in der Trainingswoche.
+  Widget _bikeSection() {
+    final availability = athleteAvailability(s, id);
+    final training = [
+      for (final d in availability.days)
+        if (!d.restDay) d,
+    ];
+    List<String> on(TrainingModality t) => [
+      for (final d in training)
+        if (d.modalities.contains(t)) _weekdays[d.weekday - 1],
+    ];
+    final outdoor = on(TrainingModality.bikeOutdoor);
+    final trainer = on(TrainingModality.bikeIndoor);
+    final bike = outdoor.isEmpty && trainer.isEmpty
+        ? _Bike.off
+        : trainer.isEmpty && outdoor.length == training.length
+        ? _Bike.outdoor
+        : outdoor.isEmpty && trainer.length == training.length
+        ? _Bike.trainer
+        : null;
+    void set(_Bike b) {
+      saveAvailability(s, id, [
+        for (final d in availability.days)
+          d.restDay
+              ? d
+              : d.copyWith(
+                  modalities: {...d.modalities}
+                    ..remove(TrainingModality.bikeOutdoor)
+                    ..remove(TrainingModality.bikeIndoor)
+                    ..addAll(switch (b) {
+                      _Bike.off => const <TrainingModality>{},
+                      _Bike.trainer => {TrainingModality.bikeIndoor},
+                      _Bike.outdoor => {TrainingModality.bikeOutdoor},
+                    }),
+                ),
+      ]);
+      setState(() {});
+    }
+
+    return XcSection(
+      title: 'Rad',
+      footer: switch (bike) {
+        _Bike.off => 'Kein Rad im Plan, außer als letzte Wahl.',
+        _Bike.trainer =>
+          'Im Plan steht «Rolle», höchstens 90 min (änderbar unter Eigene '
+              'Regeln).',
+        _Bike.outdoor => 'Im Plan steht «Rad».',
+        null =>
+          'Je Tag gewählt: ${[if (trainer.isNotEmpty) 'Rolle ${trainer.join(', ')}', if (outdoor.isNotEmpty) 'draußen ${outdoor.join(', ')}'].join('; ')}.',
+      },
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(Gap.m),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<_Bike>(
+              key: const ValueKey('bike-mode'),
+              showSelectedIcon: false,
+              emptySelectionAllowed: true,
+              segments: const [
+                ButtonSegment(value: _Bike.off, label: Text('Kein Rad')),
+                ButtonSegment(value: _Bike.trainer, label: Text('Rolle')),
+                ButtonSegment(value: _Bike.outdoor, label: Text('Draußen')),
+              ],
+              selected: {?bike},
+              onSelectionChanged: (v) {
+                if (v.isNotEmpty) set(v.first);
+              },
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -126,30 +251,34 @@ class _EquipmentPageState extends State<EquipmentPage> {
     }
 
     return XcSection(
-      title: 'Ercolina-Dauer',
+      title: 'Ercolina',
       footer: own == null
-          ? 'Der Coach bestimmt: ${coach.reason} Kannst du mehr, stell es '
-                'hier ein; Intervalle zählen nur ihre Belastung, Ein- und '
-                'Ausrollen nicht.'
-          : 'Deine Angabe gilt. Aus deiner Historie empfiehlt der Coach '
-                '${coach.ceilingMinutes} min. Achte auf saubere Technik; '
-                'brennen Arme oder Schultern früh, geh einen Schritt zurück.',
+          ? coach.reason
+          : 'Brennen Arme oder Schultern früh, geh einen Schritt zurück.',
       children: [
         XcStepperRow(
           valueKey: 'ercolina-minutes',
-          title: own == null ? 'Coach bestimmt' : 'Deine Ercolina-Dauer',
-          subtitle: 'Längste Ercolina-Einheit im Plan',
+          title: 'Längste Einheit',
+          subtitle: own == null
+              ? 'Empfehlung des Coachs. Mit − oder + gilt dein Wert.'
+              : 'Dein Wert. Der Coach empfiehlt ${coach.ceilingMinutes} min.',
           value: '$value min',
           onMinus: value <= 20 ? null : () => set(value - 5),
           onPlus: value >= 120 ? null : () => set(value + 5),
         ),
         if (own != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: TextButton(
-              key: const ValueKey('ercolina-minutes-coach'),
-              onPressed: () => set(null),
-              child: const Text('Wieder der Coach'),
+            padding: const EdgeInsets.fromLTRB(Gap.s, 0, Gap.s, Gap.xs),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('ercolina-minutes-coach'),
+                onPressed: () => set(null),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                label: Text(
+                  'Wieder die Empfehlung (${coach.ceilingMinutes} min)',
+                ),
+              ),
             ),
           ),
       ],
@@ -158,11 +287,8 @@ class _EquipmentPageState extends State<EquipmentPage> {
 
   String _notPlanned(Equipment e) => switch (e) {
     Equipment.ercolina =>
-      'Diese Woche nicht im Plan: Die Ercolina kommt ein- bis dreimal pro '
-          'Woche, je nachdem wie oft du sie zuletzt gefahren bist und wie oft '
-          'du auf Schnee bist, ab drei Trainingstagen und nicht im Taper.',
+      'Diese Woche nicht im Plan (ab drei Trainingstagen, nicht im Taper).',
     Equipment.rollerSki =>
-      'Diese Woche nicht im Plan: Schnee geht vor, und Rollski steht dort, '
-          'wo die Zeit für eine spezifische Einheit reicht.',
+      'Diese Woche nicht im Plan: Schnee geht vor.',
   };
 }

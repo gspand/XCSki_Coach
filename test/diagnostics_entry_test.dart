@@ -46,7 +46,7 @@ void main() {
     addTearDown(s.db.dispose);
     expect(
       diagnosticsSummary(s, s.athletes.first.id),
-      startsWith('Noch kein Laktattest'),
+      startsWith('Noch keiner'),
     );
   });
 }

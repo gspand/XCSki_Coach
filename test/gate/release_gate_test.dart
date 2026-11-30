@@ -21,6 +21,9 @@ import 'package:xc_ski_coach/control_test_page.dart';
 import 'package:xc_ski_coach/equipment_page.dart';
 import 'package:xc_ski_coach/main.dart';
 import 'package:xc_ski_coach/plan_days_view.dart';
+import 'package:xc_ski_coach/settings_kit.dart';
+import 'package:xc_ski_coach/settings_page.dart';
+import 'package:xc_ski_coach/training_week_page.dart';
 
 import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intensity_model.dart';
@@ -28,6 +31,7 @@ import 'package:xc_coach/intelligence/workout_selection/easy_sprints.dart';
 import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_ski_coach/intensity_model_page.dart';
 
+import '../layout/phone_fit.dart' show loadAppFonts;
 import 'promises.dart';
 
 const _a = 'own-athlete';
@@ -1318,5 +1322,144 @@ void main() {
     }
     // Die Ercolina aus der Historie steht in der Übersicht.
     expect(find.textContaining('Ercolina'), findsWidgets);
+  });
+
+  // XC-EINST-1 (Jan, 30.11.2026: «schau die ganzen Einstellungen durch, das
+  // ist ja noch Katastrophe»; vorher fand er die Steigerungsgrenze nicht,
+  // und sein iPhone hatte eine andere Woche als der Mac): jede Einstellung
+  // steht an genau einem Ort, jede Zeile nennt ihren Stand, der Umfang auch
+  // das, was diese Woche wirklich im Plan steht – und 10 h sind 10 h.
+  testWidgets('Einstellungen: ein Ort je Einstellung, Stand sichtbar, 10 h', (
+    tester,
+  ) async {
+    // Mit den echten Schriften, sonst misst «ohne Scrollen» Platzhalter.
+    await loadAppFonts();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 3000);
+    addTearDown(tester.view.reset);
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    Future<void> none() async {}
+    Widget overview() => MaterialApp(
+      theme: xcTheme(),
+      home: SettingsPage(
+        key: UniqueKey(),
+        store: s,
+        athlete: _a,
+        today: today,
+        themeMode: ThemeMode.light,
+        onThemeMode: (_) {},
+        actions: SettingsActions(
+          goals: none,
+          trainingWeek: none,
+          equipment: none,
+          strength: none,
+          rules: none,
+          diagnostics: none,
+          garmin: none,
+          sources: none,
+          status: none,
+          insight: none,
+          academy: none,
+          editProfile: none,
+          cycle: none,
+          backup: none,
+          addProfile: none,
+        ),
+      ),
+    );
+    String row(String key) =>
+        tester.widget<XcSettingTile>(find.byKey(ValueKey(key))).value ?? '';
+    await tester.pumpWidget(overview());
+    await tester.pumpAndSettle();
+    final tiles = tester.widgetList<XcSettingTile>(find.byType(XcSettingTile));
+    final titles = [for (final t in tiles) t.title];
+    expect(titles.toSet().length, titles.length, reason: '$titles');
+    for (final t in tiles) {
+      expect(t.value?.trim(), isNotEmpty, reason: t.title);
+    }
+    for (final key in [
+      'settings-goals',
+      'settings-week',
+      'settings-equipment',
+      'settings-strength',
+      'settings-cycle',
+      'settings-cycle-adapt',
+      'settings-rules',
+      'settings-intensity',
+      'settings-control-test',
+      'settings-diagnostics',
+      'settings-garmin',
+      'settings-sources',
+      'settings-untracked',
+      'settings-backup',
+      'settings-add-profile',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    // Was gilt, steht in der Zeile: Ziel mit Zielzeit, Geräte, Modell.
+    expect(row('settings-goals'), contains('Steiralauf'));
+    expect(row('settings-goals'), contains('2:22'));
+    expect(row('settings-equipment'), contains('Ercolina'));
+    expect(row('settings-equipment'), contains('Rolle'));
+    expect(row('settings-intensity'), contains('Zone 1/2/3'));
+
+    // Trainingswoche auf dem Telefon: Stunden und beide Grenzen ohne Scrollen.
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: xcTheme(),
+        home: TrainingWeekPage(store: s, athlete: _a, today: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final key in ['weekly-hours-plus', 'volume-ramp']) {
+      final r = tester.getRect(find.byKey(ValueKey(key)));
+      expect(r.bottom, lessThanOrEqualTo(844 - 34), reason: '$key: $r');
+    }
+    // Jan stellt 10 h ein.
+    for (var i = 0; i < 60 && s.ownWeeklyMinutes(_a) != 600; i++) {
+      final at = s.ownWeeklyMinutes(_a) ??
+          coachWeeklyMinutes(s, _a, s.today.weekVolume(_a, today.weekStart));
+      await tester.tap(
+        find.byKey(ValueKey('weekly-hours-${at < 600 ? 'plus' : 'minus'}')),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(s.ownWeeklyMinutes(_a), 600);
+    var w = s.today.weekVolume(_a, today.weekStart);
+    if (w.binding == VolumeLimit.ramp) {
+      // Die Grenze kürzt: Die Übersicht sagt es, die Seite auch.
+      await tester.pumpWidget(overview());
+      await tester.pumpAndSettle();
+      expect(row('settings-week'), contains('10 h eingestellt'));
+      expect(row('settings-week'), contains('Steigerungsgrenze'));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: xcTheme(),
+          home: TrainingWeekPage(
+            key: UniqueKey(),
+            store: s,
+            athlete: _a,
+            today: today,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('volume-ramp')));
+      await tester.pumpAndSettle();
+      w = s.today.weekVolume(_a, today.weekStart);
+    }
+    // Der Athlet entscheidet: ohne Grenze stehen die 10 h im Plan, und
+    // der Kopf der Seite sagt es.
+    expect(w.plannedMinutes, 600, reason: '${w.binding}');
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('week-volume-this'))).data,
+      '10 h',
+    );
+    await tester.pumpWidget(overview());
+    await tester.pumpAndSettle();
+    expect(row('settings-week'), startsWith('10 h eingestellt · 6 Trainingstage'));
   });
 }

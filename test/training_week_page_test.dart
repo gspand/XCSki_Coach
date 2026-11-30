@@ -46,8 +46,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Coach bestimmt'), findsOneWidget);
-      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsNothing);
+      // XC-EINST-1: the hours and both limits are on the page at once; the
+      // stepper shows the coach's value until the athlete changes it.
+      expect(find.textContaining('Empfehlung des Coachs'), findsOneWidget);
+      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsOneWidget);
+      expect(find.byKey(const ValueKey('volume-ramp')), findsOneWidget);
+      expect(find.byKey(const ValueKey('volume-coach')), findsNothing);
 
       // Jan's case: 10 h set, the recent average is far below.
       s.setOwnWeeklyMinutes(id, 600);
@@ -124,17 +128,18 @@ void main() {
       expect(s.ownWeeklyMinutes(id), 570);
 
       // Back to the coach: one tap, the own value is gone.
-      await tester.tap(find.text('Coach bestimmt'));
+      await tester.tap(find.byKey(const ValueKey('volume-coach')));
       await tester.pumpAndSettle();
       expect(s.ownWeeklyMinutes(id), isNull);
-      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsNothing);
+      expect(find.byKey(const ValueKey('volume-coach')), findsNothing);
       expect(s.today.weekVolume(id, monday).budgetMinutes, isNot(600));
 
-      // And own again: starts from the recommendation, editable.
-      await tester.tap(find.text('Eigener Umfang'));
+      // And own again: + starts from the recommendation.
+      final coach = coachWeeklyMinutes(s, id, s.today.weekVolume(id, monday));
+      await tester.tap(find.byKey(const ValueKey('weekly-hours-plus')));
       await tester.pumpAndSettle();
-      expect(s.ownWeeklyMinutes(id), isNotNull);
-      expect(find.byKey(const ValueKey('weekly-hours-minus')), findsOneWidget);
+      expect(s.ownWeeklyMinutes(id), ((coach + 30) / 30).round() * 30);
+      expect(find.byKey(const ValueKey('volume-coach')), findsOneWidget);
     },
   );
 }

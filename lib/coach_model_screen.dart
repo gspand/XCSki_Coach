@@ -16,13 +16,11 @@ class CoachModelScreen extends StatefulWidget {
     required this.store,
     required this.athlete,
     required this.name,
-    this.onAthleteCreated,
   });
 
   final CoachStore store;
   final String athlete;
   final String name;
-  final ValueChanged<String>? onAthleteCreated;
 
   @override
   State<CoachModelScreen> createState() => _CoachModelScreenState();
@@ -68,13 +66,6 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text('Coach-Einblick · ${widget.name}'),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.person_add_alt),
-            label: const Text('Neuer Athlet'),
-            onPressed: _createAthlete,
-          ),
-        ],
       ),
       body: snap == null
           ? const Center(child: CircularProgressIndicator())
@@ -545,36 +536,5 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       );
     }
     _refresh(invalidate: true);
-  }
-
-  Future<void> _createAthlete() async {
-    final name = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Neuen Athleten anlegen'),
-        content: TextField(
-          controller: name,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Anlegen')),
-        ],
-      ),
-    );
-    final n = name.text.trim();
-    if (ok != true || n.isEmpty || !mounted) return;
-    final now = DateTime.now().microsecondsSinceEpoch;
-    final id = 'ath-$now';
-    s.onboarding.createAthlete(
-      id: id,
-      organizationId: organization,
-      name: n,
-      nowUtcUs: now,
-    );
-    widget.onAthleteCreated?.call(id);
-    if (mounted) Navigator.of(context).pop();
   }
 }

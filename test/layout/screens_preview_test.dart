@@ -14,6 +14,9 @@ import 'package:xc_coach/ui/ercolina/training_goal_screen.dart';
 import 'package:xc_coach/ui/ercolina/training_goals_list_screen.dart';
 import 'package:xc_ski_coach/coach_model_screen.dart';
 import 'package:xc_ski_coach/connections.dart';
+import 'package:xc_ski_coach/control_test_page.dart';
+import 'package:xc_ski_coach/equipment_page.dart';
+import 'package:xc_ski_coach/intensity_model_page.dart';
 import 'package:xc_ski_coach/data_status.dart';
 import 'package:xc_ski_coach/garmin_connect_screen.dart';
 import 'package:xc_ski_coach/garmin_personal.dart';
@@ -25,6 +28,7 @@ import 'package:xc_ski_coach/schedule.dart';
 import 'package:xc_ski_coach/rules_page.dart';
 import 'package:xc_ski_coach/settings_page.dart';
 import 'package:xc_ski_coach/training_week_page.dart';
+import 'package:xc_ski_coach/untracked_page.dart';
 import 'package:xc_ski_coach/xc_design.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
@@ -166,6 +170,7 @@ void main() {
           insight: () async {},
           academy: () async {},
           editProfile: () async {},
+          addProfile: () async {},
         ),
       ),
       'trainingswoche': () => TrainingWeekPage(store: s, athlete: a.id),
@@ -213,6 +218,11 @@ void main() {
         );
       },
       'einzelproben': () => ScoutScreen(store: s, athlete: a),
+      'intensitaet': () =>
+          IntensityModelPage(store: s, athlete: a.id, today: day),
+      'kontrolltest': () => ControlTestPage(store: s, athlete: a.id, today: day),
+      'geraete': () => EquipmentPage(store: s, athlete: a.id),
+      'ohne-uhr': () => UntrackedPage(store: s, athlete: a.id),
     };
     for (final MapEntry(:key, :value) in screens.entries) {
       if (!wanted(key)) continue;

@@ -162,7 +162,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Trainingsgeräte'), findsWidgets);
+    expect(find.text('Sportarten & Geräte'), findsWidgets);
     expect(find.byKey(const ValueKey('equipment-ercolina')), findsOneWidget);
     expect(
       find.textContaining('Aus deiner Historie: an 14 Tagen'),
@@ -270,19 +270,23 @@ void main() {
     }
   });
 
-  testWidgets('Trainingswoche › Rad setzt die Tage, der Tag wählt Rolle', (
+  testWidgets('Sportarten & Geräte › Rad setzt die Tage, der Tag wählt Rolle', (
     tester,
   ) async {
     final s = store(history: false);
     addTearDown(s.db.dispose);
     await tester.binding.setSurfaceSize(const Size(800, 3000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TrainingWeekPage(store: s, athlete: _a, today: today),
-      ),
-    );
-    await tester.pumpAndSettle();
+    Future<void> equipment() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EquipmentPage(key: UniqueKey(), store: s, athlete: _a, now: now),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await equipment();
     List<WeekdayAvailability> training() => [
       for (final d in s.goals.availabilityOf(_a)!.days)
         if (!d.restDay) d,
@@ -308,7 +312,14 @@ void main() {
       isTrue,
     );
     expect(find.textContaining('Im Plan steht «Rolle»'), findsOneWidget);
-    // One day: Rad draußen in its sheet – the week shows «je Tag».
+    expect(equipmentSummary(s, _a), contains('Rolle'));
+    // One day: Rad draußen in its sheet (Trainingswoche) – «je Tag».
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TrainingWeekPage(store: s, athlete: _a, today: today),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('availability-6')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilterChip, 'Rad draußen'));
@@ -316,8 +327,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('day-save')));
     await tester.pumpAndSettle();
+    await equipment();
     expect(find.textContaining('Je Tag gewählt'), findsOneWidget);
-    expect(find.textContaining('Rad draußen Sa'), findsOneWidget);
+    expect(find.textContaining('draußen Sa'), findsOneWidget);
     await tester.tap(find.text('Kein Rad'));
     await tester.pumpAndSettle();
     expect(

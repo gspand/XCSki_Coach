@@ -18,16 +18,14 @@ enum Equipment {
   ercolina(
     'ercolina',
     'Ercolina',
-    'Doppelstock-Zuggerät: Oberkörperausdauer für das Renntempo im Flachen, '
-        'ein- bis dreimal pro Woche im Plan, als eigene Einheit, nach einer '
-        'Lauf- oder Rad-Einheit oder als Doppelstock-Intervalle.',
+    'Doppelstock-Zuggerät für den Oberkörper: als eigene Einheit, nach '
+        'Lauf oder Rad, oder als Intervalle.',
     {XcModality.ercolinaDoublePoling},
   ),
   rollerSki(
     'rollerSki',
     'Rollski',
-    'Skating und Klassisch ohne Schnee: die spezifischste Einheit, wenn kein '
-        'Schnee liegt.',
+    'Skating und Klassisch ohne Schnee.',
     {
       XcModality.rollerSkiSkating,
       XcModality.rollerSkiClassic,

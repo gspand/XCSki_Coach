@@ -451,3 +451,88 @@ String hoursText(int minutes) {
       ? '${rounded.round()} h'
       : '${deNumber(rounded, 1)} h';
 }
+
+/// Ein Absatz auf einer Fläche, mit demselben Rand wie die Zeilen.
+class XcText extends StatelessWidget {
+  const XcText(this.text, {super.key, this.small = false, this.textKey});
+  final String text;
+  final bool small;
+  final Key? textKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.m, 12, Gap.m, 12),
+      child: Text(
+        text,
+        key: textKey,
+        style: small ? XcType.small(c).copyWith(color: c.ink) : XcType.body(c),
+      ),
+    );
+  }
+}
+
+/// Eine von mehreren Möglichkeiten: Titel, ein Satz, Haken bei der Wahl.
+class XcChoiceRow extends StatelessWidget {
+  const XcChoiceRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+    this.badge,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? badge;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.m, 12, Gap.m, 12),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? c.accent : c.muted,
+              size: 22,
+            ),
+            const SizedBox(width: Gap.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: Gap.s,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: XcType.body(
+                          c,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      if (badge != null) XcPill(badge!, color: c.accent),
+                    ],
+                  ),
+                  if (subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(subtitle!, style: XcType.small(c)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
