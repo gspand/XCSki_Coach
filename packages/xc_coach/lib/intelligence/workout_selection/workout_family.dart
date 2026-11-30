@@ -1275,6 +1275,7 @@ class WorkoutFamily {
     // Rollski, Skigang und Renntempo (specific_families.dart).
     ...rollerSkiFamilies(),
     skiWalkThresholdFamily(),
+    skiWalkVo2Family(),
     ...racePaceFamilies(),
   ];
 }

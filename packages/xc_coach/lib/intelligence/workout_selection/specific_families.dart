@@ -231,7 +231,7 @@ WorkoutFamily skiWalkThresholdFamily() => WorkoutFamily(
   modality: XcModality.running,
   primaryStimulus: StimulusType.threshold,
   primaryNeed: TrainingNeedType.threshold,
-  minDurationMinutes: 55,
+  minDurationMinutes: 50,
   maxDurationMinutes: 65,
   recoveryCost: RecoveryCost.moderate,
   affectedSystems: {
@@ -244,6 +244,29 @@ WorkoutFamily skiWalkThresholdFamily() => WorkoutFamily(
       'Schwellenintervalle im Skigang mit Stöcken am Berg – Ganzkörper wie '
       'beim Diagonalschritt, schonender als Laufen bergab.',
   allowedVariants: [
+    WorkoutVariant(
+      id: '4x6',
+      name: 'Skigang Schwelle bergauf (4 × 6 min)',
+      totalDurationMinutes: 50,
+      warmupMinutes: 12,
+      workMinutes: 30,
+      cooldownMinutes: 8,
+      structureDescription:
+          'Ziel: Schwellenleistung mit der Arbeit des Diagonalschritts. '
+          '12 min locker einlaufen oder zügig gehen. Dann 4 × 6 min bergauf '
+          'im Skigang an der Schwelle (Zone 3, «kontrolliert hart», nur '
+          'kurze Sätze möglich): Stöcke diagonal wie beim Diagonalschritt '
+          'einsetzen, aktiv vom Fuß abdrücken, an steilen Stücken in '
+          'Sprüngen (Sprunggang). Dazwischen je 2 min locker bergab gehen. '
+          '8 min locker auslaufen. Stöcke: Classic-Stöcke oder '
+          'Nordic-Walking-Stöcke mit Gummipuffer auf Asphalt.',
+      progressionVariant: '5 × 6 min',
+      regressionVariant: '3 × 6 min',
+      terrainGuidance:
+          'Anstieg 8–15 % auf Waldweg oder Wiese, 6 min am Stück; bergab '
+          'gehen, nicht laufen. Kein Anstieg in der Nähe: Lauf-Schwelle '
+          'wählen.',
+    ),
     WorkoutVariant(
       id: '5x6',
       name: 'Skigang Schwelle bergauf (5 × 6 min)',
@@ -265,6 +288,59 @@ WorkoutFamily skiWalkThresholdFamily() => WorkoutFamily(
           'Anstieg 8–15 % auf Waldweg oder Wiese, 6 min am Stück; bergab '
           'gehen, nicht laufen.',
     ),
+  ],
+);
+
+/// XC-SPEZ-1: VO2max zu Fuß als Imitation – Sprunggang und Skigang mit
+/// Stöcken bergauf. Große Muskelmasse mit Armen und Rumpf, nah am
+/// Diagonalschritt; in der veröffentlichten norwegischen Praxis ein fester
+/// Teil der harten Einheiten ohne Schnee (Sandbakk & Holmberg 2017,
+/// doi:10.1123/ijspp.2016-0749; Solli, Tønnessen & Sandbakk 2017, Front
+/// Physiol 8:1069). Dauern und Pausen: Trainingspraxis.
+WorkoutFamily skiWalkVo2Family() => WorkoutFamily(
+  id: 'fam_run_skiwalk_vo2',
+  name: 'Skigang VO₂max bergauf',
+  type: WorkoutFamilyType.vo2maxIntervals,
+  modality: XcModality.running,
+  primaryStimulus: StimulusType.vo2max,
+  primaryNeed: TrainingNeedType.vo2max,
+  minDurationMinutes: 45,
+  maxDurationMinutes: 60,
+  recoveryCost: RecoveryCost.high,
+  affectedSystems: {
+    TrainedSystem.systemic,
+    TrainedSystem.lowerBody,
+    TrainedSystem.upperBody,
+  },
+  secondaryStimuli: [StimulusType.technique],
+  description:
+      'Bergauf-Intervalle im Sprung- und Skigang mit Stöcken: der '
+      'spezifischste VO₂max-Reiz zu Fuß.',
+  allowedVariants: [
+    for (final (n, total, cool) in [(4, 45, 5), (5, 55, 8)])
+      WorkoutVariant(
+        id: '${n}x4',
+        name: 'Skigang VO₂max bergauf ($n × 4 min)',
+        totalDurationMinutes: total,
+        warmupMinutes: 15,
+        workMinutes: n * 4 + (n - 1) * 3,
+        cooldownMinutes: cool,
+        structureDescription:
+            'Ziel: die aerobe Obergrenze heben, mit Armen und Rumpf wie im '
+            'Diagonalschritt. 15 min locker einlaufen mit drei Steigerungen '
+            'über 20 s. Dann $n × 4 min bergauf sehr hart (Zone 4: sprechen '
+            'geht nicht mehr, das Tempo bleibt über alle $n gleich) im '
+            'Sprunggang – kräftiger Absprung, langer Schritt, Stöcke '
+            'diagonal mit vollem Armzug – oder im zügigen Skigang, wo es '
+            'zum Springen zu flach ist. Dazwischen je 3 min locker bergab '
+            'gehen. $cool min locker auslaufen. Stöcke: Classic-Stöcke oder '
+            'Nordic-Walking-Stöcke mit Gummipuffer auf Asphalt.',
+        progressionVariant: n == 4 ? '5 × 4 min' : '6 × 4 min',
+        regressionVariant: n == 4 ? '4 × 3 min' : '4 × 4 min',
+        terrainGuidance:
+            'Anstieg 8–15 %, 4 min am Stück; bergab gehen, nicht laufen. '
+            'Kein Anstieg in der Nähe: Lauf-Bergintervalle wählen.',
+      ),
   ],
 );
 

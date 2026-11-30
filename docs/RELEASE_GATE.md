@@ -45,6 +45,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Rad heißt, was es ist | An Tagen ohne Rad draußen heißt eine Rad-Einheit «Rolle …», an Tagen mit Rad draußen «Rad …» (XC-ROLLE-1). |
 | Rollski bleibt Rollski | Ein Rollski-Platz wird Rollski; ein Tag mit einer Rollski-Technik bekommt nur diese (XC-ROLLE-2). |
 | Eine Ercolina pro Tag | Nie zwei Ercolina-Einheiten an einem Tag (XC-ERCOLINA-4). |
+| Harte Einheit spezifisch | Eine harte Einheit zu Fuß ist Skigang oder Sprunggang bergauf, kein flacher Lauf, außer der Athlet hat den Tag selbst gesetzt (XC-SPEZ-1). Der Bericht nennt je Woche den Anteil skispezifischer Minuten (Schnee, Rollski, Ercolina, Imitation). |
 | Ercolina wechselt | Lockere Ercolina-Einheiten haben in einer Kalenderwoche nie denselben Inhalt (XC-ERCOLINA-5). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
 | Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
