@@ -124,11 +124,26 @@ const _naturalKeys = {
 };
 
 class _Table {
-  _Table(this.name, this.columns, this.key, this.hasPrimaryKey);
+  _Table(
+    this.name,
+    this.columns,
+    this.key,
+    this.hasPrimaryKey, {
+    this.noUpdate = false,
+    this.noDelete = false,
+  });
   final String name;
   final List<String> columns;
   final List<String> key;
   final bool hasPrimaryKey;
+
+  /// Ein Schema-Trigger verbietet UPDATE (RAISE): Zeilen sind
+  /// Beobachtungen, die nie geändert werden. Eine vorhandene Zeile mit
+  /// demselben Schlüssel ist dieselbe Beobachtung und bleibt, wie sie ist.
+  final bool noUpdate;
+
+  /// Ein Schema-Trigger verbietet DELETE (RAISE): Zeilen bleiben immer.
+  final bool noDelete;
 }
 
 String _q(String id) => '"${id.replaceAll('"', '""')}"';
@@ -189,6 +204,20 @@ class SyncLog {
 
   List<_Table> _tables() {
     final out = <_Table>[];
+    // Unveränderlich-Schutz des Schemas (BEFORE UPDATE/DELETE … RAISE).
+    final guarded = <String, Set<String>>{};
+    for (final r in db.select(
+      "SELECT tbl_name, sql FROM sqlite_master WHERE type = 'trigger' "
+      "AND name NOT LIKE '$_prefix%' AND sql LIKE '%RAISE%'",
+    )) {
+      final sql = (r['sql'] as String? ?? '').toUpperCase().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      final kinds = guarded.putIfAbsent(r['tbl_name'] as String, () => {});
+      if (sql.contains('BEFORE UPDATE')) kinds.add('u');
+      if (sql.contains('BEFORE DELETE')) kinds.add('d');
+    }
     for (final t in db.select(
       "SELECT name FROM sqlite_master WHERE type = 'table' "
       "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'xc_sync_%' "
@@ -204,11 +233,30 @@ class SyncLog {
               ..sort((a, b) => (a['pk'] as int).compareTo(b['pk'] as int)))
           c['name'] as String,
       ];
+      final kinds = guarded[name] ?? const <String>{};
       if (pk.isNotEmpty) {
-        out.add(_Table(name, columns, pk, true));
+        out.add(
+          _Table(
+            name,
+            columns,
+            pk,
+            true,
+            noUpdate: kinds.contains('u'),
+            noDelete: kinds.contains('d'),
+          ),
+        );
       } else if (_naturalKeys[name] case final key?
           when key.every(columns.contains)) {
-        out.add(_Table(name, columns, key, false));
+        out.add(
+          _Table(
+            name,
+            columns,
+            key,
+            false,
+            noUpdate: kinds.contains('u'),
+            noDelete: kinds.contains('d'),
+          ),
+        );
       }
       // Ohne Schlüssel lässt sich eine Zeile nicht eindeutig abgleichen;
       // solche Tabellen gibt es im Schema nicht.
@@ -492,6 +540,9 @@ class SyncLog {
           }
           continue;
         }
+        // Unlöschbare Beobachtungen bleiben; dieselben Zeilen vom Konto
+        // werden beim Einspielen übersprungen.
+        if (t.noDelete) continue;
         db.execute(
           'DELETE FROM ${_q(t.name)} AS r '
           'WHERE ${ownerSql(t.name, t.columns, 'r')} = ?',
@@ -622,8 +673,17 @@ class SyncLog {
     final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
     final row = r.row;
     if (row == null) {
+      if (t.noDelete) return false;
       db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
       return true;
+    }
+    if (t.noUpdate || t.noDelete) {
+      // Unveränderlich: nur einfügen, was hier noch fehlt.
+      if (db
+          .select('SELECT 1 FROM ${_q(t.name)} WHERE $where', r.key)
+          .isNotEmpty) {
+        return false;
+      }
     }
     // Spalten einer älteren App-Version fehlen hier: Standardwert.
     final cols = [
@@ -653,6 +713,7 @@ class SyncLog {
       // Ein anderer eindeutiger Schlüssel ist belegt: der Stand des
       // Kontos gewinnt, die widersprechende Zeile weicht.
       if (e.extendedResultCode != 2067) rethrow;
+      if (t.noUpdate || t.noDelete) return false;
       db.execute(
         'INSERT OR REPLACE INTO ${_q(t.name)}($names) VALUES ($marks)',
         values,
@@ -685,8 +746,15 @@ class SyncLog {
           if (t == null) continue;
           final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
           final row = r.row;
-          db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
-          if (row == null) continue;
+          if (t.noUpdate || t.noDelete) {
+            final exists = db
+                .select('SELECT 1 FROM ${_q(t.name)} WHERE $where', r.key)
+                .isNotEmpty;
+            if (exists || row == null) continue;
+          } else {
+            db.execute('DELETE FROM ${_q(t.name)} WHERE $where', r.key);
+            if (row == null) continue;
+          }
           final cols = [
             for (final c in t.columns)
               if (row.containsKey(c)) c,
