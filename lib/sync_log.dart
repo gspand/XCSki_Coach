@@ -238,12 +238,14 @@ class SyncLog {
       'tbl TEXT NOT NULL, pk TEXT NOT NULL, stamp INTEGER NOT NULL, '
       'owner TEXT NOT NULL, PRIMARY KEY (tbl, pk)) WITHOUT ROWID',
     );
+    // Name → gespeicherter Text: ein Trigger einer älteren App-Fassung
+    // (anderer Besitzer-Ausdruck) wird ersetzt, nicht stehen gelassen.
     final existing = {
       for (final r in db.select(
-        "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
         "AND name LIKE '$_prefix%'",
       ))
-        r['name'] as String,
+        r['name'] as String: r['sql'] as String? ?? '',
     };
     const stamp =
         "CAST((julianday('now') - 2440587.5) * 86400000000 AS INTEGER)";
@@ -284,14 +286,16 @@ class SyncLog {
         };
         for (final MapEntry(:key, :value) in triggers.entries) {
           wanted.add(key);
-          if (!existing.contains(key)) {
-            db.execute('CREATE TRIGGER ${_q(key)} $value');
+          final create = 'CREATE TRIGGER ${_q(key)} $value';
+          if (existing[key] != create) {
+            db.execute('DROP TRIGGER IF EXISTS ${_q(key)}');
+            db.execute(create);
           }
         }
       }
       // Tabellen, die nicht mehr abgeglichen werden: Trigger weg, offene
       // Einträge ebenso.
-      for (final stale in existing.difference(wanted)) {
+      for (final stale in existing.keys.toSet().difference(wanted)) {
         db.execute('DROP TRIGGER IF EXISTS ${_q(stale)}');
       }
       for (final t in _localTables) {
