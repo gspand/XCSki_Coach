@@ -16,6 +16,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
 import 'account_client.dart';
 import 'account_sync.dart';
+import 'account_trainings.dart';
 import 'archive_backup.dart';
 import 'backup_page.dart' show describeArchive;
 import 'coach_store.dart';
@@ -515,6 +516,41 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
+  /// GIULIA-Trainings eines Profils, das der Coach nicht kennt (z. B. eine
+  /// neue GIULIA-Installation): der Sportler bestätigt, dass es seines ist.
+  List<Widget> _unknownProfiles(XcColors c) {
+    final owner = sync.profile;
+    final list = unknownGiuliaProfiles(widget.store);
+    if (owner == null || list.isEmpty) return const [];
+    return [
+      XcSection(
+        title: 'GIULIA-Trainings ohne Profil',
+        footer:
+            'GIULIA führt dich auf einem Gerät unter einer eigenen Nummer. '
+            'Gehören diese Trainings dir, übernimmt der Coach sie in dein '
+            'Profil. Trainings anderer Personen hier nicht bestätigen.',
+        children: [
+          for (final u in list)
+            XcSettingTile(
+              key: ValueKey('account-unknown-${u.id}'),
+              icon: Icons.person_add_alt,
+              title: 'Das bin ich',
+              value:
+                  '${u.trainings} ${u.trainings == 1 ? 'Training' : 'Trainings'}, '
+                  'zuletzt am ${u.last.day}.${u.last.month}.${u.last.year}',
+              color: c.accent,
+              onTap: busy
+                  ? null
+                  : () => _run(() async {
+                      assignGiuliaProfile(widget.store, u.id, owner);
+                      return _syncNow();
+                    }),
+            ),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
@@ -565,6 +601,7 @@ class _AccountPageState extends State<AccountPage> {
               ],
             ),
             if (plan case final p? when !linked) _choice(p, c),
+            if (linked) ..._unknownProfiles(c),
             XcSection(
               title: 'Konto',
               children: [

@@ -251,6 +251,29 @@ void main() {
     expect(sessions('karina-puercher'), 0);
   });
 
+  test(
+    'unbekanntes GIULIA-Profil: erst nach «Das bin ich» übernommen',
+    () async {
+      server.packages['own'] = _package('own', 'own-athlete');
+      server.packages['n1'] = _package('n1', 'athlete-neu');
+      server.packages['n2'] = _package('n2', 'athlete-neu');
+      await importAccountTrainings(store, client, owner: 'own-athlete');
+      expect(sessions('own-athlete'), 1);
+      final open = unknownGiuliaProfiles(store);
+      expect(open.single.id, 'athlete-neu');
+      expect(open.single.trainings, 2);
+      assignGiuliaProfile(store, 'athlete-neu', 'own-athlete');
+      expect(unknownGiuliaProfiles(store), isEmpty);
+      final r = await importAccountTrainings(
+        store,
+        client,
+        owner: 'own-athlete',
+      );
+      expect(r.imported.map((t) => t.session).toSet(), {'n1', 'n2'});
+      expect(sessions('own-athlete'), 3);
+    },
+  );
+
   test('ein zweites Profil am selben Konto wird nicht geraten', () async {
     server.packages['own'] = _package('own', 'own-athlete');
     server.packages['k1'] = _package('k1', 'giulia-generic-2');
