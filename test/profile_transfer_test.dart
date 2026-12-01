@@ -50,6 +50,9 @@ void _row(Database db, String table, Map<String, Object?> values) {
 
 void main() {
   test('Profil-Datei ergänzt nur, was fehlt, unter der Ziel-ID', () async {
+    // Kleine Stücke: jedes in eigener Transaktion, Ergebnis gleich.
+    mergeChunkRows = 3;
+    addTearDown(() => mergeChunkRows = 2000);
     final dir = Directory.systemTemp.createTempSync('profile-transfer');
     addTearDown(() => dir.deleteSync(recursive: true));
     final mac = CoachStore(GiuliaDatabase.open('${dir.path}/mac.db'))
@@ -91,6 +94,8 @@ void main() {
     final text = utf8.decode(gzip.decode(File(file).readAsBytesSync()));
     expect(text, isNot(contains('"app_state"')));
     expect(text, isNot(contains('"xc_coach_plan_day"')));
+    expect(text, isNot(contains('"raw_sensor_sample"')));
+    expect(text, isNot(contains('"derived_sample"')));
     expect(text, isNot(contains('a@b.c')));
     final header = await readProfileHeader(file);
     expect(header.profile, 'karina-puercher');

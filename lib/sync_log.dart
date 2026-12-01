@@ -188,6 +188,21 @@ const _mergeKeeps = {
   'xc_scout_revision',
 };
 
+/// Massendaten, die eine Profil-Datei nicht mitnimmt und beim Ergänzen
+/// übergeht: Rohwerte der Sensoren und daraus abgeleitete Zeitreihen
+/// (Hunderttausende Zeilen, auf einem Handy zu viel). Aufzeichnungen,
+/// Züge, Puls, Tests, Schwellen und Zonen kommen mit.
+const _mergeBulk = {
+  'derived_sample',
+  'derived_sample_v28',
+  'raw_sensor_frame',
+  'raw_sensor_sample',
+  'raw_sensor_sample_v28',
+};
+
+/// Zeilen je Transaktion beim Ergänzen; dazwischen bleibt die App bedienbar.
+int mergeChunkRows = 2000;
+
 /// Kennung im Kopf einer Profil-Datei ([SyncLog.mergeProfile]).
 const profileFileKind = 'xc.profile.v1';
 
@@ -533,7 +548,10 @@ class SyncLog {
     bool observationsOnly = false,
   }) sync* {
     for (final t in _tables()) {
-      if (observationsOnly && _mergeKeeps.contains(t.name)) continue;
+      if (observationsOnly &&
+          (_mergeKeeps.contains(t.name) || _mergeBulk.contains(t.name))) {
+        continue;
+      }
       final stmt = db.prepare(
         'SELECT * FROM ${_q(t.name)} AS r '
         'WHERE ${ownerSql(t.name, t.columns, 'r')} IN (?, \'\')',
@@ -692,74 +710,112 @@ class SyncLog {
     var first = true;
     final added = <String, int>{};
     var kept = 0;
-    db.execute('PRAGMA foreign_keys = OFF');
-    db.execute('BEGIN IMMEDIATE');
-    try {
-      if (!record) setMeta('applying', '1');
-      await for (final line in lines()) {
-        if (line.isEmpty) continue;
-        final m = jsonDecode(line) as Map<String, Object?>;
-        if (first) {
-          first = false;
-          final profile = m['profile'];
-          if (m['kind'] != profileFileKind || profile is! String) {
-            throw const FormatException('keine Profil-Datei');
+
+    // In Stücken von [mergeChunkRows] Zeilen, jedes in einer eigenen,
+    // kurzen Transaktion ohne Unterbrechung; dazwischen kommt die Oberfläche
+    // zum Zug. Ergänzen ist wiederholbar (nur Fehlendes kommt dazu): bricht
+    // es ab, holt der nächste Lauf den Rest nach.
+    void apply(List<String> chunk, {required bool last}) {
+      db.execute('PRAGMA foreign_keys = OFF');
+      db.execute('BEGIN IMMEDIATE');
+      try {
+        if (!record) setMeta('applying', '1');
+        for (final line in chunk) {
+          final m = jsonDecode(line) as Map<String, Object?>;
+          if (first) {
+            first = false;
+            final profile = m['profile'];
+            if (m['kind'] != profileFileKind || profile is! String) {
+              throw const FormatException('keine Profil-Datei');
+            }
+            source = profile;
+            continue;
           }
-          source = profile;
-          continue;
+          final t = tables[m['t']];
+          final raw = m['r'] as Map<String, Object?>?;
+          if (t == null || raw == null) continue;
+          if (_mergeKeeps.contains(t.name) || _mergeBulk.contains(t.name)) {
+            continue;
+          }
+          if (sameTest.isNotEmpty &&
+              (sameTest.contains(
+                    t.name == 'performance_test' ? raw['id'] : null,
+                  ) ||
+                  sameTest.contains(raw['test_id']) ||
+                  sameTest.contains(raw['derived_from_test_id']))) {
+            kept++;
+            continue;
+          }
+          Object? map(Object? v) => v == source ? target : _decode(v);
+          final row = {for (final e in raw.entries) e.key: map(e.value)};
+          final key = [for (final k in t.key) row[k]];
+          final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
+          if (db
+              .select('SELECT 1 FROM ${_q(t.name)} WHERE $where', key)
+              .isNotEmpty) {
+            kept++;
+            continue;
+          }
+          final cols = [
+            for (final c in t.columns)
+              if (row.containsKey(c)) c,
+          ];
+          db.execute(
+            'INSERT OR IGNORE INTO ${_q(t.name)}(${cols.map(_q).join(', ')}) '
+            'VALUES (${List.filled(cols.length, '?').join(', ')})',
+            [for (final c in cols) row[c]],
+          );
+          if (db.updatedRows > 0) {
+            added.update(t.name, (n) => n + 1, ifAbsent: () => 1);
+          } else {
+            kept++;
+          }
         }
-        final t = tables[m['t']];
-        final raw = m['r'] as Map<String, Object?>?;
-        if (t == null || raw == null) continue;
-        if (_mergeKeeps.contains(t.name)) continue;
-        if (sameTest.isNotEmpty &&
-            (sameTest.contains(
-                  t.name == 'performance_test' ? raw['id'] : null,
-                ) ||
-                sameTest.contains(raw['test_id']) ||
-                sameTest.contains(raw['derived_from_test_id']))) {
-          kept++;
-          continue;
+        if (last) {
+          if (first) throw const FormatException('leere Profil-Datei');
+          afterApply?.call();
         }
-        Object? map(Object? v) => v == source ? target : _decode(v);
-        final row = {for (final e in raw.entries) e.key: map(e.value)};
-        final key = [for (final k in t.key) row[k]];
-        final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
-        if (db
-            .select('SELECT 1 FROM ${_q(t.name)} WHERE $where', key)
-            .isNotEmpty) {
-          kept++;
-          continue;
-        }
-        final cols = [
-          for (final c in t.columns)
-            if (row.containsKey(c)) c,
-        ];
-        db.execute(
-          'INSERT OR IGNORE INTO ${_q(t.name)}(${cols.map(_q).join(', ')}) '
-          'VALUES (${List.filled(cols.length, '?').join(', ')})',
-          [for (final c in cols) row[c]],
-        );
-        if (db.updatedRows > 0) {
-          added.update(t.name, (n) => n + 1, ifAbsent: () => 1);
-        } else {
-          kept++;
-        }
+        if (!record) setMeta('applying', null);
+        db.execute('COMMIT');
+      } catch (_) {
+        db.execute('ROLLBACK');
+        rethrow;
+      } finally {
+        db.execute('PRAGMA foreign_keys = ON');
       }
-      if (first) throw const FormatException('leere Profil-Datei');
-      if (!record) setMeta('applying', null);
-      afterApply?.call();
-      db.execute('COMMIT');
-    } catch (_) {
-      db.execute('ROLLBACK');
-      rethrow;
-    } finally {
-      db.execute('PRAGMA foreign_keys = ON');
     }
+
+    var chunk = <String>[];
+    await for (final line in lines()) {
+      if (line.isEmpty) continue;
+      chunk.add(line);
+      if (chunk.length >= mergeChunkRows) {
+        apply(chunk, last: false);
+        chunk = <String>[];
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    apply(chunk, last: true);
     return ProfileMerge(source, added, kept);
   }
 
   // ---------------------------------------------------------------- apply
+
+  /// Zeilen einer gzip-Datei, ohne sie ganz zu entpacken.
+  static Stream<String> gzipLines(List<int> gz) {
+    const step = 1 << 16;
+    return Stream.fromIterable([
+          for (var i = 0; i < gz.length; i += step)
+            gz.sublist(i, i + step < gz.length ? i + step : gz.length),
+        ])
+        .transform(gzip.decoder)
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+  }
+
+  /// Nur der Kopf einer Änderungsdatei.
+  static Future<Map<String, Object?>> batchHeader(List<int> gz) async =>
+      jsonDecode(await gzipLines(gz).first) as Map<String, Object?>;
 
   static (Map<String, Object?>, List<SyncRecord>) decodeBatch(List<int> gz) {
     final text = utf8.decode(gzip.decode(gz));
