@@ -83,6 +83,14 @@ void main() {
     expect(identical(s.today.week(_jan, now: now), week), isFalse);
   });
 
+  test('a plan longer than the week plan ends at its horizon', () {
+    final s = store(raceInDays: 65);
+    final slots = s.today.slotsOf(_jan, now, s.today.of(_jan, now: now).state);
+    final plan = s.today.week(_jan, now: now, days: 60);
+    expect(plan.length, slots.length);
+    expect(plan.length, lessThan(60));
+  });
+
   test('race week tapers, activates the day before and races to the target '
       'time', () {
     final s = store(raceInDays: 5);
