@@ -186,10 +186,9 @@ class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
                     const SizedBox(width: Gap.m),
                     Text(
                       'Regel hinzufügen',
-                      style: XcType.body(c).copyWith(
-                        color: c.accent,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: XcType.body(
+                        c,
+                      ).copyWith(color: c.accent, fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),
@@ -510,8 +509,8 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
             Text(
               'An diesen Tagen plant der Coach diese Sportart nicht und wählt '
               'aus deinen übrigen Sportarten die Einheit, die heute am besten '
-              'passt. Eine Ausnahme für ein bestimmtes Datum (z. B. Skitag im '
-              'Urlaub) geht vor.',
+              'passt. Ein eingetragener Zeitraum (z. B. Skiurlaub unter '
+              'Urlaub & Zeiträume im Plan) geht vor.',
               style: XcType.small(XcColors.of(context)),
             )
           else if (_kind == PersonalRuleKind.rampUp) ...[

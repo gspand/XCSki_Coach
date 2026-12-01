@@ -306,13 +306,15 @@ void main() {
       snowEveryDay(s);
       noSkiWorkdays(s);
       final tuesday = today.addDays(5); // Di 1.12.
-      s.setDayException(
+      s.saveSpan(
         _jan,
-        tuesday,
-        tuesday,
-        const DayException(
+        PlanSpan(
+          id: 'ski',
+          from: tuesday,
+          to: tuesday,
+          kind: SpanKind.block,
           minutes: 180,
-          modalities: {XcModality.skiSkating},
+          modalities: const {XcModality.skiSkating},
           note: 'Skitag',
         ),
       );

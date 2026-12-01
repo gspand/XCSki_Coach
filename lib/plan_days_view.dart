@@ -237,11 +237,8 @@ class CoachPlanView extends StatelessWidget {
                           narrow: narrow,
                           history: (d) => store.plan.history(athlete, d),
                           cycle: (d) => store.cycleOn(athlete, d),
-                          exception: (d) => switch (store.dayException(
-                            athlete,
-                            d,
-                          )) {
-                            final e? => e.note.isEmpty ? 'Ausnahme' : e.note,
+                          exception: (d) => switch (store.spanOn(athlete, d)) {
+                            final s? => spanDayLabel(s, d),
                             null => null,
                           },
                           onSchedule: onSchedule,

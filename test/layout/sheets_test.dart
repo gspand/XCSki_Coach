@@ -93,7 +93,7 @@ void main() {
           ),
         );
         final sheets = <String, Future<Object?> Function()>{
-          'Urlaub & Ausnahmen': () => showDayException(
+          'Urlaub & Zeiträume': () => showDayException(
             ctx,
             store: s,
             athlete: s.athletes.first.id,

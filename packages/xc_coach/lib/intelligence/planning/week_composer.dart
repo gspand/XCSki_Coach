@@ -30,6 +30,7 @@ library;
 
 import 'dart:math' as math;
 
+import '../../domain/plan_span.dart';
 import '../../domain/training_plan.dart';
 import '../workout_selection/workout_family.dart';
 import 'week_quality.dart';
@@ -71,11 +72,18 @@ class LockedDay {
     required this.minutes,
     this.intense = false,
     this.reason = '',
+    this.kind,
+    this.sport,
   });
 
   final int minutes;
   final bool intense;
   final String reason;
+
+  /// XC-URLAUB-1: die Art des Platzes, wenn sie feststeht (ein Tag eines
+  /// Urlaubsblocks); null: aus [minutes] und [intense].
+  final SlotKind? kind;
+  final SlotSport? sport;
 }
 
 /// Ein Tag, wie ihn der Planer sieht.
@@ -90,9 +98,27 @@ class ComposerDay {
     this.secondMinutes = 0,
     this.noSportMinutes = 0,
     this.recovered = false,
+    this.span,
   });
 
   final CalendarDay day;
+
+  /// XC-URLAUB-1: der eingetragene Zeitraum (Urlaub, Trainingslager,
+  /// Reise), zu dem der Tag gehört; der Planer plant ihn als Block.
+  final PlanSpan? span;
+
+  ComposerDay _lock(LockedDay locked) => ComposerDay(
+    day: day,
+    availableMinutes: availableMinutes,
+    sports: sports,
+    fixedRest: false,
+    locked: locked,
+    exception: exception,
+    secondMinutes: secondMinutes,
+    noSportMinutes: noSportMinutes,
+    recovered: recovered,
+    span: span,
+  );
 
   /// XC-ERHOLUNG-3: heute früh gemessen erholt (HRV der Nacht und ihr
   /// Trend, Ruhepuls und Schlaf im eigenen Normalbereich). Dann gilt für
@@ -530,6 +556,7 @@ class WeekComposer {
     bool restBefore(CalendarDay d) =>
         !d.isBefore(historyStart) && (minutes[d] ?? 0) < 20;
     final result = <DaySlot>[];
+    final spanSlots = <CalendarDay, DaySlot>{};
     var i = 0;
     while (i < days.length) {
       final monday = days[i].day.weekStart;
@@ -539,6 +566,45 @@ class WeekComposer {
         i++;
       }
       var p = prescriptionOf(monday, Map.unmodifiable(minutes));
+      // XC-URLAUB-1: ein Zeitraum wird als Ganzes geplant, sobald sein
+      // erster Tag an der Reihe ist – auch über die Wochengrenze. Seine Tage
+      // stehen danach fest wie ein Rennen; die Woche plant um sie herum.
+      for (final d in week) {
+        final s = d.span;
+        if (s == null || d.locked != null || spanSlots.containsKey(d.day)) {
+          continue;
+        }
+        spanSlots.addAll(
+          _planSpan(
+            s,
+            [
+              for (final x in days)
+                if (x.span?.id == s.id && x.locked == null) x,
+            ],
+            p,
+            minutes,
+            intense,
+          ),
+        );
+        // Nach einem Trainingsblock zwei lockere Tage (Trainingspraxis): der
+        // letzte Tag zählt für den Abstand wie ein harter Tag. Nach einer
+        // Pause ist der Athlet ausgeruht; die Steigerungsgrenze hält den
+        // Umfang der Woche danach.
+        if (s.kind == SpanKind.block && s.days >= 3) intense.add(s.to);
+      }
+      for (var k = 0; k < week.length; k++) {
+        if (spanSlots[week[k].day] case final slot?) {
+          week[k] = week[k]._lock(
+            LockedDay(
+              minutes: slot.minutes,
+              intense: slot.kind.isHard,
+              reason: slot.reason,
+              kind: slot.kind,
+              sport: slot.sport,
+            ),
+          );
+        }
+      }
       // Endet der Planhorizont vor Sonntag, trägt der angeschnittene Teil
       // nur seinen Anteil der Woche – sonst landet das ganze Budget auf den
       // ersten Tagen.
@@ -555,6 +621,40 @@ class WeekComposer {
           rehearsal: p.rehearsal,
           longMax: p.longMax,
           limit: p.limit,
+        );
+      }
+      // XC-URLAUB-1: Tage eines Zeitraums tragen ihre eigenen Minuten; die
+      // übrigen Tage nur ihren Anteil der Woche – eine Pause schiebt ihren
+      // Umfang nicht auf die Tage davor, ein Trainingsblock nimmt ihnen
+      // nichts weg.
+      final inSpan = [
+        for (final d in week)
+          if (spanSlots.containsKey(d.day)) spanSlots[d.day]!,
+      ];
+      if (inSpan.isNotEmpty) {
+        final shownDays = monday.daysUntil(week.last.day) + 1;
+        final rest = (shownDays - inSpan.length) / shownDays;
+        final spanHard = inSpan.where((x) => x.kind.isHard).length;
+        p = WeekPrescription(
+          minutes:
+              (p.minutes * rest).round() +
+              inSpan.fold(0, (a, x) => a + x.minutes),
+          hard: p.hard
+              .take(
+                math.min(
+                  p.hard.length,
+                  spanHard + (p.hard.length * rest).round(),
+                ),
+              )
+              .toList(),
+          longMinutes: p.longMinutes,
+          label: p.label,
+          taper: p.taper,
+          deload: p.deload,
+          rehearsal: p.rehearsal,
+          longMax: p.longMax,
+          limit: p.limit,
+          midFirst: p.midFirst,
         );
       }
       int? runLeft;
@@ -1126,18 +1226,24 @@ class WeekComposer {
       if (locked != null) {
         slots[d.day] = DaySlot(
           day: d.day,
-          kind: locked.minutes == 0
-              ? SlotKind.rest
-              : locked.intense
-              ? SlotKind.threshold
-              : SlotKind.easy,
+          kind:
+              locked.kind ??
+              (locked.minutes == 0
+                  ? SlotKind.rest
+                  : locked.intense
+                  ? SlotKind.threshold
+                  : SlotKind.easy),
           minutes: locked.minutes,
+          sport: locked.sport,
           reason: locked.reason,
           locked: true,
         );
         spent += locked.minutes;
         if (locked.intense) hardDone++;
-        if (p.longMinutes > 0 && locked.minutes >= 120) longDone = true;
+        if (p.longMinutes > 0 &&
+            (locked.minutes >= 120 || locked.kind == SlotKind.long)) {
+          longDone = true;
+        }
       } else if (d.fixedRest || d.availableMinutes < 30) {
         slots[d.day] = DaySlot(
           day: d.day,
@@ -2846,6 +2952,290 @@ class WeekComposer {
     7 => 'sieben',
     _ => '$n',
   };
+
+  /// XC-URLAUB-1: ein Trainingsblock darf je Tag höchstens so viel mal
+  /// den eigenen Tagesschnitt der letzten vier Wochen tragen. Über dem
+  /// 1,5-Fachen der chronischen Belastung steigt das Verletzungsrisiko
+  /// deutlich (Gabbett 2016, doi:10.1136/bjsports-2015-095788). Der Athlet
+  /// kann die Grenze für den Block ausschalten ([PlanSpan.full]).
+  static const spanSpikeFactor = 1.5;
+
+  /// XC-URLAUB-1: die kürzeste harte Einheit der Bibliothek auf Rad und
+  /// Rolle (Einlaufen, Intervalle, Auslaufen); darunter bleibt ein Tag
+  /// beim Form halten locker.
+  static const spanHardMinutes = 55;
+
+  /// XC-URLAUB-1: nach so vielen Belastungstagen ein Erholungstag im Block
+  /// (Trainingspraxis, 3:1).
+  static const spanLoadDays = 3;
+
+  /// XC-URLAUB-1 · Plant einen Zeitraum als Block: [days] sind seine Tage
+  /// im Planhorizont, [p] die Vorgabe der Woche, in der er beginnt.
+  ///
+  /// - Pause: kein Training. Kurze Pausen unter etwa drei Wochen kosten
+  ///   wenig Ausdauer (Mujika & Padilla 2000,
+  ///   doi:10.2165/00007256-200030020-00002).
+  /// - Form halten: kurze Einheiten, die Intensität bleibt. Bei gleicher
+  ///   Intensität hält ein um ein bis zwei Drittel kürzeres Training die
+  ///   VO₂max über Wochen (Hickson et al. 1985,
+  ///   doi:10.1152/jappl.1985.58.2.492).
+  /// - Trainingsblock: der Umfang kommt über viele lockere Stunden, hart
+  ///   höchstens so oft wie in einer normalen Woche (Sandbakk & Holmberg
+  ///   2017, doi:10.1123/ijspp.2016-0749), mit mindestens zwei lockeren
+  ///   Tagen dazwischen; nach drei Belastungstagen ein Erholungstag und
+  ///   kein harter Tag am Anreisetag (Trainingspraxis).
+  Map<CalendarDay, DaySlot> _planSpan(
+    PlanSpan s,
+    List<ComposerDay> days,
+    WeekPrescription p,
+    Map<CalendarDay, int> minutes,
+    Set<CalendarDay> intense,
+  ) {
+    final out = <CalendarDay, DaySlot>{};
+    if (days.isEmpty) return out;
+    String dm(CalendarDay d) => '${d.day}.${d.month}.';
+    final name = s.note.isEmpty ? 'Urlaub' : s.note;
+    String head(CalendarDay d) =>
+        '$name ${dm(s.from)}–${dm(s.to)} (${s.kind.label}), Tag '
+        '${s.dayIndex(d) + 1} von ${s.days}';
+    if (s.kind == SpanKind.pause) {
+      for (final d in days) {
+        out[d.day] = DaySlot(
+          day: d.day,
+          kind: SlotKind.rest,
+          minutes: 0,
+          locked: true,
+          reason:
+              '${head(d.day)}: kein Training. Eine Pause bis etwa drei '
+              'Wochen kostet wenig Ausdauer (Mujika & Padilla 2000); die '
+              'Woche danach steigt nur so weit, wie die Steigerungsgrenze '
+              'erlaubt.',
+        );
+      }
+      return out;
+    }
+    final maintain = s.kind == SpanKind.maintain;
+    // Harte Tage: höchstens so viele wie die Woche vorsieht, je sieben Tage;
+    // in einer Einstiegswoche (keine harten) keine.
+    final perWeek = maintain ? math.min(2, p.hard.length) : p.hard.length;
+    final hardWanted = days.length < 3 || perWeek == 0
+        ? 0
+        : math.max(1, (perWeek * days.length / 7).round());
+    final gap = minHardGapDays;
+    final placedHard = <CalendarDay>{};
+    // Mindestens [gap] Tage Abstand und höchstens zwei harte Tage in
+    // sieben (wie die Tagesengine, _spacingBlock).
+    bool gapOk(CalendarDay d) {
+      var inWeek = 0;
+      for (var j = 1; j < 7; j++) {
+        final x = d.addDays(-j);
+        final hard = intense.contains(x) || placedHard.contains(x);
+        if (hard && j < gap) return false;
+        if (hard) inWeek++;
+      }
+      return inWeek < 2;
+    }
+
+    // Tage in Folge vor dem Zeitraum, für die Serie (XC-WOCHE-1).
+    var streak = 0;
+    for (
+      var d = days.first.day.addDays(-1);
+      (minutes[d] ?? 0) >= 20 && streak < 60;
+      d = d.addDays(-1)
+    ) {
+      streak++;
+    }
+    final used = <SlotSport, int>{};
+    SlotSport? sport(SlotKind kind, ComposerDay d, int m) {
+      final x = _sportFor(kind, d, m, used);
+      if (x != null) used[x] = (used[x] ?? 0) + 1;
+      return x;
+    }
+
+    if (maintain) {
+      // Nicht mehr als ein normaler Trainingstag der Woche.
+      final dayCap = math.max(30, _round15((p.minutes / 6).round()));
+      for (final d in days) {
+        var m = math.min(d.availableMinutes, dayCap);
+        if (m < 20 || streak >= maxStreak) {
+          streak = 0;
+          out[d.day] = DaySlot(
+            day: d.day,
+            kind: SlotKind.rest,
+            minutes: 0,
+            locked: true,
+            reason: m < 20
+                ? '${head(d.day)}: keine Zeit eingetragen.'
+                : '${head(d.day)}: Ruhetag nach ${_word(maxStreak)} '
+                      'Trainingstagen am Stück.',
+          );
+          continue;
+        }
+        streak++;
+        final k = s.dayIndex(d.day);
+        // Die Intensität bleibt: ein harter Tag darf die kürzeste harte
+        // Einheit tragen, auch über dem normalen Trainingstag.
+        final hard =
+            placedHard.length < hardWanted &&
+            k >= 1 &&
+            d.availableMinutes >= spanHardMinutes &&
+            gapOk(d.day);
+        if (hard) {
+          placedHard.add(d.day);
+          m = math.max(m, spanHardMinutes);
+        }
+        final kind = hard
+            ? p.hard[(placedHard.length - 1) % p.hard.length]
+            : SlotKind.easy;
+        out[d.day] = DaySlot(
+          day: d.day,
+          kind: kind,
+          minutes: m,
+          sport: sport(kind, d, m),
+          locked: true,
+          reason: hard
+              ? '${head(d.day)}: kurz und intensiv. Wer weniger Zeit hat, '
+                    'hält die Form, wenn die Intensität bleibt (Hickson et '
+                    'al. 1985).'
+              : d.availableMinutes < spanHardMinutes && perWeek > 0
+              ? '${head(d.day)}: kurz und locker. Eine harte Einheit braucht '
+                    'mit Einlaufen und Auslaufen etwa $spanHardMinutes min.'
+              : '${head(d.day)}: kurz und locker, so viel Zeit wie du hast.',
+        );
+      }
+      return out;
+    }
+
+    // Trainingsblock. Rollen je Tag aus dem Tag im Zeitraum, damit der
+    // Rhythmus stabil bleibt, wenn der Horizont weiterwandert.
+    bool recoveryDay(CalendarDay d) =>
+        s.days > spanLoadDays && (s.dayIndex(d) + 1) % (spanLoadDays + 1) == 0;
+    final load = [
+      for (final d in days)
+        if (d.availableMinutes >= 30 && !recoveryDay(d.day)) d,
+    ];
+    // Harte Tage: nicht am Anreisetag, mit Abstand, auf Tagen mit Zeit.
+    for (final d in load) {
+      if (placedHard.length >= hardWanted) break;
+      if (s.dayIndex(d.day) == 0 && s.days > 1) continue;
+      if (d.availableMinutes < minHardMinutes || !gapOk(d.day)) continue;
+      placedHard.add(d.day);
+    }
+    // Lange Einheiten: eine je sieben Tage, Schnee zuerst, gern vor dem
+    // Erholungstag.
+    final longWanted = math.max(1, (days.length / 7).round());
+    final longs = <CalendarDay>{};
+    final longOptions =
+        [
+          for (final d in load)
+            if (!placedHard.contains(d.day) && d.availableMinutes >= 90) d,
+        ]..sort((a, b) {
+          double score(ComposerDay d) =>
+              d.availableMinutes +
+              (d.snow ? 600 : 0) +
+              (recoveryDay(d.day.addDays(1)) ? 60 : 0);
+          final c = score(b).compareTo(score(a));
+          return c != 0 ? c : a.day.compareTo(b.day);
+        });
+    for (final d in longOptions) {
+      if (longs.length >= longWanted) break;
+      if (longs.any((l) => l.daysUntil(d.day).abs() < 3)) continue;
+      longs.add(d.day);
+    }
+    final plan = <CalendarDay, (SlotKind, int)>{};
+    for (final d in days) {
+      final a = d.availableMinutes;
+      if (a < 30) {
+        plan[d.day] = (SlotKind.rest, 0);
+      } else if (recoveryDay(d.day)) {
+        final m = math.min(a, math.max(45, _round15((a * .5).round())));
+        plan[d.day] = (SlotKind.easy, m);
+      } else if (placedHard.contains(d.day)) {
+        plan[d.day] = (
+          p.hard[placedHard.toList().indexOf(d.day) % p.hard.length],
+          math.min(a, maxHardSlotMinutes),
+        );
+      } else if (longs.contains(d.day)) {
+        plan[d.day] = (SlotKind.long, math.min(a, p.longMax ?? a));
+      } else {
+        plan[d.day] = (SlotKind.easy, a);
+      }
+    }
+    // Grenze: höchstens das 1,5-Fache des eigenen Tagesschnitts (Taper und
+    // Entlastung: das Einfache), außer der Athlet will die ganze Zeit.
+    var capped = false;
+    if (!s.full) {
+      var known = 0;
+      var sum = 0;
+      for (var j = 1; j <= 28; j++) {
+        final m = minutes[days.first.day.addDays(-j)];
+        if (m != null) {
+          known++;
+          sum += m;
+        }
+      }
+      final chronic = known >= 14 ? sum / 28 : 0.0;
+      final base = math.max(chronic, p.minutes / 7);
+      final factor = p.taper || p.deload ? 1.0 : spanSpikeFactor;
+      final cap = (factor * base * days.length).round();
+      final total = plan.values.fold(0, (a, x) => a + x.$2);
+      if (total > cap) {
+        final fixed = [
+          for (final e in plan.entries)
+            if (e.value.$1.isHard || recoveryDay(e.key)) e.value.$2,
+        ].fold(0, (a, b) => a + b);
+        final free = total - fixed;
+        final f = free <= 0 ? 1.0 : math.max(0.0, (cap - fixed) / free);
+        for (final d in days) {
+          final (kind, m) = plan[d.day]!;
+          if (m == 0 || kind.isHard || recoveryDay(d.day)) continue;
+          final floor = math.min(m, minEasyMinutes);
+          final next = math.max(floor, _round15((m * f).round()));
+          if (next < m) {
+            plan[d.day] = (kind, next);
+            capped = true;
+          }
+        }
+      }
+    }
+    for (final d in days) {
+      final (kind, m) = plan[d.day]!;
+      final why = switch (kind) {
+        SlotKind.rest => 'keine Zeit eingetragen.',
+        SlotKind.long =>
+          'die lange Einheit des Blocks'
+              '${recoveryDay(d.day.addDays(1)) ? ', danach ein Erholungstag' : ''}.',
+        SlotKind.threshold || SlotKind.vo2max =>
+          'harte Einheit, ausgeruht im Block; bis zur nächsten mindestens '
+              'zwei lockere Tage (Walther et al. 2025).',
+        _ when recoveryDay(d.day) =>
+          'Erholungstag: nach drei Belastungstagen kurz und locker, damit '
+              'der Körper die Belastung aufnimmt (Trainingspraxis, 3:1).',
+        _ =>
+          'lockere Grundlage. Im Block wächst der Umfang über viele lockere '
+              'Stunden, hart bleibt es bei den Einheiten einer normalen Woche '
+              '(Sandbakk & Holmberg 2017).',
+      };
+      final cut =
+          capped &&
+          m < d.availableMinutes &&
+          !recoveryDay(d.day) &&
+          (kind == SlotKind.easy || kind == SlotKind.long);
+      out[d.day] = DaySlot(
+        day: d.day,
+        kind: kind,
+        minutes: m,
+        sport: kind == SlotKind.rest ? null : sport(kind, d, m),
+        locked: true,
+        reason:
+            '${head(d.day)}: $why'
+            '${cut ? ' Gekürzt: Der Block bleibt beim 1,5-Fachen deines '
+                      'Tagesschnitts der letzten vier Wochen (Gabbett 2016). '
+                      'Die ganze Zeit: im Urlaub «Ohne Begrenzung» wählen.' : ''}',
+      );
+    }
+    return out;
+  }
 
   static int _round15(int m) => m < 30 ? m : (m / 15).round() * 15;
 

@@ -1,6 +1,8 @@
-/// «Urlaub & Ausnahmen» (XC-TAG-1): for single dates or a holiday the athlete
-/// sets the time and the sports, e.g. skiing on a weekday during a holiday.
-/// The coach plans these days like any other, within budget and limits.
+/// «Urlaub & Zeiträume» (XC-URLAUB-1): one entry with start and end for a
+/// holiday, a training camp, a trip or a ski day during the week. The athlete
+/// says what is possible in that time (Trainingsblock, Form halten, Pause);
+/// the coach recommends one from the time per day and plans the days as one
+/// block, also across a week boundary.
 library;
 
 import 'package:flutter/material.dart';
@@ -23,17 +25,32 @@ const _sports = [
 String _date(CalendarDay d) =>
     '${weekdayOf(d).substring(0, 2)} ${d.day}.${d.month}.';
 
-/// One line: «Skating, Klassisch · 3 h».
-String describeDayException(DayException e) {
+/// «22.12.–28.12.» or «Di 1.12.» for one day.
+String spanDates(PlanSpan s) => s.days == 1
+    ? _date(s.from)
+    : '${s.from.day}.${s.from.month}.–${s.to.day}.${s.to.month}.';
+
+/// One line: «Urlaub 22.12.–28.12. · Trainingsblock · 3 h/Tag».
+String describeSpan(PlanSpan s) {
   final names = [
     for (final (m, label, _) in _sports)
-      if (e.modalities.contains(m)) label,
+      if (s.modalities.contains(m)) label,
   ];
-  return '${names.isEmpty ? 'wie geplant' : names.join(', ')} · ${formatMinutes(e.minutes)}'
-      '${e.note.isEmpty ? '' : ' · ${e.note}'}';
+  return [
+    '${s.note.isEmpty ? 'Urlaub' : s.note} ${spanDates(s)}',
+    s.kind.label,
+    if (s.kind != SpanKind.pause) '${formatMinutes(s.minutes)}/Tag',
+    if (s.kind != SpanKind.pause && names.isNotEmpty) names.join(', '),
+  ].join(' · ');
 }
 
-/// Opens the editor for [from] (and following days); true when saved.
+/// The label of [day] inside its period, for the plan: «Urlaub · Tag 2/7».
+String spanDayLabel(PlanSpan s, CalendarDay day) =>
+    '${s.note.isEmpty ? 'Urlaub' : s.note} · ${s.kind.label}'
+    '${s.days > 1 ? ' · Tag ${s.dayIndex(day) + 1}/${s.days}' : ''}';
+
+/// Opens the editor for the period around [from] (a new one starts there);
+/// true when saved or removed.
 Future<bool> showDayException(
   BuildContext context, {
   required CoachStore store,
@@ -44,7 +61,7 @@ Future<bool> showDayException(
   final changed = await showXcSheet<bool>(
     context: context,
     maxWidth: 720,
-    builder: (context) => _DayExceptionSheet(
+    builder: (context) => _SpanSheet(
       store: store,
       athlete: athlete,
       from: from,
@@ -54,8 +71,8 @@ Future<bool> showDayException(
   return changed ?? false;
 }
 
-class _DayExceptionSheet extends StatefulWidget {
-  const _DayExceptionSheet({
+class _SpanSheet extends StatefulWidget {
+  const _SpanSheet({
     required this.store,
     required this.athlete,
     required this.from,
@@ -67,20 +84,31 @@ class _DayExceptionSheet extends StatefulWidget {
   final bool skiTrip;
 
   @override
-  State<_DayExceptionSheet> createState() => _DayExceptionSheetState();
+  State<_SpanSheet> createState() => _SpanSheetState();
 }
 
-class _DayExceptionSheetState extends State<_DayExceptionSheet> {
-  late final existing = widget.store.dayException(widget.athlete, widget.from);
-  late CalendarDay from = widget.from;
-  late int days = 1;
+class _SpanSheetState extends State<_SpanSheet> {
+  late final existing = widget.store.spanOn(widget.athlete, widget.from);
+  late CalendarDay from = existing?.from ?? widget.from;
+  late int days = existing?.days ?? (widget.skiTrip ? 1 : 7);
   late int minutes = existing?.minutes ?? (widget.skiTrip ? 150 : 120);
   late Set<XcModality> sports =
       existing?.modalities.toSet() ??
       (widget.skiTrip
           ? {XcModality.skiSkating, XcModality.skiClassic}
           : {XcModality.skiSkating, XcModality.skiClassic, XcModality.running});
-  late String note = existing?.note ?? (widget.skiTrip ? 'Loipe' : 'Urlaub');
+  late String note = existing?.note ?? (widget.skiTrip ? 'Skitag' : 'Urlaub');
+  late bool full = existing?.full ?? false;
+
+  /// The athlete picked the kind; until then it follows the recommendation.
+  late SpanKind? picked = existing?.kind;
+
+  /// The usual training day: the weekly volume over seven days.
+  late final int usualDay =
+      ((widget.store.weeklyVolume(widget.athlete).minutes ?? 420) / 7).round();
+
+  SpanKind get recommended => PlanSpan.recommendedKind(minutes, usualDay);
+  SpanKind get kind => picked ?? recommended;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +121,7 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
       padding: const EdgeInsets.only(top: Gap.m, bottom: Gap.xs),
       child: Text(s.toUpperCase(), style: XcType.label(c)),
     );
+    final pause = kind == SpanKind.pause;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -106,14 +135,13 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Urlaub & Ausnahmen',
+              'Urlaub & Zeiträume',
               style: XcType.title(c).copyWith(fontSize: 26),
             ),
             const SizedBox(height: Gap.xs),
             Text(
-              'Für diese Tage gilt deine Angabe statt der Wochenverfügbarkeit – '
-              'z. B. Langlauf unter der Woche im Urlaub. Der Coach plant sie neu, '
-              'Wochenbudget und Steigerungsgrenze gelten weiter.',
+              'Trag den ganzen Zeitraum ein. Der Coach plant die Tage als '
+              'zusammenhängenden Block, auch über das Wochenende hinaus.',
               style: XcType.small(c),
             ),
             label('Zeitraum'),
@@ -123,18 +151,21 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 OutlinedButton.icon(
+                  key: const Key('span-dates'),
                   icon: const Icon(Icons.event, size: 17),
                   label: Text(
-                    days == 1 ? _date(from) : '${_date(from)} – ${_date(to)}',
+                    days == 1
+                        ? _date(from)
+                        : '${_date(from)} – ${_date(to)} · $days Tage',
                   ),
                   onPressed: () async {
                     final start = DateTime(from.year, from.month, from.day);
+                    final now = DateTime.now();
+                    final first = DateTime(now.year, now.month, now.day - 1);
                     final range = await showDateRangePicker(
                       context: context,
-                      firstDate: DateTime.now().subtract(
-                        const Duration(days: 1),
-                      ),
-                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                      firstDate: start.isBefore(first) ? start : first,
+                      lastDate: now.add(const Duration(days: 365)),
                       initialDateRange: DateTimeRange(
                         start: start,
                         end: start.add(Duration(days: days - 1)),
@@ -147,7 +178,7 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
                     });
                   },
                 ),
-                for (final n in [1, 3, 7])
+                for (final n in [1, 3, 7, 14])
                   ChoiceChip(
                     label: Text(n == 1 ? '1 Tag' : '$n Tage'),
                     selected: days == n,
@@ -155,53 +186,78 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
                   ),
               ],
             ),
-            label('Zeit pro Tag'),
-            Wrap(
-              spacing: Gap.s,
-              runSpacing: Gap.xs,
-              children: [
-                for (final m in [60, 90, 120, 150, 180, 240])
-                  ChoiceChip(
-                    label: Text(formatMinutes(m)),
-                    selected: minutes == m,
-                    onSelected: (_) => setState(() => minutes = m),
-                  ),
+            label('Was ist in dieser Zeit möglich?'),
+            for (final k in SpanKind.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.xs),
+                child: _KindTile(
+                  kind: k,
+                  selected: kind == k,
+                  recommended: recommended == k,
+                  onTap: () => setState(() => picked = k),
+                ),
+              ),
+            if (!pause) ...[
+              label('Zeit pro Tag'),
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.xs,
+                children: [
+                  for (final m in [30, 45, 60, 90, 120, 150, 180, 240])
+                    ChoiceChip(
+                      label: Text(formatMinutes(m)),
+                      selected: minutes == m,
+                      onSelected: (_) => setState(() => minutes = m),
+                    ),
+                ],
+              ),
+              label('Sportarten'),
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.xs,
+                children: [
+                  for (final (m, text, icon) in _sports)
+                    FilterChip(
+                      showCheckmark: false,
+                      avatar: Icon(icon, size: 17),
+                      label: Text(text),
+                      selected: sports.contains(m),
+                      onSelected: (v) =>
+                          setState(() => v ? sports.add(m) : sports.remove(m)),
+                    ),
+                ],
+              ),
+              if (ski && minutes < 90) ...[
+                const SizedBox(height: Gap.xs),
+                Text(
+                  'Auf Schnee plant der Coach mindestens 90 min (XC-SKI-90) – '
+                  'mit ${formatMinutes(minutes)} wird es ein anderer Sport.',
+                  style: XcType.small(c).copyWith(color: c.warn),
+                ),
               ],
-            ),
-            label('Möglich an diesen Tagen'),
-            Wrap(
-              spacing: Gap.s,
-              runSpacing: Gap.xs,
-              children: [
-                for (final (m, text, icon) in _sports)
-                  FilterChip(
-                    showCheckmark: false,
-                    avatar: Icon(icon, size: 17),
-                    label: Text(text),
-                    selected: sports.contains(m),
-                    onSelected: (v) =>
-                        setState(() => v ? sports.add(m) : sports.remove(m)),
-                  ),
-              ],
-            ),
-            if (ski && minutes < 90) ...[
-              const SizedBox(height: Gap.xs),
-              Text(
-                'Auf Schnee plant der Coach mindestens 90 min (XC-SKI-90) – '
-                'mit ${formatMinutes(minutes)} wird es ein anderer Sport.',
-                style: XcType.small(c).copyWith(color: c.warn),
+            ],
+            if (kind == SpanKind.block && days > 1) ...[
+              const SizedBox(height: Gap.s),
+              SwitchListTile(
+                key: const Key('span-full'),
+                contentPadding: EdgeInsets.zero,
+                value: full,
+                onChanged: (v) => setState(() => full = v),
+                title: const Text('Ohne Begrenzung'),
+                subtitle: Text(
+                  'Sonst plant der Coach im Block höchstens das 1,5-Fache '
+                  'deines Tagesschnitts der letzten vier Wochen – darüber '
+                  'steigt das Verletzungsrisiko (Gabbett 2016). Mit dem '
+                  'Schalter nutzt er die ganze eingetragene Zeit.',
+                  style: XcType.small(c),
+                ),
               ),
             ],
             label('Notiz'),
             Wrap(
               spacing: Gap.s,
               children: [
-                for (final n in [
-                  'Urlaub',
-                  'Loipe',
-                  'Trainingslager',
-                  'Dienstreise',
-                ])
+                for (final n in ['Urlaub', 'Trainingslager', 'Skitag', 'Reise'])
                   ChoiceChip(
                     label: Text(n),
                     selected: note == n,
@@ -214,37 +270,35 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
               children: [
                 if (existing != null)
                   TextButton.icon(
-                    icon: const Icon(Icons.undo, size: 18),
-                    label: Text(
-                      days == 1 ? 'Ausnahme entfernen' : 'Ausnahmen entfernen',
-                    ),
+                    key: const Key('span-remove'),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: const Text('Entfernen'),
                     onPressed: () {
-                      widget.store.setDayException(
-                        widget.athlete,
-                        from,
-                        to,
-                        null,
-                      );
+                      widget.store.removeSpan(widget.athlete, existing!.id);
                       Navigator.pop(context, true);
                     },
                   ),
                 const Spacer(),
                 FilledButton.icon(
+                  key: const Key('span-save'),
                   icon: const Icon(Icons.check, size: 18),
-                  label: Text(
-                    days == 1 ? 'Tag neu planen' : '$days Tage neu planen',
-                  ),
-                  onPressed: sports.isEmpty
+                  label: Text(days == 1 ? 'Tag planen' : '$days Tage planen'),
+                  onPressed: !pause && sports.isEmpty
                       ? null
                       : () {
-                          widget.store.setDayException(
+                          widget.store.saveSpan(
                             widget.athlete,
-                            from,
-                            to,
-                            DayException(
-                              minutes: minutes,
-                              modalities: sports,
+                            PlanSpan(
+                              id:
+                                  existing?.id ??
+                                  '${from.key}-${DateTime.now().microsecondsSinceEpoch}',
+                              from: from,
+                              to: to,
+                              kind: kind,
+                              minutes: pause ? 0 : minutes,
+                              modalities: pause ? const {} : sports,
                               note: note,
+                              full: kind == SpanKind.block && full,
                             ),
                           );
                           Navigator.pop(context, true);
@@ -259,7 +313,73 @@ class _DayExceptionSheetState extends State<_DayExceptionSheet> {
   }
 }
 
-/// Upcoming exceptions as removable chips plus the button to add one.
+class _KindTile extends StatelessWidget {
+  const _KindTile({
+    required this.kind,
+    required this.selected,
+    required this.recommended,
+    required this.onTap,
+  });
+  final SpanKind kind;
+  final bool selected;
+  final bool recommended;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = XcColors.of(context);
+    return Material(
+      color: selected ? c.accent.withValues(alpha: .12) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: selected ? c.accent : c.line),
+      ),
+      child: InkWell(
+        key: Key('span-kind-${kind.name}'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Gap.m,
+            vertical: Gap.s,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                switch (kind) {
+                  SpanKind.block => Icons.terrain_outlined,
+                  SpanKind.maintain => Icons.timer_outlined,
+                  SpanKind.pause => Icons.beach_access_outlined,
+                },
+                size: 20,
+                color: selected ? c.accent : c.muted,
+              ),
+              const SizedBox(width: Gap.s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      recommended ? '${kind.label} · Empfehlung' : kind.label,
+                      style: XcType.body(
+                        c,
+                      ).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    Text(kind.summary, style: XcType.small(c)),
+                  ],
+                ),
+              ),
+              if (selected) Icon(Icons.check, size: 18, color: c.accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Upcoming periods as chips (tap: edit, ×: remove) plus the button to add
+/// one.
 class DayExceptionBar extends StatelessWidget {
   const DayExceptionBar({
     super.key,
@@ -276,46 +396,57 @@ class DayExceptionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
-    final list = store.dayExceptions(athlete, today);
+    final list = store.upcomingSpans(athlete, today);
     return Wrap(
       spacing: Gap.s,
       runSpacing: Gap.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         OutlinedButton.icon(
+          key: const Key('span-add'),
           icon: const Icon(Icons.beach_access_outlined, size: 17),
-          label: const Text('Urlaub & Ausnahmen'),
+          label: const Text('Urlaub & Zeiträume'),
           onPressed: () async {
+            // A new period: the first day without one from today on.
+            var d = today;
+            while (store.spanOn(athlete, d) != null) {
+              d = d.addDays(1);
+            }
             if (await showDayException(
               context,
               store: store,
               athlete: athlete,
-              from: today,
+              from: d,
             )) {
               onChanged();
             }
           },
         ),
-        for (final (d, e) in list)
+        for (final s in list)
           InputChip(
             avatar: Icon(
-              e.skiing ? Icons.downhill_skiing : Icons.event_available,
+              switch (s.kind) {
+                SpanKind.block =>
+                  s.skiing ? Icons.downhill_skiing : Icons.terrain_outlined,
+                SpanKind.maintain => Icons.timer_outlined,
+                SpanKind.pause => Icons.beach_access_outlined,
+              },
               size: 16,
               color: c.accent,
             ),
-            label: Text('${_date(d)} ${describeDayException(e)}'),
+            label: Text(describeSpan(s)),
             onPressed: () async {
               if (await showDayException(
                 context,
                 store: store,
                 athlete: athlete,
-                from: d,
+                from: s.from,
               )) {
                 onChanged();
               }
             },
             onDeleted: () {
-              store.setDayException(athlete, d, d, null);
+              store.removeSpan(athlete, s.id);
               onChanged();
             },
           ),

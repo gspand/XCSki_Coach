@@ -77,7 +77,7 @@ Roboto; `title` (Seitentitel), `section` (Kartentitel), `body`, `small` (Erklär
 | `Period` | gemeinsamer Zeitraumfilter 4 Wochen / 12 Wochen / Saison (ab 1. Mai) |
 | Einheit im Detail | dunkles Kennzahlenfeld; Verlaufsspuren mit gemeinsamer Zeitachse (eine Spur je Größe, ein Wert je ~3 px gemittelt, Puls in Zonenfarben, Runden als feine Senkrechte, Laktat als beschriftete Punkte, ein Ablesefeld für alle Spuren); Zonenbalken Z5→Z1 mit bpm-Grenzen; Strecke als Linie nach Pulszone ohne Kartenkacheln (Start grün, Ziel dunkel); Kennzahl-Kacheln mit ⓘ; Rundentabelle mit schnellster Runde grün und Puls in Zonenfarbe |
 | `XcLactateChart` – `curve` | angepasste Beziehung aus Trainingsproben als eine Linie; Proben bleiben einzelne Punkte (keine Verbindung verstreuter Werte) |
-| `DayExceptionBar` | „Urlaub & Ausnahmen“ im Plan mit den kommenden Ausnahmen als entfernbare Chips |
+| `DayExceptionBar` | „Urlaub & Zeiträume“ im Plan: je Zeitraum ein Chip (Notiz, Datum, Art, Zeit pro Tag), Tippen bearbeitet, × entfernt |
 | `TechniqueChooser` | Umschalter Skating / Klassisch / Doppelstock; schrumpft bei großer Schrift statt zu überlaufen |
 | Einstellungs-Baukasten (`lib/settings_kit.dart`) | `XcSettingsPage` (Titel, Einleitung, Abschnitte), `XcSection` (Überschrift, Fußnote, Zeilen mit Trennern), `XcSettingTile` (Symbol, Titel, aktueller Stand, Pfeil), `XcSwitchRow` (Schalter mit Wirkung auf den Plan), `XcStepperRow` (± in festen Schritten), `XcNote` (Hinweis mit Aktion). Jede Einstellungsseite – Einstellungen, Trainingswoche, Kraft, Regeln, Garmin, Datenquellen – nutzt nur diese Bausteine |
 

@@ -53,12 +53,15 @@ Future<bool> showAlternatives(
       onSki: (day.modality ?? '').startsWith('Langlauf')
           ? null
           : (m) {
-              final old = store.dayException(athlete, day.day);
-              store.setDayException(
+              final old = store.spanOn(athlete, day.day);
+              // A ski day inside a longer period changes only this day.
+              store.saveSpan(
                 athlete,
-                day.day,
-                day.day,
-                DayException(
+                PlanSpan(
+                  id: 'ski-${day.day.key}',
+                  from: day.day,
+                  to: day.day,
+                  kind: SpanKind.block,
                   minutes: old != null && old.minutes >= 90
                       ? old.minutes
                       : (day.minutes >= 90 ? day.minutes : 120),
@@ -67,7 +70,7 @@ Future<bool> showAlternatives(
                     XcModality.skiClassic,
                     ...?old?.modalities,
                   },
-                  note: old?.note ?? 'Loipe',
+                  note: 'Skitag',
                 ),
               );
               store.chooseModality(athlete, day.day, m);
@@ -271,7 +274,7 @@ class _SkiInstead extends StatelessWidget {
               TextButton.icon(
                 onPressed: onHoliday,
                 icon: const Icon(Icons.beach_access_outlined, size: 18),
-                label: const Text('Mehrere Tage / Urlaub …'),
+                label: const Text('Urlaub oder mehrere Tage …'),
               ),
             ],
           ),
