@@ -182,13 +182,14 @@ void main() {
 
       // The plan as shown, 14 days.
       h('Plan, 14 Tage');
-      out.writeln('| Tag | min | hart | Einheit | Grund |');
-      out.writeln('|---|---|---|---|---|');
+      out.writeln('| Tag | min | hart | Einheit | Grund | Verfügbarkeit |');
+      out.writeln('|---|---|---|---|---|---|');
       final week = s.today.week(athlete, now: now, days: 14);
       for (final c in week) {
         out.writeln(
           '| ${c.day.key} | ${c.minutes} | ${c.isIntense} | ${c.title} | '
-          '${c.reason.replaceAll('\n', ' ').replaceAll('|', '/')} |',
+          '${c.reason.replaceAll('\n', ' ').replaceAll('|', '/')} | '
+          '${s.today.dayDiagnostics(athlete, c.day)} |',
         );
         if (ThresholdFieldTest.isFieldTest(c.prescription) &&
             s.lactateDevice(athlete, now: now)) {
