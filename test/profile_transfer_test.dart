@@ -50,6 +50,9 @@ void _row(Database db, String table, Map<String, Object?> values) {
 
 void main() {
   test('Profil-Datei ergänzt nur, was fehlt, unter der Ziel-ID', () async {
+    // Kleine Stücke: jedes in eigener Transaktion, Ergebnis gleich.
+    mergeChunkRows = 3;
+    addTearDown(() => mergeChunkRows = 2000);
     final dir = Directory.systemTemp.createTempSync('profile-transfer');
     addTearDown(() => dir.deleteSync(recursive: true));
     final mac = CoachStore(GiuliaDatabase.open('${dir.path}/mac.db'))
@@ -91,6 +94,8 @@ void main() {
     final text = utf8.decode(gzip.decode(File(file).readAsBytesSync()));
     expect(text, isNot(contains('"app_state"')));
     expect(text, isNot(contains('"xc_coach_plan_day"')));
+    expect(text, isNot(contains('"raw_sensor_sample"')));
+    expect(text, isNot(contains('"derived_sample"')));
     expect(text, isNot(contains('a@b.c')));
     final header = await readProfileHeader(file);
     expect(header.profile, 'karina-puercher');
@@ -171,6 +176,32 @@ void main() {
         r['test_id'],
     ];
     expect(stages, ['mac-other', 'phone-same']);
+  });
+
+  test('Rohdaten in einer älteren Ergänzung werden übergangen', () async {
+    final dir = Directory.systemTemp.createTempSync('profile-transfer-bulk');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final phone = CoachStore(GiuliaDatabase.open('${dir.path}/phone.db'))
+      ..createProfiles(profiles: {'phone-karina': 'Karina'});
+    addTearDown(phone.db.dispose);
+    mergeChunkRows = 2;
+    addTearDown(() => mergeChunkRows = 2000);
+    final lines = [
+      '{"v":1,"kind":"$profileFileKind","profile":"karina-puercher"}',
+      for (var i = 0; i < 10; i++)
+        '{"t":"raw_sensor_sample","k":[],"r":{"kaputt": true}}',
+      '{"t":"derived_sample","k":[],"r":{}}',
+    ];
+    final merge = await SyncLog(
+      phone.db.raw,
+    ).mergeProfile('phone-karina', () => Stream.fromIterable(lines));
+    expect(merge.total, 0);
+    expect(
+      phone.db.raw
+          .select('SELECT COUNT(*) AS n FROM raw_sensor_sample')
+          .single['n'],
+      0,
+    );
   });
 
   test('fremde Datei wird abgelehnt, nichts geändert', () async {
