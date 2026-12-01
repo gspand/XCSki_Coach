@@ -16,6 +16,7 @@ import 'archive_backup.dart';
 import 'coach_store.dart';
 import 'device_storage.dart';
 import 'keep_awake.dart';
+import 'profile_transfer.dart';
 import 'settings_kit.dart';
 import 'xc_design.dart';
 
@@ -38,11 +39,15 @@ class BackupPage extends StatefulWidget {
   const BackupPage({
     super.key,
     required this.store,
+    required this.athlete,
     required this.archivePath,
     required this.onReplace,
   });
 
   final CoachStore store;
+
+  /// Das gerade gewählte Profil: wird als Datei geteilt bzw. ergänzt.
+  final String athlete;
   final String archivePath;
 
   /// Schließt das Archiv, tauscht es gegen die geprüfte Kopie und startet
@@ -227,6 +232,116 @@ class _BackupPageState extends State<BackupPage> {
     return '';
   }
 
+  String get _profileName =>
+      widget.store.db.raw.select('SELECT name FROM athlete WHERE id = ?', [
+            widget.athlete,
+          ]).firstOrNull?['name']
+          as String? ??
+      'Profil';
+
+  Future<String> _shareProfile(BuildContext anchor) async {
+    final name = profileFileName(_profileName, DateTime.now());
+    final desktop = !(Platform.isIOS || Platform.isAndroid);
+    String destination;
+    if (desktop) {
+      final location = await getSaveLocation(
+        suggestedName: name,
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'XC-Profil', extensions: [profileFileExtension]),
+        ],
+      );
+      if (location == null) return '';
+      destination = location.path;
+    } else {
+      final temp = await getTemporaryDirectory();
+      for (final old in temp.listSync().whereType<File>()) {
+        if (old.path.endsWith('.$profileFileExtension')) old.deleteSync();
+      }
+      destination = '${temp.path}/$name';
+    }
+    _progress('Profil wird geschrieben', null);
+    final summary = summarizeProfile(widget.store.db, widget.athlete);
+    writeProfileFile(widget.store.db.raw, widget.athlete, destination);
+    final size = _size(File(destination).lengthSync());
+    final what =
+        '$_profileName · ${summary.sessions} Aufzeichnungen · '
+        '${summary.tests} Stufentests ($size)';
+    if (desktop) {
+      return 'Gespeichert: $what. Auf dem anderen Gerät im selben Profil '
+          '«Profil-Datei ergänzen» wählen.';
+    }
+    if (!anchor.mounted) return '';
+    final box = anchor.findRenderObject() as RenderBox?;
+    final result = await Share.shareXFiles(
+      [XFile(destination, mimeType: 'application/octet-stream')],
+      subject: name,
+      sharePositionOrigin: box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size,
+    );
+    if (result.status == ShareResultStatus.dismissed) {
+      return 'Abgebrochen. Es wurde nichts weitergegeben.';
+    }
+    return 'Profil weitergegeben: $what.';
+  }
+
+  Future<String> _mergeProfile() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'XC-Profil',
+          extensions: [profileFileExtension],
+          mimeTypes: ['application/octet-stream'],
+          uniformTypeIdentifiers: ['public.data'],
+        ),
+      ],
+    );
+    if (file == null) return '';
+    final header = await readProfileHeader(file.path);
+    if (!mounted) return '';
+    final target = _profileName;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Profil-Datei ergänzen?'),
+        content: Text(
+          'Aus der Datei «${header.name}» kommen Aufzeichnungen, Stufentests, '
+          'Schwellen, Zonen und Puls dazu, die im Profil «$target» noch '
+          'fehlen. Nichts wird ersetzt oder gelöscht: Profil, Einstellungen, '
+          'Ziele und Plan auf diesem Gerät bleiben, wie sie sind.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const ValueKey('profile-merge-confirm'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Ergänzen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return 'Nichts geändert.';
+    final before = summarizeProfile(widget.store.db, widget.athlete);
+    _progress('Profil wird ergänzt', null);
+    final merge = await mergeProfileFile(
+      widget.store.db.raw,
+      file.path,
+      widget.athlete,
+    );
+    final after = summarizeProfile(widget.store.db, widget.athlete);
+    if (merge.total == 0) {
+      return 'Nichts Neues: alles aus der Datei war schon da.';
+    }
+    final sessions = after.sessions - before.sessions;
+    final tests = after.tests - before.tests;
+    return 'Ergänzt: $sessions Aufzeichnungen, $tests Stufentests '
+        '(${merge.total} Einträge). Mit Konto gehen sie beim nächsten '
+        'Abgleich mit.';
+  }
+
   Future<bool?> _confirm(ArchiveSummary incoming, {required bool fromBackup}) {
     final here = _here();
     return showDialog<bool>(
@@ -357,6 +472,31 @@ class _BackupPageState extends State<BackupPage> {
                           () => _replaceWith(_previous.path, fromBackup: false),
                         ),
                 ),
+            ],
+          ),
+          XcSection(
+            title: 'Profil weitergeben',
+            footer:
+                'Für ein Gerät, das schon eigene Daten hat: Das Profil kommt '
+                'als Datei hinüber und ergänzt dort nur, was fehlt. Nichts '
+                'wird ersetzt. Gilt für das gerade gewählte Profil.',
+            children: [
+              Builder(
+                builder: (anchor) => XcSettingTile(
+                  key: const ValueKey('profile-share'),
+                  icon: Icons.person_outline,
+                  title: 'Profil als Datei teilen',
+                  value: _profileName,
+                  onTap: busy ? null : () => _run(() => _shareProfile(anchor)),
+                ),
+              ),
+              XcSettingTile(
+                key: const ValueKey('profile-merge'),
+                icon: Icons.merge_type,
+                title: 'Profil-Datei ergänzen',
+                value: 'Ins Profil $_profileName, ohne etwas zu ersetzen',
+                onTap: busy ? null : () => _run(_mergeProfile),
+              ),
             ],
           ),
           if (busy) ...[

@@ -1123,7 +1123,12 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           sources: () => sub(Connections(store: s, athlete: a)),
           backup: switch ((widget.archivePath, widget.onReplace)) {
             (final path?, final replace?) => () => visit(
-              BackupPage(store: s, archivePath: path, onReplace: replace),
+              BackupPage(
+                store: s,
+                athlete: id,
+                archivePath: path,
+                onReplace: replace,
+              ),
               refresh: true,
             ),
             _ => null,

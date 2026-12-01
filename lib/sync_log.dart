@@ -156,6 +156,50 @@ class SyncRecord {
   final Map<String, Object?>? row;
 }
 
+/// Was beim Ergänzen eines Profils immer beim Zielgerät bleibt: das Profil
+/// selbst, Einstellungen, Ziele, Wochenplan, Tagesentscheidungen und daraus
+/// berechnete Zustände. Ergänzt werden Beobachtungen: Aufzeichnungen, Tests,
+/// Schwellen, Zonen, Puls, Check-ins.
+const _mergeKeeps = {
+  'app_state',
+  'athlete',
+  'athlete_consent',
+  'athlete_model_snapshot',
+  'athlete_profile',
+  'athlete_state_current',
+  'athlete_state_refresh_queue',
+  'athlete_state_snapshot',
+  'athlete_user_override',
+  'audit_log',
+  'coach_athlete_assignment',
+  'coach_decision',
+  'coach_decision_record',
+  'coaching_mode',
+  'female_athlete_profile',
+  'membership',
+  'planned_workout',
+  'race_forecast_snapshot',
+  'strava_sync_state',
+  'sync_outbox',
+  'team_athlete',
+  'training_availability',
+  'training_goal',
+  'xc_scout_revision',
+};
+
+/// Kennung im Kopf einer Profil-Datei ([SyncLog.mergeProfile]).
+const profileFileKind = 'xc.profile.v1';
+
+/// Ergebnis von [SyncLog.mergeProfile]: Quell-ID, neu dazugekommene Zeilen
+/// je Tabelle, schon vorhandene (unverändert gelassene) Zeilen.
+class ProfileMerge {
+  const ProfileMerge(this.source, this.added, this.kept);
+  final String source;
+  final Map<String, int> added;
+  final int kept;
+  int get total => added.values.fold(0, (a, b) => a + b);
+}
+
 /// Ergebnis von [SyncLog.collect]: die Datei und was sie quittiert.
 class CollectedBatch {
   CollectedBatch(this.bytes, this.entries, this.records);
@@ -577,6 +621,115 @@ class SyncLog {
       db.execute('PRAGMA foreign_keys = ON');
     }
     return count;
+  }
+
+  /// Ergänzt Profil [target] um die Zeilen einer Profil-Datei (erste Zeile
+  /// Kopf mit `profile`, die Quell-ID). Nur was hier fehlt, kommt dazu:
+  /// vorhandene Zeilen bleiben, wie sie sind, ebenso alles in
+  /// [_mergeKeeps] (Profil, Einstellungen, Plan). Die Quell-ID wird zu
+  /// [target].
+  /// Ist das Gerät mit einem Konto verbunden, zeichnen die Trigger die neuen
+  /// Zeilen auf, sodass sie mit dem nächsten Abgleich ins Konto gehen.
+  /// Eine Transaktion: bricht etwas ab, bleibt alles beim Alten.
+  ///
+  /// Ein Stufentest, den [target] am selben Tag mit demselben Protokoll
+  /// schon hat (auf beiden Geräten eingetragen), kommt nicht doppelt; seine
+  /// Stufen, Laktatwerte und Schwellen auch nicht. Dafür liest es die Datei
+  /// zweimal ([lines] liefert sie jedes Mal von vorn).
+  Future<ProfileMerge> mergeProfile(
+    String target,
+    Stream<String> Function() lines,
+  ) async {
+    final tables = {for (final t in _tables()) t.name: t};
+    final sameTest = <Object?>{};
+    var head = true;
+    await for (final line in lines()) {
+      if (line.isEmpty) continue;
+      if (head) {
+        head = false;
+        continue;
+      }
+      final m = jsonDecode(line) as Map<String, Object?>;
+      if (m['t'] != 'performance_test') continue;
+      final r = m['r'] as Map<String, Object?>?;
+      final at = r?['started_at_utc_us'];
+      if (r == null || at is! int) continue;
+      const day = 86400000000;
+      final start = at ~/ day * day;
+      if (db.select(
+        'SELECT 1 FROM performance_test WHERE athlete_id = ? AND protocol IS ? '
+        'AND started_at_utc_us >= ? AND started_at_utc_us < ? AND id <> ?',
+        [target, r['protocol'], start, start + day, r['id']],
+      ).isNotEmpty) {
+        sameTest.add(r['id']);
+      }
+    }
+    var source = '';
+    var first = true;
+    final added = <String, int>{};
+    var kept = 0;
+    db.execute('PRAGMA foreign_keys = OFF');
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      await for (final line in lines()) {
+        if (line.isEmpty) continue;
+        final m = jsonDecode(line) as Map<String, Object?>;
+        if (first) {
+          first = false;
+          final profile = m['profile'];
+          if (m['kind'] != profileFileKind || profile is! String) {
+            throw const FormatException('keine Profil-Datei');
+          }
+          source = profile;
+          continue;
+        }
+        final t = tables[m['t']];
+        final raw = m['r'] as Map<String, Object?>?;
+        if (t == null || raw == null) continue;
+        if (_mergeKeeps.contains(t.name)) continue;
+        if (sameTest.isNotEmpty &&
+            (sameTest.contains(
+                  t.name == 'performance_test' ? raw['id'] : null,
+                ) ||
+                sameTest.contains(raw['test_id']) ||
+                sameTest.contains(raw['derived_from_test_id']))) {
+          kept++;
+          continue;
+        }
+        Object? map(Object? v) => v == source ? target : _decode(v);
+        final row = {for (final e in raw.entries) e.key: map(e.value)};
+        final key = [for (final k in t.key) row[k]];
+        final where = t.key.map((k) => '${_q(k)} IS ?').join(' AND ');
+        if (db
+            .select('SELECT 1 FROM ${_q(t.name)} WHERE $where', key)
+            .isNotEmpty) {
+          kept++;
+          continue;
+        }
+        final cols = [
+          for (final c in t.columns)
+            if (row.containsKey(c)) c,
+        ];
+        db.execute(
+          'INSERT OR IGNORE INTO ${_q(t.name)}(${cols.map(_q).join(', ')}) '
+          'VALUES (${List.filled(cols.length, '?').join(', ')})',
+          [for (final c in cols) row[c]],
+        );
+        if (db.updatedRows > 0) {
+          added.update(t.name, (n) => n + 1, ifAbsent: () => 1);
+        } else {
+          kept++;
+        }
+      }
+      if (first) throw const FormatException('leere Profil-Datei');
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    } finally {
+      db.execute('PRAGMA foreign_keys = ON');
+    }
+    return ProfileMerge(source, added, kept);
   }
 
   // ---------------------------------------------------------------- apply
