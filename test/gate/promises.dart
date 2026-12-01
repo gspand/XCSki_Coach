@@ -1230,6 +1230,18 @@ List<String> sessionSheetProblems(SessionSheet sheet, PlanDay d) {
       }
     }
   }
+  // XC-INTERVALL-FOLGE-1: Intervall und Pause im Wechsel, so wie man sie
+  // macht – nie alle Intervalle und danach alle Pausen.
+  final paired = d.targets == null
+      ? 0
+      : targetBlocks(d.targets!.phases).where((b) => b.rest != null).length;
+  if (sheet.steps.where((s) => s.rest != null).length != paired ||
+      sheet.steps.any((s) => s.label == 'Pause')) {
+    out.add('Pausen nicht im Wechsel mit den Intervallen');
+  }
+  if (sheet.paragraphs.any((p) => p.contains(RegExp(r'(^|\s)0 min')))) {
+    out.add('Abschnitt mit 0 min');
+  }
   if (sheet.how == null && sheet.test == null) out.add('kein «So geht’s»');
   return out;
 }

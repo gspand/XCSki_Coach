@@ -1354,9 +1354,7 @@ class _TodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     final t = day.targets;
-    final main = t?.phases
-        .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-        .firstOrNull;
+    final main = t?.mainPhase;
     final reason = (day.reason ?? '').split(RegExp(r'(?<=[.!?])\s')).first;
     Widget metric(String label, String value, Color color) => Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
@@ -1492,31 +1490,42 @@ class _TodayCard extends StatelessWidget {
           ],
           if (t != null) ...[
             const SizedBox(height: Gap.m + 2),
-            PhaseBar(
-              phases: [
-                for (final p in t.phases)
-                  (
-                    p.name,
-                    p.minutes,
-                    p.repeats,
-                    p == main
-                        ? 1.0
-                        : p.name == 'Pause'
-                        ? .1
-                        : .3,
-                    p.band.wattLow != null
-                        ? '${p.band.wattLow}–${p.band.wattHigh} W'
-                        : p.band.hrLow != null
-                        ? '${p.band.hrLow}–${p.band.hrHigh} bpm'
-                        : '',
-                  ),
-              ],
+            Builder(
+              builder: (context) {
+                String value(TargetPhase p) => p.band.wattLow != null
+                    ? '${p.band.wattLow}–${p.band.wattHigh} W'
+                    : p.band.hrLow != null
+                    ? '${p.band.hrLow}–${p.band.hrHigh} bpm'
+                    : '';
+                return PhaseBar(
+                  blocks: [
+                    for (final p in targetTimeline(t.phases))
+                      (
+                        p.secondsEach,
+                        identical(p.band, main?.band)
+                            ? 1.0
+                            : p.name == 'Pause'
+                            ? .1
+                            : .3,
+                      ),
+                  ],
+                  labels: [
+                    for (final b in targetBlocks(t.phases))
+                      (
+                        b.rest == null
+                            ? '${b.phase.name} ${b.repeats > 1 ? '${b.repeats} × ' : ''}${b.phase.durationLabel}'
+                            : '${b.repeats} × ${b.phase.name} ${b.phase.durationLabel} · Pause ${b.rest!.durationLabel}',
+                        value(b.phase),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
           if (main != null) ...[
             const SizedBox(height: Gap.m),
             Text(
-              '${main.name.toUpperCase()} · ${main.repeats > 1 ? '${main.repeats} × ' : ''}${main.minutes} MIN',
+              '${main.name.toUpperCase()} · ${main.repeats > 1 ? '${main.repeats} × ' : ''}${main.durationLabel.toUpperCase()}',
               style: XcType.label(c),
             ),
             const SizedBox(height: Gap.xs),
