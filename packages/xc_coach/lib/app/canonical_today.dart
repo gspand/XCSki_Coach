@@ -38,6 +38,7 @@ import '../database/personal_training_rule_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
 import '../domain/normalized_session.dart';
+import '../domain/plan_span.dart';
 import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
@@ -237,13 +238,10 @@ class CanonicalTodayService {
   final ({Set<XcModality> on, Set<XcModality> off}) Function(String athleteId)?
   equipmentOf;
 
-  /// XC-TAG-1: time and sports of one date that differ from the weekly
-  /// availability (holiday, training camp, ski trip during the week).
-  final ({int minutes, Set<XcModality> modalities})? Function(
-    String athleteId,
-    CalendarDay day,
-  )?
-  dayOverrideOf;
+  /// XC-URLAUB-1: the period that covers a date (holiday, training camp,
+  /// trip, ski day during the week) with its kind, time and sports instead
+  /// of the weekly availability. The planner plans the period as one block.
+  final PlanSpan? Function(String athleteId, CalendarDay day)? dayOverrideOf;
 
   /// Sportarten aus dem Athletenprofil. Gilt, solange keine
   /// Wochenverfügbarkeit gepflegt ist – statt einer Loipen-Annahme.
@@ -1041,6 +1039,8 @@ class CanonicalTodayService {
           fixedRest: fixedRest,
           locked: locked,
           exception: dayOverrideOf?.call(athleteId, day) != null,
+          // XC-URLAUB-1: a fixed day (race, own session, trained) wins.
+          span: locked == null ? dayOverrideOf?.call(athleteId, day) : null,
           secondMinutes: weekdayDef != null && weekdayDef.hasSecond
               ? weekdayDef.secondMinutes
               : 0,
@@ -1668,7 +1668,7 @@ class CanonicalTodayService {
         final d = monday.addDays(k);
         available =
             available! +
-            (dayOverrideOf?.call(athleteId, d)?.minutes ??
+            (dayOverrideOf?.call(athleteId, d)?.dayMinutes ??
                 weekly.on(d).minutes);
       }
     }
@@ -3422,7 +3422,8 @@ class CanonicalTodayService {
       'erlaubt ${a.allowedModalities.map((m) => m.name).join(',')}',
       'Plätze ${_slotSports(a).map((x) => x.name).join(',')}',
       if (choice != null) 'Wahl ${choice.name}',
-      if (exception != null) 'Ausnahme ${exception.minutes} min',
+      if (exception != null)
+        '${exception.kind.label} ${exception.dayMinutes} min',
       if (rules.isNotEmpty) 'Ercolina-Ausschluss: ${rules.join('; ')}',
     ].join(' · ');
   }
@@ -3584,7 +3585,7 @@ class CanonicalTodayService {
         ? ModalityDoseModel.snowMinimumMinutes
         : 60;
     // An exception for this date: the athlete has exactly this time.
-    if (exception != null) target = exception.minutes;
+    if (exception != null) target = exception.dayMinutes;
     final assumption = [
       if (dayDef == null && exception == null)
         fromProfile.isNotEmpty
@@ -3598,8 +3599,10 @@ class CanonicalTodayService {
           ? null
           : target,
       availableMinutes: chosen
-          ? _minutesForChoice(exception?.minutes ?? dayDef?.minutes ?? assumed)
-          : exception?.minutes ?? dayDef?.minutes ?? assumed,
+          ? _minutesForChoice(
+              exception?.dayMinutes ?? dayDef?.minutes ?? assumed,
+            )
+          : exception?.dayMinutes ?? dayDef?.minutes ?? assumed,
       assumption: assumption.isEmpty ? null : assumption.join(' '),
       allowedModalities: allowed,
       minuteCaps: _minuteCaps(athleteId, dayDef?.modalities, day),

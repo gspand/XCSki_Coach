@@ -206,6 +206,53 @@ void main() {
       );
       s.today.invalidate(_a);
     },
+    // XC-URLAUB-1: ein Zeitraum ist ein Block, auch über die Wochengrenze.
+    'Jans Woche, Skiurlaub als Trainingsblock über das Wochenende': (s) {
+      week(s, _jan, sports: janSports);
+      s.saveSpan(
+        _a,
+        PlanSpan(
+          id: 'ski',
+          from: today.addDays(5),
+          to: today.addDays(11),
+          kind: SpanKind.block,
+          minutes: 180,
+          modalities: const {
+            XcModality.skiSkating,
+            XcModality.skiClassic,
+            XcModality.running,
+          },
+          note: 'Urlaub',
+        ),
+      );
+    },
+    'Jans Woche, Pause im Urlaub': (s) {
+      week(s, _jan, sports: janSports);
+      s.saveSpan(
+        _a,
+        PlanSpan(
+          id: 'pause',
+          from: today.addDays(3),
+          to: today.addDays(7),
+          kind: SpanKind.pause,
+        ),
+      );
+    },
+    'Jans Woche, Form halten auf Reise': (s) {
+      week(s, _jan, sports: janSports);
+      s.saveSpan(
+        _a,
+        PlanSpan(
+          id: 'reise',
+          from: today.addDays(1),
+          to: today.addDays(7),
+          kind: SpanKind.maintain,
+          minutes: 60,
+          modalities: const {XcModality.running, XcModality.cycling},
+          note: 'Reise',
+        ),
+      );
+    },
     'Jans Einstellungen, dann frisch installiert': (s) {
       week(s, _jan, sports: janSports);
       s.setOwnWeeklyMinutes(_a, 600);
@@ -1420,7 +1467,8 @@ void main() {
     }
     // Jan stellt 10 h ein.
     for (var i = 0; i < 60 && s.ownWeeklyMinutes(_a) != 600; i++) {
-      final at = s.ownWeeklyMinutes(_a) ??
+      final at =
+          s.ownWeeklyMinutes(_a) ??
           coachWeeklyMinutes(s, _a, s.today.weekVolume(_a, today.weekStart));
       await tester.tap(
         find.byKey(ValueKey('weekly-hours-${at < 600 ? 'plus' : 'minus'}')),
@@ -1460,6 +1508,9 @@ void main() {
     );
     await tester.pumpWidget(overview());
     await tester.pumpAndSettle();
-    expect(row('settings-week'), startsWith('10 h eingestellt · 6 Trainingstage'));
+    expect(
+      row('settings-week'),
+      startsWith('10 h eingestellt · 6 Trainingstage'),
+    );
   });
 }

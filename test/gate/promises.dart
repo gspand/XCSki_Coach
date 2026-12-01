@@ -90,6 +90,13 @@ enum Promise {
     'Der eigene längere Abstand zwischen harten Tagen ist die Planung; '
     'kürzer nur heute, mit HRV, Ruhepuls und Schlaf im Normalbereich, und '
     'der Tag sagt es in einem Satz',
+  ),
+  period(
+    'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
+    'welcher Tag des Zeitraums er ist; Pause ohne Training; im '
+    'Trainingsblock nach drei Belastungstagen ein Erholungstag und harte '
+    'Tage mit mindestens zwei lockeren dazwischen; beim Form halten nicht '
+    'mehr als die eingetragene Zeit',
   );
 
   const Promise(this.text);
@@ -240,7 +247,7 @@ List<Broken> checkPromises(
     // the main session shares it when the day has no second window.
     if (d.doneMinutes == null &&
         !(d.slot?.locked ?? false) &&
-        s.dayException(athlete, d.day) == null) {
+        s.spanOn(athlete, d.day) == null) {
       final def = availability?.weekday(
         DateTime(d.day.year, d.day.month, d.day.day).weekday,
       );
@@ -318,7 +325,7 @@ List<Broken> checkPromises(
     }
     // XC-ROLLE-2: a weekday that names a Rollski technique gets only that
     // one (unless the date has its own exception).
-    if (d.doneMinutes == null && s.dayException(athlete, d.day) == null) {
+    if (d.doneMinutes == null && s.spanOn(athlete, d.day) == null) {
       final def = availability?.weekday(
         DateTime(d.day.year, d.day.month, d.day.day).weekday,
       );
@@ -371,7 +378,7 @@ List<Broken> checkPromises(
         p != null &&
         d.doneMinutes == null &&
         d.fixed == null &&
-        s.dayException(athlete, d.day) == null) {
+        s.spanOn(athlete, d.day) == null) {
       final technique = DailyDecisionEngine.isClassicTechnique(p.modality);
       final toRace = d.day.daysUntil(raceDay);
       final racePace = p.id.startsWith('fam_racepace_');
@@ -422,7 +429,7 @@ List<Broken> checkPromises(
     if (d.doneMinutes == null &&
         d.fixed == null &&
         !(d.slot?.locked ?? false) &&
-        s.dayException(athlete, d.day) == null &&
+        s.spanOn(athlete, d.day) == null &&
         (d.slot?.kind.isHard ?? false) &&
         p != null &&
         p.modality == XcModality.running &&
@@ -644,7 +651,10 @@ List<Broken> checkPromises(
               d.doneMinutes == null &&
               (d.special == null || (d.specialMinutes ?? 0) == 0),
         );
-    if (normal && z.total > 0) {
+    // XC-URLAUB-1: a week with an entered period has the mix the athlete
+    // chose for that time.
+    final hasPeriod = e.value.any((d) => s.spanOn(athlete, d.day) != null);
+    if (normal && !hasPeriod && z.total > 0) {
       final (_, mid, high) = z.percent;
       // The share above LT2 comes as a VO₂max day in some weeks only
       // (XC-MODELL-2, alternating): the floor holds in weeks that have one.
@@ -679,6 +689,11 @@ List<Broken> checkPromises(
   var run = 0;
   for (final d
       in planned.values.toList()..sort((a, b) => a.day.compareTo(b.day))) {
+    // XC-URLAUB-1: a pause the athlete entered is no rest run of the plan.
+    if (s.spanOn(athlete, d.day)?.kind == SpanKind.pause) {
+      run = 0;
+      continue;
+    }
     run = d.minutes == 0 ? run + 1 : 0;
     if (run >= 3 && !toldRest.contains(d.day.weekStart)) {
       broken.add(
@@ -777,7 +792,7 @@ List<Broken> checkPromises(
         !p.modality.isSkiing ||
         p.modality.isErcolina ||
         p.totalDurationMinutes < 90 ||
-        s.dayException(athlete, d.day) != null) {
+        s.spanOn(athlete, d.day) != null) {
       continue;
     }
     bool hardOn(int k) =>
@@ -861,9 +876,12 @@ List<Broken> checkPromises(
         );
       }
     }
+    // XC-URLAUB-1: a week with an entered period follows the period (its
+    // own promise below); the week-level counts do not apply.
+    final periodWeek = days.any((d) => s.spanOn(athlete, d.day) != null);
     // Fewer hard sessions than the week prescribes only with the planner's
     // reason (Abstand, Zeit, Häufigkeit …), which the week line names.
-    if (full && days.length == 7) {
+    if (full && days.length == 7 && !periodWeek) {
       final placed = days
           .where((d) => (d.kind?.isHard ?? false) && !d.locked)
           .length;
@@ -888,7 +906,7 @@ List<Broken> checkPromises(
         );
       }
     }
-    if (!full || days.length < 7) continue;
+    if (!full || days.length < 7 || periodWeek) continue;
     final taper = w.focus == BlockFocus.taper;
     final training = days.where((d) => d.minutes > 0).length;
     final minutes = days.fold(0, (a, d) => a + d.minutes);
@@ -981,6 +999,65 @@ List<Broken> checkPromises(
     final units = days.where((d) => d.minutes > 0).toList();
     if (units.isNotEmpty && units.every((d) => d.running && d.minutes <= 30)) {
       broken.add(Broken(Promise.skiSpecific, where, 'nur kurze Läufe'));
+    }
+  }
+  // XC-URLAUB-1: an entered period is planned as one block.
+  final periodHard = <CalendarDay>[];
+  for (final d in plan) {
+    final sp = s.spanOn(athlete, d.day);
+    if (sp == null || d.day.isBefore(today) || d.doneMinutes != null) {
+      continue;
+    }
+    final slot = d.slot;
+    final where = '${d.day.key} (${sp.kind.label})';
+    if (slot == null ||
+        !slot.reason.contains('Tag ${sp.dayIndex(d.day) + 1} von ${sp.days}')) {
+      broken.add(
+        Broken(Promise.period, where, 'Tag im Zeitraum nicht genannt'),
+      );
+      continue;
+    }
+    if (!slot.locked) continue; // a race or own session wins
+    switch (sp.kind) {
+      case SpanKind.pause:
+        if (d.minutes > 0) {
+          broken.add(
+            Broken(Promise.period, where, '${d.minutes} min in der Pause'),
+          );
+        }
+      case SpanKind.maintain:
+        final cap = slot.kind.isHard
+            ? math.max(sp.minutes, WeekComposer.spanHardMinutes)
+            : sp.minutes;
+        if (d.mainMinutes > cap) {
+          broken.add(
+            Broken(
+              Promise.period,
+              where,
+              '${d.mainMinutes} min, eingetragen ${sp.minutes}',
+            ),
+          );
+        }
+      case SpanKind.block:
+        final k = sp.dayIndex(d.day);
+        if (sp.days > WeekComposer.spanLoadDays &&
+            (k + 1) % (WeekComposer.spanLoadDays + 1) == 0 &&
+            (slot.kind.isHard ||
+                slot.minutes >= sp.minutes && sp.minutes > 45)) {
+          broken.add(Broken(Promise.period, where, 'kein Erholungstag'));
+        }
+    }
+    if (slot.kind.isHard) periodHard.add(d.day);
+  }
+  for (var k = 1; k < periodHard.length; k++) {
+    if (periodHard[k - 1].daysUntil(periodHard[k]) < 3) {
+      broken.add(
+        Broken(
+          Promise.period,
+          periodHard[k].key,
+          'harter Tag ${periodHard[k - 1].daysUntil(periodHard[k])} Tage nach dem letzten',
+        ),
+      );
     }
   }
   if (firstBlock != null &&

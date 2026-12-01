@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:xc_coach/app/athlete_model_service.dart';
 import 'package:xc_coach/app/athlete_onboarding.dart';
@@ -9,6 +8,7 @@ import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intensity_model.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
+import 'package:xc_coach/domain/plan_span.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -25,6 +25,8 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart';
+
+export 'package:xc_coach/domain/plan_span.dart';
 
 import 'coach_plan.dart';
 import 'garmin_personal.dart';
@@ -202,43 +204,83 @@ class CoachStore {
   static String _ercolinaKey(String athlete) =>
       'xc.personal.$athlete.ercolinaMinutes';
 
-  /// XC-TAG-1: time and sports of one date instead of the weekly
-  /// availability (holiday, ski trip during the week). Null: the week rule.
-  DayException? dayException(String athlete, CalendarDay day) =>
-      DayException.decode(platform.appState('xc.day.$athlete.${day.key}'));
+  /// XC-URLAUB-1: periods that differ from the weekly availability
+  /// (holiday, training camp, trip, ski day during the week), one entry
+  /// each with start and end. One key per profile, so they sync with it.
+  List<PlanSpan> spans(String athlete) {
+    final raw = platform.appState(_spansKey(athlete));
+    final cached = _spanCache[athlete];
+    if (cached != null && cached.$1 == raw) return cached.$2;
+    final list = PlanSpan.decodeAll(raw);
+    _spanCache[athlete] = (raw, list);
+    return list;
+  }
 
-  /// Sets [exception] for every day from [from] to [to]; null removes it.
-  void setDayException(
-    String athlete,
-    CalendarDay from,
-    CalendarDay to,
-    DayException? exception,
-  ) {
-    final now = DateTime.now().microsecondsSinceEpoch;
-    for (var d = from; !to.isBefore(d); d = d.addDays(1)) {
-      platform.setAppState(
-        key: 'xc.day.$athlete.${d.key}',
-        value: exception?.encode() ?? '',
-        nowUtcUs: now,
-      );
-      // An earlier single-sport choice would hide the new sports.
+  final _spanCache = <String, (String?, List<PlanSpan>)>{};
+
+  static String _spansKey(String athlete) => 'xc.spans.$athlete';
+
+  /// The period that covers [day], if any.
+  PlanSpan? spanOn(String athlete, CalendarDay day) =>
+      spans(athlete).where((s) => s.covers(day)).firstOrNull;
+
+  /// Periods that end on or after [from].
+  List<PlanSpan> upcomingSpans(String athlete, CalendarDay from) => [
+    for (final s in spans(athlete))
+      if (!s.to.isBefore(from)) s,
+  ];
+
+  /// Saves [span] (same id: replaced). Days it covers leave other periods,
+  /// which are cut or split – one period per day.
+  void saveSpan(String athlete, PlanSpan span) {
+    final out = <PlanSpan>[];
+    for (final o in spans(athlete)) {
+      if (o.id == span.id) continue;
+      if (o.to.isBefore(span.from) || span.to.isBefore(o.from)) {
+        out.add(o);
+        continue;
+      }
+      if (o.from.isBefore(span.from)) {
+        out.add(o.copyWith(to: span.from.addDays(-1)));
+      }
+      if (span.to.isBefore(o.to)) {
+        out.add(
+          PlanSpan(
+            id: '${o.id}+',
+            from: span.to.addDays(1),
+            to: o.to,
+            kind: o.kind,
+            minutes: o.minutes,
+            modalities: o.modalities,
+            note: o.note,
+            full: o.full,
+          ),
+        );
+      }
+    }
+    _writeSpans(athlete, [...out, span]);
+    // An earlier single-sport choice would hide the period's sports.
+    for (var d = span.from; !span.to.isBefore(d); d = d.addDays(1)) {
       if (chosenModality(athlete, d) case final m?
-          when exception != null && !exception.modalities.contains(m)) {
+          when span.modalities.isNotEmpty && !span.modalities.contains(m)) {
         chooseModality(athlete, d, null);
       }
     }
-    today.invalidate(athlete);
   }
 
-  /// Upcoming days with an exception, from [from] on (at most 60 days).
-  List<(CalendarDay, DayException)> dayExceptions(
-    String athlete,
-    CalendarDay from,
-  ) => [
-    for (var i = 0; i < 60; i++)
-      if (dayException(athlete, from.addDays(i)) case final e?)
-        (from.addDays(i), e),
-  ];
+  void removeSpan(String athlete, String id) => _writeSpans(athlete, [
+    for (final s in spans(athlete))
+      if (s.id != id) s,
+  ]);
+
+  void _writeSpans(String athlete, List<PlanSpan> list) {
+    platform.setAppState(
+      key: _spansKey(athlete),
+      value: PlanSpan.encodeAll(list..sort((a, b) => a.from.compareTo(b.from))),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
 
   /// The weekly volume the athlete set (Einstellungen › Trainingswoche),
   /// null: not set. One place: the athlete profile.
@@ -542,10 +584,7 @@ class CoachStore {
     weeklyBudgetOf: (athlete) => weeklyVolume(athlete).minutes,
     weeklyBudgetLabelOf: (athlete) => weeklyVolume(athlete).label,
     ownVolumeOf: (athlete) => ownWeeklyMinutes(athlete) != null,
-    dayOverrideOf: (athlete, day) {
-      final e = dayException(athlete, day);
-      return e == null ? null : (minutes: e.minutes, modalities: e.modalities);
-    },
+    dayOverrideOf: spanOn,
     modalityChoiceOf: (athlete, day) {
       final key = platform.appState('xc.choice.$athlete.${day.key}');
       return XcModality.values.where((m) => m.key == key).firstOrNull;
@@ -831,39 +870,4 @@ class OnboardingGoal {
   final CalendarDay? day;
   final double? distanceKm;
   final int? targetSeconds;
-}
-
-/// One date that differs from the weekly availability (XC-TAG-1).
-class DayException {
-  const DayException({
-    required this.minutes,
-    required this.modalities,
-    this.note = '',
-  });
-  final int minutes;
-  final Set<XcModality> modalities;
-  final String note;
-
-  bool get skiing => modalities.any(
-    (m) => m == XcModality.skiSkating || m == XcModality.skiClassic,
-  );
-
-  String encode() => jsonEncode({
-    'min': minutes,
-    'mod': [for (final m in modalities) m.key],
-    'note': note,
-  });
-
-  static DayException? decode(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    final j = jsonDecode(raw) as Map<String, dynamic>;
-    return DayException(
-      minutes: j['min'] as int,
-      modalities: {
-        for (final k in (j['mod'] as List).cast<String>())
-          ...XcModality.values.where((m) => m.key == k),
-      },
-      note: j['note'] as String? ?? '',
-    );
-  }
 }
