@@ -122,9 +122,14 @@ class ActiveRecoveryPolicy {
 }
 
 /// Maximalkraft je Woche nach Abstand zum nächsten Rennen (Trainingspraxis,
-/// Konzept 3.4): Grundlage zweimal, wettkampfspezifische Phase (bis acht
-/// Wochen davor) einmal, keinmal in einer Woche, die weniger als 14 Tage
+/// Konzept 3.4): Grundlage zweimal, wettkampfspezifische Phase (ab sechs
+/// Wochen davor, wie Saisonbogen und Intensitätsmodell) einmal – Erhalt
+/// mit einer Einheit pro Woche (Rønnestad et al. 2011), keinmal in einer Woche, die weniger als 14 Tage
 /// vor dem Rennen beginnt, damit die Beine im Taper frisch sind. Ohne Rennen gilt die Grundlage.
+/// Beginn der wettkampfspezifischen Phase in Tagen vor dem Rennen; gleich
+/// `IntensityModel.raceApproachDays` (XC-SAISON-2).
+const specificPhaseDays = 42;
+
 int strengthPerWeekBefore({
   required CalendarDay weekStart,
   Iterable<CalendarDay> raceDays = const [],
@@ -136,7 +141,7 @@ int strengthPerWeekBefore({
   if (ahead.isEmpty) return 2;
   final days = ahead.first;
   if (days <= 13) return 0;
-  if (days <= 56) return 1;
+  if (days <= specificPhaseDays) return 1;
   return 2;
 }
 

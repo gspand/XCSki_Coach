@@ -53,9 +53,10 @@ Unter der Woche 30-Minuten-Läufe, obwohl Ercolina daheim steht; oft nur eine ha
 |---|---|---|
 | Chronischer Wochenumfang | Mittel der letzten 4 Wochen, echte Minuten aus allen Quellen | Ausgangspunkt der Rampe (XC-UMFANG-2) |
 | Umfang je Sportart, längste belegte Einheit | ganze Garmin-/Ercolina-Historie, auch Vorsaison (XC-DOSIS-SAISON) | Dosisgrenze je Sportart |
-| Intensitätsverteilung | Zeit in Zonen (Sekundenpuls, sonst Session-Methode), 8 Wochen | Intensitätsfokus des Blocks (3.3) |
+| Intensitätsverteilung | Zeit unter LT1, zwischen LT1 und LT2, über LT2 (Sekundenpuls, sonst Session-Methode, dann als grob markiert), 4 Wochen, ab 10 h (XC-ZONEN-2) | Vergleich mit dem Richtwert des Intensitätsmodells, Schwellenblock, VO₂max-Bremse (3.3) |
 | Letzter harter Reiz je Art | XC-HF-3 | Abstand, Bedarf |
-| Schwellen LT1/LT2 je Sportart | Stufentests, Laktat im Training (XC-LAKTAT-1–3) | Zonen in bpm/W/mmol, Formmarker |
+| Schwellen LT1/LT2 je Sportart | Stufentests, Laktat im Training (XC-LAKTAT-1–3); ohne Laktat der 30-Minuten-Schwellentest (XC-SCHWELLE-1), 12 Wochen gültig | Zonen in bpm/W/mmol, Formmarker |
+| Form zwischen den Tests | Kontrolltest alle 14 Tage: Puls bei festen Watt → Leistung bei gleichem Puls (XC-KONTROLLE-3) | Rennprognose und damit das Soll; zweimal schlechter → Entlastung (XC-UMFANG-5) |
 | Tagesform | HRV-Nacht und 7-Tage-Trend, Ruhepuls, Schlaf, Check-in (XC-ERHOLUNG-2) | nur der heutige Tag |
 | Eigene Reaktion | XC-REAKTION-1/2 | Abstand nach harten und langen Tagen |
 
@@ -65,18 +66,19 @@ Ein 50-km-Skatingrennen dauert für Jan etwa 2:15–2:30 h und wird überwiegend
 
 | Anforderung | Soll in der wettkampfspezifischen Phase | Grundlage |
 |---|---|---|
-| Wochenumfang | aus Zielzeit und Rennzeitmodell (XC-SOLL-1, Tanda 2011), Obergrenze eigenes Budget | Umfang ist der stärkste Trainingsprädiktor für Ausdauerleistung über 2 h (Tanda 2011); Weltklasse 750–950 h/Jahr (Sandbakk & Holmberg 2017) |
+| Wochenumfang | aus Zielzeit und Rennzeitmodell (XC-SOLL-1, Tanda 2011); ist die Zielzeit auch mit 20 h nicht erreichbar, die Zeit, die die Woche hergibt, mit der realistischen Zeit dazu (XC-SOLL-2); ein eigener Umfang geht vor | Umfang ist der stärkste Trainingsprädiktor für Ausdauerleistung über 2 h (Tanda 2011); Weltklasse 750–950 h/Jahr (Sandbakk & Holmberg 2017) |
 | Lange Einheit | einmal pro Woche, wachsend bis 70–80 % der Renndauer, auf Schnee oder Rollski | Trainingspraxis im Langdistanz-Langlauf (Torvik et al. 2021: lange Einheiten 2,5–5 h); Ermüdungsresistenz (Maunder et al. 2021) |
 | Schwelle | 2 harte Einheiten pro Woche, davon mindestens eine an der Schwelle (LT2, 2,5–4 mmol/L), 25–45 min Belastungszeit | Polarisierte/pyramidale Verteilung mit ~2 harten Einheiten (Seiler & Kjerland 2006; Stöggl & Sperlich 2014; Sandbakk & Holmberg 2017); Schwellenintervalle laktatgesteuert (Casado et al. 2022) |
 | Skispezifik | auf Schnee, Rollski oder Skigang so viel wie möglich; harte und lange Einheiten zuerst spezifisch | Spezifität der Bewegung: Leistung und Ökonomie sind technikabhängig (Sandbakk & Holmberg 2017; Losnegard 2019) |
-| Kraft | 2 × pro Woche Maximal-/Schnellkraft Oberkörper und Rumpf, im Winter 1 × zum Erhalt | Maximalkrafttraining verbessert die Doppelstockökonomie (Østerås et al. 2002; Hoff et al. 2002) und die Leistung (Losnegard et al. 2011; Rønnestad & Mujika 2014) |
+| Kraft | 2 × pro Woche Maximal-/Schnellkraft Oberkörper und Rumpf, ab 6 Wochen vor dem Rennen 1 × zum Erhalt, in den letzten 14 Tagen keine | Maximalkrafttraining verbessert die Doppelstockökonomie (Østerås et al. 2002; Hoff et al. 2002) und die Leistung (Losnegard et al. 2011; Rønnestad & Mujika 2014) |
 
 ### 3.3 Intensitätsfokus aus der eigenen Verteilung
 
-Die Intensitätsverteilung der letzten 8 Wochen (Zeit in Zonen) bestimmt, welche harten Einheiten der Block bekommt:
+Welche harten Einheiten der Block bekommt, entscheiden die belegten Reize und die gemessene Verteilung (Stand Code, 01.12.2026):
 
-- **Schwellenlücke** (Zone 3–4 unter 4 % der Zeit, oder kein Schwellenreiz in 21 Tagen): In der Grundlagenphase beide harten Einheiten an der Schwelle (z. B. 4 × 8 min, 5 × 6 min, 3 × 12 min bei LT2), in der wettkampfspezifischen Phase eine Schwelle und eine VO₂max- bzw. Renntempo-Einheit. Jans Jahr: rund 95 % Zone 1 – genau dieser Fall.
+- **Schwellenlücke** (kein Schwellenreiz in 21 Tagen, oder weniger als zwei in 28 Tagen; oder gemessene Zone 2 der letzten vier Wochen unter der Hälfte des Richtwerts, XC-ZONEN-2), höchstens drei Wochen am Stück: In der Grundlagenphase beide harten Einheiten an der Schwelle (z. B. 4 × 8 min, 5 × 6 min, 3 × 12 min bei LT2), in der wettkampfspezifischen Phase eine Schwelle und eine VO₂max- bzw. Renntempo-Einheit. Jans Jahr: rund 95 % Zone 1 – genau dieser Fall.
 - **VO₂max-Lücke** (Zone 5 unter 1 % und Schwelle vorhanden): eine VO₂max-Einheit (4 × 4 min, 5 × 4 min; Helgerud et al. 2007), eine Schwelle.
+- **Zu viel Zone 3** (gemessen mehr als 2 Punkte über der Obergrenze des Modells, XC-ZONEN-2): diese und nächste Woche Schwelle statt VO₂max.
 - **Ausgewogen:** abwechselnd.
 
 Das Ziel ist eine pyramidale Verteilung mit 80–90 % locker, 5–15 % Schwelle, 2–6 % hoch (Seiler 2010; Stöggl & Sperlich 2014; Torvik et al. 2021). Die Verteilung ist eine Richtgröße für den Block, keine Tagesquote.
@@ -87,9 +89,9 @@ Die Saison zwischen heute und dem A-Rennen wird in Wochen geteilt:
 
 | Phase | Zeitraum | Woche |
 |---|---|---|
-| Grundlage und Aufbau | bis 8 Wochen vor dem Rennen | Umfang steigt, 2 harte Reize mit Fokus aus 3.3, 2 × Kraft, Technik |
-| Wettkampfspezifisch | 8 bis 1,5 Wochen vor dem Rennen | lange Einheiten renn-nah, 1 Schwelle + 1 VO₂max/Renntempo, 1 × Kraft |
-| Entlastung | nach drei Aufbauwochen (XC-UMFANG-3) | 65 % Umfang, 1 harter Reiz kurz, Frequenz bleibt |
+| Grundlage und Aufbau | bis 6 Wochen vor dem Rennen | Umfang steigt, 2 harte Reize mit Fokus aus 3.3, 2 × Kraft, Technik |
+| Wettkampfspezifisch | 6 Wochen bis 10 Tage vor dem Rennen (XC-SAISON-2, wie das Intensitätsmodell) | lange Einheiten renn-nah, 1 Schwelle + 1 VO₂max/Renntempo (Renntempo schon ab 8 Wochen wählbar), 1 × Kraft |
+| Entlastung | nach drei Aufbauwochen (XC-UMFANG-3), früher bei anhaltend gesenktem HRV-Trend oder zweimal schlechterem Kontrolltest (XC-UMFANG-5, abschaltbar) | 65 % Umfang, 1 harter Reiz kurz, Frequenz bleibt |
 | Taper | letzte 10 Tage | 55 % Umfang, Intensität bleibt (Bosquet et al. 2007) |
 | Rennen, Regeneration | Renntag, 3 Tage danach | Aktivierung am Vortag, danach locker ≤ 45 min |
 
@@ -102,7 +104,7 @@ Für jede Kalenderwoche (Montag bis Sonntag) erhält der Planer die **Wochenvorg
 1. **Feste Tage:** Rennen, Aktivierung, eigene Einheiten, feste Ruhetage, heute schon Trainiertes.
 2. **Lange Einheit** auf dem Tag mit der meisten Zeit, Schnee zuerst, dann Rollski.
 3. **Harte Einheiten** auf die Tage, die den größten Abstand zueinander und zum letzten echten harten Tag haben (mindestens zwei lockere Tage dazwischen, XC-WOCHE-1; Walther et al. 2025), mit mindestens 60 min Zeit, bevorzugt skispezifisch. Nicht am Tag vor der langen Einheit, wenn es eine Alternative gibt.
-4. **Kraft** an lockeren Tagen (nie an harten Tagen oder neben einem Wettkampf, möglichst nicht vor einem harten oder langen Tag), mit drei Tagen Abstand; sie zählt als Stabi-Einheit der Woche. Weltklasse-Langläufer legen Kraft und hochintensive Ausdauer selten auf denselben Tag; Kraft macht rund 6 % der Jahreszeit aus (Walther et al. 2026, C-XC14).
+4. **Kraft** legt nicht der Wochenbau, sondern danach die Planung für aktive Erholung (Kraft, Stabi, Mobilisation; Einstellungen › Kraft, Stabi & Mobilisation) auf lockere Tage (nie an harten Tagen oder neben einem Wettkampf, möglichst nicht vor einem harten oder langen Tag), mit drei Tagen Abstand; sie zählt als Stabi-Einheit der Woche. Weltklasse-Langläufer legen Kraft und hochintensive Ausdauer selten auf denselben Tag; Kraft macht rund 6 % der Jahreszeit aus (Walther et al. 2026, C-XC14).
 5. **Lockere Tage** teilen sich den Rest zu gleichen Teilen, nicht nach verfügbarer Zeit (XC-WOCHE-11): Häufigkeit vor Dauer. Eine lockere Einheit trägt höchstens die mittlere Einheit einer Sechs-Tage-Woche (90–135 min). Erst was so nicht unterkommt, verlängert einzelne Tage: zuerst lockere Tage abseits der langen Einheit (unter 2:30 h), dann harte Tage (bis 120 min mit längerem lockerem Teil), dann die lange Einheit (höchstens ein Drittel der Woche und 30 min über der längsten der letzten acht Wochen), zuletzt die Nachbarn der langen Einheit (höchstens 60 % davon). Was danach noch übrig ist, bleibt draußen, statt einen zweiten sehr langen Tag zu bauen, und die Seite Trainingswoche sagt es (XC-WOCHE-12). Keine lockere Einheit unter 45 min (Ausnahme: Regeneration 30 min). Reicht der Rest nicht für alle Tage, fällt der Tag mit der wenigsten Zeit weg – aber nie so, dass zwei freie Tage aufeinander folgen, solange die Verfügbarkeit es zulässt.
 5a. **Doppeltage** (XC-DOPPEL-1): Ein zweites Zeitfenster je Wochentag (20–60 min, Früh, Mittag oder Abend, früh auf Wunsch nüchtern) wird an lockeren Tagen eine lockere Zweiteinheit. Sie gehört zum Wochenumfang: Sie nimmt zuerst Minuten, die die lockeren Tage nicht tragen, sonst wird die Haupteinheit desselben Tages kürzer – der Tag wird geteilt, nicht verdoppelt. Nie an harten Tagen, am Tag der langen Einheit oder im Taper. Sind die Erholungswerte des Morgens belastet, entfällt sie.
 5b. **Ercolina** (XC-ERCOLINA-1): Ist die Ercolina an einem lockeren Tag verfügbar, gibt es pro Woche eine Doppelstockeinheit darauf, bevorzugt als Zweiteinheit. Ihre Dauer folgt der eigenen Ercolina-Dosis; ist die kürzer als eine lockere Einheit, wird sie eine kurze Zweiteinheit des kürzesten lockeren Tages. Zur Ercolina selbst gibt es keine Studie; die Wirkung ist von Doppelstock- und Zugergometer-Studien übertragen (Nilsson et al. 2004; Østerås et al. 2002).
@@ -154,7 +156,9 @@ Jeden Montag vergleicht die App die vergangene Woche:
 | Umfang erreicht < 75 % des Plans | keine Steigerung; die Rampe startet vom echten Umfang |
 | harte Einheiten gemacht / geplant | Fokus bleibt, bis der Reiz zweimal gelungen ist |
 | Intensitätsverteilung | Fokus des Blocks (3.3) |
-| HRV-Trend fällt (XC-ERHOLUNG-2) | Entlastungswoche wird vorgezogen |
+| HRV-Trend fällt (7-Tage-Mittel an 5 von 7 Morgen unter dem eigenen Normalbereich) | Entlastungswoche wird vorgezogen (XC-UMFANG-5) |
+| Kontrolltest | Form → Rennprognose → Soll (XC-KONTROLLE-3); zweimal höherer Puls bei gleicher Leistung → Entlastung (XC-UMFANG-5) |
+| Schwellentest ohne Laktat übernommen | neue Pulsschwellen der Sportart, ersetzt den geplanten Stufentest (XC-SCHWELLE-1) |
 
 Der Rückblick steht in „Ziel & Entwicklung“ als eine Karte: geplant, gemacht, was das für die nächste Woche heißt.
 
@@ -165,7 +169,7 @@ Umsetzung (XC-RUECKBLICK-1): „Geplant“ ist der Plan, den der Coach am Montag
 Der Bogen ist kein zweiter Planer. `CanonicalTodayService.seasonArc` schreibt die Wochenvorgabe (Umfang, harte Reize, lange Einheit, Entlastung, Taper) vom aktuellen Montag bis zur Rennwoche fort und baut jede Woche mit demselben `WeekComposer`, als würde plangemäß trainiert. Die Wochen im 14-Tage-Plan sind die geplanten, danach ist es die Prognose bei unveränderten Einstellungen. Rückmeldung (Training, HRV, Laktat, Tests) ändert den Ist-Stand und damit beim nächsten Rechnen den ganzen Bogen.
 
 - **Blöcke (Mesozyklen):** Aufbauwochen bis einschließlich der Entlastungswoche (3:1, Issurin 2010). Ein Phasenwechsel beginnt einen neuen Block, Taper und Rennen sind ein eigener Block (Bosquet et al. 2007).
-- **Schwerpunkt je Block:** wird am Blockbeginn gewählt und hält bis zur Entlastung. Fehlt Schwellenarbeit (Jan: rund 95 % Z1), heißt der erste Block «Schwelle entwickeln» mit 2 × Schwelle pro Woche; sonst «Grundlage und Schwelle» (polarisiert, Seiler 2010), in den letzten acht Wochen «Wettkampfspezifisch».
+- **Schwerpunkt je Block:** wird am Blockbeginn gewählt und hält bis zur Entlastung. Fehlt Schwellenarbeit (Jan: rund 95 % Z1), heißt der erste Block «Schwelle entwickeln» mit 2 × Schwelle pro Woche; sonst «Grundlage und Schwelle» (polarisiert, Seiler 2010), in den letzten sechs Wochen «Wettkampfspezifisch» (XC-SAISON-2).
 - **Zweck jeder Woche:** «Woche 2 von 3 im Block «Schwelle entwickeln» · noch 9 Wochen bis Steiralauf» plus der Zweck des Blocks.
 
 **Prüfraster über ganze Saisons** (`test/season_arc_test.dart`, 72 Saisons: vier Verfügbarkeitsmuster × Steigerungsgrenze an/aus × Coach/420/900 min × 5/10/20 Wochen bis zum Rennen). Geprüft auf jeder Ebene:
