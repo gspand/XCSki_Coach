@@ -5,6 +5,7 @@
 /// auf dem Gerät ist und was in der Datei ist, und fragt nach.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -126,7 +127,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<String> _export(BuildContext anchor) async {
-    final name = backupFileName(DateTime.now());
+    final name = backupFileName(clock.now());
     final desktop = !(Platform.isIOS || Platform.isAndroid);
     String destination;
     if (desktop) {

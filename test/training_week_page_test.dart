@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
@@ -10,17 +11,21 @@ import 'package:xc_ski_coach/training_week_page.dart';
 
 import 'layout/phone_fit.dart';
 
+/// The week's limits depend on the weekday (days already behind, the
+/// history before Monday): the test runs on a fixed Tuesday.
+final _tuesday = Clock.fixed(DateTime(2026, 12, 1, 10));
+
 void main() {
   testWidgets(
     'Trainingswoche: own volume, the limit that applies, switch it off, edit a day',
-    (tester) async {
+    (tester) => withClock(_tuesday, () async {
       tester.view.physicalSize = const Size(800, 3200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final s = seededStore();
       addTearDown(s.db.dispose);
       final id = s.athletes.first.id;
-      final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
+      final monday = CalendarDay.ofLocal(clock.now()).weekStart;
       // Three hours every day: the time does not limit the 15 h.
       s.goals.saveAvailability(
         WeeklyAvailability([
@@ -139,19 +144,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(s.ownWeeklyMinutes(id), ((coach + 30) / 30).round() * 30);
       expect(find.byKey(const ValueKey('volume-coach')), findsOneWidget);
-    },
+    }),
   );
   testWidgets(
     'XC-FOLGE-1: + über die Steigerungsgrenze fragt einmal, wie der Plan '
     'dorthin kommt',
-    (tester) async {
+    (tester) => withClock(_tuesday, () async {
       tester.view.physicalSize = const Size(800, 3200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final s = seededStore();
       addTearDown(s.db.dispose);
       final id = s.athletes.first.id;
-      final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
+      final monday = CalendarDay.ofLocal(clock.now()).weekStart;
       final cap = s.today.weekVolume(id, monday).rampCapMinutes!;
       // Just below the limit: the next + crosses it.
       s.setOwnWeeklyMinutes(id, (cap ~/ 30) * 30);
@@ -187,6 +192,6 @@ void main() {
       final own = s.ownWeeklyMinutes(id)!;
       expect(own, greaterThan(cap));
       expect(s.today.weekVolume(id, monday).prescribedMinutes, own);
-    },
+    }),
   );
 }

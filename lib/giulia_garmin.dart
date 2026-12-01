@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -254,7 +255,7 @@ class GiuliaGarmin {
         }
         archive.set(
           'lastPushReceived',
-          DateTime.now().toUtc().toIso8601String(),
+          clock.now().toUtc().toIso8601String(),
         );
       });
       store.today.invalidate(athlete);
@@ -267,7 +268,7 @@ class GiuliaGarmin {
       );
       count += rows.length;
     }
-    archive.set('lastPushCheck', DateTime.now().toUtc().toIso8601String());
+    archive.set('lastPushCheck', clock.now().toUtc().toIso8601String());
     archive.set('pushError', '');
     try {
       final history = await _request(
@@ -291,7 +292,7 @@ class GiuliaGarmin {
 
   void _activity(GarminJson row) {
     final session = garminSession(row, athlete);
-    final time = DateTime.now().microsecondsSinceEpoch;
+    final time = clock.now().microsecondsSinceEpoch;
     final key = 'xc.giulia.garmin.$athlete.activity.${session.sourceId}';
     final old = store.platform.appState(key);
     if (old != null) {

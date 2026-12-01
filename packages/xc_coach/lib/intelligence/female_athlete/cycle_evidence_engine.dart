@@ -14,6 +14,7 @@
 /// - Health Signals strikt trennen von Training Adaptations.
 library;
 
+import 'package:clock/clock.dart';
 import '../../domain/normalized_session.dart';
 import '../../domain/xc_modality.dart';
 import 'female_athlete_models.dart';
@@ -32,7 +33,7 @@ class CycleEvidenceEngine {
     DateTime? contraceptiveStartDate,
     DateTime? asOfDate,
   }) {
-    final now = asOfDate ?? DateTime.now();
+    final now = asOfDate ?? clock.now();
 
     if (!optIn.isEnabled || hormonalStatus == HormonalStatus.preferNotToSay) {
       return CycleContext(

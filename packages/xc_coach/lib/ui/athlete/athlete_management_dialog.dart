@@ -6,6 +6,7 @@
 /// immutable event.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../database/platform_repository.dart';
@@ -189,17 +190,17 @@ class _EditAthleteDialogState extends State<_EditAthleteDialog> {
 
   bool _isMinor(String raw) {
     final year = int.tryParse(raw.trim());
-    return year != null && DateTime.now().toUtc().year - year < 18;
+    return year != null && clock.now().toUtc().year - year < 18;
   }
 
   void _save() {
     final yearText = _birthYear.text.trim();
     final birthYear = yearText.isEmpty ? null : int.tryParse(yearText);
-    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final now = clock.now().toUtc().microsecondsSinceEpoch;
     if (yearText.isNotEmpty &&
         (birthYear == null ||
             birthYear < 1900 ||
-            birthYear > DateTime.now().year)) {
+            birthYear > clock.now().year)) {
       setState(() => _error = 'Der Jahrgang ist keine plausible Jahreszahl.');
       return;
     }
@@ -333,7 +334,7 @@ class _CoachNoteDialogState extends State<_CoachNoteDialog> {
   );
 
   void _save() {
-    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final now = clock.now().toUtc().microsecondsSinceEpoch;
     try {
       widget.platform.writeCoachNote(
         id: 'note-${widget.athleteId}-$now',

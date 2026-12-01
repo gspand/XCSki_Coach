@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -211,7 +212,7 @@ Future<void> loadAppFonts() async {
 /// that every card, day and unit has content to lay out.
 CoachStore seededStore() {
   final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
-  final now = DateTime.now().toUtc();
+  final now = clock.now().toUtc();
   for (final a in s.athletes) {
     for (var d = 1; d < 30; d += 2) {
       s.storage.saveNormalizedSession(
@@ -236,7 +237,7 @@ CoachStore seededStore() {
     s.goals.saveGoal(
       TrainingGoal(
         name: 'König-Ludwig-Lauf Klassisch 50 km',
-        day: CalendarDay.ofLocal(DateTime.now().add(const Duration(days: 60))),
+        day: CalendarDay.ofLocal(clock.now().add(const Duration(days: 60))),
         modality: TrainingModality.values.first,
         distanceKm: 50,
         targetSeconds: 3 * 3600 + 15 * 60,

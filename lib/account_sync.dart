@@ -19,6 +19,7 @@
 ///   senden. Wer zuletzt ändert, gewinnt pro Zeile.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -266,7 +267,7 @@ class AccountSync {
           }
           log.setMeta('epoch', '${done.epoch}');
           log.setMeta('cursor', '${done.seq}');
-          log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
+          log.setMeta('last', '${clock.now().millisecondsSinceEpoch}');
         } catch (e) {
           // Ohne Kontostand gilt das Gerät als nicht verbunden.
           log.setMeta('account', null);
@@ -411,7 +412,7 @@ class AccountSync {
     if (!log.installed) return;
     log.setMeta(
       'error',
-      '${DateTime.now().toUtc().toIso8601String()} $message',
+      '${clock.now().toUtc().toIso8601String()} $message',
     );
   }
 
@@ -472,7 +473,7 @@ class AccountSync {
           log.setMeta('profile', profile);
           log.setMeta('epoch', '${state.epoch}');
           log.setMeta('cursor', '${snap.seq}');
-          log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
+          log.setMeta('last', '${clock.now().millisecondsSinceEpoch}');
         },
       );
       store.today.invalidate(profile);
@@ -553,7 +554,7 @@ class AccountSync {
             progress,
           );
           if (!stale) {
-            log.setMeta('last', '${DateTime.now().millisecondsSinceEpoch}');
+            log.setMeta('last', '${clock.now().millisecondsSinceEpoch}');
             return SyncResult(
               received: received,
               sent: sent,

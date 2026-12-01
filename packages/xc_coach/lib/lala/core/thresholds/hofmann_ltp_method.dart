@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:xc_coach/lala/core/audit/algorithm_version.dart';
@@ -230,7 +231,7 @@ class HofmannLtpMethod implements ThresholdMethod {
       qualityWarnings: warnings,
       validityViolations: const <String>[],
       interpretation: metadata.interpretation,
-      computedAt: DateTime.now(),
+      computedAt: clock.now(),
       methodDetails: <String, Object?>{
         ..._baseDetails(
           stages: stages,
@@ -291,7 +292,7 @@ class HofmannLtpMethod implements ThresholdMethod {
     qualityWarnings: preprocessing.validationWarnings,
     validityViolations: <String>[reason, ...preprocessing.validationErrors],
     interpretation: 'Kein verwertbares Hofmann-LTP-Ergebnis: $reason',
-    computedAt: DateTime.now(),
+    computedAt: clock.now(),
     methodDetails: <String, Object?>{
       ...details,
       'method': hofmannLtpAlgorithmId,

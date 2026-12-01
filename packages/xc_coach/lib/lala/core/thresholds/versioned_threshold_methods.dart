@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:xc_coach/lala/core/audit/algorithm_version.dart';
@@ -468,7 +469,7 @@ ThresholdResult _success(
   qualityWarnings: preprocessing.validationWarnings,
   validityViolations: const <String>[],
   interpretation: metadata.interpretation,
-  computedAt: DateTime.now(),
+  computedAt: clock.now(),
   methodDetails: <String, Object?>{
     ...details,
     'formulaLatex': _formulaLatexFor(metadata.methodId),
@@ -498,7 +499,7 @@ ThresholdResult _failure(
   qualityWarnings: preprocessing.validationWarnings,
   validityViolations: <String>[reason, ...preprocessing.validationErrors],
   interpretation: 'Kein verwertbares Ergebnis: $reason',
-  computedAt: DateTime.now(),
+  computedAt: clock.now(),
   methodDetails: <String, Object?>{
     ...details,
     'formulaLatex': _formulaLatexFor(metadata.methodId),

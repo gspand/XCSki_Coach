@@ -8,6 +8,7 @@
 ///   des Cores ein.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
 
@@ -260,7 +261,7 @@ class _QuickCheckInSheetState extends State<QuickCheckInSheet> {
 
   void _handleSave() {
     final updated = SubjectiveReadinessState(
-      recordedAt: DateTime.now().toUtc(),
+      recordedAt: clock.now().toUtc(),
       perceivedRecovery: _recovery,
       sleepQuality: _sleep,
       legSoreness: _legs.numericScore,

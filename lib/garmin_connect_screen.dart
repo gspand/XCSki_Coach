@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -68,7 +69,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
 
   void _diagnose(int code, String type) => widget.archive.set(
     'loginDiagnostic',
-    '${DateTime.now().toUtc().toIso8601String()} $code $type',
+    '${clock.now().toUtc().toIso8601String()} $code $type',
   );
 
   /// Step 2 of the connection, or on its own when the history is missing.
@@ -114,7 +115,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       await vault.write(key: sessionKey, value: s.encode());
       personal.session = s;
       final identity = await personal.identifySession(
-        CalendarDay.ofLocal(DateTime.now()),
+        CalendarDay.ofLocal(clock.now()),
       );
       personal.bind();
       widget.archive.set('loginName', identity.name);

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:io';
 import 'package:xc_coach/app/athlete_model_service.dart';
 import 'package:xc_coach/app/athlete_onboarding.dart';
@@ -77,7 +78,7 @@ class CoachStore {
       platform.setAppState(
         key: stravaHistoryKey(athlete),
         value: '1',
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     } else {
       platform.clearAppState(stravaHistoryKey(athlete));
@@ -104,7 +105,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.choice.$athlete.${day.key}',
       value: modality?.key ?? '',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -112,7 +113,7 @@ class CoachStore {
   /// XC-GERAET-1: training days on each piece of equipment in the last
   /// [Equipment.evidenceDays] days.
   Map<Equipment, int> equipmentSessions(String athlete, {DateTime? now}) {
-    final since = (now ?? DateTime.now())
+    final since = (now ?? clock.now())
         .subtract(const Duration(days: Equipment.evidenceDays))
         .toUtc()
         .microsecondsSinceEpoch;
@@ -145,7 +146,7 @@ class CoachStore {
   /// planner asks once per day of the horizon; the answer holds a minute.
   Set<Equipment> equipment(String athlete) {
     final hit = _equipment[athlete];
-    final now = DateTime.now();
+    final now = clock.now();
     if (hit != null && now.difference(hit.at).inSeconds < 60) return hit.has;
     final settings = equipmentSettings(athlete);
     final sessions = equipmentSessions(athlete);
@@ -181,7 +182,7 @@ class CoachStore {
     platform.setAppState(
       key: EquipmentSettings.keyOf(athlete),
       value: equipmentSettings(athlete).withValue(e, on).encode(),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     _equipment.remove(athlete);
     today.invalidate(athlete);
@@ -196,7 +197,7 @@ class CoachStore {
     platform.setAppState(
       key: _ercolinaKey(athlete),
       value: minutes?.toString() ?? '',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -213,7 +214,7 @@ class CoachStore {
     platform.setAppState(
       key: _snowKey(athlete),
       value: minutes?.toString() ?? '',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -293,7 +294,7 @@ class CoachStore {
     platform.setAppState(
       key: _spansKey(athlete),
       value: PlanSpan.encodeAll(list..sort((a, b) => a.from.compareTo(b.from))),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -319,7 +320,7 @@ class CoachStore {
         limitations: p.limitations,
         preferences: p.preferences,
       ),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     _sollMemo.remove(athlete);
     today.invalidate(athlete);
@@ -333,7 +334,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.classic',
       value: value ? '1' : '0',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -347,7 +348,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.untracked',
       value: value?.encode() ?? '',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     _sollMemo.remove(athlete);
     today.invalidate(athlete);
@@ -362,7 +363,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.intensityModel',
       value: value.name,
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -376,7 +377,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.hardOnFoot',
       value: value ? '' : 'off',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -394,7 +395,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.intensitySplit',
       value: value == null ? '' : '${value.mid}/${value.high}',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -408,7 +409,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.controlTest',
       value: value.encode(),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -439,7 +440,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.controlTests',
       value: ControlTestResult.encodeAll(all),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -461,7 +462,7 @@ class CoachStore {
     platform.setAppState(
       key: 'xc.pref.$athlete.cycleAdapt',
       value: value ? '1' : '0',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     today.invalidate(athlete);
   }
@@ -476,10 +477,10 @@ class CoachStore {
     final cached = _cycleCache[athlete];
     final ctx =
         cached != null &&
-            DateTime.now().difference(cached.$1) < const Duration(seconds: 30)
+            clock.now().difference(cached.$1) < const Duration(seconds: 30)
         ? cached.$2
         : (_cycleCache[athlete] = (
-            DateTime.now(),
+            clock.now(),
             state.buildFemaleAthleteContext(athleteId: athlete).cycleContext,
           )).$2;
     if (!ctx.isTrackingActive ||
@@ -554,7 +555,7 @@ class CoachStore {
     String athlete, {
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment);
     final key = '$athlete|${day.key}|${today.generation(athlete)}';
     if (_sollMemo.containsKey(key)) return _sollMemo[key];
@@ -667,7 +668,7 @@ class CoachStore {
       .toList();
 
   void createProfiles({Map<String, String> profiles = privateProfiles}) {
-    final now = DateTime.now().microsecondsSinceEpoch;
+    final now = clock.now().microsecondsSinceEpoch;
     db.transaction(() {
       final exists = db.raw.select('SELECT 1 FROM organization WHERE id = ?', [
         organization,
@@ -722,7 +723,7 @@ class CoachStore {
   /// Legt das Profil aus der Einrichtung an, samt Ziel und Wochenzeiten
   /// (Ruhetage als [WeekdayAvailability.restDay]). Gibt die Profil-Id zurück.
   String completeOnboarding(OnboardingData data, {int? nowUtcUs}) {
-    final now = nowUtcUs ?? DateTime.now().microsecondsSinceEpoch;
+    final now = nowUtcUs ?? clock.now().microsecondsSinceEpoch;
     final id = 'athlete-$now';
     db.transaction(() {
       createProfiles(profiles: {id: data.name.trim()});
@@ -757,7 +758,7 @@ class CoachStore {
   }
 
   void importFit(String athlete, ExternalActivityImport fit) {
-    final now = DateTime.now().microsecondsSinceEpoch;
+    final now = clock.now().microsecondsSinceEpoch;
     db.transaction(() {
       final result = ActivityImportRepository(db).write(
         fit,

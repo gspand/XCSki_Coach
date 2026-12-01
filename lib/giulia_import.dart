@@ -7,6 +7,7 @@
 /// else is reported as rejected instead of being attached to a profile.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -463,7 +464,7 @@ GiuliaImportReport importGiuliaTrainings(CoachStore store, List<String> paths) {
 
 void normalizeImportedTrainings(CoachStore store, GiuliaImportReport report) {
   final sessions = SessionRepository(store.db);
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   for (final t in report.imported) {
     if (normalizeErcolinaSession(
           sessions: sessions,

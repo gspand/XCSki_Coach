@@ -8,6 +8,7 @@
 /// abbrechen; Abmelden bricht es ebenfalls ab.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -178,7 +179,7 @@ class _AccountPageState extends State<AccountPage> {
     widget.store.platform.setAppState(
       key: _emailKey,
       value: account.email,
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     setState(() => signedIn = true);
     if (sync.linkedAccount == account.id) return await _syncNow();
@@ -275,7 +276,7 @@ class _AccountPageState extends State<AccountPage> {
     widget.store.platform.setAppState(
       key: _emailKey,
       value: '',
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     setState(() {
       signedIn = false;
@@ -349,7 +350,7 @@ class _AccountPageState extends State<AccountPage> {
   String _when(DateTime? t) {
     if (t == null) return 'noch nie';
     String two(int v) => v.toString().padLeft(2, '0');
-    final now = DateTime.now();
+    final now = clock.now();
     final today =
         t.year == now.year && t.month == now.month && t.day == now.day;
     return today

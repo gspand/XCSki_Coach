@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:xc_coach/lala/core/models/training_zone.dart';
 import 'package:xc_coach/lala/core/training_zones/training_zone_model.dart';
 import 'package:xc_coach/lala/core/training_zones/zone_definitions.dart';
@@ -149,7 +150,7 @@ class TrainingZoneService {
       anchors: anchors,
       zones: zones,
       issues: issues,
-      generatedAt: generatedAt ?? DateTime.now(),
+      generatedAt: generatedAt ?? clock.now(),
       quality: _quality(anchors, issues, blocked),
       modelNotice: model.notice,
       revision: revision,

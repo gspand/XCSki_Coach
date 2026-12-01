@@ -28,6 +28,7 @@
 /// Dosislogik gehört in die Engine, nicht hierher.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
@@ -360,7 +361,7 @@ class CanonicalTodayService {
   /// Mehrfache Aufrufe am selben Tag mit demselben Datenstand liefern
   /// dieselbe Instanz — darauf beruht, dass HEUTE und PLAN dasselbe zeigen.
   CanonicalToday of(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${day.key}';
     final cached = _memo[key];
@@ -401,7 +402,7 @@ class CanonicalTodayService {
   /// XC-REAKTION-2: Fitnessmarker (Rad-Leistung beim Referenzpuls), sein
   /// Trend und der Zusammenhang mit Umfang und Intensität des Blocks davor.
   AdaptationProfile adaptationProfile(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}';
     if (_adaptationMemo[key] case final cached?) return cached;
@@ -425,7 +426,7 @@ class CanonicalTodayService {
   /// XC-REAKTION-1: die aus eigenen Nächten gelernte Reaktion auf ruhige,
   /// lockere, lange und intensive Tage. Ohne Erholungsdaten leer.
   TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}';
     if (_responseMemo[key] case final cached?) return cached;
@@ -476,7 +477,7 @@ class CanonicalTodayService {
   /// Plan entsteht bei jeder neuen Daten- oder Tageslage neu: Training,
   /// Check-in und Erholungswerte von heute verändern die ganze Woche.
   List<CoachDay> week(String athleteId, {DateTime? now, int days = 7}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|$days';
     final cached = _weekMemo[key];
@@ -829,7 +830,7 @@ class CanonicalTodayService {
   /// Coaches aus Renndauer, Wochenumfang, Trainingstagen und Erholung nach
   /// harten Tagen, oder die eigene Wahl.
   IntensityModel intensityModel(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (_modelMemo[key] case final cached?) return cached;
@@ -1329,7 +1330,7 @@ class CanonicalTodayService {
   /// XC-HART-2 · Die harten Einheiten der laufenden Kalenderwoche aus Sicht
   /// des heutigen Plans: vorgesehen, vorbei, noch gelegt, und warum weniger.
   HardTrace? hardTrace(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     slotsOf(athleteId, moment, of(athleteId, now: moment).state);
     return _hardTraceMemo['$athleteId|${today.key}|${generation(athleteId)}'];
@@ -1342,7 +1343,7 @@ class CanonicalTodayService {
   /// er die Wochenvorgabe mit denselben Regeln fort und baut jede Woche mit
   /// demselben Planer, als würde plangemäß trainiert.
   SeasonArc seasonArc(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (_arcMemo[key] case final arc?) return arc;
@@ -1417,7 +1418,7 @@ class CanonicalTodayService {
     String athleteId, {
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (!_qualityMemo.containsKey(key)) {
@@ -1731,7 +1732,7 @@ class CanonicalTodayService {
     // XC-FOLGE-1: what the plan really holds this week – done days plus the
     // planned ones. Before, «diese Woche im Plan» was the prescription, also
     // when the days could not carry it (only running, the running limit).
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     int? composed;
     if (!monday.addDays(6).isBefore(today)) {
@@ -2681,7 +2682,7 @@ class CanonicalTodayService {
 
   /// Minuten bereits aufgezeichneten Trainings heute bis [now].
   int doneMinutesToday(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     return _doneToday(athleteId, CalendarDay.ofLocal(moment.toLocal()), moment);
   }
 
@@ -2712,7 +2713,7 @@ class CanonicalTodayService {
     DateTime? now,
     int count = 2,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final asOf = CalendarDay.ofLocal(moment) == day
         ? moment.toUtc()
         : DateTime(day.year, day.month, day.day, 7).toUtc();
@@ -3184,7 +3185,7 @@ class CanonicalTodayService {
     bool historyKnown,
   })
   volumeStatus(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final real = _realMinutesBefore(athleteId, today, days: 91);
     final chronic = _weeklyMean(
@@ -3457,7 +3458,7 @@ class CanonicalTodayService {
   ({int minutes, String reason}) snowMinimumRecommendation(String athleteId) {
     final key = '$athleteId|${generation(athleteId)}';
     return _snowMinimumMemo.putIfAbsent(key, () {
-      final today = CalendarDay.ofLocal(DateTime.now());
+      final today = CalendarDay.ofLocal(clock.now());
       final from = today.addDays(-365);
       final ski = [
         for (final x in stateService.storage.loadNormalizedSessions(
@@ -3467,7 +3468,7 @@ class CanonicalTodayService {
             from.month,
             from.day,
           ).microsecondsSinceEpoch,
-          toUtcUs: DateTime.now().microsecondsSinceEpoch,
+          toUtcUs: clock.now().microsecondsSinceEpoch,
           limit: null,
         ))
           if (ModalityDoseModel.isSnow(x.modality) &&
@@ -3506,7 +3507,7 @@ class CanonicalTodayService {
   Set<XcModality> _recentSki(String athleteId, CalendarDay day) {
     final key = '$athleteId|${day.key}|${generation(athleteId)}';
     return _recentSkiMemo.putIfAbsent(key, () {
-      final today = CalendarDay.ofLocal(DateTime.now());
+      final today = CalendarDay.ofLocal(clock.now());
       final end = today.isBefore(day) ? today : day;
       final from = end.addDays(-skiAutoDays);
       return {
@@ -3866,7 +3867,7 @@ class CanonicalTodayService {
   /// Woche. Der nachgerechnete Montagsplan wird nicht als Entscheidung
   /// gespeichert.
   WeekReview weekReview(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final thisMonday = today.weekStart;
     final lastMonday = thisMonday.addDays(-7);

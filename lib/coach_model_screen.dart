@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/athlete_model_service.dart';
 import 'package:xc_coach/app/athlete_onboarding.dart';
@@ -41,7 +42,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
 
   void _refresh({bool invalidate = false}) {
     if (invalidate) s.today.invalidate(widget.athlete);
-    final now = DateTime.now();
+    final now = clock.now();
     final snapshot = s.model.evaluate(widget.athlete, now: now);
     final history = s.model.history(widget.athlete);
     final before = history.reversed
@@ -422,7 +423,7 @@ class _CoachModelScreenState extends State<CoachModelScreen> {
       ),
     );
     if (saved != true || ratings.isEmpty || !mounted) return;
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     final repo = TechniqueAssessmentRepository(s.db);
     for (final e in ratings.entries) {
       repo.add(

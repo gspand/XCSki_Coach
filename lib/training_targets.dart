@@ -16,6 +16,7 @@
 /// the card names the calibration instead of a generic table value.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -294,7 +295,7 @@ class IntensityReferences {
     String athlete, {
     DateTime? now,
   }) {
-    final today = now ?? DateTime.now();
+    final today = now ?? clock.now();
     final raw = store.db.raw;
     final maxRow = raw
         .select(

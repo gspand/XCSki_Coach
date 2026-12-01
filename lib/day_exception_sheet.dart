@@ -5,6 +5,7 @@
 /// block, also across a week boundary.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -161,7 +162,7 @@ class _SpanSheetState extends State<_SpanSheet> {
                   ),
                   onPressed: () async {
                     final start = DateTime(from.year, from.month, from.day);
-                    final now = DateTime.now();
+                    final now = clock.now();
                     final first = DateTime(now.year, now.month, now.day - 1);
                     final range = await showDateRangePicker(
                       context: context,
@@ -293,7 +294,7 @@ class _SpanSheetState extends State<_SpanSheet> {
                             PlanSpan(
                               id:
                                   existing?.id ??
-                                  '${from.key}-${DateTime.now().microsecondsSinceEpoch}',
+                                  '${from.key}-${clock.now().microsecondsSinceEpoch}',
                               from: from,
                               to: to,
                               kind: kind,

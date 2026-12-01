@@ -6,6 +6,7 @@
 /// nicht – dafür sind es zu wenige Punkte mit zu vielen Einflüssen.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xc_coach/app/control_test.dart';
@@ -74,7 +75,7 @@ class ControlTestPage extends StatefulWidget {
 class _ControlTestPageState extends State<ControlTestPage> {
   CoachStore get s => widget.store;
   String get id => widget.athlete;
-  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   final _hr = [
     TextEditingController(),

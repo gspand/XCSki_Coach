@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart' as clk;
 import 'dart:math' as math;
 
 import 'package:xc_coach/app/intelligence_data_source.dart';
@@ -85,7 +86,7 @@ class RaceEstimate {
     int? targetSeconds,
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clk.clock.now();
     final maxHr = IntensityReferences.load(store, athlete, now: moment).maxHr;
     if (maxHr == null || distanceKm <= 0) return null;
     return _at(
@@ -146,7 +147,7 @@ class RaceEstimate {
     required double distanceKm,
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clk.clock.now();
     final maxHr = IntensityReferences.load(store, athlete, now: moment).maxHr;
     if (maxHr == null || distanceKm <= 0) return const [];
     return [

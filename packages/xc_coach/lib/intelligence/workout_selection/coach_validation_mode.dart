@@ -16,6 +16,7 @@
 ///   werden, um Entscheidungsunterschiede deterministisch zu vergleichen.
 library;
 
+import 'package:clock/clock.dart';
 import '../../domain/xc_modality.dart';
 import '../load/stimulus_models.dart';
 import '../training_need/need_types.dart';
@@ -279,7 +280,7 @@ class CoachValidationRecord {
         scenarioId: json['scenarioId']?.toString() ?? json['id']?.toString() ?? '',
         timestamp: json['timestamp'] != null
             ? DateTime.parse(json['timestamp'].toString())
-            : DateTime.now(),
+            : clock.now(),
         versions: json['versions'] is Map<String, dynamic>
             ? CoachCoreVersions.fromMap(json['versions'] as Map<String, dynamic>)
             : const CoachCoreVersions(),
@@ -287,7 +288,7 @@ class CoachValidationRecord {
         decision: json['decision'] is Map<String, dynamic>
             ? DailyCoachingDecision.fromJson(json['decision'] as Map<String, dynamic>)
             : DailyCoachingDecision(
-                decisionDate: DateTime.now(),
+                decisionDate: clock.now(),
                 athleteId: '',
                 actionType: CoachingActionType.restDay,
                 coachingReason: '',

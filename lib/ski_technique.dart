@@ -8,6 +8,7 @@
 /// that a later re-import cannot undo them.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -267,7 +268,7 @@ class SkiTechniqueBook {
   void _set(String key, String value) => store.platform.setAppState(
     key: key,
     value: value,
-    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    nowUtcUs: clock.now().microsecondsSinceEpoch,
   );
 }
 

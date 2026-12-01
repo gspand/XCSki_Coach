@@ -8,6 +8,7 @@
 /// is a description, not a grade.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:xc_coach/domain/normalized_session.dart';
@@ -188,7 +189,7 @@ List<DayPlanActual> planActual(
   int days = 7,
   DateTime? now,
 }) {
-  final today = CalendarDay.ofLocal(now ?? DateTime.now());
+  final today = CalendarDay.ofLocal(now ?? clock.now());
   int us(CalendarDay d) =>
       DateTime(d.year, d.month, d.day).microsecondsSinceEpoch;
   final end = from.addDays(days);

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -31,7 +32,7 @@ class GarminArchive {
   void set(String name, String value) => store.platform.setAppState(
     key: '$prefix$name',
     value: value,
-    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    nowUtcUs: clock.now().microsecondsSinceEpoch,
   );
 
   /// Cycle data is only offered for profiles that are not recorded as male.
@@ -242,7 +243,7 @@ class GarminPersonal {
       case 429:
         final retry = res.headers['retry-after'];
         final seconds = int.tryParse(retry ?? '');
-        final now = DateTime.now().toUtc();
+        final now = clock.now().toUtc();
         var retryAt = now.add(
           Duration(seconds: seconds != null && seconds > 0 ? seconds : 900),
         );
@@ -321,7 +322,7 @@ class GarminPersonal {
       data['rawMetadata'] = raw;
       archive.store.storage.saveNormalizedSession(
         NormalizedSession.fromJson(data),
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
       if (i % 50 == 49) archive.store.today.invalidate(archive.athlete);
     }
@@ -482,7 +483,7 @@ class GarminPersonal {
     bool Function()? cancelled,
   }) async {
     final retryAt = DateTime.tryParse(archive.setting('retryAfter') ?? '');
-    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+    if (retryAt != null && clock.now().isBefore(retryAt)) {
       throw const GarminFailure('Garmins Abruflimit ist noch aktiv.', 429);
     }
     final account = _account;
@@ -583,7 +584,7 @@ class GarminPersonal {
           }
           archive.store.storage.saveNormalizedSession(
             session,
-            nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+            nowUtcUs: clock.now().microsecondsSinceEpoch,
           );
           added++;
         }
@@ -654,7 +655,7 @@ class GarminPersonal {
           'cycle': ('/periodichealth-service/menstrualcycle/summary/$d', null),
           'cycleLog': (
             '/periodichealth-service/menstrualcycle/dayview/$d',
-            {'todayDate': CalendarDay.ofLocal(DateTime.now()).key},
+            {'todayDate': CalendarDay.ofLocal(clock.now()).key},
           ),
         },
         if (extended) ...{
@@ -743,11 +744,11 @@ class GarminPersonal {
         }
       }
       // Garmin may still complete today's and yesterday's summaries.
-      if (day.daysUntil(CalendarDay.ofLocal(DateTime.now())) > 2) {
+      if (day.daysUntil(CalendarDay.ofLocal(clock.now())) > 2) {
         archive.set('healthChecked.$d', '1');
       }
     }
-    archive.set('lastSync', DateTime.now().toUtc().toIso8601String());
+    archive.set('lastSync', clock.now().toUtc().toIso8601String());
     archive.store.today.invalidate(archive.athlete);
     return result;
   }

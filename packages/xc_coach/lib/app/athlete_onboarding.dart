@@ -5,6 +5,7 @@
 /// ohne externe Integration bleibt die manuelle Erfassung verfügbar.
 library;
 
+import 'package:clock/clock.dart';
 import '../database/giulia_database.dart';
 import '../database/platform_repository.dart';
 import '../database/training_goal_repository.dart';
@@ -172,7 +173,7 @@ class AthleteOnboarding {
     DateTime? now,
     List<AssessmentNeed> informationNeeds = const [],
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final sources = dataSources(athleteId);
     final withData = sources.where((s) => s.hasData).toList();
     final goals = SqliteTrainingGoalRepository(database).goalsOf(athleteId);

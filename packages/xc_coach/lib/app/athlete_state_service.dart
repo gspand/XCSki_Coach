@@ -7,6 +7,7 @@
 /// - Trainingsabdeckung aus zugelassenen Trainingsdaten
 library;
 
+import 'package:clock/clock.dart';
 import '../app/diagnostic_summary.dart';
 import '../app/athlete_ercolina_profile.dart';
 import '../database/coach_storage_repository.dart';
@@ -86,7 +87,7 @@ class AthleteStateService {
     DateTime? asOf,
     List<NormalizedSession> projected = const [],
   }) {
-    final now = asOf ?? DateTime.now();
+    final now = asOf ?? clock.now();
     final nowUtc = now.toUtc();
     final nowUtcUs = nowUtc.microsecondsSinceEpoch;
 
@@ -299,7 +300,7 @@ class AthleteStateService {
     required String athleteId,
     DateTime? asOf,
   }) {
-    final now = asOf ?? DateTime.now();
+    final now = asOf ?? clock.now();
     final profile = _femaleRepository.getProfile(athleteId);
 
     final optIn = profile?.optIn ?? FemaleCycleTrackingOptIn.undecided;
@@ -433,7 +434,7 @@ class AthleteStateService {
           lt1Ltp1Bpm: lt1?.heartRateBpm?.toDouble(),
           lt2Ltp2Bpm: lt2?.heartRateBpm?.toDouble(),
           source: 'LaLa Diagnostik-Archiv Test #${s.testId}',
-          freshness: evaluateFreshness(testDate, asOf: DateTime.now().toUtc()),
+          freshness: evaluateFreshness(testDate, asOf: clock.now().toUtc()),
           confidence: 1.0,
         ),
       );

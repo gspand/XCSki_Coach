@@ -10,6 +10,7 @@
 ///   * Opt-In & Privatsphäre-Einstellungen
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../database/female_athlete_repository.dart';
@@ -81,7 +82,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                   typicalCycleLengthDays: profile?.typicalCycleLengthDays,
                   contraceptiveDetails: profile?.contraceptiveDetails,
                   contraceptiveStartedAtUtcUs: profile?.contraceptiveStartedAtUtcUs,
-                  updatedAtUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+                  updatedAtUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
                 ),
               );
               widget.onChanged();
@@ -178,7 +179,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                           widget.femaleRepository.saveSymptomReport(
                             widget.athleteId,
                             report,
-                            nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+                            nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
                           );
                           widget.onChanged();
                         },
@@ -271,7 +272,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
   }
 
   void _openRecordPeriodDialog(BuildContext context) {
-    var startDate = DateTime.now();
+    var startDate = clock.now();
     var intensity = BleedingIntensity.medium;
 
     showDialog<void>(
@@ -293,8 +294,8 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
                   final picked = await showDatePicker(
                     context: context,
                     initialDate: startDate,
-                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                    lastDate: DateTime.now().add(const Duration(days: 1)),
+                    firstDate: clock.now().subtract(const Duration(days: 365)),
+                    lastDate: clock.now().add(const Duration(days: 1)),
                   );
                   if (picked != null) {
                     setDlgState(() => startDate = picked);
@@ -323,7 +324,7 @@ class _FemaleAthleteScreenState extends State<FemaleAthleteScreen> {
             ),
             FilledButton(
               onPressed: () {
-                final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
+                final nowUs = clock.now().toUtc().microsecondsSinceEpoch;
                 widget.femaleRepository.savePeriod(
                   widget.athleteId,
                   RecordedCyclePeriod(

@@ -7,6 +7,7 @@
 /// jedes andere übernommene Training ([normalizeImportedTrainings]).
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'account_client.dart';
@@ -54,7 +55,7 @@ Future<GiuliaImportReport> importAccountTrainings(
   }
   // Neueste zuerst: die letzte Einheit soll gleich im Plan zählen.
   todo.sort((a, b) => b.startedUs.compareTo(a.startedUs));
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   var ownerUsed = present.values.contains(owner);
   final unknown = <String, List<AccountTraining>>{};
 
@@ -176,7 +177,7 @@ void _saveSkip(CoachStore store, Map<String, String> skip) =>
     store.platform.setAppState(
       key: _skipKey,
       value: jsonEncode(skip),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
 
 /// Herzfrequenz zu Einheiten, die hier noch keine haben. Kommt sie zu
