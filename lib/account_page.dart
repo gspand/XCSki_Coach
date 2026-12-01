@@ -455,6 +455,10 @@ class _AccountPageState extends State<AccountPage> {
   Widget _choice(SyncPlan p, XcColors c) {
     final here = describeArchive(p.local);
     final old = p.state.snapshot != null;
+    // Leeres Gerät, am Konto noch nichts Brauchbares: es gibt nichts
+    // hochzuladen. Erst das Gerät mit den Daten (z. B. der Mac) lädt hoch,
+    // dann übernimmt dieses Gerät.
+    final waiting = p.kind == FirstSync.upload && p.local.isEmpty;
     Future<void> push() async {
       if (p.kind == FirstSync.upload && !old) {
         await _run(() => _upload(replace: false));
@@ -465,6 +469,7 @@ class _AccountPageState extends State<AccountPage> {
 
     return XcSection(
       title: switch (p.kind) {
+        FirstSync.upload when waiting => 'Am Konto liegen noch keine Daten',
         FirstSync.upload => 'Dieses Gerät verbinden',
         FirstSync.download => 'Daten vom Konto holen',
         FirstSync.ask => 'Welche Daten sollen gelten?',
@@ -483,7 +488,18 @@ class _AccountPageState extends State<AccountPage> {
             color: c.accent,
             onTap: busy ? null : () => _run(_download),
           ),
-        if (!p.local.isEmpty || p.kind == FirstSync.upload)
+        if (waiting)
+          XcSettingTile(
+            key: const ValueKey('account-wait'),
+            icon: Icons.hourglass_empty,
+            title: 'Zuerst am Gerät mit deinen Daten hochladen',
+            value:
+                'Z. B. am Mac: Konto & Abgleich › «Mein Profil aufs Konto '
+                'laden». Danach hier tippen, um erneut zu prüfen.',
+            color: c.accent,
+            onTap: busy ? null : () => _run(_prepare),
+          ),
+        if (!waiting && (!p.local.isEmpty || p.kind == FirstSync.upload))
           XcSettingTile(
             key: const ValueKey('account-push'),
             icon: Icons.cloud_upload_outlined,
@@ -535,7 +551,7 @@ class _AccountPageState extends State<AccountPage> {
                   value: linked
                       ? 'Zuletzt abgeglichen: ${_when(sync.lastSync)}'
                             '${sync.pendingChanges > 0 ? ' · ${sync.pendingChanges} Änderungen offen' : ''}'
-                      : 'Dieses Gerät ist noch nicht verbunden',
+                      : 'Auf diesem Gerät noch nicht abgeglichen',
                   color: c.accent,
                 ),
                 if (linked)
