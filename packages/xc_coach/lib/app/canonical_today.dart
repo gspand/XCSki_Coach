@@ -1738,6 +1738,7 @@ class CanonicalTodayService {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     int? composed;
+    String? shortRule;
     if (!monday.addDays(6).isBefore(today)) {
       final season = _season(athleteId, moment, state);
       if (season.slots.any((x) => x.day.weekStart == monday)) {
@@ -1745,10 +1746,24 @@ class CanonicalTodayService {
         for (var k = 0; k < 7; k++) {
           composed = composed! + (season.minutes[monday.addDays(k)] ?? 0);
         }
+        // The check needs a whole week; for the running week the next
+        // one tells, it has the same days and rules.
+        String? ruleOf(CalendarDay m) => season.quality[m]?.violations
+            .where(
+              (v) =>
+                  v.rule == 'unter-eigenem-umfang' ||
+                  v.rule == 'lange-vor-dem-rennen',
+            )
+            .firstOrNull
+            ?.rule;
+        shortRule =
+            ruleOf(monday) ??
+            (monday.isBefore(today) ? ruleOf(monday.addDays(7)) : null);
       }
     }
     return WeekVolumeExplanation(
       composedMinutes: composed,
+      shortRule: shortRule,
       monday: monday,
       budgetMinutes: userBudget,
       budgetLabel: weeklyBudgetLabelOf?.call(athleteId),
@@ -3477,8 +3492,9 @@ class CanonicalTodayService {
         toUtcUs: clock.now().microsecondsSinceEpoch,
         limit: null,
       )) {
+        // Older watches record no moving time: the duration counts.
         if (!ModalityDoseModel.isSnow(x.modality) ||
-            x.movingTimeSeconds < 20 * 60) {
+            math.max(x.durationSeconds, x.movingTimeSeconds) < 20 * 60) {
           continue;
         }
         final day = CalendarDay.ofLocal(

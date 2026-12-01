@@ -442,6 +442,23 @@ class _Summary extends StatelessWidget {
 /// Ein Satz: welche Grenze diese Woche den Umfang setzt.
 String limitSentence(WeekVolumeExplanation w, int? own) {
   final planned = hoursText(w.plannedMinutes);
+  // XC-UMFANG-5: the days have the time, a construction rule keeps the
+  // week shorter – say which and what to change.
+  if (w.composedShort && w.shortRule != null && !w.taper) {
+    final days = w.availableMinutes == null
+        ? ''
+        : 'Deine Tage haben zusammen ${hoursText(w.availableMinutes!)}. ';
+    final why = w.shortRule == 'lange-vor-dem-rennen'
+        ? 'Vor dem Rennen bleibt die lange Einheit bei der Renndauer, und '
+              'die übrigen Tage sind voll.'
+        : 'Neben deiner langen Einheit bleibt der Tag davor oder danach bei '
+              'höchstens 60 % von ihr, damit nicht zwei sehr lange Tage '
+              '(über 2:30 h) aufeinander folgen, und Ercolina bleibt bei '
+              'deiner Dosis (Trainingspraxis).';
+    return 'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}. '
+        '$days$why Für mehr Umfang: mehr Zeit an den kurzen Tagen oder eine '
+        'zweite Einheit (Doppeltag) – unter Trainingstage den Tag antippen.';
+  }
   return switch (w.binding) {
     VolumeLimit.budget => 'Genau dein Wochenumfang: $planned.',
     VolumeLimit.goal =>
@@ -456,8 +473,9 @@ String limitSentence(WeekVolumeExplanation w, int? own) {
       'Entlastungswoche nach drei Aufbauwochen: $planned. Danach geht es '
           'wieder aufwärts.',
     VolumeLimit.availability =>
-      'Deine eingetragene Zeit je Tag reicht nur für $planned. Mit mehr '
-          'Zeit plant der Coach mehr.',
+      'Deine eingetragene Zeit je Tag reicht nur für $planned. Mehr Zeit '
+          'an einzelnen Tagen oder eine zweite Einheit (Doppeltag) – unter '
+          'Trainingstage den Tag antippen.',
     VolumeLimit.taper => 'Taper vor dem Rennen: $planned, Intensität bleibt.',
     VolumeLimit.sports =>
       'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}: Mehr tragen '
