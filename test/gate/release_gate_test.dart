@@ -907,6 +907,9 @@ void main() {
     final s = withHistory();
     addTearDown(s.db.dispose);
     week(s, _jan, sports: janSports);
+    // XC-SKI-MIN: Jans Loipe ist 50 min weg – Ski erst ab 90 min, die
+    // kurzen Wochentage bleiben Rolle (und tragen den Kontrolltest).
+    s.setSnowMinutes(_a, 90);
     s.setOwnWeeklyMinutes(_a, 600);
     s.rules.save(
       _a,

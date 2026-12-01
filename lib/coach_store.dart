@@ -204,6 +204,22 @@ class CoachStore {
   static String _ercolinaKey(String athlete) =>
       'xc.personal.$athlete.ercolinaMinutes';
 
+  /// XC-SKI-MIN: the shortest session on snow the athlete set himself, or
+  /// null when the coach recommends from the ski history.
+  int? snowMinutes(String athlete) =>
+      int.tryParse(platform.appState(_snowKey(athlete)) ?? '');
+
+  void setSnowMinutes(String athlete, int? minutes) {
+    platform.setAppState(
+      key: _snowKey(athlete),
+      value: minutes?.toString() ?? '',
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  static String _snowKey(String athlete) => 'xc.personal.$athlete.snowMinutes';
+
   /// XC-URLAUB-1: periods that differ from the weekly availability
   /// (holiday, training camp, trip, ski day during the week), one entry
   /// each with start and end. One key per profile, so they sync with it.
@@ -601,6 +617,7 @@ class CoachStore {
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,
+    snowMinutesOf: snowMinutes,
     equipmentOf: (athlete) {
       final has = equipment(athlete);
       return (

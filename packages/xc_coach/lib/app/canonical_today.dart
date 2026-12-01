@@ -201,6 +201,7 @@ class CanonicalTodayService {
     this.dayOverrideOf,
     this.equipmentOf,
     this.ercolinaMinutesOf,
+    this.snowMinutesOf,
     this.untrackedOf,
     this.controlTestOf,
     this.intensityChoiceOf,
@@ -232,6 +233,11 @@ class CanonicalTodayService {
   /// (Trainingsgeräte › Ercolina-Dauer). The coach recommends, the athlete
   /// decides: it replaces the dose from the history.
   final int? Function(String athleteId)? ercolinaMinutesOf;
+
+  /// XC-SKI-MIN: the shortest session on snow the athlete set himself
+  /// (Sportarten & Geräte › Schnee); null: the coach's recommendation
+  /// ([snowMinimumRecommendation]).
+  final int? Function(String athleteId)? snowMinutesOf;
 
   /// XC-GERAET-1: the athlete's training equipment – sports added to
   /// ([on]) or removed from ([off]) every training day of the week.
@@ -1260,6 +1266,7 @@ class CanonicalTodayService {
         (ownVolumeOf?.call(athleteId) ?? false) &&
         !personalRulesOf(athleteId).volume.autoRampUp,
     ercolinaMaxMinutes: _ercolinaDoseOf(athleteId, state).ceilingMinutes,
+    snowMinimumMinutes: snowMinimumOf(athleteId),
     ercolinaDoseReason: _ercolinaDoseOf(athleteId, state).reason,
     ercolinaPerWeek: ercolinaPerWeekOf(state),
     hardOnFoot: hardOnFootOf?.call(athleteId) ?? true,
@@ -1435,7 +1442,7 @@ class CanonicalTodayService {
   static Set<SlotSport> _slotSports(DayAvailability a) => {
     for (final m in a.allowedModalities)
       if (ModalityDoseModel.isSnow(m) &&
-          a.availableMinutes >= ModalityDoseModel.snowMinimumMinutes)
+          a.availableMinutes >= a.snowMinimumMinutes)
         SlotSport.snow
       else if (m.isRollerSkiing)
         SlotSport.rollerSki
@@ -2420,7 +2427,13 @@ class CanonicalTodayService {
     final minutes = hard
         ? math.min(
             availability.availableMinutes,
-            math.max(slot.minutes, ModalityDoseModel.snowMinimumMinutes),
+            math.max(
+              slot.minutes,
+              math.max(
+                ModalityDoseModel.snowMinimumMinutes,
+                availability.snowMinimumMinutes,
+              ),
+            ),
           )
         : math.min(availability.availableMinutes, slot.minutes);
     // XC-UMFANG-LAUF: the week plan placed running where the running
@@ -2735,6 +2748,7 @@ class CanonicalTodayService {
         environment: TrainingEnvironment.outdoorTrailOrRoad,
         hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
         minuteCaps: base.minuteCaps,
+        snowMinimumMinutes: base.snowMinimumMinutes,
       );
       final decision = engine.decide(
         state: state,
@@ -3426,6 +3440,69 @@ class CanonicalTodayService {
 
   /// Ski sports recorded in the [skiAutoDays] days before [day] (real
   /// sessions only).
+  /// XC-SKI-MIN · Die kürzeste Einheit auf Schnee: der eigene Wert, sonst
+  /// die Empfehlung aus der Historie.
+  int snowMinimumOf(String athleteId) =>
+      snowMinutesOf?.call(athleteId) ??
+      snowMinimumRecommendation(athleteId).minutes;
+
+  final Map<String, ({int minutes, String reason})> _snowMinimumMemo = {};
+
+  /// XC-SKI-MIN · Wie weit die Loipe weg ist, liest der Coach aus den
+  /// Skitagen der letzten 365 Tage: Waren mindestens fünf davon und vier
+  /// von fünf mindestens 85 min lang, lohnt sich Ski erst ab 90 min (lange
+  /// Anfahrt oder gewohnte lange Einheiten). Sonst plant er Ski ab 60 min,
+  /// einer vollwertigen lockeren oder Intervalleinheit mit Ein- und
+  /// Auslaufen. Trainingspraxis; der Athlet stellt es selbst ein.
+  ({int minutes, String reason}) snowMinimumRecommendation(String athleteId) {
+    final key = '$athleteId|${generation(athleteId)}';
+    return _snowMinimumMemo.putIfAbsent(key, () {
+      final today = CalendarDay.ofLocal(DateTime.now());
+      final from = today.addDays(-365);
+      final ski = [
+        for (final x in stateService.storage.loadNormalizedSessions(
+          athleteId,
+          fromUtcUs: DateTime(
+            from.year,
+            from.month,
+            from.day,
+          ).microsecondsSinceEpoch,
+          toUtcUs: DateTime.now().microsecondsSinceEpoch,
+          limit: null,
+        ))
+          if (ModalityDoseModel.isSnow(x.modality) &&
+              x.movingTimeSeconds >= 20 * 60)
+            x.movingTimeSeconds ~/ 60,
+      ];
+      final long = ski.where((m) => m >= 85).length;
+      if (ski.length >= snowHistoryDays && long * 5 >= ski.length * 4) {
+        return (
+          minutes: ModalityDoseModel.snowMinimumMinutes,
+          reason:
+              '$long von ${ski.length} Skitagen im letzten Jahr waren '
+              'mindestens 1:25 h lang: Ski plant der Coach darum ab 90 min, '
+              'damit sich die Fahrt zur Loipe lohnt.',
+        );
+      }
+      return (
+        minutes: snowDefaultMinutes,
+        reason: ski.isEmpty
+            ? 'Ohne aufgezeichnete Skitage plant der Coach Ski ab '
+                  '$snowDefaultMinutes min. Ist die Loipe weit weg, stell '
+                  'mehr ein.'
+            : 'Deine Skitage im letzten Jahr waren oft kürzer als 1:25 h: '
+                  'Ski plant der Coach ab $snowDefaultMinutes min.',
+      );
+    });
+  }
+
+  /// XC-SKI-MIN: ohne Historie und eigene Einstellung (60 min: 15 min
+  /// Einlaufen, Hauptteil, 15 min Auslaufen).
+  static const snowDefaultMinutes = 60;
+
+  /// XC-SKI-MIN: so viele Skitage braucht die Empfehlung «ab 90 min».
+  static const snowHistoryDays = 5;
+
   Set<XcModality> _recentSki(String athleteId, CalendarDay day) {
     final key = '$athleteId|${day.key}|${generation(athleteId)}';
     return _recentSkiMemo.putIfAbsent(key, () {
@@ -3654,8 +3731,9 @@ class CanonicalTodayService {
     }
     // Without a definition: 60 minutes, on snow alone the 90 minutes a
     // trip to the trail needs (XC-SKI-90).
+    final snowMinimum = snowMinimumOf(athleteId);
     final assumed = allowed.every(ModalityDoseModel.isSnow)
-        ? ModalityDoseModel.snowMinimumMinutes
+        ? math.max(snowMinimum, 60)
         : 60;
     // An exception for this date: the athlete has exactly this time.
     if (exception != null) target = exception.dayMinutes;
@@ -3694,6 +3772,7 @@ class CanonicalTodayService {
           (ownVolumeOf?.call(athleteId) ?? false) &&
           !personalRulesOf(athleteId).volume.autoRampUp,
       ercolinaMinutes: ercolinaMinutesOf?.call(athleteId),
+      snowMinimumMinutes: snowMinimum,
       indoorRide:
           allowed.contains(XcModality.cycling) &&
           ridesIndoors(day, dayDef?.modalities ?? const {}),

@@ -121,6 +121,7 @@ class _EquipmentPageState extends State<EquipmentPage> {
           ],
         ),
         if (has.contains(Equipment.ercolina)) _ercolinaDose(),
+        _snowMinimum(),
         _bikeSection(),
         XcSection(
           title: 'Technik und Belastung',
@@ -285,10 +286,53 @@ class _EquipmentPageState extends State<EquipmentPage> {
     );
   }
 
+  /// XC-SKI-MIN: how long a session on snow is at least – as far as the
+  /// trail is. The coach recommends from the ski history.
+  Widget _snowMinimum() {
+    final own = s.snowMinutes(id);
+    final coach = s.today.snowMinimumRecommendation(id);
+    final value = own ?? coach.minutes;
+    void set(int? m) {
+      s.setSnowMinutes(id, m);
+      setState(() {});
+    }
+
+    return XcSection(
+      title: 'Ski auf Schnee',
+      footer: own == null
+          ? coach.reason
+          : 'Tage mit weniger Zeit bekommen eine andere Sportart.',
+      children: [
+        XcStepperRow(
+          valueKey: 'snow-minutes',
+          title: 'Kürzeste Skieinheit',
+          subtitle: own == null
+              ? 'Empfehlung des Coachs. Weit zur Loipe? Mit + mehr.'
+              : 'Dein Wert. Der Coach empfiehlt ${coach.minutes} min.',
+          value: '$value min',
+          onMinus: value <= 45 ? null : () => set(value - 15),
+          onPlus: value >= 150 ? null : () => set(value + 15),
+        ),
+        if (own != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.s, 0, Gap.s, Gap.xs),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('snow-minutes-coach'),
+                onPressed: () => set(null),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                label: Text('Wieder die Empfehlung (${coach.minutes} min)'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   String _notPlanned(Equipment e) => switch (e) {
     Equipment.ercolina =>
       'Diese Woche nicht im Plan (ab drei Trainingstagen, nicht im Taper).',
-    Equipment.rollerSki =>
-      'Diese Woche nicht im Plan: Schnee geht vor.',
+    Equipment.rollerSki => 'Diese Woche nicht im Plan: Schnee geht vor.',
   };
 }
