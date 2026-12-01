@@ -330,12 +330,13 @@ class DaySlot {
     int? secondMinutes,
     SlotSport? secondSport,
     String? secondNote,
+    String? reason,
   }) => DaySlot(
     day: day,
     kind: kind,
     minutes: minutes ?? this.minutes,
     sport: sport ?? this.sport,
-    reason: reason,
+    reason: reason ?? this.reason,
     locked: locked,
     secondMinutes: secondMinutes ?? this.secondMinutes,
     secondSport: secondMinutes == 0 ? null : secondSport ?? this.secondSport,
@@ -568,6 +569,9 @@ class WeekComposer {
   int gapFor(ComposerDay d) => d.recovered
       ? math.min(minHardGapDays, standardHardGapDays)
       : minHardGapDays;
+
+  /// Start of the sentence a long session after a hard day carries.
+  static const longAfterHardMarker = 'Sie folgt auf den harten Tag';
 
   /// Höchstens so viele Trainingstage in Folge (XC-WOCHE-1).
   final int maxStreak;
@@ -2119,6 +2123,22 @@ class WeekComposer {
           sport: hard.sport,
           reason: hard.reason,
         );
+        // No other day takes it: the long session follows the hard day and
+        // says why (real-data audit 01.12.2026: 240 min the day after the
+        // threshold, every second week, without a word). Calm, no tempo
+        // part – the tempo needs fresh legs (Trainingspraxis).
+        final long = slots[longDay.day];
+        if (target == before && long != null && long.kind == SlotKind.long) {
+          slots[longDay.day] = long.copyWith(
+            reason:
+                '${long.reason} $longAfterHardMarker, weil kein '
+                'anderer Tag der Woche Zeit und Sportart für die harte '
+                'Einheit hat, mit ${gapFor(longDay) - 1} lockeren Tagen '
+                'Abstand zur letzten. Darum ganz locker, ohne Tempoteil. '
+                'Mehr Zeit an einem Wochentag in der Trainingswoche gibt '
+                'der harten Einheit einen anderen Platz.',
+          );
+        }
       }
     }
 

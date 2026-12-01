@@ -17,6 +17,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../planning/week_composer.dart';
+
 import '../../domain/training_plan.dart';
 import '../../domain/xc_modality.dart';
 import '../female_athlete/female_athlete_models.dart';
@@ -1497,6 +1499,13 @@ class DailyDecisionEngine {
     if (availability.skiAutoNote case final note?
         when ModalityDoseModel.isSnow(prescribed.modality)) {
       backwardTrace['Ski ohne Wochentag'] = note;
+      coachingReason =
+          '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} $note';
+    }
+    // A long session right after a hard day says why (week plan).
+    if (slotReason case final r?
+        when r.contains(WeekComposer.longAfterHardMarker)) {
+      final note = r.substring(r.indexOf(WeekComposer.longAfterHardMarker));
       coachingReason =
           '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} $note';
     }
