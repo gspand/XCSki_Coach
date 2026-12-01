@@ -45,6 +45,7 @@ import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
 import '../intelligence/personal_rules/personal_training_rules.dart';
 import '../intelligence/personal_rules/weekly_volume_plan.dart';
+import '../intelligence/personal_rules/early_deload.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
@@ -342,12 +343,80 @@ class CanonicalTodayService {
     int? userBudget,
     Map<CalendarDay, int> minutesByDay,
   ) {
-    if (!personalRulesOf(athleteId).volume.deloadWeeks) return null;
-    return DeloadWeek.of(
-      day: day,
+    return _deloadWeek(athleteId, day.weekStart, userBudget, minutesByDay);
+  }
+
+  /// XC-UMFANG-3/5 · The deload of the week from [monday]: after three
+  /// build weeks, or earlier when the athlete's own measurements show
+  /// accumulated fatigue ([EarlyDeloadSignal]). Both switchable.
+  DeloadWeek? _deloadWeek(
+    String athleteId,
+    CalendarDay monday,
+    int? userBudget,
+    Map<CalendarDay, int> minutesByDay,
+  ) {
+    final volume = personalRulesOf(athleteId).volume;
+    if (!volume.deloadWeeks) return null;
+    final due = DeloadWeek.of(
+      day: monday,
       weeklyBudgetMinutes: userBudget,
       minutesByDay: minutesByDay,
     );
+    if (due != null || !volume.earlyDeload) return due;
+    final signal = earlyDeloadSignal(athleteId, monday);
+    if (signal == null) return null;
+    return DeloadWeek.brought(
+      monday: monday,
+      signal: signal,
+      weeklyBudgetMinutes: userBudget,
+      minutesByDay: minutesByDay,
+    );
+  }
+
+  final Map<String, String?> _earlySignalMemo = {};
+
+  /// XC-UMFANG-5 · Why the week from [monday] should deload early, from
+  /// the nights up to the latest measured one in that week (the Sunday
+  /// before counts) and the control test series; null: no sign. Weeks
+  /// without a measured night in them have no signal – the plan ahead
+  /// does not guess fatigue.
+  String? earlyDeloadSignal(String athleteId, CalendarDay monday) {
+    final key = '$athleteId|${monday.key}|${generation(athleteId)}';
+    if (_earlySignalMemo.containsKey(key)) return _earlySignalMemo[key];
+    _earlySignalMemo.removeWhere(
+      (k, _) => k.startsWith('$athleteId|${monday.key}|'),
+    );
+    final end = monday.addDays(6);
+    final history = recoveryHistoryOf?.call(athleteId, end, 70);
+    String? signal;
+    if (history != null) {
+      final hrv = [...history.hrvMs];
+      var last = end;
+      while (hrv.isNotEmpty && hrv.last == null) {
+        hrv.removeLast();
+        last = last.addDays(-1);
+      }
+      final inWeek = !last.isBefore(monday.addDays(-1));
+      final results = controlTestOf?.call(athleteId)?.results ?? const [];
+      final recent = [
+        for (final r in results)
+          if (!last.isBefore(r.day)) r,
+      ];
+      final trend =
+          inWeek &&
+              recent.isNotEmpty &&
+              recent.last.day.daysUntil(last) <= ControlTest.intervalDays
+          ? ControlTestTrend.of(
+              recent,
+              recoveryOn: (d) => recoveryOf?.call(athleteId, d)?.status,
+              trainingBefore: (d) => controlTestBlock(athleteId, d).minutes,
+            )
+          : null;
+      if (inWeek) {
+        signal = EarlyDeloadSignal.of(hrvMs: hrv, controlTrend: trend?.title);
+      }
+    }
+    return _earlySignalMemo[key] = signal;
   }
 
   final bool persistDecisions;
@@ -387,6 +456,7 @@ class CanonicalTodayService {
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _earlySignalMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekHardMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
@@ -1509,8 +1579,11 @@ class CanonicalTodayService {
     final limit = limits.isEmpty
         ? 'deine Verfügbarkeit'
         : deload != null && minutes == deload.minutes
-        ? 'Entlastungswoche, ${(DeloadWeek.factor * 100).round()} % nach drei '
-              'Aufbauwochen'
+        ? deload.early
+              ? 'Entlastung vorgezogen, ${(DeloadWeek.factor * 100).round()} %: '
+                    'deine Erholungswerte zeigen Ermüdung'
+              : 'Entlastungswoche, ${(DeloadWeek.factor * 100).round()} % nach '
+                    'drei Aufbauwochen'
         : cap != null && minutes == cap && cap != userBudget
         ? 'Steigerungsgrenze: höchstens $factorText × dein Wochenschnitt der '
               'letzten vier Wochen'
@@ -1677,13 +1750,7 @@ class CanonicalTodayService {
     final userBudget = weeklyBudgetOf?.call(athleteId);
     final chronic = _meanWeekBefore(monday, minutesSoFar);
     final cap = rules.volume.autoRampUp ? rampCapOf(chronic) : null;
-    final deload = rules.volume.deloadWeeks
-        ? DeloadWeek.of(
-            day: monday,
-            weeklyBudgetMinutes: userBudget,
-            minutesByDay: minutesSoFar,
-          )
-        : null;
+    final deload = _deloadWeek(athleteId, monday, userBudget, minutesSoFar);
     return (userBudget: userBudget, chronic: chronic, cap: cap, deload: deload);
   }
 

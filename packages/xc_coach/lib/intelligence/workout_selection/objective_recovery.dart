@@ -202,6 +202,11 @@ class ObjectiveRecoveryContext {
       ? 'Keine $source-Erholungswerte der letzten Nacht.'
       : '$source letzte Nacht: ${signals.map((s) => s.summary).join(', ')}.';
 
+  /// XC-UMFANG-5: the level of the seven-day trend for a series ending
+  /// with the morning in question; null without enough nights.
+  static RecoverySignalLevel? trendLevel(List<double?> hrvMs) =>
+      _trend(hrvMs)?.level;
+
   /// Seven-day rolling mean of ln HRV against the 28 days before it.
   static ObjectiveRecoverySignal? _trend(List<double?> series) {
     if (series.length < trendDays + trendMinimumBaseline) return null;

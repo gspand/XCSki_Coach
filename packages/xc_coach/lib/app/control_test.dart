@@ -165,8 +165,15 @@ class ControlTestResult {
 
 /// Was der Plan für den Kontrolltest braucht.
 class ControlTestPlan {
-  const ControlTestPlan({required this.setup, this.lastDone});
+  const ControlTestPlan({
+    required this.setup,
+    this.lastDone,
+    this.results = const [],
+  });
   final ControlTestSetup setup;
+
+  /// Alle eingetragenen Tests, ältester zuerst (XC-UMFANG-5).
+  final List<ControlTestResult> results;
 
   /// Tag des letzten eingetragenen Tests; null: noch keiner.
   final CalendarDay? lastDone;

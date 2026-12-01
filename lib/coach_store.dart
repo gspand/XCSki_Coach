@@ -611,10 +611,14 @@ class CoachStore {
     intensityChoiceOf: intensityChoice,
     intensitySplitOf: intensitySplit,
     hardOnFootOf: hardOnFoot,
-    controlTestOf: (athlete) => ControlTestPlan(
-      setup: controlTestSetup(athlete),
-      lastDone: controlTests(athlete).lastOrNull?.day,
-    ),
+    controlTestOf: (athlete) {
+      final results = controlTests(athlete);
+      return ControlTestPlan(
+        setup: controlTestSetup(athlete),
+        lastDone: results.lastOrNull?.day,
+        results: results,
+      );
+    },
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,
