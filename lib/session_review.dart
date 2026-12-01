@@ -296,13 +296,24 @@ class SessionReview {
         // Threshold, VO₂max, race pace: was the stimulus there?
         final low = band?.hrLow ?? split.lt1;
         final high = band?.hrHigh ?? split.lt2;
-        var atOrAbove = 0.0, over = 0.0;
+        // Bike with a watt band: the plan lets the power lead and allows the
+        // pulse up to 5 bpm above the band before the power comes down
+        // (training_targets.dart). The review uses the same limit, so a
+        // session ridden at the planned watts with the usual cardiac drift
+        // is not called too hard.
+        final powerLed = band?.wattHigh != null && d.hasPower;
+        final limit = high + (powerLed ? powerLedHrTolerance : 0);
+        var atOrAbove = 0.0, over = 0.0, drift = 0.0;
         final hr = d.heartPoints;
         if (hr.length > 10) {
           for (var i = 0; i < hr.length - 1; i++) {
             final dt = math.min(10.0, (hr[i + 1].minute - hr[i].minute) * 60);
             if (hr[i].hr! >= low) atOrAbove += dt;
-            if (hr[i].hr! > high) over += dt;
+            if (hr[i].hr! > limit) {
+              over += dt;
+            } else if (hr[i].hr! > high) {
+              drift += dt;
+            }
           }
         } else {
           atOrAbove = split.hard;
@@ -349,7 +360,7 @@ class SessionReview {
           findings.add(
             ReviewFinding(
               Icons.trending_up,
-              '${mins(over)} über dem Bereich (> $high bpm)',
+              '${mins(over)} über dem Bereich (> $limit bpm)',
               'Schwelleneinheiten wirken am besten knapp unter der zweiten '
                   'Schwelle; darüber steigt die Ermüdung stark, der Nutzen kaum. '
                   'Nächstes Mal etwas Tempo rausnehmen.',
@@ -358,6 +369,18 @@ class SessionReview {
           );
           if (intensityTone == ReviewTone.good) intensityTone = ReviewTone.note;
           intensityVerdict = 'Etwas zu hart';
+        } else if (powerLed && drift >= 60) {
+          findings.add(
+            ReviewFinding(
+              Icons.trending_up,
+              '${mins(drift)} Puls über $high bpm, unter $limit bpm',
+              'Bei gleicher Leistung steigt der Puls in langen Intervallen '
+                  'langsam an (kardiovaskulärer Drift). Das liegt in der '
+                  'Toleranz des Plans: Erst ab $limit bpm wird die Leistung '
+                  'gesenkt. Grenze +$powerLedHrTolerance bpm: Trainingspraxis.',
+              ReviewTone.info,
+            ),
+          );
         }
         sources.addAll([_seiler, _walther]);
       }
@@ -495,6 +518,9 @@ class SessionReview {
       sources: sources.toList(),
     );
   }
+
+  /// Pulse above the band the plan accepts while the power is on target.
+  static const powerLedHrTolerance = 5;
 
   static int _rank(ReviewTone t) => switch (t) {
     ReviewTone.info => 0,

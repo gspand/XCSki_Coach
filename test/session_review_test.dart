@@ -137,6 +137,63 @@ void main() {
     );
   });
 
+  // Bike threshold 3 × 10 min led by power (seen 1.12.2026, numbers made
+  // up): the pulse drifts above the band at the planned watts. The plan
+  // lowers the power only above band + 5 bpm, so the review must not call
+  // this «Etwas zu hart».
+  group('power-led threshold intervals', () {
+    final main = TargetPhase(
+      name: 'Intervall',
+      minutes: 10,
+      repeats: 3,
+      band: const TargetBand(
+        hrLow: 162,
+        hrHigh: 167,
+        wattLow: 190,
+        wattHigh: 200,
+      ),
+    );
+    double minuteIn(double m) => (m - 10) % 13;
+    bool working(double m) => m >= 10 && m < 49 && minuteIn(m) < 10;
+    List<SessionPoint> ride(double Function(double minute) drift) => [
+      for (var s = 0; s <= 80 * 60; s += 5)
+        SessionPoint(
+          s / 60,
+          hr: working(s / 60) ? drift(s / 60) : 125,
+          power: working(s / 60) ? 195 : 90,
+        ),
+    ];
+
+    test('drift inside the plan tolerance sets the stimulus', () {
+      final r = SessionReview.of(
+        detail(
+          // 163 → 171 bpm over each interval.
+          ride((m) => 163 + 8 * minuteIn(m) / 10),
+          plan: planned(intense: true, main: main),
+        ),
+        now: start,
+      );
+      expect(r.verdict, 'Ziel erreicht');
+      expect(
+        r.findings.map((f) => f.title),
+        isNot(contains(contains('über dem Bereich'))),
+      );
+      expect(
+        r.findings.where((f) => f.tone == ReviewTone.info).map((f) => f.title),
+        contains(contains('unter 172 bpm')),
+      );
+    });
+
+    test('pulse beyond the tolerance is still «Etwas zu hart»', () {
+      final r = SessionReview.of(
+        detail(ride((_) => 178), plan: planned(intense: true, main: main)),
+        now: start,
+      );
+      expect(r.verdict, 'Etwas zu hart');
+      expect(r.findings.map((f) => f.title), contains(contains('(> 172 bpm)')));
+    });
+  });
+
   test('heart rate above 220 bpm is a sensor outlier and ignored', () {
     final r = SessionReview.of(
       detail(trace((m) => m < 20 ? 240 : 135), plan: planned(intense: false)),
