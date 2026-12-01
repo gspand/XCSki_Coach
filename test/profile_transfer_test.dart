@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -75,8 +76,13 @@ void main() {
     );
     final log = SyncLog(phone.db.raw)..install();
 
+    mac.platform.setAppState(key: 'xc.sync.email', value: 'a@b.c', nowUtcUs: 1);
+    mac.platform.setAppState(key: 'world.company', value: 'mac', nowUtcUs: 1);
     final file = '${dir.path}/k.$profileFileExtension';
     writeProfileFile(mac.db.raw, 'karina-puercher', file);
+    final text = utf8.decode(gzip.decode(File(file).readAsBytesSync()));
+    expect(text, isNot(contains('"app_state"')));
+    expect(text, isNot(contains('a@b.c')));
     final header = await readProfileHeader(file);
     expect(header.profile, 'karina-puercher');
     expect(header.name, 'Karina');

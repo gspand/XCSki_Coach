@@ -48,7 +48,9 @@ int writeProfileFile(Database db, String profile, String path) {
         'created': DateTime.now().toUtc().toIso8601String(),
       }),
     );
-    for (final line in SyncLog(db).exportProfile(profile)) {
+    for (final line in SyncLog(
+      db,
+    ).exportProfile(profile, observationsOnly: true)) {
       add(line);
       rows++;
     }

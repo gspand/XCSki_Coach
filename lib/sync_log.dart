@@ -518,8 +518,15 @@ class SyncLog {
   /// Alle Zeilen von [profile] und die geteilten Stammdaten als Zeilen einer
   /// Änderungsdatei (ohne Kopfzeile), Tabelle für Tabelle. Läuft in einer
   /// Lesetransaktion des Aufrufers und hält nie mehr als eine Zeile.
-  Iterable<String> exportProfile(String profile) sync* {
+  ///
+  /// [observationsOnly]: nur, was [mergeProfile] ergänzt (Profil-Datei),
+  /// ohne Einstellungen, Plan und geteilte Gerätewerte.
+  Iterable<String> exportProfile(
+    String profile, {
+    bool observationsOnly = false,
+  }) sync* {
     for (final t in _tables()) {
+      if (observationsOnly && _mergeKeeps.contains(t.name)) continue;
       final stmt = db.prepare(
         'SELECT * FROM ${_q(t.name)} AS r '
         'WHERE ${ownerSql(t.name, t.columns, 'r')} IN (?, \'\')',
@@ -528,6 +535,11 @@ class SyncLog {
         final cursor = stmt.selectCursor([profile]);
         while (cursor.moveNext()) {
           final row = cursor.current;
+          // Gerätegebundene Werte (Konto-Adresse, Garmin-Sitzung …) gehören
+          // weder in einen Schnappschuss noch in eine Profil-Datei.
+          if (t.name == 'app_state' && isLocalStateKey(row['key'] as String)) {
+            continue;
+          }
           yield jsonEncode({
             't': t.name,
             'k': [for (final k in t.key) _encode(row[k])],
