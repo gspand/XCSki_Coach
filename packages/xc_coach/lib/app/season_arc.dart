@@ -36,8 +36,10 @@ enum BlockFocus {
   ),
   specific(
     'Wettkampfspezifisch',
-    'Lange Einheiten nah am Renntempo, eine Schwellen- und eine '
-        'VO₂max-Einheit: das Rennen wird spezifisch vorbereitet.',
+    'Jede Woche Arbeit zwischen den Schwellen (Schwelle oder Renntempo, '
+        'Tempoteil in der langen Einheit), dazu zum Rennen hin mehr kurze '
+        'harte Intervalle und die Generalprobe: Ein langes Rennen läuft '
+        'zwischen den Schwellen (Sandbakk & Holmberg 2017).',
   ),
   deload(
     'Entlastung',
