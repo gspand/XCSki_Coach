@@ -162,6 +162,14 @@ void main() {
         // the week says so (XC-WOCHE-12 lever).
         // (With three training days the long session's growth step, not
         // the planner, limits the week; the taper is checked below.)
+        // XC-DOSIS-PLAN: weeks the dose of each sport held short also hold
+        // the long session's growth step for the weeks after them.
+        final doseBefore = arc.weeks.any(
+          (x) =>
+              x.monday.isBefore(w.monday) &&
+              !x.monday.isBefore(w.monday.addDays(-21)) &&
+              x.quality.violations.any((v) => v.rule == 'dosis'),
+        );
         if (dense &&
             w.focus != BlockFocus.taper &&
             !w.quality.violations.any((v) => v.byAvailability)) {
@@ -171,7 +179,11 @@ void main() {
           expect(
             w.plannedMinutes,
             greaterThanOrEqualTo(
-              w.minutes * (w.prescription.rehearsal ? .75 : .85) - 15,
+              w.minutes *
+                      (w.prescription.rehearsal
+                          ? .75
+                          : (doseBefore ? .8 : .85)) -
+                  15,
             ),
             reason: 'zu wenig ${w.monday.key}\n$text',
           );

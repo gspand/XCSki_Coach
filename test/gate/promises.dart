@@ -683,7 +683,9 @@ List<Broken> checkPromises(
     final z = ZoneMinutes.ofDays(e.value);
     final t = model.targetOn(e.key);
     log?.writeln(
-      'Zonen geplant Woche ${e.key.key} (${e.value.length} Tage): '
+      // Days of the visible plan only: the week at its end shows fewer.
+      'Zonen geplant Woche ${e.key.key} (${e.value.length} '
+      '${e.value.length == 1 ? 'Tag' : 'Tage'} im Plan): '
       '${z.label} (unter LT1 ${z.low} · zwischen ${z.mid} · über LT2 '
       '${z.high} min), Richtwert ${100 - t.mid - t.high}/${t.mid}/${t.high} %',
     );
@@ -890,7 +892,7 @@ List<Broken> checkPromises(
             Promise.freshVolume,
             'Woche ${w.monday.key} (${w.prescription.label})',
             '${w.plannedMinutes} min geplant, Schnitt der letzten vier '
-            'Wochen $chronic min',
+                'Wochen $chronic min',
           ),
         );
       }
@@ -926,7 +928,7 @@ List<Broken> checkPromises(
       '${w.hardCount}${w.hard?.reason == null ? '' : ' (${w.hard!.reason})'} '
       'lang=${w.prescription.longMinutes}'
       '${w.prescription.longMax == null ? '' : ' (höchstens ${w.prescription.longMax})'}: '
-      '${days.map((d) => '${d.day.day}.${d.kind?.name ?? '-'}${d.minutes}${d.ercolina ? 'E' : ''}${d.second > 0 ? '+${d.second}' : ''}').join(' ')}',
+      '${days.map((d) => '${d.day.day}.${d.kind?.name ?? 'ohnePlatz'}${d.minutes}${d.ercolina ? 'E' : ''}${d.second > 0 ? '+${d.second}' : ''}').join(' ')}',
     );
     if (firstBlock != null &&
         firstBlock.weeks.contains(w) &&

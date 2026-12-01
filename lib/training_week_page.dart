@@ -472,6 +472,15 @@ String limitSentence(WeekVolumeExplanation w, int? own) {
   final planned = hoursText(w.plannedMinutes);
   // XC-UMFANG-5: the days have the time, a construction rule keeps the
   // week shorter – say which and what to change.
+  // XC-DOSIS-PLAN: each session stays at the dose of its sport – part of
+  // the Steigerungsgrenze; more time per day does not change it.
+  if (w.composedShort && w.shortRule == 'dosis' && !w.taper) {
+    return 'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}. Jede '
+        'Einheit bleibt bei der Dauer, die deine Historie für ihre Sportart '
+        'belegt, und wächst, wenn du sie wiederholst. Das gehört zur '
+        'Steigerungsgrenze: Mit eigenem Wochenumfang und ausgeschalteter '
+        'Grenze füllt der Plan die Woche.';
+  }
   if (w.composedShort && w.shortRule != null && !w.taper) {
     final days = w.availableMinutes == null
         ? ''
