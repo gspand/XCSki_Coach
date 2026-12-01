@@ -838,7 +838,7 @@ class WorkoutFamily {
       modality: XcModality.ercolinaDoublePoling,
       primaryStimulus: StimulusType.doublePolingEndurance,
       primaryNeed: TrainingNeedType.doublePolingEndurance,
-      minDurationMinutes: 30,
+      minDurationMinutes: 25,
       maxDurationMinutes: 50,
       recoveryCost: RecoveryCost.low,
       affectedSystems: {TrainedSystem.upperBody, TrainedSystem.systemic},
@@ -847,6 +847,29 @@ class WorkoutFamily {
           'Gleichmäßiger, lockerer Doppelstock am Zuggerät: Ausdauer und '
           'Ökonomie des Oberkörpers ohne Intensität.',
       allowedVariants: [
+        // XC-ERCOLINA-5: with a 25-min dose E1 (Technik) was the only easy
+        // unit, and the variety rule (same unit at most twice in seven days)
+        // turned the third easy day into a rest day. 25 min is already a
+        // dose step (E1), so this adds none.
+        WorkoutVariant(
+          id: 'ercolina_free_dp_25',
+          name: 'Doppelstock locker 25 min (freies Fahren)',
+          totalDurationMinutes: 25,
+          warmupMinutes: 8,
+          workMinutes: 12,
+          cooldownMinutes: 5,
+          structureDescription:
+              'Ohne Geräteprogramm, im freien Fahren. Ziel: Ausdauer von '
+              'Rumpf, Schultern und Armen im Doppelstock, ganz locker. '
+              '8 min einrollen: kurze, lockere Züge, Tempo langsam steigern. '
+              '12 min gleichmäßig Doppelstock im Grundlagenbereich: etwa '
+              '60 bis 70 Prozent deiner Ercolina-Schwellenleistung, Puls in '
+              'Zone 1, du kannst ganze Sätze sprechen. In der Mitte eine '
+              'Minute bewusst lang ziehen: Druck aus dem Rumpf, Hände bis '
+              'hinter die Hüfte. 5 min ausrollen mit sehr leichten Zügen. '
+              'Wird die Technik unsauber oder brennen die Arme, langsamer '
+              'werden, nicht pausieren.',
+        ),
         WorkoutVariant(
           id: 'ercolina_free_dp_30',
           name: 'Doppelstock locker 30 min (freies Fahren)',

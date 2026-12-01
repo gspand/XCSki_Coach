@@ -347,7 +347,9 @@ void main() {
                   f.primaryStimulus == StimulusType.doublePolingEndurance))
             for (final v in f.allowedVariants) v.totalDurationMinutes,
       }.toList()..sort();
-      expect(dpBase.take(6), [30, 35, 40, 45, 50, 55]);
+      // XC-ERCOLINA-5: 25 min dazu, damit eine 25-min-Dosis neben E1 eine
+      // zweite lockere Einheit hat.
+      expect(dpBase.take(7), [25, 30, 35, 40, 45, 50, 55]);
       // Die Dosis wächst in diesen Stufen.
       expect(
         ModalityDoseModel.nextVariantAbove(

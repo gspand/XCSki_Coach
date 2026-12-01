@@ -1807,7 +1807,8 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
             '(zuletzt ${_date(relation.last)}): ${_d(la1)} mmol/L bei $hr1 bpm, '
             '${_d(la2)} mmol/L bei $hr2 bpm.'
       else if (mx != null)
-        'Puls aus HFmax $mx bpm nach Olympiatoppen-Skala; auf der Ercolina nicht kalibriert.',
+        'Puls aus HFmax $mx bpm nach Olympiatoppen-Skala; noch ohne eigene '
+            'Laktatproben auf der Ercolina.',
       if (phases.any(
         (p) => p.band.lactateLow != null || p.band.lactateHigh != null,
       ))

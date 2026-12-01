@@ -10,6 +10,7 @@ import 'package:clock/clock.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
+import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/personal_performance_calibration.dart';
 import 'package:xc_coach/ui/ercolina/goal_outlook_widgets.dart';
 
@@ -43,7 +44,15 @@ GoalOutlookSource goalOutlookSource(
             : 0,
       ),
   ];
-  final current = weeklyHoursBefore(today.addDays(1), sessions);
+  // XC-PROGNOSE-3: the Ist weighted like the model's adaptation (τ 6
+  // weeks), for today and for every effort the sensitivity learns from.
+  const model = GoalForecastModel();
+  double? hoursBefore(CalendarDay day) => weeklyHoursBefore(
+    day,
+    sessions,
+    timeConstantWeeks: model.adaptationTimeConstantWeeks,
+  );
+  final current = hoursBefore(today.addDays(1));
   final rampOn = store.rules.rulesOf(athlete).volume.autoRampUp;
   // Die Schätzung je Distanz nur einmal: der Zieleditor fragt bei jeder
   // Eingabe neu.
@@ -79,7 +88,16 @@ GoalOutlookSource goalOutlookSource(
     // Steigerungsgrenze (XC-UMFANG-2), the full volume at once without it.
     // Before, a fixed +10 %/week ignored both (Jan, 29.11.2026: 10 h from
     // tomorrow, the forecast still assumed under 6 h on race day).
-    final available = availability.trainableMinutesPerWeek;
+    // Without a saved week the plan uses the standard week and takes the
+    // sports from the profile: its days have no sports of their own, and
+    // trainableMinutesPerWeek counted 0 min. A fresh install then planned
+    // its out-of-reach Soll with the Ist alone (Build 102: 150 instead of
+    // 345–435 min a week).
+    final available = identical(availability, WeeklyAvailability.standard)
+        ? availability.days
+              .where((d) => !d.restDay)
+              .fold(0, (sum, d) => sum + d.minutes)
+        : availability.trainableMinutesPerWeek;
     final budget = store.ownWeeklyMinutes(athlete);
     var planned = budget == null || budget > available ? available : budget;
     // XC-PROGNOSE-2: with an own volume the forecast trains what the plan
@@ -104,7 +122,7 @@ GoalOutlookSource goalOutlookSource(
       today: today,
       targetSeconds: targetSeconds,
       efforts: known.$2,
-      hoursOf: (e) => weeklyHoursBefore(e.day, sessions),
+      hoursOf: (e) => hoursBefore(e.day),
     );
   };
 }

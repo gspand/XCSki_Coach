@@ -50,23 +50,41 @@ class RaceResult {
 /// [day]. [sessions] sind (startUtcUs, Dauer in s) ohne Duplikate. Null,
 /// wenn weniger als die Hälfte der Wochen Daten hat – dann ist eine
 /// Datenlücke wahrscheinlicher als eine Trainingspause.
+///
+/// [timeConstantWeeks]: weighted like the Banister kernel of
+/// [GoalForecastModel] (week k before [day] with e^(−k/τ)), so the hours
+/// that built today's form count most. Flat without it. XC-PROGNOSE-3
+/// (real data 01.12.2026): two almost empty months before four weeks of
+/// 5–7 h gave a flat Ist of 2,7 h; the forecast then credited the plan
+/// with a jump from 2,7 h it never makes and promised 21 minutes on 50 km.
 double? weeklyHoursBefore(
   CalendarDay day,
   Iterable<(int startedAtUtcUs, int durationSeconds)> sessions, {
   int weeks = 12,
+  double? timeConstantWeeks,
 }) {
   final end = DateTime.utc(day.year, day.month, day.day);
   final start = end.subtract(Duration(days: 7 * weeks));
-  var seconds = 0;
+  final perWeek = List<double>.filled(weeks, 0);
   final activeWeeks = <int>{};
   for (final (startedAt, duration) in sessions) {
     final time = DateTime.fromMicrosecondsSinceEpoch(startedAt, isUtc: true);
     if (time.isBefore(start) || !time.isBefore(end)) continue;
-    seconds += duration;
-    activeWeeks.add(time.difference(start).inDays ~/ 7);
+    final k = time.difference(start).inDays ~/ 7;
+    perWeek[k] += duration / 3600;
+    activeWeeks.add(k);
   }
   if (activeWeeks.length * 2 < weeks) return null;
-  return seconds / 3600 / weeks;
+  var sum = 0.0, weights = 0.0;
+  for (var k = 0; k < weeks; k++) {
+    // k = 0 is the oldest week.
+    final w = timeConstantWeeks == null
+        ? 1.0
+        : math.exp(-(weeks - 1 - k) / timeConstantWeeks);
+    sum += w * perWeek[k];
+    weights += w;
+  }
+  return sum / weights;
 }
 
 /// Eine Zeit mit 80-%-Spanne.

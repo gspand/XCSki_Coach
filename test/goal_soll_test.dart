@@ -140,7 +140,11 @@ void main() {
     // A volume the athlete set still wins.
     expect(budget(), 600);
     s.setOwnWeeklyMinutes(athlete, null);
-    expect(budget(), soll.minutes);
+    // Without an own volume the Soll is what the week offers: the standard
+    // week, Mo–Fr 60 min and Sa/So 120 min (XC-GATE-4; it counted 0 min).
+    final free = s.goalWeeklyMinutes(athlete)!;
+    expect(free.minutes, 540);
+    expect(budget(), free.minutes);
     expect(s.weeklyVolume(athlete).label, contains('außer Reichweite'));
     expect(s.weeklyVolume(athlete).label, contains('realistisch'));
   });

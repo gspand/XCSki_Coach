@@ -46,6 +46,9 @@ enum Promise {
   long('Eine lange Einheit pro Woche'),
   hard('Zwei harte Einheiten in Aufbauwochen'),
   threshold('Schwellenarbeit im ersten Block'),
+  freshVolume(
+    'Ohne eigene Einstellungen hält der Plan mindestens den bisherigen Umfang',
+  ),
   thresholdBlock(
     'Jede Aufbauwoche eines Schwellenblocks enthält Schwellenarbeit, auch '
     'wenn die Ercolina-Dosis unter dem kürzesten Programm liegt',
@@ -862,6 +865,37 @@ List<Broken> checkPromises(
     }
   }
   final firstBlock = arc.blocks.firstOrNull;
+  // XC-GATE-4 (Build 102, 01.12.2026): on a fresh install (no saved week,
+  // no own volume) the Soll fell to the Ist of 2,7 h and every week shrank
+  // from 345–435 to 150 min; the gate stayed green. Without own settings
+  // the build weeks hold at least nine tenths of the last four weeks.
+  if (own == null && availability == null) {
+    final chronic = s.today.volumeStatus(athlete, now: at).chronicWeeklyMinutes;
+    final builds = [
+      for (final w in arc.weeks)
+        if (!w.monday.isBefore(today) &&
+            !w.prescription.deload &&
+            !w.prescription.taper &&
+            !w.prescription.rehearsal &&
+            !List.generate(
+              7,
+              (i) => w.monday.addDays(i),
+            ).any((d) => s.spanOn(athlete, d) != null))
+          w,
+    ].take(4);
+    for (final w in builds) {
+      if (w.plannedMinutes < chronic * .9) {
+        broken.add(
+          Broken(
+            Promise.freshVolume,
+            'Woche ${w.monday.key} (${w.prescription.label})',
+            '${w.plannedMinutes} min geplant, Schnitt der letzten vier '
+            'Wochen $chronic min',
+          ),
+        );
+      }
+    }
+  }
   for (final w in arc.weeks) {
     if (w.monday.isBefore(today.weekStart)) continue;
     final where = 'Woche ${w.monday.key} (${w.prescription.label})';

@@ -39,6 +39,7 @@ import '../domain/normalized_session.dart';
 import '../core/models.dart';
 import '../domain/normalized_session_adapters.dart';
 import '../domain/normalized_session_stream_analysis.dart';
+import 'ercolina_calibration.dart';
 import 'session_recap.dart';
 
 /// Normalisiert eine abgeschlossene Ercolina-Einheit.
@@ -56,12 +57,41 @@ NormalizedSession? normalizeErcolinaSession({
   if (summary == null) return null;
   final recap = SessionRecapReader(sessions).of(summary);
   if (recap == null) return null;
-  final normalized = withRecordedHeartRate(
-    ErcolinaRecapAdapter.toNormalized(recap, athleteId: athleteId),
-    sessions.loadHeartRates(sessionId),
+  final normalized = withPowerCalibration(
+    withRecordedHeartRate(
+      ErcolinaRecapAdapter.toNormalized(recap, athleteId: athleteId),
+      sessions.loadHeartRates(sessionId),
+    ),
+    calibrated: ercolinaPowerCalibrated(summary.firmwareVersion),
   );
   storage.saveNormalizedSession(normalized, nowUtcUs: nowUtcUs);
   return normalized;
+}
+
+/// XC-ERCOLINA-KALIB-2: the power calibration of the session from its
+/// firmware ([ercolinaPowerCalibrated]). Before, no session carried it, and
+/// the athlete state called every Ercolina «nicht kalibriert» although the
+/// plan used the calibrated watts (audit 01.12.2026). Older firmware stays
+/// below the 0.85 the state asks for.
+NormalizedSession withPowerCalibration(
+  NormalizedSession session, {
+  required bool calibrated,
+}) {
+  final q = session.dataQuality;
+  return session.copyWith(
+    dataQuality: SessionDataQuality(
+      confidence: q.confidence,
+      externalConfidence: q.externalConfidence,
+      internalConfidence: q.internalConfidence,
+      calibrationConfidence: calibrated ? 1.0 : 0.5,
+      hasHeartRate: q.hasHeartRate,
+      hasPower: q.hasPower,
+      hasCadenceOrStroke: q.hasCadenceOrStroke,
+      hasGps: q.hasGps,
+      hasDropouts: q.hasDropouts,
+      warnings: q.warnings,
+    ),
+  );
 }
 
 /// Adds the heart rate the chest strap recorded during the Ercolina session.
