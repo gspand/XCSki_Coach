@@ -39,7 +39,7 @@ void _writeUnknown(CoachStore store, Map<String, Map<String, Object?>> m) =>
     store.platform.setAppState(
       key: _unknownKey,
       value: jsonEncode(m),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
 
 void _rememberUnknown(CoachStore store, String packaged, AccountTraining t) {
@@ -68,7 +68,7 @@ List<({String id, int trainings, DateTime last})> unknownGiuliaProfiles(
 /// Der Sportler bestätigt: dieses GIULIA-Profil ist [owner]. Seine
 /// Trainings werden beim nächsten Abgleich übernommen.
 void assignGiuliaProfile(CoachStore store, String packaged, String owner) {
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   store.platform.setAppState(
     key: 'xc.giulia.profile.$packaged',
     value: owner,
