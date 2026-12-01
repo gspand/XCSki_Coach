@@ -7,6 +7,7 @@ import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intensity_model.dart';
+import 'package:xc_coach/app/threshold_field_test.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/plan_span.dart';
@@ -34,6 +35,7 @@ import 'garmin_personal.dart';
 import 'measured_zones.dart';
 import 'goal_forecast.dart';
 import 'health_trend.dart';
+import 'scout_samples.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
@@ -446,6 +448,79 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-SCHWELLE-1: the threshold field tests taken over, oldest first.
+  List<ThresholdFieldResult> fieldTests(String athlete) =>
+      ThresholdFieldResult.decodeAll(
+        platform.appState('xc.pref.$athlete.fieldTests'),
+      );
+
+  /// Takes [result] over; one per day and sport (a second replaces it).
+  void saveFieldTest(String athlete, ThresholdFieldResult result) =>
+      _writeFieldTests(athlete, [
+        for (final r in fieldTests(athlete))
+          if (r.day != result.day || r.sport != result.sport) r,
+        result,
+      ]);
+
+  void deleteFieldTest(String athlete, ThresholdFieldResult result) =>
+      _writeFieldTests(athlete, [
+        for (final r in fieldTests(athlete))
+          if (r.day != result.day || r.sport != result.sport) r,
+      ]);
+
+  void _writeFieldTests(String athlete, List<ThresholdFieldResult> all) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.fieldTests',
+      value: ThresholdFieldResult.encodeAll(all),
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-SCHWELLE-1: the athlete's own answer to «Laktatmessgerät
+  /// vorhanden»; null: not set.
+  bool? lactateDeviceSetting(String athlete) =>
+      switch (platform.appState('xc.pref.$athlete.lactateDevice')) {
+        'yes' => true,
+        'no' => false,
+        _ => null,
+      };
+
+  /// Whether the athlete can measure lactate: the own setting, else a
+  /// lactate sample in the last [Equipment.evidenceDays] days.
+  bool lactateDevice(String athlete, {DateTime? now}) {
+    final own = lactateDeviceSetting(athlete);
+    if (own != null) return own;
+    final since = (now ?? clock.now())
+        .subtract(const Duration(days: Equipment.evidenceDays))
+        .toUtc()
+        .microsecondsSinceEpoch;
+    // A step test with lactate, or a lactate sample taken in training.
+    return db.raw.select(
+          'SELECT 1 FROM lactate_sample s JOIN performance_test p '
+          'ON p.id = s.test_id WHERE p.athlete_id = ? '
+          'AND s.sampled_at_utc_us >= ? LIMIT 1',
+          [athlete, since],
+        ).isNotEmpty ||
+        currentScoutSamples(
+          this,
+          athlete,
+        ).any((d) => ((d['sampledAtUs'] as int?) ?? 0) >= since);
+  }
+
+  void setLactateDevice(String athlete, bool? value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.lactateDevice',
+      value: switch (value) {
+        true => 'yes',
+        false => 'no',
+        null => '',
+      },
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
   final _cycleCache = <String, (DateTime, CycleContext)>{};
 
   /// Forget the cached cycle context after new cycle data.
@@ -616,6 +691,8 @@ class CoachStore {
       final z = MeasuredZones.of(this, athlete, to: to, days: days);
       return z.total <= 0 ? null : z.shares;
     },
+    lactateDeviceOf: lactateDevice,
+    fieldTestsOf: fieldTests,
     controlTestOf: (athlete) {
       final results = controlTests(athlete);
       return ControlTestPlan(

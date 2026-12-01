@@ -122,7 +122,7 @@ class MeasuredZones {
         }
       }
 
-      final hr = _heartRate(store, s);
+      final hr = heartRate(store, s);
       var sampled = false;
       if (hr.length > 10) {
         for (var i = 0; i < hr.length - 1; i++) {
@@ -156,7 +156,7 @@ class MeasuredZones {
   }
 
   /// (Sekunde seit Start, bpm) ohne Sensorfehler.
-  static List<(double, double)> _heartRate(
+  static List<(double, double)> heartRate(
     CoachStore store,
     NormalizedSession s,
   ) {

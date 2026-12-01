@@ -120,6 +120,32 @@ class _EquipmentPageState extends State<EquipmentPage> {
               ),
           ],
         ),
+        // XC-SCHWELLE-1: without a lactate device the threshold test is the
+        // 30-minute field test.
+        XcSection(
+          title: 'Diagnostik',
+          footer:
+              'Ohne deine Angabe zählt die Historie: eine Laktatprobe in den '
+              'letzten ${Equipment.evidenceDays} Tagen.',
+          children: [
+            XcSwitchRow(
+              key: const ValueKey('lactate-device'),
+              title: 'Laktatmessgerät vorhanden',
+              subtitle:
+                  'Mit Gerät plant der Coach einen Stufentest mit Laktat; '
+                  'ohne einen 30-Minuten-Schwellentest, der die Schwelle aus '
+                  'dem Puls schätzt.',
+              effect: s.lactateDevice(id, now: widget.now)
+                  ? null
+                  : 'Aus: Schwellentest ohne Laktat.',
+              value: s.lactateDevice(id, now: widget.now),
+              onChanged: (on) {
+                s.setLactateDevice(id, on);
+                setState(() {});
+              },
+            ),
+          ],
+        ),
         if (has.contains(Equipment.ercolina)) _ercolinaDose(),
         _snowMinimum(),
         _bikeSection(),

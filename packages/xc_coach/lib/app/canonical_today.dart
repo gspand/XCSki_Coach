@@ -33,6 +33,7 @@ import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
 import 'control_test.dart';
+import 'threshold_field_test.dart';
 import 'intensity_model.dart';
 import 'untracked_training.dart';
 import '../database/personal_training_rule_repository.dart';
@@ -207,6 +208,8 @@ class CanonicalTodayService {
     this.untrackedOf,
     this.controlTestOf,
     this.measuredZonesOf,
+    this.lactateDeviceOf,
+    this.fieldTestsOf,
     this.intensityChoiceOf,
     this.intensitySplitOf,
     this.hardOnFootOf,
@@ -227,6 +230,15 @@ class CanonicalTodayService {
   /// XC-KONTROLLE-1: device, steps and the last entered control test; null
   /// or switched off: no control test in the plan.
   final ControlTestPlan? Function(String athleteId)? controlTestOf;
+
+  /// XC-SCHWELLE-1: whether the athlete can measure lactate; false: the
+  /// threshold test is the 30-minute field test without lactate. Null:
+  /// as if a device were there (the store infers it from the history).
+  final bool Function(String athleteId)? lactateDeviceOf;
+
+  /// XC-SCHWELLE-1: the threshold field tests the athlete took over,
+  /// oldest first.
+  final List<ThresholdFieldResult> Function(String athleteId)? fieldTestsOf;
 
   /// XC-ZONEN-2 · Gemessene Zeit unter, zwischen und über den Schwellen in
   /// den [days] Tagen bis [to] (Anteile 0–1); null ohne Daten.
@@ -786,6 +798,8 @@ class CanonicalTodayService {
       // unbekannt ist, ein Feldstufentest am ersten harten Schneetag.
       if (!assessmentPlanned && slot.kind.isHard) {
         final test = _assessmentFor(
+          athleteId,
+          day,
           first.state,
           first.needs,
           availability,
@@ -2353,7 +2367,14 @@ class CanonicalTodayService {
         s.day,
         DateTime(s.day.year, s.day.month, s.day.day, 7).toUtc(),
       );
-      if (_assessmentFor(state, needs, a, CoachPhase.on(s.day, raceDay)) !=
+      if (_assessmentFor(
+            athleteId,
+            s.day,
+            state,
+            needs,
+            a,
+            CoachPhase.on(s.day, raceDay),
+          ) !=
           null) {
         return s.day;
       }
@@ -3174,11 +3195,17 @@ class CanonicalTodayService {
   static const assessmentRepeatDays = 21;
 
   static String _assessmentReason(WorkoutPrescription test) =>
-      'Diagnostik: Die Schwelle in ${test.modality.label} ist nicht '
-      'gemessen. Bis dahin beruhen Ski-Intensitäten auf der '
-      'HFmax-Schätzung und RPE, und die Rennprognose bleibt '
-      'eingeschränkt. Der Stufentest liefert persönliche HF-, '
-      'Laktat- und Tempobereiche.';
+      ThresholdFieldTest.isFieldTest(test)
+      ? 'Diagnostik: Die Schwelle in ${test.modality.label} ist nicht '
+            'gemessen, und ohne Laktatmessgerät geht kein Stufentest. Der '
+            '30-Minuten-Test schätzt deine zweite Schwelle aus dem Puls '
+            '(Friel 2009; McGehee et al. 2005). Bis dahin beruhen '
+            'Ski-Intensitäten auf der HFmax-Schätzung und RPE.'
+      : 'Diagnostik: Die Schwelle in ${test.modality.label} ist nicht '
+            'gemessen. Bis dahin beruhen Ski-Intensitäten auf der '
+            'HFmax-Schätzung und RPE, und die Rennprognose bleibt '
+            'eingeschränkt. Der Stufentest liefert persönliche HF-, '
+            'Laktat- und Tempobereiche.';
 
   /// Feldstufentest in der Zieldisziplin, wenn deren Schwelle unbekannt
   /// ist und der Tag Schnee, Zeit und Phase dafür bietet. Protokoll nach
@@ -3193,7 +3220,12 @@ class CanonicalTodayService {
         (n) => n.id == 'info_skating_lt2' || n.id == 'info_classic_lt2',
       );
 
-  static WorkoutPrescription? _assessmentFor(
+  /// XC-SCHWELLE-1: a current ski field test replaces the step test until
+  /// it is [ThresholdFieldTest.validDays] old; without a lactate device
+  /// the field test is the test.
+  WorkoutPrescription? _assessmentFor(
+    String athleteId,
+    CalendarDay day,
     XCAthleteState state,
     TrainingNeedResult needs,
     DayAvailability availability,
@@ -3223,7 +3255,16 @@ class CanonicalTodayService {
         availability.availableMinutes < ModalityDoseModel.snowMinimumMinutes) {
       return null;
     }
-    return fieldStepTest(modality);
+    if (ThresholdFieldTest.current(
+      fieldTestsOf?.call(athleteId) ?? const [],
+      'ski',
+      day,
+    )) {
+      return null;
+    }
+    return lactateDeviceOf?.call(athleteId) ?? true
+        ? fieldStepTest(modality)
+        : ThresholdFieldTest.prescription(modality);
   }
 
   /// XC-UMFANG-2 · Steigerungsgrenze: Ein Sieben-Tage-Fenster enthält
@@ -3557,7 +3598,14 @@ class CanonicalTodayService {
               ).toUtc().microsecondsSinceEpoch,
             ) ??
             false)) {
-      final test = _assessmentFor(state, needs, availability, phase);
+      final test = _assessmentFor(
+        athleteId,
+        day,
+        state,
+        needs,
+        availability,
+        phase,
+      );
       if (test != null) {
         decision = DailyCoachingDecision(
           decisionDate: nowUtc,

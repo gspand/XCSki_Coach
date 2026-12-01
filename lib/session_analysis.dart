@@ -22,6 +22,7 @@ import 'scout_samples.dart';
 import 'session_review.dart';
 import 'session_review_view.dart';
 import 'ski_technique.dart';
+import 'threshold_field.dart';
 import 'today_home.dart' show formatMinutes, weekdayOf;
 import 'training_targets.dart';
 import 'xc_design.dart';
@@ -494,6 +495,10 @@ class SessionAnalysisView extends StatelessWidget {
     final s = d.session;
     final ski = isSnowSki(s.modality) || isRollerSki(s.modality);
     final review = SessionReview.of(d);
+    // XC-SCHWELLE-1: 30 hard minutes can be taken over as a threshold test.
+    final field = fieldTestOf(store, athlete, s, [
+      for (final p in d.heartPoints) (p.minute * 60, p.hr!),
+    ]);
     final lactate = _LactateCard(
       detail: d,
       store: store,
@@ -535,6 +540,15 @@ class SessionAnalysisView extends StatelessWidget {
                     const SizedBox(height: Gap.m),
                     SessionVerdictCard(review: review),
                     const SizedBox(height: Gap.m),
+                    if (field != null) ...[
+                      FieldTestCard(
+                        store: store,
+                        athlete: athlete,
+                        result: field,
+                        onChanged: onChanged,
+                      ),
+                      const SizedBox(height: Gap.m),
+                    ],
                     pair(
                       _PlanCard(detail: d),
                       SessionWeekCard(detail: d, review: review),
