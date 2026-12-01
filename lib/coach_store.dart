@@ -7,6 +7,7 @@ import 'package:xc_coach/intelligence/athlete_profile/athlete_profile.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intensity_model.dart';
+import 'package:xc_coach/app/threshold_field_test.dart';
 import 'package:xc_coach/app/training_equipment.dart';
 import 'package:xc_coach/database/coach_storage_repository.dart';
 import 'package:xc_coach/domain/plan_span.dart';
@@ -34,6 +35,7 @@ import 'garmin_personal.dart';
 import 'measured_zones.dart';
 import 'goal_forecast.dart';
 import 'health_trend.dart';
+import 'scout_samples.dart';
 
 const organization = 'local-organization';
 const owner = 'local-user';
@@ -446,6 +448,79 @@ class CoachStore {
     today.invalidate(athlete);
   }
 
+  /// XC-SCHWELLE-1: the threshold field tests taken over, oldest first.
+  List<ThresholdFieldResult> fieldTests(String athlete) =>
+      ThresholdFieldResult.decodeAll(
+        platform.appState('xc.pref.$athlete.fieldTests'),
+      );
+
+  /// Takes [result] over; one per day and sport (a second replaces it).
+  void saveFieldTest(String athlete, ThresholdFieldResult result) =>
+      _writeFieldTests(athlete, [
+        for (final r in fieldTests(athlete))
+          if (r.day != result.day || r.sport != result.sport) r,
+        result,
+      ]);
+
+  void deleteFieldTest(String athlete, ThresholdFieldResult result) =>
+      _writeFieldTests(athlete, [
+        for (final r in fieldTests(athlete))
+          if (r.day != result.day || r.sport != result.sport) r,
+      ]);
+
+  void _writeFieldTests(String athlete, List<ThresholdFieldResult> all) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.fieldTests',
+      value: ThresholdFieldResult.encodeAll(all),
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-SCHWELLE-1: the athlete's own answer to «Laktatmessgerät
+  /// vorhanden»; null: not set.
+  bool? lactateDeviceSetting(String athlete) =>
+      switch (platform.appState('xc.pref.$athlete.lactateDevice')) {
+        'yes' => true,
+        'no' => false,
+        _ => null,
+      };
+
+  /// Whether the athlete can measure lactate: the own setting, else a
+  /// lactate sample in the last [Equipment.evidenceDays] days.
+  bool lactateDevice(String athlete, {DateTime? now}) {
+    final own = lactateDeviceSetting(athlete);
+    if (own != null) return own;
+    final since = (now ?? clock.now())
+        .subtract(const Duration(days: Equipment.evidenceDays))
+        .toUtc()
+        .microsecondsSinceEpoch;
+    // A step test with lactate, or a lactate sample taken in training.
+    return db.raw.select(
+          'SELECT 1 FROM lactate_sample s JOIN performance_test p '
+          'ON p.id = s.test_id WHERE p.athlete_id = ? '
+          'AND s.sampled_at_utc_us >= ? LIMIT 1',
+          [athlete, since],
+        ).isNotEmpty ||
+        currentScoutSamples(
+          this,
+          athlete,
+        ).any((d) => ((d['sampledAtUs'] as int?) ?? 0) >= since);
+  }
+
+  void setLactateDevice(String athlete, bool? value) {
+    platform.setAppState(
+      key: 'xc.pref.$athlete.lactateDevice',
+      value: switch (value) {
+        true => 'yes',
+        false => 'no',
+        null => '',
+      },
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
   final _cycleCache = <String, (DateTime, CycleContext)>{};
 
   /// Forget the cached cycle context after new cycle data.
@@ -530,6 +605,15 @@ class CoachStore {
     final g = goalWeeklyMinutes(athlete);
     if (g == null) return (minutes: null, label: null);
     String h(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+    if (g.outOfReach) {
+      return (
+        minutes: g.minutes,
+        label:
+            'Das Beste, was deine Woche hergibt (Zielzeit außer Reichweite, '
+            'realistisch ${raceTimeText(g.forecastSeconds)}; Ist '
+            '${h(g.currentHours)} h)',
+      );
+    }
     return (
       minutes: g.minutes,
       label:
@@ -538,8 +622,13 @@ class CoachStore {
     );
   }
 
-  final _sollMemo =
-      <String, ({int minutes, double requiredHours, double currentHours})?>{};
+  final _sollMemo = <String, GoalSoll?>{};
+
+  /// «2:34 h» for a race time.
+  static String raceTimeText(int seconds) {
+    final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60;
+    return '$h:${m.toString().padLeft(2, '0')} h';
+  }
 
   /// Per athlete: the last [goalWeeklyMinutes] found the target time out of
   /// reach even with 20 h.
@@ -550,12 +639,14 @@ class CoachStore {
   /// with Banister adaptation) reaches the target time, never below the
   /// current weekly volume (holding it costs nothing, and less volume would
   /// only lower the forecast). Null without a goal with target time, without
-  /// a race-like effort as form basis, or when the target is out of reach
-  /// even with 20 h – then the own budget applies alone.
-  ({int minutes, double requiredHours, double currentHours})? goalWeeklyMinutes(
-    String athlete, {
-    DateTime? now,
-  }) {
+  /// a race-like effort as form basis.
+  ///
+  /// XC-SOLL-2: out of reach even with 20 h, the goal still steers: the
+  /// Soll is the time the week offers (the forecast trains with it, Tanda
+  /// 2011: more volume, faster, with diminishing returns), never below the
+  /// current volume; the ramp and the deload weeks still apply. The
+  /// forecast with it is the realistic time, shown instead of the target.
+  GoalSoll? goalWeeklyMinutes(String athlete, {DateTime? now}) {
     final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment);
     final key = '$athlete|${day.key}|${today.generation(athlete)}';
@@ -567,7 +658,7 @@ class CoachStore {
           .where((g) => g.day == null || !g.day!.isBefore(day)),
       day,
     );
-    ({int minutes, double requiredHours, double currentHours})? result;
+    GoalSoll? result;
     _outOfReach[athlete] = false;
     if (goal?.targetSeconds != null) {
       final o = goalOutlookSource(this, athlete, now: moment)(
@@ -584,6 +675,20 @@ class CoachStore {
           minutes: (hours * 60).round(),
           requiredHours: required,
           currentHours: current,
+          outOfReach: false,
+          forecastSeconds: o.raceDay.seconds,
+        );
+      } else if (o != null && o.targetOutOfReach) {
+        final current = o.currentWeeklyHours;
+        final hours = o.plannedWeeklyHours > current
+            ? o.plannedWeeklyHours
+            : current;
+        result = (
+          minutes: (hours * 60).round(),
+          requiredHours: hours,
+          currentHours: current,
+          outOfReach: true,
+          forecastSeconds: o.raceDay.seconds,
         );
       }
     }
@@ -616,6 +721,8 @@ class CoachStore {
       final z = MeasuredZones.of(this, athlete, to: to, days: days);
       return z.total <= 0 ? null : z.shares;
     },
+    lactateDeviceOf: lactateDevice,
+    fieldTestsOf: fieldTests,
     controlTestOf: (athlete) {
       final results = controlTests(athlete);
       return ControlTestPlan(
@@ -898,3 +1005,14 @@ class OnboardingGoal {
   final double? distanceKm;
   final int? targetSeconds;
 }
+
+/// XC-SOLL-1/2 · The weekly volume the goal sets. [outOfReach]: the target
+/// time is out of reach even with 20 h, the Soll is the time the week
+/// offers and [forecastSeconds] the realistic race time with it.
+typedef GoalSoll = ({
+  int minutes,
+  double requiredHours,
+  double currentHours,
+  bool outOfReach,
+  int forecastSeconds,
+});

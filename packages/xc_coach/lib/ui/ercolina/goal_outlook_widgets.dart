@@ -25,7 +25,7 @@ String hoursMinutes(int seconds) {
 String outlookSummary(GoalOutlook o) {
   final r = o.raceDay;
   final tail = o.targetOutOfReach
-      ? ' · bis dahin nicht erreichbar'
+      ? ' · Ziel bis dahin nicht erreichbar'
       : o.needsMoreHours
       ? ' · braucht ca. ${formatWeeklyHours(o.requiredWeeklyHours!)}/Wo'
       : '';
@@ -56,7 +56,9 @@ class GoalOutlookCard extends StatelessWidget {
     final verdict = target == null
         ? 'Trag eine Zielzeit ein, dann zeigt der Coach die Lücke.'
         : o.targetOutOfReach
-        ? 'Bis zum Renntag auch mit 20 h pro Woche nicht erreichbar.'
+        ? 'Bis zum Renntag auch mit 20 h pro Woche nicht erreichbar. Der '
+              'Coach plant mit der Zeit, die deine Woche hergibt; realistisch '
+              'damit: ${hoursMinutes(o.raceDay.seconds)} h.'
         : o.needsMoreHours
         ? 'Mit $hours pro Woche schließt sich die Lücke nicht. Dafür bräuchte '
               'es ab jetzt etwa ${formatWeeklyHours(o.requiredWeeklyHours!)} '

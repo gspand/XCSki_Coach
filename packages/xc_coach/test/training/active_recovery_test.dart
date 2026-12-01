@@ -338,8 +338,8 @@ void main() {
         raceDays: [race],
       );
       expect(strengthPerWeekBefore(weekStart: monday), 2);
-      expect(weeksBefore(9), 2);
-      expect(weeksBefore(8), 1);
+      expect(weeksBefore(7), 2);
+      expect(weeksBefore(6), 1);
       expect(weeksBefore(2), 1);
       expect(weeksBefore(1), 0);
       expect(weeksBefore(0), 0);

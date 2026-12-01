@@ -1,4 +1,5 @@
 import 'package:xc_coach/app/control_test.dart';
+import 'package:xc_coach/app/threshold_field_test.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/app/canonical_today.dart';
@@ -1168,6 +1169,78 @@ void main() {
       expect(planned.description!.test, contains('Laktat'));
     },
   );
+
+  // XC-SCHWELLE-1: without a lactate device the threshold test is the
+  // 30-minute field test; a current ski field test needs no new test.
+  List<CoachDay> stepWeek(CoachStore s) {
+    snowWeekends(s);
+    for (var i = 2; i <= 34; i++) {
+      if (i % 7 == 3) continue;
+      s.storage.saveNormalizedSession(
+        real('base$i', DateTime(2026, 11, 26 - i, 7), 45, XcModality.running),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    return s.today.week(_jan, now: now, days: 14);
+  }
+
+  test(
+    'without a lactate device the field test without lactate is planned',
+    () {
+      final s = store(raceInDays: 65);
+      addTearDown(s.db.dispose);
+      s.setLactateDevice(_jan, false);
+      final week = stepWeek(s);
+      final tests = [
+        for (final d in week)
+          if (_stepTest(d.prescription)) d,
+      ];
+      expect(tests, hasLength(1));
+      final t = tests.single;
+      expect(ThresholdFieldTest.isFieldTest(t.prescription), isTrue);
+      expect(t.prescription!.modality, XcModality.skiSkating);
+      expect(t.decision!.coachingReason, contains('ohne Laktatmessgerät'));
+      final planned = s.plan.days(_jan, now: now)[week.indexOf(t)];
+      expect(planned.description!.missing, isEmpty);
+      expect(planned.description!.test, contains('letzten 20 min'));
+    },
+  );
+
+  test('a current ski field test replaces the step test', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    s.saveFieldTest(
+      _jan,
+      ThresholdFieldResult(
+        day: today.addDays(-10),
+        sport: 'ski',
+        lt2Hr: 170,
+        lt1Hr: 153,
+        lt1Basis: '90 % von LT2 (Trainingspraxis)',
+      ),
+    );
+    expect(stepWeek(s).where((d) => _stepTest(d.prescription)), isEmpty);
+    // Older than twelve weeks it no longer counts.
+    s.deleteFieldTest(_jan, s.fieldTests(_jan).single);
+    s.saveFieldTest(
+      _jan,
+      ThresholdFieldResult(
+        day: today.addDays(-90),
+        sport: 'ski',
+        lt2Hr: 170,
+        lt1Hr: 153,
+        lt1Basis: '',
+      ),
+    );
+    s.today.invalidate(_jan);
+    expect(
+      s.today
+          .week(_jan, now: now, days: 14)
+          .where((d) => _stepTest(d.prescription)),
+      hasLength(1),
+    );
+  });
 
   test('no step test without training history', () {
     final s = store(raceInDays: 65);

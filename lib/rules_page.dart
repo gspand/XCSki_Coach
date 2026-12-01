@@ -276,7 +276,7 @@ class _StrengthPageState extends State<StrengthPage> {
               key: const ValueKey('recovery-strength'),
               title: 'Maximalkraft im Kraftraum',
               subtitle:
-                  '2× pro Woche in der Grundlage, 1× ab acht Wochen vor dem '
+                  '2× pro Woche in der Grundlage, 1× ab sechs Wochen vor dem '
                   'Rennen, keine in den letzten 14 Tagen davor. Mit '
                   'Rumpfblock.',
               value: f.strengthOn,

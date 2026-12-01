@@ -21,6 +21,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:xc_coach/app/ercolina_calibration.dart';
+import 'package:xc_coach/app/threshold_field_test.dart';
+import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/database/session_repository.dart';
 import 'package:xc_coach/app/training_profiles.dart';
 import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
@@ -365,8 +367,14 @@ class IntensityReferences {
     this.lactate = const {},
     this.lactatePower = const {},
     this.lactateChecks = const {},
+    this.fields = const {},
     this.ercolinaPeakHr,
   });
+
+  /// XC-SCHWELLE-1: the latest current threshold field test per sport
+  /// ('ski', 'ercolina', 'running', 'cycling'), as a reference without
+  /// lactate.
+  final Map<String, StepTestReference> fields;
 
   /// XC-ERCOLINA-PULS-1: highest Ercolina session peak of the last year,
   /// confirmed by three sessions within ±2 bpm; null: not enough data.
@@ -428,7 +436,18 @@ class IntensityReferences {
         ? stored
         : null;
     final lactate = LactateHeartRelation.load(store, athlete);
+    final reference = tests['cycling'] ?? tests['running'];
+    final day = CalendarDay.ofLocal(today);
+    final fields = <String, StepTestReference>{};
+    for (final r in store.fieldTests(athlete)) {
+      if (day.isBefore(r.day) ||
+          r.day.daysUntil(day) > ThresholdFieldTest.validDays) {
+        continue;
+      }
+      fields[r.sport] = _fromField(r, reference);
+    }
     return IntensityReferences(
+      fields: fields,
       maxHr: (maxRow?['value_numeric'] as num?)?.round(),
       maxHrEstimated: maxRow?['source'] == 'xc-estimate',
       tests: tests,
@@ -950,6 +969,8 @@ class HeartThresholds {
   /// Where the numbers come from, in one sentence.
   String get origin => transferred != null
       ? 'übertragen aus deinem ${transferred!} (keine eigene Laktatprobe auf der Ercolina)'
+      : test.method == _fieldMethod
+      ? 'aus deinem Schwellentest ohne Laktat vom ${_date(test.date)}'
       : test.method == _trainingMethod
       ? 'aus deinen Laktatproben im Training (zuletzt ${_date(test.date)})'
       : 'aus deinem Stufentest vom ${_date(test.date)}'
@@ -959,13 +980,19 @@ class HeartThresholds {
 HeartThresholds? heartThresholdsOf(IntensityReferences refs, XcModality m) {
   final reference = refs.tests['cycling'] ?? refs.tests['running'];
   final sport = lactateSportOf(m);
-  final test =
+  final own =
       switch (m) {
         XcModality.cycling => refs.tests['cycling'],
         XcModality.running => refs.tests['running'],
         _ => null,
       } ??
       _fromTraining(refs.lactate[sport], reference);
+  // XC-SCHWELLE-1: a current field test newer than the lactate values of
+  // this sport moves the thresholds (the newer measurement wins).
+  final field = refs.fields[sport];
+  final test = field != null && (own == null || field.date.isAfter(own.date))
+      ? field
+      : own;
   if (test == null && m.isErcolina) {
     final t = ercolinaTransfer(refs);
     if (t == null) return null;
@@ -1129,7 +1156,13 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
       if (t != null) sources.add(t.source);
     }
     sources.add(
-      test.method == _trainingMethod
+      test.method == _fieldMethod
+          ? 'Schwellentest ohne Laktat ${_date(test.date)} '
+                '(${p.modality.label}): LT2 ${test.lt2Hr} bpm = mittlerer Puls '
+                'der letzten 20 von 30 min, LT1 ${test.lt1Hr} bpm daraus '
+                'abgeleitet (Friel 2009; McGehee et al. 2005). Eine Schätzung, '
+                'ungenauer als ein Stufentest mit Laktat.'
+          : test.method == _trainingMethod
           ? 'Puls aus ${relation!.n} eigenen Laktatproben im Training '
                 '(${p.modality.label}, zuletzt ${_date(relation.last)}): '
                 '${_d(test.lt1Lactate)} mmol/L bei ${test.lt1Hr} bpm, '
@@ -1164,7 +1197,9 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
         '${main.hrHigh! > bike.maxHr ? ' Oberhalb von ${bike.maxHr.round()} bpm hochgerechnet.' : ''}',
       );
     }
-    if (age > 1 && test.method != _trainingMethod) {
+    if (age > 1 &&
+        test.method != _trainingMethod &&
+        test.method != _fieldMethod) {
       calibration =
           'Der Test ist ${_d(age)} Jahre alt. Ein neuer '
           '${p.modality == XcModality.cycling ? 'Rad-Stufentest mit Favero und Lactate Scout (Start 60 W, +20 W alle 2 min, Laktat am Ende jeder Stufe)' : 'Lauf-Stufentest mit Lactate Scout'} '
@@ -1364,6 +1399,31 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
 }
 
 const _trainingMethod = 'Laktatproben im Training';
+
+/// XC-SCHWELLE-1: a 30-minute field test without lactate.
+const _fieldMethod = 'Feldtest ohne Laktat';
+
+/// A field test as a reference: the heart rates of the test, the lactate
+/// of the own step test (or 2 and 4 mmol/L) only as orientation for the
+/// lactate bands, which come from the step test anyway.
+StepTestReference _fromField(
+  ThresholdFieldResult r,
+  StepTestReference? reference,
+) => StepTestReference(
+  id: 'field-${r.sport}-${r.day.key}',
+  date: DateTime(r.day.year, r.day.month, r.day.day),
+  sport: r.sport,
+  lt1Hr: r.lt1Hr,
+  lt2Hr: r.lt2Hr,
+  lt1Lactate: reference?.lt1Lactate ?? 2.0,
+  lt2Lactate: reference?.lt2Lactate ?? 4.0,
+  baselineLactate: reference?.baselineLactate ?? 1.0,
+  lt1Load: 0,
+  lt2Load: 0,
+  unit: '',
+  method: _fieldMethod,
+  confirmed: true,
+);
 
 String _checkSource(LactateCheck c, int before, int after, int? wattCap) {
   final l = c.latest;

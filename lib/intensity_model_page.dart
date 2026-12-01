@@ -11,6 +11,7 @@ import 'package:xc_coach/app/planned_zones.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
 import 'coach_store.dart';
+import 'goal_forecast.dart' show plannedBuildWeekMinutes;
 import 'settings_kit.dart';
 import 'xc_design.dart';
 
@@ -100,19 +101,14 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
     final week = s.today.week(id, days: 14);
     final measured = s.today.measuredIntensity(id, today);
     // The volume the plan actually lays out in normal weeks (not the
-    // budget): mean of the next build weeks of the season arc.
-    final arc = s.today.seasonArc(id);
-    final normal = [
-      for (final w in arc.weeks)
-        if (!w.prescription.deload &&
-            !w.prescription.taper &&
-            !w.monday.isBefore(today.weekStart) &&
-            w.plannedMinutes > 0)
-          w.plannedMinutes,
-    ].take(4).toList();
-    final plannedWeekly = normal.isEmpty
-        ? m.weeklyMinutes
-        : normal.reduce((a, b) => a + b) ~/ normal.length;
+    // budget).
+    final plannedWeekly =
+        plannedBuildWeekMinutes(
+          s,
+          id,
+          DateTime(today.year, today.month, today.day, 12),
+        ) ??
+        m.weeklyMinutes;
     final planned = <CalendarDay, ZoneMinutes>{};
     for (final d in week) {
       planned.update(
