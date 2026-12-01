@@ -3882,9 +3882,21 @@ enum CoachPhase {
     if (until == 0) return race;
     if (until < 0) return until >= -3 ? recovery : open;
     if (until <= 10) return taper;
-    if (until <= 56) return specific;
+    if (until <= specificDays) return specific;
     return base;
   }
+
+  /// XC-SAISON-2 · Die wettkampfspezifische Phase beginnt sechs Wochen vor
+  /// dem Rennen, wo die Rampe des Intensitätsmodells ihren Abschnitt «Zum
+  /// Rennen hin» beginnt (IntensityModel.build: Rennen − 42 Tage). Vorher
+  /// galten acht Wochen; der Saisonbogen zeigte dann einen anderen
+  /// Phasenwechsel als das Intensitätsmodell, und ein Schwellenblock
+  /// (XC-HART-1) endete nach einer Woche, weil die Phase ihn abschnitt
+  /// (Jan, 01.12.2026: «nur eine Woche Schwelle entwickeln, dann 2 × 3
+  /// Wochen wettkampfspezifisch»). Ein Phasenwechsel, eine Quelle. Die
+  /// Länge der Phase ist Trainingspraxis; Renntempo-Einheiten bleiben in
+  /// den letzten acht Wochen möglich (racePaceDays).
+  static const specificDays = IntensityModel.raceApproachDays;
 }
 
 /// Ein Tag im Wochenplan des Coaches.

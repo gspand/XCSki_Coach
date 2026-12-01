@@ -125,6 +125,11 @@ class IntensityModel {
   /// eigene Wahl oder dieselbe.
   final String? cost;
 
+  /// Der Abschnitt «Zum Rennen hin» beginnt so viele Tage vor dem Rennen;
+  /// dort beginnt auch die wettkampfspezifische Phase des Saisonbogens
+  /// (XC-SAISON-2, Trainingspraxis).
+  static const raceApproachDays = 42;
+
   /// Typische Minuten je Qualitätseinheit (Arbeit ohne Pausen).
   static const thresholdMinutes = 30;
   static const tempoMinutes = 40;
@@ -332,7 +337,7 @@ class IntensityModel {
     final race = raceDay;
     final taperFrom = race?.addDays(-10);
     final late = race?.addDays(-21);
-    final middle = race?.addDays(-42);
+    final middle = race?.addDays(-raceApproachDays);
     switch (kind) {
       case IntensityKind.pyramidal:
         if (race == null || today.isBefore(middle!)) {
