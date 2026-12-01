@@ -523,7 +523,9 @@ class AccountSync {
                 'Eine Änderung kam unvollständig an. Bitte erneut abgleichen.',
               );
             }
-            final (header, records) = SyncLog.decodeBatch(bytes);
+            // Erst nur der Kopf: eine dazugelegte Profil-Datei kann sehr groß
+            // sein und wird gestreamt, nie ganz entpackt.
+            final header = await SyncLog.batchHeader(bytes);
             var schema = header['schema'] as int? ?? 0;
             final merge = header['kind'] == profileFileKind;
             if (merge) schema -= mergeSchemaBase;
@@ -537,12 +539,10 @@ class AccountSync {
               // Ein dazugelegtes Profil (z. B. Leistungsdiagnostik von einem
               // anderen Gerät): ergänzt nur, was hier fehlt, unter der
               // eigenen Profil-ID. Es kam vom Konto, geht also nicht zurück.
-              final text = utf8.decode(gzip.decode(bytes));
-              final lines = const LineSplitter().convert(text);
               final seq = b.seq;
               final result = await log.mergeProfile(
                 profile,
-                () => Stream.fromIterable(lines),
+                () => SyncLog.gzipLines(bytes),
                 record: false,
                 afterApply: () => log.setMeta('cursor', '$seq'),
               );
@@ -550,6 +550,7 @@ class AccountSync {
               received += result.total;
               continue;
             }
+            final (_, records) = SyncLog.decodeBatch(bytes);
             touched.addAll(
               log.apply(
                 records,
