@@ -76,12 +76,21 @@ void main() {
     );
     final log = SyncLog(phone.db.raw)..install();
 
+    mac.db.raw.execute(
+      'CREATE TABLE IF NOT EXISTS xc_coach_plan_day (athlete_id TEXT NOT NULL, '
+      'day TEXT NOT NULL, revision INTEGER NOT NULL, title TEXT, '
+      'PRIMARY KEY (athlete_id, day, revision))',
+    );
+    mac.db.raw.execute(
+      "INSERT INTO xc_coach_plan_day VALUES ('karina-puercher', '2026-12-02', 9, 'Mac-Plan')",
+    );
     mac.platform.setAppState(key: 'xc.sync.email', value: 'a@b.c', nowUtcUs: 1);
     mac.platform.setAppState(key: 'world.company', value: 'mac', nowUtcUs: 1);
     final file = '${dir.path}/k.$profileFileExtension';
     writeProfileFile(mac.db.raw, 'karina-puercher', file);
     final text = utf8.decode(gzip.decode(File(file).readAsBytesSync()));
     expect(text, isNot(contains('"app_state"')));
+    expect(text, isNot(contains('"xc_coach_plan_day"')));
     expect(text, isNot(contains('a@b.c')));
     final header = await readProfileHeader(file);
     expect(header.profile, 'karina-puercher');

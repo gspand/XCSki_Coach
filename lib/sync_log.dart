@@ -184,6 +184,7 @@ const _mergeKeeps = {
   'team_athlete',
   'training_availability',
   'training_goal',
+  'xc_coach_plan_day',
   'xc_scout_revision',
 };
 
