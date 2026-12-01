@@ -1,6 +1,7 @@
 /// Plan-Änderungen aus der Oberfläche – immer mit Entscheidung.
 library;
 
+import 'package:clock/clock.dart' as clk;
 import '../domain/coach_decision.dart';
 import '../domain/training_plan.dart';
 import '../database/training_plan_repository.dart';
@@ -16,7 +17,7 @@ class CoachPlanService {
     required this.organizationId,
     required this.userId,
     int Function()? clock,
-  }) : _clock = clock ?? (() => DateTime.now().toUtc().microsecondsSinceEpoch);
+  }) : _clock = clock ?? (() => clk.clock.now().toUtc().microsecondsSinceEpoch);
 
   final SqliteTrainingPlanRepository repository;
   final String organizationId;

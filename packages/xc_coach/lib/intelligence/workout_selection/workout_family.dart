@@ -183,6 +183,7 @@ class WorkoutFamily {
     IntensityResolver intensityResolver = const IntensityResolver(),
     int? doseCeilingMinutes,
     int? targetMinutes,
+    int minMinutes = 0,
   }) {
     final workIntensity = intensityResolver.resolveWorkIntensity(
       modality: modality,
@@ -204,8 +205,13 @@ class WorkoutFamily {
               ? doseCeilingMinutes
               : availableMinutes);
     WorkoutVariant? selectedVariant;
-    if (allowedVariants.isNotEmpty) {
-      final fittingVariants = allowedVariants
+    // XC-SKI-MIN: nothing shorter than the athlete's minimum on snow.
+    final variants = allowedVariants
+        .where((v) => v.totalDurationMinutes >= minMinutes)
+        .toList();
+    final allowedVariantsHere = variants.isEmpty ? allowedVariants : variants;
+    if (allowedVariantsHere.isNotEmpty) {
+      final fittingVariants = allowedVariantsHere
           .where((v) => v.totalDurationMinutes <= limit)
           .toList();
       if (fittingVariants.isNotEmpty) {
@@ -229,7 +235,7 @@ class WorkoutFamily {
         }
       } else {
         // Falls keine hineinpasst, nimm die kürzeste erlaubte Variante (wird im Feasibility-Filter gefiltert)
-        final sorted = List<WorkoutVariant>.from(allowedVariants)
+        final sorted = List<WorkoutVariant>.from(allowedVariantsHere)
           ..sort(
             (a, b) => a.totalDurationMinutes.compareTo(b.totalDurationMinutes),
           );
@@ -476,7 +482,7 @@ class WorkoutFamily {
       modality: XcModality.skiSkating,
       primaryStimulus: StimulusType.aerobicBase,
       primaryNeed: TrainingNeedType.aerobicBase,
-      minDurationMinutes: 90,
+      minDurationMinutes: 60,
       maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.moderate,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
@@ -484,6 +490,20 @@ class WorkoutFamily {
       description:
           'Ruhige Grundlageneinheit mit Gleitgefühl und technischer Ökonomie.',
       allowedVariants: [
+        // XC-SKI-MIN: 60 min für alle mit der Loipe in der Nähe
+        // (Mindestdauer auf Schnee je Athlet).
+        WorkoutVariant(
+          id: '60m',
+          name: 'Skating Grundlagenausdauer (60 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 10,
+          workMinutes: 40,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 40 min gleichmäßig in Zone 1 mit sauberer Technik, 10 min Auslaufen.',
+          terrainGuidance:
+              'Kupierte Spur; Anstiege mit hoher Frequenz locker nehmen.',
+        ),
         WorkoutVariant(
           id: '90m',
           name: 'Skating Grundlagenausdauer (90 min)',
@@ -544,7 +564,7 @@ class WorkoutFamily {
       modality: XcModality.skiClassic,
       primaryStimulus: StimulusType.aerobicBase,
       primaryNeed: TrainingNeedType.aerobicBase,
-      minDurationMinutes: 90,
+      minDurationMinutes: 60,
       maxDurationMinutes: 100,
       recoveryCost: RecoveryCost.moderate,
       affectedSystems: {TrainedSystem.systemic, TrainedSystem.lowerBody},
@@ -552,6 +572,20 @@ class WorkoutFamily {
       description:
           'Ruhige Grundlage im Diagonalschritt und Doppelstock; viel Ganzkörperarbeit bei niedriger Intensität.',
       allowedVariants: [
+        // XC-SKI-MIN: 60 min für alle mit der Loipe in der Nähe
+        // (Mindestdauer auf Schnee je Athlet).
+        WorkoutVariant(
+          id: '60m',
+          name: 'Klassisch Grundlagenausdauer (60 min)',
+          totalDurationMinutes: 60,
+          warmupMinutes: 10,
+          workMinutes: 40,
+          cooldownMinutes: 10,
+          structureDescription:
+              '10 min Einlaufen, 40 min ruhig in Zone 1 im Diagonalschritt und Doppelstock, 10 min Auslaufen.',
+          terrainGuidance:
+              'Leicht kupierte Spur; Anstiege im Diagonalschritt locker, flach Doppelstock.',
+        ),
         WorkoutVariant(
           id: '90m',
           name: 'Klassisch Grundlagenausdauer (90 min)',

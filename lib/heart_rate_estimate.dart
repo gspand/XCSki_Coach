@@ -6,6 +6,7 @@
 /// the athlete entered (any non-estimate value wins).
 library;
 
+import 'package:clock/clock.dart';
 import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 
@@ -30,7 +31,7 @@ HeartRateEstimate estimateHeartRate(
   String athlete, {
   DateTime? now,
 }) {
-  final today = now ?? DateTime.now();
+  final today = now ?? clock.now();
   final from = DateTime(today.year - 3, today.month, today.day);
   final peaks =
       store.db.raw
@@ -79,7 +80,7 @@ HeartRateEstimate applyHeartRateEstimate(
   String athlete, {
   DateTime? now,
 }) {
-  final at = now ?? DateTime.now();
+  final at = now ?? clock.now();
   final estimate = estimateHeartRate(store, athlete, now: at);
   final us = at.microsecondsSinceEpoch;
   for (final (attribute, value) in [

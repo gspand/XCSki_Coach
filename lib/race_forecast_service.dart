@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/race_forecast/race_forecast_model.dart';
 import 'package:xc_coach/intelligence/race_forecast/race_forecast_repository.dart';
@@ -17,7 +18,7 @@ class RaceForecastService {
     required int targetSeconds,
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final estimate = RaceEstimate.of(
       store,
       athlete,

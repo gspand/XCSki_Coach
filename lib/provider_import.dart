@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:xc_coach/domain/normalized_session.dart';
@@ -89,7 +90,7 @@ class ProviderImport {
       store.platform.setAppState(
         key: key,
         value: account,
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     });
   }
@@ -131,7 +132,7 @@ class ProviderImport {
     if (account is Map && account['user_id'] != null) {
       bind('garmin', account['user_id'].toString());
     }
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     final key = 'xc.garmin.until.$athleteId';
     final last = DateTime.tryParse(store.platform.appState(key) ?? '');
     final from = last?.subtract(const Duration(days: 2)) ?? DateTime.utc(1970);

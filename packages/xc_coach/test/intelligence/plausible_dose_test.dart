@@ -358,8 +358,10 @@ void main() {
   group('Die Regel selbst', () {
     test('Fortschritt ist eine Stufe des Katalogs, kein Faktor', () {
       // Die Stufen stehen in der Bibliothek, nicht in einer Formel. Skating
-      // auf Schnee bietet 90, 95, 100, 120, 150 und 180 Minuten (XC-SKI-90).
-      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 90);
+      // auf Schnee bietet 60, 90, 95, 100, 120, 150 und 180 Minuten
+      // (XC-SKI-MIN: 60 min für alle mit der Loipe in der Nähe).
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 45), 60);
+      expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 60), 90);
       expect(ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 90), 95);
       expect(
         ModalityDoseModel.nextVariantAbove(XcModality.skiSkating, 100),
@@ -446,13 +448,13 @@ void main() {
       }
     });
 
-    test('XC-SKI-90: auf Schnee dauert jede Einheit mindestens 90 min', () {
+    test('XC-SKI-MIN: auf Schnee dauert jede Einheit mindestens 60 min', () {
       for (final family in WorkoutFamily.standardFamilies) {
         if (!ModalityDoseModel.isSnow(family.modality)) continue;
         for (final v in family.allowedVariants) {
           expect(
             v.totalDurationMinutes,
-            greaterThanOrEqualTo(ModalityDoseModel.snowMinimumMinutes),
+            greaterThanOrEqualTo(60),
             reason: '${family.id}_${v.id}',
           );
         }

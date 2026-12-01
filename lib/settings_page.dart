@@ -10,6 +10,7 @@
 /// darum sieht man hier auf einen Blick, was auf diesem Gerät gilt.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -138,7 +139,7 @@ class _SettingsPageState extends State<SettingsPage> {
   CoachStore get s => widget.store;
   late String id = widget.athlete;
   late ThemeMode mode = widget.themeMode;
-  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   Future<void> open(Future<void> Function() action) async {
     await action();

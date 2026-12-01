@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 
@@ -67,7 +68,7 @@ class GarminTrainingStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = archive.store.db.raw.select(
       "SELECT id,title,started_at_utc_us,moving_time_seconds FROM xc_normalized_session WHERE athlete_id=? AND source='garmin' AND started_at_utc_us<=? ORDER BY started_at_utc_us DESC LIMIT 1",
-      [archive.athlete, DateTime.now().microsecondsSinceEpoch],
+      [archive.athlete, clock.now().microsecondsSinceEpoch],
     );
     final last = rows.firstOrNull;
     final inDecision =

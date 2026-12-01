@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/coach_plan_service.dart';
 import 'package:xc_coach/database/platform_repository.dart';
@@ -27,7 +28,7 @@ class Schedule extends StatefulWidget {
 
 class _ScheduleState extends State<Schedule> {
   late DateTime date = widget.initialDay == null
-      ? DateUtils.dateOnly(DateTime.now())
+      ? DateUtils.dateOnly(clock.now())
       : DateTime(
           widget.initialDay!.year,
           widget.initialDay!.month,
@@ -61,7 +62,7 @@ class _ScheduleState extends State<Schedule> {
             leading: const Icon(Icons.calendar_month),
             title: Text(MaterialLocalizations.of(context).formatFullDate(date)),
             onTap: () async {
-              final now = DateTime.now();
+              final now = clock.now();
               final selected = await showDatePicker(
                 context: context,
                 initialDate: date,

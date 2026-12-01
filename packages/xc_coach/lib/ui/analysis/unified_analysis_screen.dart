@@ -10,6 +10,7 @@
 /// - Presentation entscheidet NICHT: Rendert ausschließlich das [SessionPresentationModel].
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -70,7 +71,7 @@ class UnifiedAnalysisScreen extends StatelessWidget {
     } else {
       final normalizedSessions = storage?.loadNormalizedSessions(
             athleteId,
-            toUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+            toUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
             limit: null,
           ) ??
           const [];

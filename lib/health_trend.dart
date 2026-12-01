@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
@@ -374,7 +375,7 @@ enum HealthMeasure {
     }
     // Day totals of a day still in progress are not a day value yet.
     if (cumulative) {
-      final today = first.daysUntil(CalendarDay.ofLocal(DateTime.now()));
+      final today = first.daysUntil(CalendarDay.ofLocal(clock.now()));
       if (today >= 0 && today < days) values[today] = null;
     }
     return values;

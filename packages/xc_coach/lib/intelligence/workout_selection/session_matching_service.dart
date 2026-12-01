@@ -7,6 +7,7 @@
 /// - Unsichere Treffer werden als 'possibleMatch' markiert, nie blind behauptet
 library;
 
+import 'package:clock/clock.dart';
 import '../../domain/normalized_session.dart';
 import '../../domain/xc_modality.dart';
 import 'workout_prescription.dart';
@@ -62,7 +63,7 @@ class SessionMatchingService {
     }
 
     // 2. Datum / Zeitfenster prüfen (am selben Kalendertag)
-    final prescriptionDate = DateTime.now(); // lokales Tagesfenster
+    final prescriptionDate = clock.now(); // lokales Tagesfenster
     final sessionDate = session.startedAtLocal;
 
     final isSameDay = prescriptionDate.year == sessionDate.year &&

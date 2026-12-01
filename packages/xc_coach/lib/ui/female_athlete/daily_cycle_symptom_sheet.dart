@@ -10,6 +10,7 @@
 /// - Klare, neutrale Sprache im eleganten GIULIA Design (keine Klischee-Rosa-Ästhetik).
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
 
@@ -238,7 +239,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
 
   void _handleSave() {
     final report = DailyCycleSymptomReport(
-      date: DateTime.now(),
+      date: clock.now(),
       bleeding: _bleeding,
       cramps: _cramps,
       unusualFatigue: _unusualFatigue,
@@ -246,7 +247,7 @@ class _DailyCycleSymptomSheetState extends State<DailyCycleSymptomSheet> {
       headache: _headache,
       giSymptoms: _giSymptoms,
       breastTenderness: _breastTenderness,
-      recordedAtUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      recordedAtUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
     );
     widget.onSave(report);
     Navigator.of(context).pop();

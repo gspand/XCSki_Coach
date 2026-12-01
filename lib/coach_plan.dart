@@ -7,6 +7,7 @@
 /// preview, the plan tab and the calendar all read this one plan.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:xc_coach/app/canonical_today.dart';
@@ -297,7 +298,7 @@ class CoachPlan {
 
   /// Today and the following 13 days of [athlete].
   List<PlanDay> days(String athlete, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment);
     final generation = store.today.generation(athlete);
     // Read-only archive (preview, audit): show the plan without storing.
@@ -374,7 +375,7 @@ class CoachPlan {
   void _recalculate(String athlete, CalendarDay today, DateTime moment) {
     final week = store.today.week(athlete, now: moment, days: horizon);
     final previous = _latest(athlete, today, today.addDays(horizon - 1));
-    final now = DateTime.now().microsecondsSinceEpoch;
+    final now = clock.now().microsecondsSinceEpoch;
     final refs = IntensityReferences.load(store, athlete, now: moment);
     store.db.transaction(() {
       for (final d in week) {

@@ -1,6 +1,7 @@
 /// Verwaltung aller Trainingsziele eines Athleten (A-, B-, C-Rennen & Zwischenziele).
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../database/training_goal_repository.dart';
@@ -47,7 +48,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
   @override
   void initState() {
     super.initState();
-    _today = widget.today ?? CalendarDay.ofLocal(DateTime.now());
+    _today = widget.today ?? CalendarDay.ofLocal(clock.now());
     _load();
   }
 
@@ -69,7 +70,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
       ),
     );
     if (res != null) {
-      final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
+      final nowUs = clock.now().toUtc().microsecondsSinceEpoch;
       widget.goalRepository.database.transaction(() {
       widget.goalRepository.saveGoal(
         res.goal,
@@ -113,7 +114,7 @@ class _TrainingGoalsListScreenState extends State<TrainingGoalsListScreen> {
     );
 
     if (confirmed == true) {
-      final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
+      final nowUs = clock.now().toUtc().microsecondsSinceEpoch;
       widget.goalRepository.archiveGoal(goal.id!, nowUtcUs: nowUs);
       setState(_load);
       widget.onGoalsChanged?.call();

@@ -4,6 +4,7 @@
 /// tatsächlich vorsieht.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/intensity_model.dart';
 import 'package:xc_coach/app/planned_zones.dart';
@@ -86,7 +87,7 @@ class IntensityModelPage extends StatefulWidget {
 class _IntensityModelPageState extends State<IntensityModelPage> {
   CoachStore get s => widget.store;
   String get id => widget.athlete;
-  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   String _date(CalendarDay d) => '${d.day}.${d.month}.';
 

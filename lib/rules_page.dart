@@ -5,6 +5,7 @@
 /// Trainingswoche.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/database/personal_training_rule_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -36,13 +37,13 @@ class PersonalRulesScreen extends StatefulWidget {
 class _PersonalRulesScreenState extends State<PersonalRulesScreen> {
   late PersonalRuleSet _rules = widget.repository.rulesOf(widget.athleteId);
 
-  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   void _save(PersonalRuleSet rules) {
     widget.repository.save(
       widget.athleteId,
       rules,
-      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
     );
     setState(() => _rules = widget.repository.rulesOf(widget.athleteId));
     widget.onChanged?.call();
@@ -223,13 +224,13 @@ class StrengthPage extends StatefulWidget {
 
 class _StrengthPageState extends State<StrengthPage> {
   late PersonalRuleSet _rules = widget.repository.rulesOf(widget.athleteId);
-  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get _today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   void _set(RecoveryFrequency next) {
     widget.repository.save(
       widget.athleteId,
       _rules.withRecovery(next),
-      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
     );
     setState(() => _rules = widget.repository.rulesOf(widget.athleteId));
     widget.onChanged?.call();
@@ -407,7 +408,7 @@ class _PersonalRuleEditorState extends State<PersonalRuleEditor> {
   PersonalTrainingRule _build() => PersonalTrainingRule(
     id:
         widget.rule?.id ??
-        'rule-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+        'rule-${clock.now().toUtc().microsecondsSinceEpoch}',
     kind: _kind,
     sport: _sport,
     weekdays: _weekdays,

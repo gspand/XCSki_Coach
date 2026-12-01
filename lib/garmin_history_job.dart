@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -54,7 +55,7 @@ class GarminHistoryJob {
       archive.setting('activitiesComparedAt') ?? '',
     );
     return checked == null ||
-        DateTime.now().toUtc().difference(checked) > const Duration(hours: 20);
+        clock.now().toUtc().difference(checked) > const Duration(hours: 20);
   }
 
   void stop() {
@@ -75,7 +76,7 @@ class GarminHistoryJob {
         complete &&
         !compareDue &&
         last != null &&
-        DateTime.now().toUtc().difference(last) < const Duration(hours: 1)) {
+        clock.now().toUtc().difference(last) < const Duration(hours: 1)) {
       return;
     }
     GarminSession? session;
@@ -109,7 +110,7 @@ class GarminHistoryJob {
       );
     try {
       _report('Garmin-Konto wird geprüft …');
-      final today = CalendarDay.ofLocal(DateTime.now());
+      final today = CalendarDay.ofLocal(clock.now());
       await g.identifySession(today);
       g.bind();
       // After the first full pass, only the last days can still change.
@@ -144,12 +145,12 @@ class GarminHistoryJob {
           if (e.status != 429 || _stop) rethrow;
           final until =
               DateTime.tryParse(archive.setting('retryAfter') ?? '') ??
-              DateTime.now().toUtc().add(const Duration(minutes: 15));
+              clock.now().toUtc().add(const Duration(minutes: 15));
           final local = until.toLocal();
           _report(
             'Garmin-Abruflimit erreicht – geht um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr automatisch weiter.',
           );
-          while (!_stop && DateTime.now().toUtc().isBefore(until)) {
+          while (!_stop && clock.now().toUtc().isBefore(until)) {
             await Future<void>.delayed(const Duration(seconds: 5));
           }
           if (_stop) rethrow;
@@ -165,12 +166,12 @@ class GarminHistoryJob {
           if (e.status != 429 || _stop) rethrow;
           final until =
               DateTime.tryParse(archive.setting('retryAfter') ?? '') ??
-              DateTime.now().toUtc().add(const Duration(minutes: 15));
+              clock.now().toUtc().add(const Duration(minutes: 15));
           final local = until.toLocal();
           _report(
             'Garmin-Abruflimit erreicht – Pulskurven laden um ${local.hour}:${local.minute.toString().padLeft(2, '0')} Uhr weiter.',
           );
-          while (!_stop && DateTime.now().toUtc().isBefore(until)) {
+          while (!_stop && clock.now().toUtc().isBefore(until)) {
             await Future<void>.delayed(const Duration(seconds: 5));
           }
         }
@@ -180,7 +181,7 @@ class GarminHistoryJob {
       if (compareAll) {
         archive.set(
           'activitiesComparedAt',
-          DateTime.now().toUtc().toIso8601String(),
+          clock.now().toUtc().toIso8601String(),
         );
       }
       // Technique the athlete chose in the app stays hers.

@@ -10,6 +10,7 @@
 /// is the repository's job.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:xc_coach/lala/adapter/measurement_to_lala_adapter.dart';
 import 'package:xc_coach/lala/core/knowledge/analysis_defaults.dart';
 import 'package:xc_coach/lala/core/lactate_analyzer.dart';
@@ -80,7 +81,7 @@ class LalaCalculationService {
   /// Evaluates [data] with the current engine.
   ///
   /// [generatedAt] is passed through to zone generation so a run is
-  /// reproducible: the engine would otherwise stamp `DateTime.now()`, which
+  /// reproducible: the engine would otherwise stamp `clock.now()`, which
   /// would make two evaluations of the same data differ in metadata.
   LalaCalculationOutcome evaluate({
     required MeasurementSession data,

@@ -10,6 +10,7 @@
 /// was actually stored — a bug here can make the UI empty, never wrong.
 library;
 
+import 'package:clock/clock.dart' as clk;
 import 'package:flutter/foundation.dart';
 import 'package:xc_coach/database/diagnostics_repository.dart';
 import 'package:xc_coach/database/platform_repository.dart';
@@ -68,7 +69,7 @@ class LalaController extends ChangeNotifier {
   /// reproducible. Microseconds UTC.
   final int Function() clock;
 
-  static int _systemClock() => DateTime.now().toUtc().microsecondsSinceEpoch;
+  static int _systemClock() => clk.clock.now().toUtc().microsecondsSinceEpoch;
 
   /// Version 13 deutete den Scout-Sentinel 0xFF als Puls 255. Die
   /// Datenbankmigration repariert die Stufen, aber frühere Berechnungsläufe

@@ -12,6 +12,7 @@
 ///   7. Rückwärts-Trace bis zur Quelle (State -> Need -> Evidence -> Source)
 library;
 
+import 'package:clock/clock.dart';
 import '../female_athlete/female_athlete_models.dart';
 import '../training_need/need_types.dart';
 import '../training_need/safety_constraint.dart';
@@ -211,7 +212,7 @@ class DailyCoachingDecision {
   ) => DailyCoachingDecision(
     decisionDate: json['decisionDate'] != null
         ? DateTime.parse(json['decisionDate'].toString())
-        : DateTime.now(),
+        : clock.now(),
     athleteId: json['athleteId']?.toString() ?? '',
     actionType: CoachingActionType.values.firstWhere(
       (a) => a.name == json['actionType'],

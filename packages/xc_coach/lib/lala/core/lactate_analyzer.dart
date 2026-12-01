@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -205,7 +206,7 @@ class LactateAnalyzer {
           .map((stage) => stage.toJson())
           .toList(growable: false),
       testId: input.testId,
-      timestamp: input.analysisTimestamp ?? DateTime.now(),
+      timestamp: input.analysisTimestamp ?? clock.now(),
       methodIds: methodIds,
       algorithmVersions: versions,
       parameters: <String, Object?>{

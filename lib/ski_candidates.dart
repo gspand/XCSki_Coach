@@ -8,6 +8,7 @@
 /// places the athlete ruled out count against).
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -103,7 +104,7 @@ class SkiCandidates {
   void dismiss(Iterable<String> ids) => store.platform.setAppState(
     key: _dismissedKey,
     value: jsonEncode({...dismissed, ...ids}.toList()..sort()),
-    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    nowUtcUs: clock.now().microsecondsSinceEpoch,
   );
 
   /// Likely ski sessions among "other", newest first.

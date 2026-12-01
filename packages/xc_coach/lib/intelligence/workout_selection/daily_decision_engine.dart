@@ -544,6 +544,9 @@ class DailyDecisionEngine {
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
+        minMinutes: ModalityDoseModel.isSnow(family.modality)
+            ? availability.snowMinimumMinutes
+            : 0,
       );
 
       candidates.add(
@@ -673,8 +676,18 @@ class DailyDecisionEngine {
         candidate.reject(
           stage: RejectionStage.feasibilityFilter,
           reason: ModalityDoseModel.isSnow(p.modality)
-              ? 'Auf Schnee mindestens ${ModalityDoseModel.snowMinimumMinutes} min, damit sich die Anfahrt lohnt; heute stehen nur $effectiveAvailableMinutes min zur Verfügung.'
+              ? 'Auf Schnee mindestens ${availability.snowMinimumMinutes} min, damit sich die Anfahrt lohnt; heute stehen nur $effectiveAvailableMinutes min zur Verfügung.'
               : 'Erfordert ${p.totalDurationMinutes} min, heute stehen jedoch nur $effectiveAvailableMinutes min zur Verfügung.',
+        );
+        continue;
+      }
+      if (ModalityDoseModel.isSnow(p.modality) &&
+          p.totalDurationMinutes < availability.snowMinimumMinutes) {
+        candidate.reject(
+          stage: RejectionStage.feasibilityFilter,
+          reason:
+              'Auf Schnee mindestens ${availability.snowMinimumMinutes} min, '
+              'damit sich die Anfahrt lohnt.',
         );
         continue;
       }

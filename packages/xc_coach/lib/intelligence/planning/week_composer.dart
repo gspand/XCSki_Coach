@@ -575,6 +575,11 @@ class WeekComposer {
   /// muss.
   final int snowMinimumMinutes;
 
+  /// XC-SKI-MIN: harte Einheiten auf Schnee dauern mindestens 90 min
+  /// (Intervalle mit ruhigem Ausgleiten, Stufentest), auch wenn der Athlet
+  /// lockere Skieinheiten kürzer plant.
+  int get snowHardMinutes => math.max(90, snowMinimumMinutes);
+
   /// Plätze für alle [days] (aufsteigend, lückenlos). [prescriptionOf]
   /// liefert die Vorgabe der Woche, die an [monday] beginnt; sie sieht die
   /// Minuten der bisher geplanten und echten Tage ([minutesSoFar]), damit
@@ -926,6 +931,74 @@ class WeekComposer {
       var s = out[k];
       final d = week.where((w) => w.day == s.day).firstOrNull;
       final avoid = _repeatAvoid(prev, regularRunner);
+      // XC-SKI-MIN: a pass that shortened a ski day below the athlete's
+      // shortest session on snow (deload, budget) gives it to another
+      // sport of the day.
+      if (d != null &&
+          !s.locked &&
+          s.minutes > 0 &&
+          s.sport == SlotSport.snow &&
+          s.minutes < snowMinimumMinutes) {
+        // A double day whose two sessions together reach the minimum
+        // becomes one ski session: the most specific training of the day.
+        final whole = s.minutes + s.secondMinutes;
+        if (s.secondMinutes > 0 &&
+            whole >= snowMinimumMinutes &&
+            whole <= d.availableMinutes) {
+          s = DaySlot(
+            day: s.day,
+            kind: s.kind,
+            minutes: whole,
+            sport: SlotSport.snow,
+            reason: s.reason,
+          );
+        }
+      }
+      if (d != null &&
+          !s.locked &&
+          s.minutes > 0 &&
+          s.sport == SlotSport.snow &&
+          s.minutes < snowMinimumMinutes) {
+        final other = _sportFor(
+          SlotKind.easy,
+          ComposerDay(
+            day: d.day,
+            availableMinutes: d.availableMinutes,
+            sports: {...d.sports}
+              ..remove(SlotSport.snow)
+              ..removeAll({
+                if (s.secondMinutes > 0 && s.secondSport != null)
+                  s.secondSport!,
+              }),
+          ),
+          s.minutes,
+          const {},
+          runningOk: runs == null || s.minutes <= runs + 15,
+        );
+        if (other != null && other != SlotSport.snow) {
+          s = DaySlot(
+            day: s.day,
+            kind: s.kind.isHard ? s.kind : SlotKind.easy,
+            minutes: other == SlotSport.ercolina
+                ? (_ercolinaUpTo(s.minutes) ?? s.minutes)
+                : s.minutes,
+            sport: other,
+            reason: s.reason,
+            secondMinutes: s.secondMinutes,
+            secondSport: s.secondSport,
+            secondNote: s.secondNote,
+          );
+        } else {
+          s = DaySlot(
+            day: s.day,
+            kind: SlotKind.rest,
+            minutes: 0,
+            reason:
+                'Auf Schnee mindestens $snowMinimumMinutes min; so viel '
+                'trägt die Woche heute nicht.',
+          );
+        }
+      }
       if (d != null && !s.locked && s.minutes > 0) {
         if (avoid.contains(s.sport) &&
             !(s.sport == SlotSport.ercolina &&
@@ -948,7 +1021,9 @@ class WeekComposer {
                 );
           if (alt != null &&
               other.contains(alt) &&
-              (alt != SlotSport.snow || s.minutes >= snowMinimumMinutes)) {
+              (alt != SlotSport.snow ||
+                  s.minutes >=
+                      (s.kind.isHard ? snowHardMinutes : snowMinimumMinutes))) {
             s = DaySlot(
               day: s.day,
               kind: s.kind,
@@ -1010,7 +1085,7 @@ class WeekComposer {
         }
       }
       // A second session in yesterday's sport takes another easy sport of
-      // the day (Rad, else an Ercolina programme), else it goes. The week's
+      // the day (Rad), else it goes. The week's
       // only Ercolina stays.
       if (!s.locked &&
           s.secondMinutes > 0 &&
@@ -1777,7 +1852,7 @@ class WeekComposer {
             d.sports.any(
               (x) => switch (x) {
                 SlotSport.running => hardRunningOk,
-                SlotSport.snow => d.availableMinutes >= snowMinimumMinutes,
+                SlotSport.snow => d.availableMinutes >= snowHardMinutes,
                 // A hard Ercolina session needs a programme within the dose.
                 SlotSport.ercolina =>
                   _ercolinaThresholdFits(d.availableMinutes) ||
@@ -2116,7 +2191,10 @@ class WeekComposer {
     // Trainingstage wählen: die Teilmenge der lockeren Kandidaten, die die
     // Ruhetage am besten verteilt (keine drei am Stück, möglichst keine
     // zwei), bei Gleichstand die mit der meisten Zeit.
-    if (easy.length > easyDays) {
+    // XC-SKI-MIN: also when every candidate trains – four ski days of at
+    // least 60 min held 240 min of a 161-min taper rest.
+    if (easy.length > easyDays ||
+        easy.fold(0, (a, d) => a + _floor(d, minEasy)) > budget + 15) {
       List<ComposerDay> choose(int n) => _bestTrainingDays(
         easy,
         n,
@@ -2513,6 +2591,10 @@ class WeekComposer {
     int trainingDays, {
     int snowDays = 0,
   }) {
+    // XC-SKI-MIN: three training days, at least two of them on snow – the
+    // skiing carries the week; it is the most specific training
+    // (Sandbakk & Holmberg 2017). Trainingspraxis.
+    if (trainingDays <= ercolinaMinTrainingDays && snowDays >= 2) return 0;
     if (trainingDays <= ercolinaMinTrainingDays + 1) return 1;
     final own = perWeek.clamp(1, maxErcolinaPerWeek);
     return snowDays >= 2 ? math.max(1, own - 1) : own;
@@ -3080,11 +3162,19 @@ class WeekComposer {
   }) {
     if (count <= 0 || candidates.isEmpty) return const [];
     double dayScore(ComposerDay d) {
-      final best = d.sports.map(_hardSpecificity).fold(0.0, math.max);
+      // XC-SKI-MIN: snow carries a hard day only from 90 min.
+      final best = d.sports
+          .where(
+            (x) => x != SlotSport.snow || d.availableMinutes >= snowHardMinutes,
+          )
+          .map(_hardSpecificity)
+          .fold(0.0, math.max);
       var s = best * 10 + math.min(d.availableMinutes, 120) / 12;
       // Bei kleinem Umfang kostet ein harter Schneetag 90 min (XC-SKI-90);
       // der Schneetag bleibt dann der lockeren Skieinheit.
-      if (lowVolume && d.snow) s -= 25;
+      if (lowVolume && d.snow && d.availableMinutes >= snowHardMinutes) {
+        s -= 25;
+      }
       if (longDay != null) {
         final gap = d.day.daysUntil(longDay);
         // Nach der langen Einheit sind die Speicher leer: kein harter Tag
@@ -3175,11 +3265,14 @@ class WeekComposer {
     bool noSnow = false,
   }) {
     if (taper) return _round15(math.min(d.availableMinutes, 60));
+    // XC-SKI-MIN: a hard day on snow keeps 90 min (intervals with a calm
+    // cool-down, the step test); the athlete's shorter minimum is for easy
+    // ski sessions.
     if (!noSnow &&
         d.snow &&
-        d.availableMinutes >= snowMinimumMinutes &&
-        budget >= snowMinimumMinutes - 15) {
-      return snowMinimumMinutes;
+        d.availableMinutes >= snowHardMinutes &&
+        budget >= snowHardMinutes - 15) {
+      return snowHardMinutes;
     }
     final target = kind == SlotKind.threshold ? 75 : 65;
     return _round15(
@@ -3200,7 +3293,9 @@ class WeekComposer {
     bool runningOk = true,
   }) {
     var options = d.sports.where((s) {
-      if (s == SlotSport.snow) return minutes >= snowMinimumMinutes;
+      if (s == SlotSport.snow) {
+        return minutes >= (kind.isHard ? snowHardMinutes : snowMinimumMinutes);
+      }
       // Doppelstock allein trägt keine langen Einheiten; lange Läufe nur,
       // wenn nichts anderes geht (Laufumfang steigt wie ein Laufprogramm).
       // Ercolina only up to its dose: above it the day's unit was cut to

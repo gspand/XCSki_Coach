@@ -11,6 +11,7 @@
 /// Diagnostik und Daten kommen ausschließlich aus der Datenbank des Athleten.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -141,7 +142,7 @@ class AthleteModelService {
     int planDays = 14,
     bool persist = true,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final canonical = today.of(athleteId, now: moment);
     final state = canonical.state;
     final capacity = AthleteCapacityState.from(

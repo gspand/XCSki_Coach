@@ -5,6 +5,7 @@
 /// designed state, never a zero. See docs/DASHBOARD_DATA_MAP.md.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -620,7 +621,7 @@ class _DevelopmentPageState extends State<DevelopmentPage> {
                         WeekReviewCard(
                           review: cfg.store.today.weekReview(
                             cfg.athlete,
-                            now: cfg.day == CalendarDay.ofLocal(DateTime.now())
+                            now: cfg.day == CalendarDay.ofLocal(clock.now())
                                 ? null
                                 : DateTime(
                                     cfg.day.year,
