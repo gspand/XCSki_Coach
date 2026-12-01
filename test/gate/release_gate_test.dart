@@ -2,6 +2,9 @@
 // Einstellungslage, die eine Installation haben kann. tool/release_gate.sh
 // führt es vor jedem Build aus; mit XC_GATE_DB zusätzlich gegen die echte
 // Historie (test/gate/real_gate_test.dart).
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -33,6 +36,8 @@ import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_ski_coach/intensity_model_page.dart';
 
 import '../layout/phone_fit.dart' show loadAppFonts;
+import 'package:xc_coach/intelligence/workout_selection/hard_day_readiness.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import 'promises.dart';
 
 const _a = 'own-athlete';
@@ -1010,6 +1015,68 @@ void main() {
   // XC-OHNEUHR-1: Jan trainierte Aug–Okt 2026 ohne Uhr. Ohne Eintrag sieht
   // die Lücke wie eine Pause aus (Einstiegswoche ohne harte Reize); mit
   // Eintrag gilt sie als Training.
+  // XC-HRV-1 (Jan, 01.12.2026: «wirklich an die HRV angepasst … es muss
+  // auch funktionieren ohne HRV, Karina hat keine Messung»): the morning
+  // steers today's hard session – HRV, else resting pulse, else the
+  // check-in, else the planned spacing – and the promises hold each way.
+  for (final morning in [
+    'HRV normal',
+    'HRV tief',
+    'nur Check-in gut',
+    'nur Check-in müde',
+    'nichts',
+  ]) {
+    test('Zusagen halten: Morgenwerte, $morning', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      final us = now.microsecondsSinceEpoch;
+      if (morning.startsWith('HRV')) {
+        for (var i = 0; i <= 62; i++) {
+          final d = today.addDays(-i);
+          final f = i == 0 && morning == 'HRV tief' ? 0.7 : 1.0;
+          s.platform.setAppState(
+            key: 'xc.personal.$_a.day.${d.key}.hrv',
+            value: jsonEncode({
+              'hrvSummary': {
+                'lastNightAvg': (60 * math.exp(0.06 * math.sin(i * 1.7)) * f)
+                    .roundToDouble(),
+              },
+            }),
+            nowUtcUs: us,
+          );
+        }
+      }
+      if (morning.startsWith('nur Check-in')) {
+        final good = morning.endsWith('gut');
+        s.storage.saveCheckIn(
+          athleteId: _a,
+          readiness: SubjectiveReadinessState(
+            perceivedRecovery: good ? 8 : 3,
+            legSoreness: good ? 2 : 8,
+            recordedAt: now.toUtc(),
+          ),
+          recordedAtUtcUs: us,
+        );
+      }
+      s.today.invalidate(_a);
+      final r = s.today.readinessOn(_a, today, s.today.of(_a, now: now).state);
+      expect(r.source, switch (morning) {
+        'HRV normal' || 'HRV tief' => ReadinessSource.hrv,
+        'nichts' => ReadinessSource.none,
+        _ => ReadinessSource.checkIn,
+      });
+      expect(r.hold, morning == 'HRV tief' || morning.endsWith('müde'));
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      if (r.hold) {
+        final first = s.today.week(_a, now: now, days: 14).first;
+        expect(first.isIntense, isFalse);
+      }
+    });
+  }
+
   test('Ohne Uhr trainiert: die Lücke zählt als Training', () {
     final s = withHistory(until: today.addDays(-35));
     addTearDown(s.db.dispose);

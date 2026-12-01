@@ -69,6 +69,7 @@ import '../intelligence/workout_selection/availability_context.dart';
 import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
+import '../intelligence/workout_selection/hard_day_readiness.dart';
 import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/user_override_context.dart';
 import '../domain/training_sessions.dart';
@@ -828,7 +829,9 @@ class CanonicalTodayService {
           continue;
         }
       }
-      final dayRecovery = i == 0 ? recoveryOf?.call(athleteId, day) : null;
+      final dayReadiness = i == 0
+          ? readinessOn(athleteId, day, first.state)
+          : HardDayReadiness.unknown;
       final block =
           _spacingBlock(
             result,
@@ -837,7 +840,7 @@ class CanonicalTodayService {
             realIntense: realIntense,
             response: response,
             realMinutes: realBefore,
-            recovery: dayRecovery,
+            readiness: dayReadiness,
           ) ??
           _cycleBlock(athleteId, day);
       final decision = _releaseNote(
@@ -857,7 +860,7 @@ class CanonicalTodayService {
         ),
         slot,
         block,
-        dayRecovery,
+        dayReadiness,
       );
       final second = _second(
         athleteId: athleteId,
@@ -1100,6 +1103,8 @@ class CanonicalTodayService {
       today.daysUntil(lastMonday.addDays(7)),
     );
     final days = <ComposerDay>[];
+    // XC-HRV-1: this morning's readiness steers today's hard session.
+    final today0 = readinessOn(athleteId, today, state);
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
     for (var i = 0; i < span; i++) {
@@ -1190,9 +1195,11 @@ class CanonicalTodayService {
               ? weekdayDef.secondMinutes
               : 0,
           // XC-ERHOLUNG-3: only this morning's night can release today.
-          recovered:
-              i == 0 &&
-              (recoveryOf?.call(athleteId, day)?.releasesHard ?? false),
+          recovered: i == 0 && today0.ready,
+          hrvHold: i == 0 && today0.hold,
+          readyReason: i == 0 && today0.ready
+              ? today0.releaseSentence
+              : null,
         ),
       );
     }
@@ -3027,21 +3034,35 @@ class CanonicalTodayService {
     };
   }
 
+  /// XC-HRV-1 · Die Bereitschaft für eine harte Einheit an [day]: HRV,
+  /// sonst Ruhepuls, sonst der Check-in von diesem Tag.
+  HardDayReadiness readinessOn(
+    String athleteId,
+    CalendarDay day,
+    XCAthleteState state,
+  ) {
+    final c = state.subjectiveReadiness;
+    final at = c.recordedAt;
+    final checkedToday =
+        at != null && CalendarDay.ofLocal(at.toLocal()) == day;
+    return HardDayReadiness.of(
+      recovery: recoveryOf?.call(athleteId, day),
+      checkIn: checkedToday ? c : null,
+    );
+  }
+
   /// XC-ERHOLUNG-3 · Warum der dritte lockere Tag heute bleibt, in einem
   /// Satz.
-  static String heldBackReason(ObjectiveRecoveryContext? recovery) {
-    final hrv = recovery?.signals.any(
-      (s) => s.label == ObjectiveRecoveryContext.hrvLabel,
-    );
-    if (hrv != true) {
-      return 'Ohne HRV der letzten Nacht gilt dein geplanter dritter '
-          'lockerer Tag; mit HRV, Ruhepuls und Schlaf im Normalbereich wäre '
-          'die harte Einheit heute freigegeben.';
+  static String heldBackReason(HardDayReadiness readiness) {
+    if (readiness.hold) return readiness.holdSentence;
+    if (readiness.source == ReadinessSource.none) {
+      return 'Ohne HRV, Ruhepuls oder Check-in von heute gilt dein geplanter '
+          'dritter lockerer Tag; sagen die Morgenwerte «erholt», wäre die '
+          'harte Einheit heute freigegeben.';
     }
-    final off = [for (final s in recovery!.flagged) s.label];
-    return 'Heute nicht freigegeben: ${off.join(', ')} '
-        '${off.length == 1 ? 'liegt' : 'liegen'} noch unter deinem '
-        'Normalbereich, darum bleibt es beim dritten lockeren Tag.';
+    return 'Heute nicht freigegeben: Deine Morgenwerte '
+        '(${readiness.sourceLabel}: ${readiness.basis}) sind nicht alle im '
+        'Normalbereich, darum bleibt es beim geplanten lockeren Tag.';
   }
 
   /// XC-ERHOLUNG-3 · Der Grund in einem Satz vorn: warum die harte Einheit
@@ -3050,7 +3071,7 @@ class CanonicalTodayService {
     DailyCoachingDecision decision,
     DaySlot slot,
     String? block,
-    ObjectiveRecoveryContext? recovery,
+    HardDayReadiness readiness,
   ) {
     if (decision.actionType != CoachingActionType.prescribedWorkout) {
       return decision;
@@ -3062,9 +3083,14 @@ class CanonicalTodayService {
         slot.reason.substring(0, slot.reason.indexOf(').') + 2),
       );
     }
-    final held = heldBackReason(recovery);
+    final held = heldBackReason(readiness);
     if (block != null && block.endsWith(held)) {
       return decision.withLeadingReason(held);
+    }
+    // XC-HRV-1: a morning that holds the hard session says so, with the
+    // signal that steered it.
+    if (readiness.hold && !slot.kind.isHard) {
+      return decision.withLeadingReason(readiness.holdSentence);
     }
     return decision;
   }
@@ -3078,7 +3104,7 @@ class CanonicalTodayService {
     Map<CalendarDay, Set<StimulusEvidenceSource>> realIntense = const {},
     TrainingResponseProfile response = TrainingResponseProfile.empty,
     Map<CalendarDay, int> realMinutes = const {},
-    ObjectiveRecoveryContext? recovery,
+    HardDayReadiness readiness = HardDayReadiness.unknown,
   }) {
     if (phase == CoachPhase.recovery) {
       return 'Wochenplanung: Regeneration nach dem Wettkampf, kein intensiver Reiz.';
@@ -3092,7 +3118,7 @@ class CanonicalTodayService {
           day,
           real: realIntense,
           response: response,
-          recovery: recovery,
+          readiness: readiness,
         ) ??
         _learnedLongBlock(response, day, {
           for (final d in before)
@@ -3123,7 +3149,7 @@ class CanonicalTodayService {
     CalendarDay day, {
     Map<CalendarDay, Set<StimulusEvidenceSource>> real = const {},
     TrainingResponseProfile response = TrainingResponseProfile.empty,
-    ObjectiveRecoveryContext? recovery,
+    HardDayReadiness readiness = HardDayReadiness.unknown,
   }) {
     bool within(CalendarDay d, int days) {
       final gap = d.daysUntil(day);
@@ -3135,18 +3161,20 @@ class CanonicalTodayService {
     // Planungsannahme. XC-ERHOLUNG-3: Zeigt die Nacht vor dem Tag Erholung
     // im Normalbereich, entfällt er.
     if (response.intenseNeedsThirdEasyDay &&
-        !(recovery?.releasesHard ?? false) &&
+        !readiness.ready &&
         !intense.any((d) => within(d, 2))) {
       final third = intense.where((d) => d.daysUntil(day) == 3).firstOrNull;
       if (third != null) {
         return 'Wochenplanung: Am ${_dayLabel(third)} war ein intensiver Tag'
             '${real.containsKey(third) ? ' (${intensityBasis(real[third]!)})' : ' (geplant)'}. '
-            '${response.intenseReason} ${heldBackReason(recovery)}';
+            '${response.intenseReason} ${heldBackReason(readiness)}';
       }
     }
 
-    // Jüngster Tag zuerst.
-    final near = intense.where((d) => within(d, 2)).toList()
+    // Jüngster Tag zuerst. XC-HRV-1: a morning that says ready needs one
+    // easy day since the last hard one (Trainingspraxis), not two.
+    final near =
+        intense.where((d) => within(d, readiness.ready ? 1 : 2)).toList()
       ..sort((a, b) => a.daysUntil(b));
     if (near.isNotEmpty) {
       final actual = near.where(real.containsKey).toList();
@@ -3559,6 +3587,7 @@ class CanonicalTodayService {
       asOf: nowUtc,
     );
     final recovery = recoveryOf?.call(athleteId, day);
+    final readiness = readinessOn(athleteId, day, state);
     // Echte intensive Tage vor heute, mit Herkunft der Intensitätsaussage.
     final realIntense = {
       for (final e in realIntenseDays(athleteId, state, day, moment).entries)
@@ -3573,7 +3602,7 @@ class CanonicalTodayService {
           realIntense: realIntense,
           response: response,
           realMinutes: realBefore,
-          recovery: recovery,
+          readiness: readiness,
         ) ??
         _cycleBlock(athleteId, day);
     final override = storage?.latestUserOverride(athleteId, onDay: moment);
@@ -3623,7 +3652,7 @@ class CanonicalTodayService {
             ),
             effective,
             intensityBlock,
-            recovery,
+            readiness,
           );
     // Der Stufentest, den der Ausblick ankündigt, kommt auch heute: vorher
     // stand er jeden Tag für morgen im Plan und wurde nie «heute».
