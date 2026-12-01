@@ -812,7 +812,10 @@ class CanonicalTodayService {
             athleteId: athleteId,
             actionType: CoachingActionType.diagnosticSession,
             prescribedWorkout: test,
-            coachingReason: _assessmentReason(test),
+            coachingReason: [
+              _assessmentReason(test),
+              ?availability.skiAutoNote,
+            ].join(' '),
             confidence: NeedConfidence.high,
           );
           result.add(
@@ -3612,7 +3615,10 @@ class CanonicalTodayService {
           athleteId: athleteId,
           actionType: CoachingActionType.diagnosticSession,
           prescribedWorkout: test,
-          coachingReason: _assessmentReason(test),
+          coachingReason: [
+            _assessmentReason(test),
+            ?availability.skiAutoNote,
+          ].join(' '),
           confidence: NeedConfidence.high,
         );
       }
@@ -3869,9 +3875,20 @@ class CanonicalTodayService {
     // bike rides on a snow weekend the Mac planned as ski days, 29.11.2026).
     // Specificity: the race sport carries the most transfer (Sandbakk &
     // Holmberg 2017). Personal exclusions below still apply.
+    String? skiAutoNote;
     if ((dayDef?.minutes ?? 0) >= skiAutoMinutes &&
         !allowed.any(ModalityDoseModel.isSnow)) {
-      allowed.addAll(_recentSki(athleteId, day));
+      final recent = _recentSki(athleteId, day);
+      allowed.addAll(recent);
+      if (recent.isNotEmpty) {
+        skiAutoNote =
+            'Auf Schnee, obwohl dein ${_weekdayName(day)} in der '
+            'Trainingswoche keinen Ski nennt: Du bist in den letzten '
+            '$skiAutoDays Tagen Ski gelaufen und hast heute mindestens '
+            '${skiAutoMinutes ~/ 60} h. Geht es an diesem Tag nicht auf '
+            'Schnee, wähle die Sportart für den Tag oder schließ Ski an '
+            'diesem Wochentag in den Regeln aus.';
+      }
     }
     final exception = dayOverrideOf?.call(athleteId, day);
     // XC-REGEL-2: personal exclusions (e.g. «Mo–Fr no outdoor skiing»)
@@ -3989,6 +4006,7 @@ class CanonicalTodayService {
           !personalRulesOf(athleteId).volume.autoRampUp,
       ercolinaMinutes: ercolinaMinutesOf?.call(athleteId),
       snowMinimumMinutes: snowMinimum,
+      skiAutoNote: skiAutoNote,
       indoorRide:
           allowed.contains(XcModality.cycling) &&
           ridesIndoors(day, dayDef?.modalities ?? const {}),
@@ -4619,3 +4637,13 @@ class MeasuredIntensity {
             'keine kurzen Intervalle.'
       : null;
 }
+
+String _weekdayName(CalendarDay d) => const [
+  'Montag',
+  'Dienstag',
+  'Mittwoch',
+  'Donnerstag',
+  'Freitag',
+  'Samstag',
+  'Sonntag',
+][DateTime(d.year, d.month, d.day).weekday - 1];

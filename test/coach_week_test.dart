@@ -1488,6 +1488,69 @@ void main() {
     expect(180 + restOfWeek(after), lessThanOrEqualTo(300 + 15));
     expect(restOfWeek(after), lessThanOrEqualTo(restOfWeek(planned)));
   });
+
+  // XC-SKI-AUTO: ski on a long day whose weekday names no ski sport, after
+  // recent snow days, and the reason says why and how to switch it off.
+  test('ski on a day without ski in the week says why', () {
+    final s = store(raceInDays: 65);
+    addTearDown(s.db.dispose);
+    noRamp(s);
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var weekday = 1; weekday <= 7; weekday++)
+          WeekdayAvailability(
+            weekday: weekday,
+            minutes: weekday == 5 ? 150 : (weekday >= 6 ? 180 : 45),
+            modalities: {
+              TrainingModality.running,
+              TrainingModality.bikeIndoor,
+              if (weekday >= 6) ...{
+                TrainingModality.skiSkating,
+                TrainingModality.skiClassic,
+              },
+            },
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _jan,
+      nowUtcUs: now.microsecondsSinceEpoch,
+    );
+    for (var i = 2; i <= 34; i++) {
+      s.storage.saveNormalizedSession(
+        real(
+          'b$i',
+          DateTime(2026, 11, 26 - i, 7),
+          i % 7 == 0 ? 120 : 45,
+          i % 7 == 0 ? XcModality.skiSkating : XcModality.running,
+        ),
+        nowUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    s.today.invalidate(_jan);
+    final week = s.today.week(_jan, now: now, days: 14);
+    bool snow(CoachDay d) => const {
+      XcModality.skiSkating,
+      XcModality.skiClassic,
+    }.contains(d.prescription?.modality);
+    final friday = [
+      for (final d in week)
+        if (_weekday(d.day) == 5 && snow(d)) d,
+    ];
+    expect(
+      friday,
+      isNotEmpty,
+      reason: [for (final d in week) '${d.day.key} ${d.title}'].join('\n'),
+    );
+    for (final d in friday) {
+      expect(d.reason, contains('keinen Ski nennt'));
+      expect(d.reason, contains('Regeln aus'));
+    }
+    for (final d in week) {
+      if (_weekday(d.day) >= 6) {
+        expect(d.reason, isNot(contains('keinen Ski nennt')));
+      }
+    }
+  });
 }
 
 int _weekday(CalendarDay d) => DateTime(d.year, d.month, d.day).weekday;

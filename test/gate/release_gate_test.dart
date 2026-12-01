@@ -510,6 +510,43 @@ void main() {
     expect(s.today.ercolinaDoseMinutes(_a, now: now), 50);
   });
 
+  // XC-SCHWELLE-2 (Audit 01.12.2026): nur die Ercolina, Dosis 35 min, also
+  // unter dem kürzesten Schwellenprogramm (E2, 40 min). Der Block «Schwelle
+  // entwickeln» bekam Woche für Woche VO₂max; jetzt die skalierte Schwelle.
+  for (final dose in const [30, 35]) {
+    test('Zusagen halten: nur Ercolina, Dosis $dose min', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(
+        s,
+        const [45, 0, 45, 0, 45, 60, 0],
+        sports: {TrainingModality.ercolina},
+      );
+      s.setErcolinaMinutes(_a, dose);
+      final log = StringBuffer();
+      gateTrace = true;
+      // Nur die Ercolina mit 35 min trägt keine lange Einheit; das ist eine
+      // Grenze der Woche, nicht Gegenstand dieser Prüfung.
+      final broken = [
+        for (final b in checkPromises(s, _a, now: now, log: log))
+          if (b.promise != Promise.long) b,
+      ];
+      // ignore: avoid_print
+      if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      final thresholdDays = [
+        for (final d in s.today.week(_a, now: now, days: 14))
+          if (d.slot?.kind == SlotKind.threshold && d.prescription != null) d,
+      ];
+      expect(thresholdDays, isNotEmpty, reason: '$log');
+      for (final d in thresholdDays) {
+        expect(d.prescription!.modality, XcModality.ercolinaDoublePoling);
+        expect(d.prescription!.totalDurationMinutes, lessThanOrEqualTo(dose));
+        expect(d.title, contains('Schwelle'));
+      }
+    });
+  }
+
   // XC-ROLLE-1, Karinas Lage auf dem Mac (30.11.2026): drei Trainingstage,
   // Ercolina oft genutzt. Eine Woche mit drei Tagen verlangt eine Ercolina,
   // nicht zwei; sonst blieben Schwelle und Ercolina allein.

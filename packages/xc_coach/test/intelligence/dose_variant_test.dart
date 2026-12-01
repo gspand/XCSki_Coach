@@ -154,7 +154,9 @@ void main() {
         // XC-ERCOLINA-3: lockerer Doppelstock ist frei gefahren und gibt
         // sich nicht als Geräteprogramm aus: keine Geräte-ID, kein
         // Blueprint.
-        if (family.id == 'fam_ercolina_dp_easy') {
+        // XC-SCHWELLE-2: die auf die Dosis skalierte Schwelle ebenso.
+        if (family.id == 'fam_ercolina_dp_easy' ||
+            family.id == WorkoutFamily.scaledErcolinaThresholdFamilyId) {
           for (final variant in family.allowedVariants) {
             expect(canonicalIds, isNot(contains(variant.id)));
             expect(variant.templateId, isNull);
@@ -283,13 +285,16 @@ void main() {
     }
 
     test(
-      '11. Kürzeste Schwelleneinheit 50 min (Lauf) — CONTENT_GAP_THRESHOLD_SHORT teilweise geschlossen',
+      '11. Kürzeste Schwelleneinheit 25 min (Ercolina, skaliert) — CONTENT_GAP_THRESHOLD_SHORT für die Ercolina geschlossen',
       () {
+        // XC-SCHWELLE-2: am Zuggerät ist die Schwelle auf die Dosis
+        // skaliert (25–35 min, wie E2 mit weniger Wiederholungen). Auf den
+        // anderen Geräten bleibt die kürzeste Schwelleneinheit 50 min.
         final kuerzeste = kuerzesteFuer(StimulusType.threshold);
         expect(kuerzeste, isNotNull);
         expect(
           kuerzeste,
-          50,
+          25,
           reason:
               'Ein Athlet mit einer plausiblen Dosis von 40 bis 45 min kann '
               'keinen Schwellenreiz bekommen, auch wenn er ausdruecklich einen '
@@ -298,6 +303,27 @@ void main() {
         );
       },
     );
+
+    test('XC-SCHWELLE-2: skalierte Ercolina-Schwelle wie E2, voll beschrieben', () {
+      final variants = WorkoutFamily.ercolinaScaledThresholdVariants();
+      expect([for (final v in variants) v.totalDurationMinutes], [25, 30, 35]);
+      expect(
+        WorkoutFamily.ercolinaShortestThresholdProgramme,
+        greaterThan(variants.last.totalDurationMinutes),
+      );
+      for (final (i, v) in variants.indexed) {
+        final reps = i + 2;
+        expect(
+          v.warmupMinutes + v.workMinutes + v.cooldownMinutes,
+          v.totalDurationMinutes,
+        );
+        expect(v.workMinutes, reps * 3 + (reps - 1) * 2);
+        expect(v.blueprintId, isNull);
+        expect(v.structureDescription, contains('Hauptteil $reps × 3 min'));
+        expect(v.structureDescription, contains('je 2 min locker'));
+        expect(v.structureDescription, contains('Trainingspraxis'));
+      }
+    });
 
     test('12. Keine VO2max-Einheit unter 35 min — CONTENT_GAP_VO2_SHORT', () {
       expect(

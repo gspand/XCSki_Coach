@@ -133,6 +133,68 @@ class WorkoutFamily {
     ];
   }
 
+  /// Die kürzeste Schwellen-Einheit der Geräteprogramme (E2, 40 min).
+  static final int ercolinaShortestThresholdProgramme =
+      ercolinaVariantsOfTypes(const {
+        'EB',
+        'TEMPO',
+        'THRESHOLD',
+        'OVERUNDER',
+        'PROGRESSION',
+      }).map((v) => v.totalDurationMinutes).reduce((a, b) => a < b ? a : b);
+
+  /// XC-SCHWELLE-2: die Schwelle am Zuggerät, auf eine Dosis unter dem
+  /// kürzesten Geräteprogramm skaliert. Vorbild ist E2 (10 min einrollen,
+  /// 5 × 3 min EB bei 108 % / 2 min locker bei 60 %, 5 min ausrollen):
+  /// gleiche Intensität, gleiches Verhältnis 3:2, weniger Wiederholungen.
+  /// Mit 35 min Dosis lief ein Block «Schwelle entwickeln» sonst Woche für
+  /// Woche als VO₂max (Audit 01.12.2026). Die Skalierung ist Trainingspraxis.
+  /// Freies Fahren, ohne Geräte-ID; die Stufen 25/30/35 min sind schon
+  /// Stufen des Dosismodells (E1, lockere Varianten) und fügen keine hinzu.
+  static List<WorkoutVariant> ercolinaScaledThresholdVariants() => [
+    for (final minutes in const [25, 30, 35])
+      if (minutes < ercolinaShortestThresholdProgramme)
+        _scaledThreshold(minutes),
+  ];
+
+  static WorkoutVariant _scaledThreshold(int minutes) {
+    const warmup = 10, cooldown = 5;
+    final reps = (minutes - warmup - cooldown) ~/ 5;
+    // The last 2 easy minutes belong to the cool-down.
+    final work = reps * 5 - 2;
+    return WorkoutVariant(
+      id: 'ercolina_free_threshold_$minutes',
+      name: 'Doppelstock Schwelle $reps × 3 min, $minutes min (freies Fahren)',
+      totalDurationMinutes: minutes,
+      warmupMinutes: warmup,
+      workMinutes: work,
+      cooldownMinutes: minutes - warmup - work,
+      structureDescription:
+          'Ohne Geräteprogramm, im freien Fahren. Ziel: Leistung an der '
+          'zweiten Schwelle (LT2) im Doppelstock, die skispezifischste harte '
+          'Arbeit ohne Schnee. 10 min einrollen: lockere Züge bei etwa '
+          '65 Prozent deiner Ercolina-Schwellenleistung, in den letzten '
+          '2 Minuten zweimal 15 Sekunden zügiger. Hauptteil $reps × 3 min, '
+          'dazwischen je 2 min locker: 3 min zügig und gleichmäßig bei etwa '
+          '105 bis 110 Prozent deiner Ercolina-Schwellenleistung, der Puls '
+          'steigt bis an deine zweite Schwelle, du sprichst nur noch '
+          'einzelne Wörter; danach 2 min ganz locker bei etwa 60 Prozent. '
+          'Alle Wiederholungen mit derselben Leistung; fällt sie in der '
+          'letzten um mehr als 5 Prozent, war der Anfang zu schnell. '
+          'Zum Schluss ausrollen mit sehr leichten Zügen. Wird die Technik '
+          'unsauber, Leistung senken, nicht abbrechen. Aufgebaut wie das '
+          'Geräteprogramm E2 (fünf Wiederholungen, 40 min), auf deine '
+          'Ercolina-Dosis von $minutes min skaliert: gleiche Intensität '
+          '(E2: 108 Prozent), gleiches Verhältnis von Belastung zu Pause '
+          '(3 zu 2), $reps statt fünf Wiederholungen. Die Skalierung ist '
+          'Trainingspraxis: Für weniger Wiederholungen derselben Intervalle '
+          'gibt es keine eigene Studie.',
+    );
+  }
+
+  /// XC-SCHWELLE-2: the family of [ercolinaScaledThresholdVariants].
+  static const scaledErcolinaThresholdFamilyId = 'fam_ercolina_threshold_scaled';
+
   /// Die Einheit genau dieser Variante.
   WorkoutPrescription prescriptionOf(
     WorkoutVariant selectedVariant, {
@@ -907,6 +969,25 @@ class WorkoutFamily {
         'OVERUNDER',
         'PROGRESSION',
       }),
+    ),
+    // XC-SCHWELLE-2: Schwelle unter der Dosis des kürzesten Programms. Die
+    // Engine bietet sie nur an, wenn kein Geräteprogramm in die Dosis passt.
+    WorkoutFamily(
+      id: scaledErcolinaThresholdFamilyId,
+      name: 'Doppelstock Schwelle, auf die Dosis skaliert',
+      type: WorkoutFamilyType.thresholdIntervals,
+      modality: XcModality.ercolinaDoublePoling,
+      primaryStimulus: StimulusType.threshold,
+      primaryNeed: TrainingNeedType.threshold,
+      minDurationMinutes: 25,
+      maxDurationMinutes: 35,
+      recoveryCost: RecoveryCost.high,
+      affectedSystems: {TrainedSystem.upperBody, TrainedSystem.systemic},
+      isUpperBodyDominant: true,
+      description:
+          'Schwellenintervalle im Doppelstock wie E2, mit weniger '
+          'Wiederholungen, wenn die Ercolina-Dosis unter 40 min liegt.',
+      allowedVariants: WorkoutFamily.ercolinaScaledThresholdVariants(),
     ),
     // Schnelligkeit am Zuggeraet: E3 (Speed, 20 min) und E12 (Sprint 12x10s,
     // 61 min). Auch diese waren vorhanden und unerreichbar.

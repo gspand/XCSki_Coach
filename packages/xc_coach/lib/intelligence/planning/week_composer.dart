@@ -460,16 +460,20 @@ class WeekComposer {
 
   /// XC-FOLGE-1: the Ercolina programmes for a threshold day (E2 Kraft-
   /// ausdauer 40 min, E14 60 min, E9 95 min …). Below the shortest one no
-  /// threshold session fits the dose: with a 30-min dose the plan showed
+  /// threshold session fitted the dose: with a 30-min dose the plan showed
   /// a threshold day and the day became easy double-poling.
+  /// XC-SCHWELLE-2: below E2 the threshold scaled to the dose (25–35 min).
   static final List<int> ercolinaThresholdMinutes = [
-    for (final v in WorkoutFamily.ercolinaVariantsOfTypes(const {
-      'EB',
-      'TEMPO',
-      'THRESHOLD',
-      'OVERUNDER',
-      'PROGRESSION',
-    }))
+    for (final v in [
+      ...WorkoutFamily.ercolinaScaledThresholdVariants(),
+      ...WorkoutFamily.ercolinaVariantsOfTypes(const {
+        'EB',
+        'TEMPO',
+        'THRESHOLD',
+        'OVERUNDER',
+        'PROGRESSION',
+      }),
+    ])
       v.totalDurationMinutes,
   ];
 
@@ -1998,8 +2002,11 @@ class WeekComposer {
       }
       sport ??= pick(kind, d, m, const {});
       // XC-FOLGE-1: a hard Ercolina session fits the dose as a whole. Above
-      // it: another sport of the day, else the VO₂max programme that fits,
-      // else the session is cut to the dose.
+      // it: another sport of the day, else the session is cut to the dose.
+      // XC-SCHWELLE-2: a threshold day stays a threshold day – the engine
+      // scales the threshold to the dose. Before, the day turned into
+      // VO₂max and a block «Schwelle entwickeln» held none (audit
+      // 01.12.2026, an athlete with 35 min Ercolina).
       if (sport == SlotSport.ercolina && minutesHard > ercolinaMaxMinutes) {
         final other = d.sports.length > 1
             ? pick(
@@ -2013,14 +2020,8 @@ class WeekComposer {
                 const {},
               )
             : null;
-        final vo2 = ercolinaVo2Minutes
-            .where((x) => x <= ercolinaMaxMinutes)
-            .fold<int?>(null, (a, x) => a == null || x > a ? x : a);
         if (other != null && other != SlotSport.ercolina) {
           sport = other;
-        } else if (vo2 != null) {
-          kind = SlotKind.vo2max;
-          minutesHard = vo2;
         } else {
           minutesHard = ercolinaMaxMinutes;
         }

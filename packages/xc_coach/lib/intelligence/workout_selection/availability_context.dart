@@ -54,7 +54,12 @@ class DayAvailability {
     this.ercolinaMinutes,
     this.ercolinaFocus,
     this.snowMinimumMinutes = 90,
+    this.skiAutoNote,
   });
+
+  /// XC-SKI-AUTO: why ski is allowed on a day whose weekday names no ski
+  /// sport; the reason of a ski session says it. Null: the weekday names it.
+  final String? skiAutoNote;
 
   /// XC-SKI-MIN: die kürzeste Einheit auf Schnee für diesen Athleten – so
   /// weit ist die Loipe weg (Jan: 90 min, 50 min Anfahrt je Richtung; wer
@@ -170,6 +175,7 @@ class DayAvailability {
       ercolinaMinutes: ercolinaMinutes ?? this.ercolinaMinutes,
       ercolinaFocus: ercolinaFocus ?? this.ercolinaFocus,
       snowMinimumMinutes: snowMinimumMinutes ?? this.snowMinimumMinutes,
+      skiAutoNote: skiAutoNote,
     );
   }
 

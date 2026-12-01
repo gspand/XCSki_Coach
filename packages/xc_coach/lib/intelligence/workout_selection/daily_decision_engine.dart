@@ -529,18 +529,27 @@ class DailyDecisionEngine {
       );
 
       final cap = availability.minuteCaps[family.modality];
+      final available = cap != null && cap < effectiveAvailableMinutes
+          ? cap
+          : effectiveAvailableMinutes;
+      // XC-FOLGE-1: the dose is the whole session, warm-up and cool-down
+      // of intervals included.
+      final ceiling = _doseCeiling(
+        dose.ceilingMinutes,
+        availability,
+        safetyConstraints,
+        modality: family.modality,
+      );
+      // XC-SCHWELLE-2: the scaled threshold only where no device programme
+      // fits the dose.
+      if (family.id == WorkoutFamily.scaledErcolinaThresholdFamilyId &&
+          math.min(available, ceiling) >=
+              WorkoutFamily.ercolinaShortestThresholdProgramme) {
+        continue;
+      }
       final prescription = family.buildPrescription(
-        availableMinutes: cap != null && cap < effectiveAvailableMinutes
-            ? cap
-            : effectiveAvailableMinutes,
-        // XC-FOLGE-1: the dose is the whole session, warm-up and cool-down
-        // of intervals included.
-        doseCeilingMinutes: _doseCeiling(
-          dose.ceilingMinutes,
-          availability,
-          safetyConstraints,
-          modality: family.modality,
-        ),
+        availableMinutes: available,
+        doseCeilingMinutes: ceiling,
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
@@ -1484,6 +1493,13 @@ class DailyDecisionEngine {
       }
     }
 
+    // XC-SKI-AUTO: ski on a day whose weekday names no ski sport says why.
+    if (availability.skiAutoNote case final note?
+        when ModalityDoseModel.isSnow(prescribed.modality)) {
+      backwardTrace['Ski ohne Wochentag'] = note;
+      coachingReason =
+          '$coachingReason${coachingReason.endsWith('.') ? '' : '.'} $note';
+    }
     if (availability.indoorRide) prescribed = prescribed.onTrainer();
     if (availability.ercolinaFocus case final n?) {
       prescribed = prescribed.withErcolinaFocus(n);

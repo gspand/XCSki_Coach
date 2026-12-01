@@ -27,6 +27,7 @@ import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.da
 import 'package:xc_coach/intelligence/workout_selection/ercolina_focus.dart';
 import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
+import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
@@ -45,6 +46,10 @@ enum Promise {
   long('Eine lange Einheit pro Woche'),
   hard('Zwei harte Einheiten in Aufbauwochen'),
   threshold('Schwellenarbeit im ersten Block'),
+  thresholdBlock(
+    'Jede Aufbauwoche eines Schwellenblocks enthält Schwellenarbeit, auch '
+    'wenn die Ercolina-Dosis unter dem kürzesten Programm liegt',
+  ),
   doubleDays(
     'Doppeltage, wenn die Hauptzeiten den Wochenumfang nicht tragen und ein '
     'zweites Zeitfenster eingetragen ist',
@@ -533,6 +538,25 @@ List<Broken> checkPromises(
             '${slot.kind.name} geplant, «${d.title}» gezeigt',
           ),
         );
+      } else if (slot.kind == SlotKind.threshold &&
+          p != null &&
+          !p.intendedStimuli.any(
+            (x) =>
+                x == StimulusType.threshold ||
+                // E2 Kraftausdauer (EB, 108 % FTP) is the composer's shortest
+                // threshold programme on the Ercolina.
+                x == StimulusType.doublePolingPower,
+          )) {
+        // XC-SCHWELLE-2: a threshold day shows threshold work, also when
+        // the dose is shorter than every device programme.
+        broken.add(
+          Broken(
+            Promise.thresholdBlock,
+            d.day.key,
+            'Schwelle geplant, «${d.title}» '
+            '(${p.intendedStimuli.map((x) => x.name).join('+')}) gezeigt',
+          ),
+        );
       }
     }
     // XC-EINHEIT-1 (Jan, Build 76: «das ist ja 90 % Müll»): die
@@ -874,6 +898,28 @@ List<Broken> checkPromises(
         firstBlock.weeks.contains(w) &&
         days.any((d) => d.kind == SlotKind.threshold)) {
       firstBlockThreshold = true;
+    }
+    // XC-SCHWELLE-2: every build week of a block «Schwelle entwickeln»
+    // holds threshold work, for every athlete and every equipment.
+    if (full &&
+        // A vacation or training block of the athlete plans its own days.
+        !List.generate(
+          7,
+          (i) => w.monday.addDays(i),
+        ).any((d) => s.spanOn(athlete, d) != null) &&
+        w.focus == BlockFocus.threshold &&
+        !w.prescription.deload &&
+        !w.prescription.taper &&
+        w.hardCount > 0 &&
+        !days.any((d) => d.kind == SlotKind.threshold)) {
+      broken.add(
+        Broken(
+          Promise.thresholdBlock,
+          where,
+          'Schwerpunkt Schwelle, harte Tage: '
+          '${days.where((d) => d.kind?.isHard ?? false).map((d) => d.kind!.name).join('+')}',
+        ),
+      );
     }
     for (final v in w.quality.violations.where((v) => v.byAvailability)) {
       log?.writeln('  Verfügbarkeit: ${v.rule}: ${v.text}');
