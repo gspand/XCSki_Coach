@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -167,7 +168,7 @@ class _EntryState extends State<_Entry> {
   late String timing = old['timing'] ?? 'known',
       occasion = old['occasion'] ?? 'Belastung';
   late DateTime sample = old['sampledAtUs'] == null
-      ? DateTime.now()
+      ? clock.now()
       : DateTime.fromMicrosecondsSinceEpoch(old['sampledAtUs']);
   String? error;
   @override
@@ -247,7 +248,7 @@ class _EntryState extends State<_Entry> {
                 context: context,
                 initialDate: sample,
                 firstDate: DateTime(1970),
-                lastDate: DateTime.now(),
+                lastDate: clock.now(),
               );
               if (d == null || !context.mounted) return;
               final t = await showTimePicker(

@@ -4,6 +4,7 @@
 /// möglich» heisst nicht, dass am Dienstag Ercolina trainiert wird.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/training_plan.dart';
@@ -218,7 +219,7 @@ class _TrainingGoalScreenState extends State<TrainingGoalScreen> {
   }
 
   Future<void> _pickDate() async {
-    final today = widget.today ?? CalendarDay.ofLocal(DateTime.now());
+    final today = widget.today ?? CalendarDay.ofLocal(clock.now());
     final initial = _day ?? today.addDays(90);
     final picked = await showDatePicker(
       context: context,

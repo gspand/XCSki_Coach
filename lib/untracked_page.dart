@@ -5,6 +5,7 @@
 /// Gehört zu den Daten (was war), nicht zur Trainingswoche (was kommt).
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/untracked_training.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -41,7 +42,7 @@ class UntrackedPage extends StatefulWidget {
 class _UntrackedPageState extends State<UntrackedPage> {
   CoachStore get s => widget.store;
   String get id => widget.athlete;
-  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   void _set(UntrackedTraining? u) {
     s.setUntracked(id, u);

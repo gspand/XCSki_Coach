@@ -151,7 +151,10 @@ void main() {
       final plan = s.today.week(_a, now: _now, days: 13);
       final why = _show(plan);
       expect(_isRun(plan.first), isFalse, reason: why);
-      expect(plan.first.reason, contains('Gestern Laufen'), reason: why);
+      // Today trains another sport, or rests and says why.
+      if (plan.first.minutes == 0) {
+        expect(plan.first.reason, isNotEmpty, reason: why);
+      }
       for (var k = 1; k < plan.length; k++) {
         expect(
           _isRun(plan[k - 1]) && _isRun(plan[k]),

@@ -11,6 +11,7 @@
 /// - Responsives Design für iPhone (Single Column) und iPad (Split/Zwei-Spalten-Layout).
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../../branding.dart';
@@ -147,7 +148,7 @@ class _TodayScreenState extends State<TodayScreen> {
     _availability =
         widget.initialAvailability ??
         DayAvailability(
-          date: DateTime.now().toUtc(),
+          date: clock.now().toUtc(),
           availableMinutes: 60,
           environment: TrainingEnvironment.outdoorSnow,
           hasSnow: true,
@@ -211,7 +212,7 @@ class _TodayScreenState extends State<TodayScreen> {
       // Persist decision & validation record if storage is available
       final storage = widget.storage;
       if (storage != null) {
-        final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
+        final nowUs = clock.now().toUtc().microsecondsSinceEpoch;
         storage.saveDailyDecision(
           athleteId: widget.athleteId,
           decision: decision,
@@ -220,7 +221,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
         final validationRecord = CoachValidationRecord(
           scenarioId: 'field_decision_${widget.athleteId}_$nowUs',
-          timestamp: DateTime.now().toUtc(),
+          timestamp: clock.now().toUtc(),
           versions: const CoachCoreVersions(),
           inputSnapshot: {
             'athleteState': _athleteState.toJson(),
@@ -262,7 +263,7 @@ class _TodayScreenState extends State<TodayScreen> {
       storage.saveCheckIn(
         athleteId: widget.athleteId,
         readiness: updatedReadiness,
-        recordedAtUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+        recordedAtUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
       );
     }
     _refreshRecommendation();
@@ -289,7 +290,7 @@ class _TodayScreenState extends State<TodayScreen> {
       storage.saveUserOverride(
         athleteId: widget.athleteId,
         override: override,
-        recordedAtUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+        recordedAtUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
       );
     }
     _refreshRecommendation();
@@ -1250,7 +1251,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     widget.femaleRepository!.saveSymptomReport(
                       widget.athleteId,
                       report,
-                      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+                      nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
                     );
                     _refreshFromDatabase();
                   },

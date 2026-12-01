@@ -5,6 +5,7 @@
 /// recommendation, reasoning, evidence and uncertainty kept visibly apart.
 library;
 
+import 'package:clock/clock.dart';
 import '../../branding.dart';
 
 import 'package:flutter/material.dart';
@@ -196,7 +197,7 @@ class _GiuliaCoachScreenState extends State<GiuliaCoachScreen> {
     final value = (question ?? _question.text).trim();
     final athleteId = _athleteId;
     if (value.isEmpty || athleteId == null) return;
-    final nowUs = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final nowUs = clock.now().toUtc().microsecondsSinceEpoch;
     final answer = widget.coach.answer(
       question: value,
       athleteId: athleteId,

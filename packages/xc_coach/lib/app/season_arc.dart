@@ -25,9 +25,10 @@ import '../intelligence/planning/week_quality.dart';
 enum BlockFocus {
   threshold(
     'Schwelle entwickeln',
-    'Zwei Schwelleneinheiten pro Woche: Die Schwelle (LT2) bestimmt das '
-        'Tempo, das du über die Renndistanz hältst. Gewählt, weil in den '
-        'letzten Wochen kaum Schwellenarbeit war.',
+    'Jede harte Einheit an der Schwelle, bis zu zwei pro Woche, so oft dein '
+        'Abstand zwischen harten Tagen es zulässt: Die Schwelle (LT2) '
+        'bestimmt das Tempo, das du über die Renndistanz hältst. Gewählt, '
+        'weil in den letzten Wochen kaum Schwellenarbeit war.',
   ),
   base(
     'Grundlage und Schwelle',
@@ -36,8 +37,10 @@ enum BlockFocus {
   ),
   specific(
     'Wettkampfspezifisch',
-    'Lange Einheiten nah am Renntempo, eine Schwellen- und eine '
-        'VO₂max-Einheit: das Rennen wird spezifisch vorbereitet.',
+    'Jede Woche Arbeit zwischen den Schwellen (Schwelle oder Renntempo, '
+        'Tempoteil in der langen Einheit), dazu zum Rennen hin mehr kurze '
+        'harte Intervalle und die Generalprobe: Ein langes Rennen läuft '
+        'zwischen den Schwellen (Sandbakk & Holmberg 2017).',
   ),
   deload(
     'Entlastung',
@@ -91,7 +94,7 @@ class SeasonWeek {
   /// Minuten, die der Planer in die Woche legt (Haupt- und Zweiteinheiten).
   final int plannedMinutes;
 
-  /// Die Tage der Woche, wie der Planer sie baut (nur Prognosewochen).
+  /// Die Tage der Woche, wie der Planer sie baut.
   final List<DaySlot> slots;
 
   /// Wie viele harte Einheiten der Planer legte und warum weniger

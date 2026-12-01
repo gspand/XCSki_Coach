@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:xc_coach/lala/core/audit/algorithm_version.dart';
 import 'package:xc_coach/lala/core/models/analysis_input.dart';
 import 'package:xc_coach/lala/core/models/method_metadata.dart';
@@ -126,7 +127,7 @@ class BaselineRiseThresholdMethod implements ThresholdMethod {
         validityViolations: preprocessing.validationErrors,
         interpretation:
             'Methode nicht berechenbar aufgrund ungueltiger Eingangsdaten.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'baselineDefinition': baselineDefinition.name,
           'delta': delta,
@@ -155,7 +156,7 @@ class BaselineRiseThresholdMethod implements ThresholdMethod {
         ],
         interpretation:
             'Diese Baseline-Variante ist derzeit nicht produktiv freigegeben.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'baselineDefinition': baselineDefinition.name,
           'delta': delta,
@@ -182,7 +183,7 @@ class BaselineRiseThresholdMethod implements ThresholdMethod {
         qualityWarnings: preprocessing.validationWarnings,
         validityViolations: const <String>['Keine Baseline bestimmbar.'],
         interpretation: 'Berechnung nicht moeglich.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'baselineDefinition': baselineDefinition.name,
           'delta': delta,
@@ -214,7 +215,7 @@ class BaselineRiseThresholdMethod implements ThresholdMethod {
         ],
         interpretation:
             'Schwelle konnte nicht berechnet werden, da Basis + Delta nicht durch gueltige Punkte umschlossen ist.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'baselineDefinition': baselineDefinition.name,
           'baselineLactate': baselineStage.lactate,
@@ -255,7 +256,7 @@ class BaselineRiseThresholdMethod implements ThresholdMethod {
       ),
       interpretation:
           'Ergebnis gemaess dokumentierter Baseline-Definition. Andere Baseline-Definitionen koennen zu systematisch anderen Ergebnissen fuehren.',
-      computedAt: DateTime.now(),
+      computedAt: clock.now(),
       methodDetails: <String, Object?>{
         'baselineDefinition': baselineDefinition.name,
         'baselineLactate': baselineStage.lactate,

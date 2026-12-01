@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -224,7 +225,7 @@ class GarminSession {
       accessToken: access,
       refreshToken: refresh,
       clientId: _clientIdOf(access) ?? fallbackClientId,
-      expiresAt: DateTime.now().toUtc().add(
+      expiresAt: clock.now().toUtc().add(
         Duration(seconds: seconds is int && seconds > 0 ? seconds : 3600),
       ),
     );
@@ -244,7 +245,7 @@ class GarminSession {
     }
   }
 
-  bool get expiresSoon => DateTime.now().toUtc().isAfter(
+  bool get expiresSoon => clock.now().toUtc().isAfter(
     expiresAt.subtract(const Duration(minutes: 2)),
   );
 

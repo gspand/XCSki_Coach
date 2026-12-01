@@ -5,6 +5,7 @@
 // Beginn wird als Blutungsbeginn mit Herkunft „Wearable“ gespeichert, wenn
 // die Athletin dort nicht schon selbst einen eingetragen hat.
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:xc_coach/database/female_athlete_repository.dart';
@@ -73,7 +74,7 @@ int syncGarminCycle(CoachStore store, String athlete) {
     final d = CalendarDay(p.startDate.year, p.startDate.month, p.startDate.day);
     return d.daysUntil(s).abs() <= 3;
   });
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   final starts = garminCycleStarts(archive);
   var added = 0;
   for (final (i, s) in starts.indexed) {

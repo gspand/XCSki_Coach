@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:xc_coach/lala/core/audit/algorithm_version.dart';
 import 'package:xc_coach/lala/core/models/analysis_input.dart';
 import 'package:xc_coach/lala/core/models/method_metadata.dart';
@@ -114,7 +115,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
         validityViolations: const <String>['Ungueltige Zielkonzentration.'],
         interpretation:
             'Die fixe Blutlaktatkonzentration wurde nicht berechnet.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{'targetLactate': targetLactate},
       );
     }
@@ -136,7 +137,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
         validityViolations: preprocessing.validationErrors,
         interpretation:
             'Methode nicht berechenbar aufgrund ungueltiger Eingangsdaten.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'targetLactate': targetLactate,
           'applicabilityWarnings': applicability.warnings,
@@ -170,7 +171,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
         ],
         interpretation:
             'Fixe Laktatschwelle konnte nicht berechnet werden, da die Zielkonzentration nicht von gueltigen Messpunkten umschlossen wird.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'targetLactate': targetLactate,
           'applicabilityWarnings': applicability.warnings,
@@ -210,7 +211,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
         ),
         interpretation:
             'Fixe Konzentration erreicht. Hinweis: Dies ist eine fixe Blutlaktatkonzentration und keine automatische physiologische LT2-Gleichsetzung.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'targetLactate': targetLactate,
           'applicabilityWarnings': applicability.warnings,
@@ -237,7 +238,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
           'Lineare Interpolation konnte nicht durchgefuehrt werden.',
         ],
         interpretation: 'Keine stabile Berechnung moeglich.',
-        computedAt: DateTime.now(),
+        computedAt: clock.now(),
         methodDetails: <String, Object?>{
           'targetLactate': targetLactate,
           'applicabilityWarnings': applicability.warnings,
@@ -273,7 +274,7 @@ class FixedLactateThresholdMethod implements ThresholdMethod {
       ),
       interpretation:
           'Ergebnis einer fixen Blutlaktatkonzentration. Die physiologische Einordnung muss im Gesamtkontext des Testprotokolls erfolgen.',
-      computedAt: DateTime.now(),
+      computedAt: clock.now(),
       methodDetails: <String, Object?>{
         'targetLactate': targetLactate,
         'applicabilityWarnings': applicability.warnings,

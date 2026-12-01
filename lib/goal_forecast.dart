@@ -6,6 +6,7 @@
 /// rennähnlichen Einheiten, wie stark der Athlet auf Umfang reagiert.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/training_sessions.dart';
@@ -23,7 +24,7 @@ GoalOutlookSource goalOutlookSource(
   String athlete, {
   DateTime? now,
 }) {
-  final moment = now ?? DateTime.now();
+  final moment = now ?? clock.now();
   final today = CalendarDay.ofLocal(moment);
   // Training time is moving time, as in the planner (one Ist for both): a
   // watch left running carries hours of elapsed time that were never

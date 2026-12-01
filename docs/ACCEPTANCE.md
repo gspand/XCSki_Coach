@@ -22,7 +22,7 @@ Stand 26.11.2026. **Teillieferung.** Die folgenden Nachweise stammen von einem M
 - Eingangsfrage „Kann deine Uhr Skating aufzeichnen?“ (XC-UHR-1): Bei „Nein“ bleiben neue „klassische“ Garmin-Einheiten „Technik offen“, bis sie zugeordnet sind (Tagebuch-Karte mit Einzel- und Sammelzuordnung, Einheit im Detail). Die Zuordnung überlebt erneute Importe. Jan: Forerunner 265, ab 10.8.2026.
 - Einheit im Detail (`lib/session_analysis.dart`), aus Tagebuch („Auswertung“) und Trainingsbuch: Kennzahlen, synchronisierte Verläufe (Puls in Zonenfarben, Tempo/Pace bzw. Leistung, Schlagfrequenz, Höhe) mit gemeinsamem Ablesefeld, Runden, Zeit in Zonen, Strecke nach Pulszone, Belastung (TRIMP), Entkopplung, Effizienz, Laktatproben, Plan gegen Durchführung mit Zeit im Zielbereich. Ercolina mit Zugleistung je Schlag und Brustgurtpuls.
 - Laktat in allen Sportarten (XC-LAKTAT-1): Proben je Einheit mit Puls und Watt; eigene Puls-Laktat-Beziehung je Sportart setzt die Pulsbereiche; Laktatbereiche und Messhinweis auch für Ski, Ercolina und Sportarten ohne Stufentest.
-- Schnee mindestens 90 min (XC-SKI-90): Katalog, Dosis und Machbarkeit; Intensität auf Schnee mit ruhigem Auffüllen.
+- Schnee mindestens die eigene Mindestdauer (XC-SKI-MIN, Standard 60 min, aus langer Skihistorie 90 min); harte Einheiten auf Schnee mindestens 90 min: Katalog, Dosis und Machbarkeit; Intensität auf Schnee mit ruhigem Auffüllen.
 - Vorschau: Seiten „einheit“, „dunkel-einheit“, „einheit-ercolina“; `XC_PREVIEW_PAGES` wählt Seiten aus.
 
 ## Aktualisierung mit der privaten Mac-Version 0.28.0

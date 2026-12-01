@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -72,7 +73,7 @@ class DashboardCockpit extends StatelessWidget {
           from.month,
           from.day,
         ).microsecondsSinceEpoch,
-        toUtcUs: DateTime.now().microsecondsSinceEpoch,
+        toUtcUs: clock.now().microsecondsSinceEpoch,
         limit: null,
       ),
     );
@@ -662,7 +663,7 @@ class _HistoryCardState extends State<_HistoryCard> {
   List<NormalizedSession> _read() => trainingSessions(
     widget.store.storage.loadNormalizedSessions(
       widget.athlete,
-      toUtcUs: DateTime.now().microsecondsSinceEpoch,
+      toUtcUs: clock.now().microsecondsSinceEpoch,
       limit: null,
     ),
   );

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:xc_coach/database/giulia_database.dart';
@@ -675,7 +676,7 @@ class DiagnosticsRepository {
     final outcome = calculator.evaluate(
       data: data,
       // Deterministic: derived from the caller's clock reading, never from
-      // `DateTime.now()` inside the mapping, so a run is reproducible.
+      // `clock.now()` inside the mapping, so a run is reproducible.
       generatedAt: DateTime.fromMicrosecondsSinceEpoch(nowUtcUs, isUtc: true),
       expertLt1MethodId: expertLt1MethodId,
       expertLt2MethodId: expertLt2MethodId,

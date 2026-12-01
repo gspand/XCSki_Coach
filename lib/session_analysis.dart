@@ -3,6 +3,7 @@
 /// decoupling, lactate samples and the plan of the day.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -301,7 +302,7 @@ class SessionDetail {
           .where(
             (p) =>
                 day.daysUntil(p.day) > 0 &&
-                CalendarDay.ofLocal(DateTime.now()).daysUntil(p.day) >= 0 &&
+                CalendarDay.ofLocal(clock.now()).daysUntil(p.day) >= 0 &&
                 !p.isUnplanned,
           )
           .firstOrNull;

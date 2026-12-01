@@ -28,6 +28,7 @@
 /// Dosislogik gehört in die Engine, nicht hierher.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
@@ -201,6 +202,7 @@ class CanonicalTodayService {
     this.dayOverrideOf,
     this.equipmentOf,
     this.ercolinaMinutesOf,
+    this.snowMinutesOf,
     this.untrackedOf,
     this.controlTestOf,
     this.intensityChoiceOf,
@@ -232,6 +234,11 @@ class CanonicalTodayService {
   /// (Trainingsgeräte › Ercolina-Dauer). The coach recommends, the athlete
   /// decides: it replaces the dose from the history.
   final int? Function(String athleteId)? ercolinaMinutesOf;
+
+  /// XC-SKI-MIN: the shortest session on snow the athlete set himself
+  /// (Sportarten & Geräte › Schnee); null: the coach's recommendation
+  /// ([snowMinimumRecommendation]).
+  final int? Function(String athleteId)? snowMinutesOf;
 
   /// XC-GERAET-1: the athlete's training equipment – sports added to
   /// ([on]) or removed from ([off]) every training day of the week.
@@ -354,7 +361,7 @@ class CanonicalTodayService {
   /// Mehrfache Aufrufe am selben Tag mit demselben Datenstand liefern
   /// dieselbe Instanz — darauf beruht, dass HEUTE und PLAN dasselbe zeigen.
   CanonicalToday of(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${day.key}';
     final cached = _memo[key];
@@ -395,7 +402,7 @@ class CanonicalTodayService {
   /// XC-REAKTION-2: Fitnessmarker (Rad-Leistung beim Referenzpuls), sein
   /// Trend und der Zusammenhang mit Umfang und Intensität des Blocks davor.
   AdaptationProfile adaptationProfile(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}';
     if (_adaptationMemo[key] case final cached?) return cached;
@@ -419,7 +426,7 @@ class CanonicalTodayService {
   /// XC-REAKTION-1: die aus eigenen Nächten gelernte Reaktion auf ruhige,
   /// lockere, lange und intensive Tage. Ohne Erholungsdaten leer.
   TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}';
     if (_responseMemo[key] case final cached?) return cached;
@@ -470,7 +477,7 @@ class CanonicalTodayService {
   /// Plan entsteht bei jeder neuen Daten- oder Tageslage neu: Training,
   /// Check-in und Erholungswerte von heute verändern die ganze Woche.
   List<CoachDay> week(String athleteId, {DateTime? now, int days = 7}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|$days';
     final cached = _weekMemo[key];
@@ -823,7 +830,7 @@ class CanonicalTodayService {
   /// Coaches aus Renndauer, Wochenumfang, Trainingstagen und Erholung nach
   /// harten Tagen, oder die eigene Wahl.
   IntensityModel intensityModel(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (_modelMemo[key] case final cached?) return cached;
@@ -1260,6 +1267,7 @@ class CanonicalTodayService {
         (ownVolumeOf?.call(athleteId) ?? false) &&
         !personalRulesOf(athleteId).volume.autoRampUp,
     ercolinaMaxMinutes: _ercolinaDoseOf(athleteId, state).ceilingMinutes,
+    snowMinimumMinutes: snowMinimumOf(athleteId),
     ercolinaDoseReason: _ercolinaDoseOf(athleteId, state).reason,
     ercolinaPerWeek: ercolinaPerWeekOf(state),
     hardOnFoot: hardOnFootOf?.call(athleteId) ?? true,
@@ -1322,7 +1330,7 @@ class CanonicalTodayService {
   /// XC-HART-2 · Die harten Einheiten der laufenden Kalenderwoche aus Sicht
   /// des heutigen Plans: vorgesehen, vorbei, noch gelegt, und warum weniger.
   HardTrace? hardTrace(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     slotsOf(athleteId, moment, of(athleteId, now: moment).state);
     return _hardTraceMemo['$athleteId|${today.key}|${generation(athleteId)}'];
@@ -1335,7 +1343,7 @@ class CanonicalTodayService {
   /// er die Wochenvorgabe mit denselben Regeln fort und baut jede Woche mit
   /// demselben Planer, als würde plangemäß trainiert.
   SeasonArc seasonArc(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (_arcMemo[key] case final arc?) return arc;
@@ -1346,7 +1354,12 @@ class CanonicalTodayService {
         ? null
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
     final season = _season(athleteId, moment, state);
-    final horizonEnd = today.addDays(horizonDaysFrom(today));
+    // The days the plan shows (Plan, 14 Tage ab heute). Before, this was
+    // the composer horizon to the end of the calendar week (20 days from a
+    // Tuesday): the week of 14.12. counted as planned, kept no slots, and
+    // its days after the 14th showed nowhere (gate «14.easy50E», hart 0
+    // von 2, 01.12.2026).
+    final horizonEnd = today.addDays(planHorizonDays);
     final weeks = <SeasonWeek>[];
     for (
       var monday = today.weekStart;
@@ -1370,12 +1383,10 @@ class CanonicalTodayService {
           quality: season.quality[monday] ?? const WeekQuality([]),
           planned: planned,
           plannedMinutes: plannedMinutes,
-          slots: planned
-              ? const <DaySlot>[]
-              : [
-                  for (final s in season.slots)
-                    if (s.day.weekStart == monday) s,
-                ],
+          slots: [
+            for (final s in season.slots)
+              if (s.day.weekStart == monday) s,
+          ],
           hard: season.hard[monday],
           focus: switch (p.label) {
             'Entlastungswoche' => BlockFocus.deload,
@@ -1410,7 +1421,7 @@ class CanonicalTodayService {
     String athleteId, {
     DateTime? now,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
     if (!_qualityMemo.containsKey(key)) {
@@ -1435,7 +1446,7 @@ class CanonicalTodayService {
   static Set<SlotSport> _slotSports(DayAvailability a) => {
     for (final m in a.allowedModalities)
       if (ModalityDoseModel.isSnow(m) &&
-          a.availableMinutes >= ModalityDoseModel.snowMinimumMinutes)
+          a.availableMinutes >= a.snowMinimumMinutes)
         SlotSport.snow
       else if (m.isRollerSkiing)
         SlotSport.rollerSki
@@ -1724,9 +1735,10 @@ class CanonicalTodayService {
     // XC-FOLGE-1: what the plan really holds this week – done days plus the
     // planned ones. Before, «diese Woche im Plan» was the prescription, also
     // when the days could not carry it (only running, the running limit).
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     int? composed;
+    String? shortRule;
     if (!monday.addDays(6).isBefore(today)) {
       final season = _season(athleteId, moment, state);
       if (season.slots.any((x) => x.day.weekStart == monday)) {
@@ -1734,10 +1746,24 @@ class CanonicalTodayService {
         for (var k = 0; k < 7; k++) {
           composed = composed! + (season.minutes[monday.addDays(k)] ?? 0);
         }
+        // The check needs a whole week; for the running week the next
+        // one tells, it has the same days and rules.
+        String? ruleOf(CalendarDay m) => season.quality[m]?.violations
+            .where(
+              (v) =>
+                  v.rule == 'unter-eigenem-umfang' ||
+                  v.rule == 'lange-vor-dem-rennen',
+            )
+            .firstOrNull
+            ?.rule;
+        shortRule =
+            ruleOf(monday) ??
+            (monday.isBefore(today) ? ruleOf(monday.addDays(7)) : null);
       }
     }
     return WeekVolumeExplanation(
       composedMinutes: composed,
+      shortRule: shortRule,
       monday: monday,
       budgetMinutes: userBudget,
       budgetLabel: weeklyBudgetLabelOf?.call(athleteId),
@@ -2420,7 +2446,13 @@ class CanonicalTodayService {
     final minutes = hard
         ? math.min(
             availability.availableMinutes,
-            math.max(slot.minutes, ModalityDoseModel.snowMinimumMinutes),
+            math.max(
+              slot.minutes,
+              math.max(
+                ModalityDoseModel.snowMinimumMinutes,
+                availability.snowMinimumMinutes,
+              ),
+            ),
           )
         : math.min(availability.availableMinutes, slot.minutes);
     // XC-UMFANG-LAUF: the week plan placed running where the running
@@ -2668,7 +2700,7 @@ class CanonicalTodayService {
 
   /// Minuten bereits aufgezeichneten Trainings heute bis [now].
   int doneMinutesToday(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     return _doneToday(athleteId, CalendarDay.ofLocal(moment.toLocal()), moment);
   }
 
@@ -2699,7 +2731,7 @@ class CanonicalTodayService {
     DateTime? now,
     int count = 2,
   }) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final asOf = CalendarDay.ofLocal(moment) == day
         ? moment.toUtc()
         : DateTime(day.year, day.month, day.day, 7).toUtc();
@@ -2735,6 +2767,7 @@ class CanonicalTodayService {
         environment: TrainingEnvironment.outdoorTrailOrRoad,
         hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
         minuteCaps: base.minuteCaps,
+        snowMinimumMinutes: base.snowMinimumMinutes,
       );
       final decision = engine.decide(
         state: state,
@@ -3170,7 +3203,7 @@ class CanonicalTodayService {
     bool historyKnown,
   })
   volumeStatus(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final real = _realMinutesBefore(athleteId, today, days: 91);
     final chronic = _weeklyMean(
@@ -3426,10 +3459,93 @@ class CanonicalTodayService {
 
   /// Ski sports recorded in the [skiAutoDays] days before [day] (real
   /// sessions only).
+  /// XC-SKI-MIN · Die kürzeste Einheit auf Schnee: der eigene Wert, sonst
+  /// die Empfehlung aus der Historie.
+  int snowMinimumOf(String athleteId) =>
+      snowMinutesOf?.call(athleteId) ??
+      snowMinimumRecommendation(athleteId).minutes;
+
+  final Map<String, ({int minutes, String reason})> _snowMinimumMemo = {};
+
+  /// XC-SKI-MIN · Wie weit die Loipe weg ist, liest der Coach aus den
+  /// Skitagen der letzten 365 Tage (je Tag die Zeit auf Schnee, Garmin und
+  /// Strava nur einmal): Waren mindestens fünf davon und mindestens die
+  /// Hälfte 85 min oder länger, lohnt sich Ski erst ab 90 min (lange
+  /// Anfahrt oder gewohnte lange Einheiten). Sonst plant er Ski ab 60 min,
+  /// einer vollwertigen lockeren oder Intervalleinheit mit Ein- und
+  /// Auslaufen. Trainingspraxis; der Athlet stellt es selbst ein.
+  ({int minutes, String reason}) snowMinimumRecommendation(String athleteId) {
+    final key = '$athleteId|${generation(athleteId)}';
+    return _snowMinimumMemo.putIfAbsent(key, () {
+      final today = CalendarDay.ofLocal(clock.now());
+      final from = today.addDays(-365);
+      // Per day and source the time on snow, then the larger source: Garmin
+      // and Strava record the same day twice.
+      final perDay = <CalendarDay, Map<NormalizedSessionSource, int>>{};
+      for (final x in stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs: clock.now().microsecondsSinceEpoch,
+        limit: null,
+      )) {
+        // Only sessions with recorded moving time: «Langlauf» without it
+        // is mostly something else (treadmill, ergometer, roller ski) that
+        // the watch filed as skiing (real data 01.12.2026).
+        if (!ModalityDoseModel.isSnow(x.modality) ||
+            x.movingTimeSeconds < 20 * 60) {
+          continue;
+        }
+        final day = CalendarDay.ofLocal(
+          DateTime.fromMicrosecondsSinceEpoch(
+            x.startedAtUtcUs,
+            isUtc: true,
+          ).toLocal(),
+        );
+        final bySource = perDay.putIfAbsent(day, () => {});
+        bySource[x.source] =
+            (bySource[x.source] ?? 0) +
+            math.max(x.durationSeconds, x.movingTimeSeconds) ~/ 60;
+      }
+      final ski = [for (final m in perDay.values) m.values.fold(0, math.max)];
+      final long = ski.where((m) => m >= 85).length;
+      if (ski.length >= snowHistoryDays && long * 2 >= ski.length) {
+        return (
+          minutes: ModalityDoseModel.snowMinimumMinutes,
+          reason:
+              '$long von ${ski.length} Skitagen im letzten Jahr waren '
+              'mindestens 1:25 h lang: Ski plant der Coach darum ab 90 min, '
+              'damit sich die Fahrt zur Loipe lohnt.',
+        );
+      }
+      return (
+        minutes: snowDefaultMinutes,
+        reason: ski.isEmpty
+            ? 'Ohne aufgezeichnete Skitage plant der Coach Ski ab '
+                  '$snowDefaultMinutes min. Ist die Loipe weit weg, stell '
+                  'mehr ein.'
+            : 'Nur $long von ${ski.length} Skitagen im letzten Jahr waren '
+                  'mindestens 1:25 h lang: Ski plant der Coach ab '
+                  '$snowDefaultMinutes min. Ist die Loipe weit weg, stell '
+                  'mehr ein.',
+      );
+    });
+  }
+
+  /// XC-SKI-MIN: ohne Historie und eigene Einstellung (60 min: 15 min
+  /// Einlaufen, Hauptteil, 15 min Auslaufen).
+  static const snowDefaultMinutes = 60;
+
+  /// XC-SKI-MIN: so viele Skitage braucht die Empfehlung «ab 90 min».
+  static const snowHistoryDays = 5;
+
   Set<XcModality> _recentSki(String athleteId, CalendarDay day) {
     final key = '$athleteId|${day.key}|${generation(athleteId)}';
     return _recentSkiMemo.putIfAbsent(key, () {
-      final today = CalendarDay.ofLocal(DateTime.now());
+      final today = CalendarDay.ofLocal(clock.now());
       final end = today.isBefore(day) ? today : day;
       final from = end.addDays(-skiAutoDays);
       return {
@@ -3654,8 +3770,9 @@ class CanonicalTodayService {
     }
     // Without a definition: 60 minutes, on snow alone the 90 minutes a
     // trip to the trail needs (XC-SKI-90).
+    final snowMinimum = snowMinimumOf(athleteId);
     final assumed = allowed.every(ModalityDoseModel.isSnow)
-        ? ModalityDoseModel.snowMinimumMinutes
+        ? math.max(snowMinimum, 60)
         : 60;
     // An exception for this date: the athlete has exactly this time.
     if (exception != null) target = exception.dayMinutes;
@@ -3694,6 +3811,7 @@ class CanonicalTodayService {
           (ownVolumeOf?.call(athleteId) ?? false) &&
           !personalRulesOf(athleteId).volume.autoRampUp,
       ercolinaMinutes: ercolinaMinutesOf?.call(athleteId),
+      snowMinimumMinutes: snowMinimum,
       indoorRide:
           allowed.contains(XcModality.cycling) &&
           ridesIndoors(day, dayDef?.modalities ?? const {}),
@@ -3787,7 +3905,7 @@ class CanonicalTodayService {
   /// Woche. Der nachgerechnete Montagsplan wird nicht als Entscheidung
   /// gespeichert.
   WeekReview weekReview(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+    final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final thisMonday = today.weekStart;
     final lastMonday = thisMonday.addDays(-7);
@@ -3882,9 +4000,21 @@ enum CoachPhase {
     if (until == 0) return race;
     if (until < 0) return until >= -3 ? recovery : open;
     if (until <= 10) return taper;
-    if (until <= 56) return specific;
+    if (until <= specificDays) return specific;
     return base;
   }
+
+  /// XC-SAISON-2 · Die wettkampfspezifische Phase beginnt sechs Wochen vor
+  /// dem Rennen, wo die Rampe des Intensitätsmodells ihren Abschnitt «Zum
+  /// Rennen hin» beginnt (IntensityModel.build: Rennen − 42 Tage). Vorher
+  /// galten acht Wochen; der Saisonbogen zeigte dann einen anderen
+  /// Phasenwechsel als das Intensitätsmodell, und ein Schwellenblock
+  /// (XC-HART-1) endete nach einer Woche, weil die Phase ihn abschnitt
+  /// (Jan, 01.12.2026: «nur eine Woche Schwelle entwickeln, dann 2 × 3
+  /// Wochen wettkampfspezifisch»). Ein Phasenwechsel, eine Quelle. Die
+  /// Länge der Phase ist Trainingspraxis; Renntempo-Einheiten bleiben in
+  /// den letzten acht Wochen möglich (racePaceDays).
+  static const specificDays = IntensityModel.raceApproachDays;
 }
 
 /// Ein Tag im Wochenplan des Coaches.

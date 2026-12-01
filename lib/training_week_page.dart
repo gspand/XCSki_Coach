@@ -7,6 +7,7 @@
 /// und einem Schalter – sichtbar, begründet, abschaltbar.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -56,7 +57,7 @@ WeeklyAvailability defaultAvailability(Set<TrainingModality> sports) =>
 /// Kurzer Stand für die Einstellungsübersicht: was eingestellt ist und was
 /// diese Woche im Plan steht – mit der Grenze, falls es weniger ist.
 String trainingWeekSummary(CoachStore s, String athlete, {CalendarDay? today}) {
-  final day = today ?? CalendarDay.ofLocal(DateTime.now());
+  final day = today ?? CalendarDay.ofLocal(clock.now());
   final w = s.today.weekVolume(athlete, day.weekStart);
   final own = s.ownWeeklyMinutes(athlete);
   final set = own ?? coachWeeklyMinutes(s, athlete, w);
@@ -94,7 +95,7 @@ void saveAvailability(CoachStore s, String id, List<WeekdayAvailability> days) {
     WeeklyAvailability(days),
     organizationId: organization,
     athleteId: id,
-    nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+    nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
   );
   s
     ..clearEquipmentCache(id)
@@ -120,7 +121,7 @@ class TrainingWeekPage extends StatefulWidget {
 class _TrainingWeekPageState extends State<TrainingWeekPage> {
   CoachStore get s => widget.store;
   String get id => widget.athlete;
-  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(DateTime.now());
+  CalendarDay get today => widget.today ?? CalendarDay.ofLocal(clock.now());
 
   void _replan() {
     s
@@ -174,7 +175,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
               .withVolume(
                 s.rules.rulesOf(id).volume.copyWith(autoRampUp: false),
               ),
-          nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+          nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
         );
       }
     }
@@ -186,7 +187,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
     s.rules.save(
       id,
       s.rules.rulesOf(id).withVolume(v),
-      nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().toUtc().microsecondsSinceEpoch,
     );
     _replan();
   }
@@ -441,6 +442,23 @@ class _Summary extends StatelessWidget {
 /// Ein Satz: welche Grenze diese Woche den Umfang setzt.
 String limitSentence(WeekVolumeExplanation w, int? own) {
   final planned = hoursText(w.plannedMinutes);
+  // XC-UMFANG-5: the days have the time, a construction rule keeps the
+  // week shorter – say which and what to change.
+  if (w.composedShort && w.shortRule != null && !w.taper) {
+    final days = w.availableMinutes == null
+        ? ''
+        : 'Deine Tage haben zusammen ${hoursText(w.availableMinutes!)}. ';
+    final why = w.shortRule == 'lange-vor-dem-rennen'
+        ? 'Vor dem Rennen bleibt die lange Einheit bei der Renndauer, und '
+              'die übrigen Tage sind voll.'
+        : 'Neben deiner langen Einheit bleibt der Tag davor oder danach bei '
+              'höchstens 60 % von ihr, damit nicht zwei sehr lange Tage '
+              '(über 2:30 h) aufeinander folgen, und Ercolina bleibt bei '
+              'deiner Dosis (Trainingspraxis).';
+    return 'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}. '
+        '$days$why Für mehr Umfang: mehr Zeit an den kurzen Tagen oder eine '
+        'zweite Einheit (Doppeltag) – unter Trainingstage den Tag antippen.';
+  }
   return switch (w.binding) {
     VolumeLimit.budget => 'Genau dein Wochenumfang: $planned.',
     VolumeLimit.goal =>
@@ -455,8 +473,9 @@ String limitSentence(WeekVolumeExplanation w, int? own) {
       'Entlastungswoche nach drei Aufbauwochen: $planned. Danach geht es '
           'wieder aufwärts.',
     VolumeLimit.availability =>
-      'Deine eingetragene Zeit je Tag reicht nur für $planned. Mit mehr '
-          'Zeit plant der Coach mehr.',
+      'Deine eingetragene Zeit je Tag reicht nur für $planned. Mehr Zeit '
+          'an einzelnen Tagen oder eine zweite Einheit (Doppeltag) – unter '
+          'Trainingstage den Tag antippen.',
     VolumeLimit.taper => 'Taper vor dem Rennen: $planned, Intensität bleibt.',
     VolumeLimit.sports =>
       'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}: Mehr tragen '

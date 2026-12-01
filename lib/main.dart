@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
@@ -388,7 +389,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
   int section = 0;
   int revision = 0;
   String? watchKey;
-  CalendarDay day = CalendarDay.ofLocal(DateTime.now());
+  CalendarDay day = CalendarDay.ofLocal(clock.now());
   Timer? midnight;
   Timer? syncTimer;
   final garminClient = http.Client();
@@ -434,7 +435,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
         s.platform.setAppState(
           key: 'xc.sport.classification',
           value: 'v2',
-          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+          nowUtcUs: clock.now().microsecondsSinceEpoch,
         );
       } catch (_) {
         // Retried on the next start; the sessions stay readable as they are.
@@ -450,7 +451,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           sessions: SessionRepository(s.db),
           storage: s.storage,
           athleteId: a.id,
-          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+          nowUtcUs: clock.now().microsecondsSinceEpoch,
           force: renormalize,
         );
         if (report.normalized > 0) s.today.invalidate(a.id);
@@ -466,7 +467,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
           sessions: SessionRepository(s.db),
         ).refreshEstimate(
           a.id,
-          nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+          nowUtcUs: clock.now().microsecondsSinceEpoch,
         );
       } catch (_) {
         // Without a calibrated session the targets fall back to heart rate.
@@ -481,7 +482,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       s.platform.setAppState(
         key: 'xc.ercolina.normalization',
         value: 'v2',
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     }
     for (final a in s.athletes) {
@@ -608,7 +609,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
 
   void scheduleDay() {
     midnight?.cancel();
-    final now = DateTime.now();
+    final now = clock.now();
     final current = CalendarDay.ofLocal(now);
     if (current != day) {
       setState(() {
@@ -647,13 +648,13 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       s.platform.setAppState(
         key: 'xc.watch.v2.profile',
         value: '',
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     }
     s.platform.setAppState(
       key: 'xc.active',
       value: value,
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
     setState(() => id = value);
     startGarmin();
@@ -992,7 +993,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                       day.weekStart.month,
                       day.weekStart.day,
                     ).microsecondsSinceEpoch,
-                    toUtcUs: DateTime.now().microsecondsSinceEpoch,
+                    toUtcUs: clock.now().microsecondsSinceEpoch,
                     limit: null,
                   ),
                 ),
@@ -1072,7 +1073,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       s.platform.setAppState(
         key: 'xc.ui.theme',
         value: mode.name,
-        nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+        nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     }
 
@@ -1176,7 +1177,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
                   s.platform.setAppState(
                     key: 'xc.watch.v2.profile',
                     value: on ? id : '',
-                    nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+                    nowUtcUs: clock.now().microsecondsSinceEpoch,
                   );
                   setState(() => watchKey = null);
                 }

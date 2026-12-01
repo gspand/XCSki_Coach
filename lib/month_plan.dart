@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/database/platform_repository.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -18,7 +19,7 @@ class MonthPlan extends StatefulWidget {
 }
 
 class _MonthPlanState extends State<MonthPlan> {
-  CalendarDay selected = CalendarDay.ofLocal(DateTime.now());
+  CalendarDay selected = CalendarDay.ofLocal(clock.now());
   void move(int by) => setState(
     () => selected = CalendarDay.ofLocal(
       DateTime(selected.year, selected.month + by, 1),
@@ -26,7 +27,7 @@ class _MonthPlanState extends State<MonthPlan> {
   );
   @override
   Widget build(BuildContext context) {
-    final today = CalendarDay.ofLocal(DateTime.now());
+    final today = CalendarDay.ofLocal(clock.now());
     final first = CalendarDay(selected.year, selected.month, 1);
     final firstWeekday = DateTime.utc(first.year, first.month, 1).weekday;
     final end = CalendarDay.ofLocal(

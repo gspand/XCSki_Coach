@@ -53,7 +53,13 @@ class DayAvailability {
     this.indoorRide = false,
     this.ercolinaMinutes,
     this.ercolinaFocus,
+    this.snowMinimumMinutes = 90,
   });
+
+  /// XC-SKI-MIN: die kürzeste Einheit auf Schnee für diesen Athleten – so
+  /// weit ist die Loipe weg (Jan: 90 min, 50 min Anfahrt je Richtung; wer
+  /// die Loipe vor der Tür hat, weniger).
+  final int snowMinimumMinutes;
 
   /// XC-ERCOLINA-5: the place of this day in the rotation of the easy
   /// Ercolina session (locker, Technik, Diagonal, Kraftausdauer).
@@ -143,6 +149,7 @@ class DayAvailability {
     bool? indoorRide,
     int? ercolinaMinutes,
     int? ercolinaFocus,
+    int? snowMinimumMinutes,
   }) {
     return DayAvailability(
       date: date ?? this.date,
@@ -162,6 +169,7 @@ class DayAvailability {
       indoorRide: indoorRide ?? this.indoorRide,
       ercolinaMinutes: ercolinaMinutes ?? this.ercolinaMinutes,
       ercolinaFocus: ercolinaFocus ?? this.ercolinaFocus,
+      snowMinimumMinutes: snowMinimumMinutes ?? this.snowMinimumMinutes,
     );
   }
 

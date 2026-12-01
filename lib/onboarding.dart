@@ -6,6 +6,7 @@
 /// schon ein Archiv hat, sieht diese Einrichtung nie.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
@@ -51,7 +52,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   late final CalendarDay _today =
-      widget.today ?? CalendarDay.ofLocal(DateTime.now());
+      widget.today ?? CalendarDay.ofLocal(clock.now());
   int _step = 0;
   String? _error;
 

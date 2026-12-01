@@ -7,6 +7,7 @@
 /// jedes andere übernommene Training ([normalizeImportedTrainings]).
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:math' show max;
 
@@ -38,7 +39,7 @@ void _writeUnknown(CoachStore store, Map<String, Map<String, Object?>> m) =>
     store.platform.setAppState(
       key: _unknownKey,
       value: jsonEncode(m),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
 
 void _rememberUnknown(CoachStore store, String packaged, AccountTraining t) {
@@ -67,7 +68,7 @@ List<({String id, int trainings, DateTime last})> unknownGiuliaProfiles(
 /// Der Sportler bestätigt: dieses GIULIA-Profil ist [owner]. Seine
 /// Trainings werden beim nächsten Abgleich übernommen.
 void assignGiuliaProfile(CoachStore store, String packaged, String owner) {
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   store.platform.setAppState(
     key: 'xc.giulia.profile.$packaged',
     value: owner,
@@ -121,7 +122,7 @@ Future<GiuliaImportReport> importAccountTrainings(
   }
   // Neueste zuerst: die letzte Einheit soll gleich im Plan zählen.
   todo.sort((a, b) => b.startedUs.compareTo(a.startedUs));
-  final now = DateTime.now().microsecondsSinceEpoch;
+  final now = clock.now().microsecondsSinceEpoch;
   var ownerUsed = present.values.contains(owner);
   final unknown = <String, List<AccountTraining>>{};
 
@@ -244,7 +245,7 @@ void _saveSkip(CoachStore store, Map<String, String> skip) =>
     store.platform.setAppState(
       key: _skipKey,
       value: jsonEncode(skip),
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
 
 /// Herzfrequenz zu Einheiten, die hier noch keine haben. Kommt sie zu

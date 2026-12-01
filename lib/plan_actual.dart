@@ -8,6 +8,7 @@
 /// is a description, not a grade.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:xc_coach/domain/normalized_session.dart';
@@ -133,9 +134,7 @@ class DayPlanActual {
       planned == null || planned!.isRest ? 0 : planned!.minutes;
 
   /// Main section of the targets, if the plan has one.
-  TargetPhase? get mainTarget => planned?.targets?.phases
-      .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-      .firstOrNull;
+  TargetPhase? get mainTarget => planned?.targets?.mainPhase;
 }
 
 const _unitGap = Duration(minutes: 20);
@@ -188,7 +187,7 @@ List<DayPlanActual> planActual(
   int days = 7,
   DateTime? now,
 }) {
-  final today = CalendarDay.ofLocal(now ?? DateTime.now());
+  final today = CalendarDay.ofLocal(now ?? clock.now());
   int us(CalendarDay d) =>
       DateTime(d.year, d.month, d.day).microsecondsSinceEpoch;
   final end = from.addDays(days);

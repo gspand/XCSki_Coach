@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:xc_coach/lala/core/models/analysis_input.dart';
 import 'package:xc_coach/lala/core/models/method_metadata.dart';
 import 'package:xc_coach/lala/core/models/threshold_result.dart';
@@ -41,7 +42,7 @@ class UnavailableThresholdMethod implements ThresholdMethod {
       validityViolations: <String>[reason],
       interpretation:
           'Fuer dieses Verfahren liegt derzeit keine ausreichend eindeutige und validierte Implementierung vor.',
-      computedAt: DateTime.now(),
+      computedAt: clock.now(),
       methodDetails: <String, Object?>{
         'statusReason': metadata.implementationStatus.name,
       },

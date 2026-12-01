@@ -16,6 +16,7 @@
 /// the card names the calibration instead of a generic table value.
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -69,6 +70,7 @@ class TargetPhase {
     required this.minutes,
     required this.band,
     this.repeats = 1,
+    this.seconds,
   });
   final String name;
 
@@ -77,12 +79,31 @@ class TargetPhase {
   final int repeats;
   final TargetBand band;
 
+  /// Exact length of one repetition when it is not whole minutes (Ercolina
+  /// activations 20 s / 40 s); [minutes] is then the rounded value.
+  final int? seconds;
+
   int get totalMinutes => minutes * repeats;
+
+  /// One repetition as shown: «8 min», «20 s», «1:30 min».
+  String get durationLabel {
+    final s = seconds;
+    if (s == null || s % 60 == 0) return '${s == null ? minutes : s ~/ 60} min';
+    if (s < 60) return '$s s';
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} min';
+  }
+
+  /// One repetition in seconds (for proportions and order).
+  int get secondsEach => seconds ?? minutes * 60;
+
+  /// A work phase whose repetitions alternate with a recovery.
+  bool get isInterval => name.startsWith('Intervall');
 
   Map<String, Object?> toJson() => {
     'name': name,
     'min': minutes,
     'rep': repeats,
+    'sec': ?seconds,
     'band': band.toJson(),
   };
 
@@ -90,9 +111,74 @@ class TargetPhase {
     name: j['name'] as String,
     minutes: j['min'] as int,
     repeats: j['rep'] as int? ?? 1,
+    seconds: j['sec'] as int?,
     band: TargetBand.fromJson(j['band'] as Map<String, dynamic>),
   );
 }
+
+/// XC-INTERVALL-FOLGE-1 · A section as it is done: a phase and, for
+/// intervals, the recovery after each repetition. The stored phases keep
+/// work and recovery apart («Intervall 4 × 8», «Pause 3 × 3»); every view
+/// that shows a session reads them through [targetBlocks] or
+/// [targetTimeline], so the recovery never ends up after all intervals.
+class TargetBlock {
+  const TargetBlock(this.phase, [this.rest]);
+  final TargetPhase phase;
+
+  /// Recovery after each repetition of [phase] (not after the last one when
+  /// it has one repetition fewer).
+  final TargetPhase? rest;
+
+  int get repeats => phase.repeats;
+}
+
+/// Phases in order, each interval paired with the recovery that follows it.
+List<TargetBlock> targetBlocks(List<TargetPhase> phases) {
+  final out = <TargetBlock>[];
+  for (var i = 0; i < phases.length; i++) {
+    final p = phases[i];
+    final next = i + 1 < phases.length ? phases[i + 1] : null;
+    if (p.isInterval &&
+        p.repeats > 1 &&
+        next != null &&
+        next.name == 'Pause' &&
+        next.repeats <= p.repeats) {
+      out.add(TargetBlock(p, next));
+      i++;
+    } else {
+      out.add(TargetBlock(p));
+    }
+  }
+  return out;
+}
+
+/// Every repetition in the order it is done: Intervall, Pause, Intervall …
+List<TargetPhase> targetTimeline(List<TargetPhase> phases) => [
+  for (final b in targetBlocks(phases))
+    if (b.rest == null && b.phase.repeats > 1 && !b.phase.isInterval)
+      TargetPhase(
+        name: b.phase.name,
+        minutes: b.phase.totalMinutes,
+        band: b.phase.band,
+        seconds: b.phase.seconds == null
+            ? null
+            : b.phase.seconds! * b.phase.repeats,
+      )
+    else
+      for (var r = 0; r < b.phase.repeats; r++) ...[
+        _single(b.phase),
+        if (b.rest case final rest? when r < rest.repeats) _single(rest),
+      ],
+];
+
+TargetPhase _single(TargetPhase p) => p.repeats == 1
+    ? p
+    : TargetPhase(
+        name: p.name,
+        minutes: p.minutes,
+        band: p.band,
+        seconds: p.seconds,
+      );
 
 class TrainingTargets {
   const TrainingTargets({
@@ -125,7 +211,24 @@ class TrainingTargets {
   /// The next calibration step, if a reference is missing or old.
   final String? calibration;
 
-  int get totalMinutes => phases.fold(0, (a, p) => a + p.totalMinutes);
+  int get totalMinutes =>
+      (phases.fold(0, (a, p) => a + p.secondsEach * p.repeats) / 60).round();
+
+  /// The section that carries the stimulus: the «Hauptteil», else the
+  /// interval set with the most work (E10: the 5 × 5 min, not the three
+  /// 20 s activations before it).
+  TargetPhase? get mainPhase {
+    TargetPhase? best;
+    for (final p in phases) {
+      if (p.name == 'Hauptteil') return p;
+      if (p.isInterval &&
+          (best == null ||
+              p.secondsEach * p.repeats > best.secondsEach * best.repeats)) {
+        best = p;
+      }
+    }
+    return best;
+  }
 
   String encode() => jsonEncode({
     'phases': [for (final p in phases) p.toJson()],
@@ -294,7 +397,7 @@ class IntensityReferences {
     String athlete, {
     DateTime? now,
   }) {
-    final today = now ?? DateTime.now();
+    final today = now ?? clock.now();
     final raw = store.db.raw;
     final maxRow = raw
         .select(
@@ -1217,8 +1320,11 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
             ),
           if (structure.reps > 1) ...[
             TargetPhase(
-              name: 'Intervall',
+              name: structure.series == null
+                  ? 'Intervall'
+                  : 'Intervall (${structure.series})',
               minutes: structure.work,
+              seconds: structure.workSeconds,
               repeats: structure.reps,
               band: main,
             ),
@@ -1360,6 +1466,10 @@ typedef _Structure = ({
   int work,
   int pause,
   int cooldown,
+  // Serien kurzer Intervalle (30/15): Länge einer Serie in Sekunden und
+  // ihr Inhalt, z. B. «13 × 30/15 s».
+  int? workSeconds,
+  String? series,
 });
 
 /// Sections that add up to the total duration. Interval pattern from the
@@ -1375,6 +1485,40 @@ _Structure _structure(WorkoutPrescription p) {
     r'je\s+(\d+)\s*min\s*(?:\w+\s+)?(Trab|Pause|locker|Erholung)',
     caseSensitive: false,
   ).firstMatch(p.structureDescription);
+  // «3 Serien zu je 13 × (30 s sehr hart / 15 s locker), zwischen den
+  // Serien 3 min locker».
+  final series = RegExp(
+    r'(\d+)\s*Serien\s+zu\s+je\s+(\d+)\s*[×x]\s*\(\s*(\d+)\s*s[^/)]*/\s*(\d+)\s*s',
+  ).firstMatch(p.structureDescription);
+  if (series != null) {
+    final n = int.parse(series[1]!), k = int.parse(series[2]!);
+    final on = int.parse(series[3]!), off = int.parse(series[4]!);
+    final between =
+        int.tryParse(
+          RegExp(
+                r'zwischen\s+den\s+Serien\s+(\d+)\s*min',
+              ).firstMatch(p.structureDescription)?[1] ??
+              '',
+        ) ??
+        0;
+    final workSeconds = k * (on + off);
+    final main = ((n * workSeconds + (n - 1) * between * 60) / 60).round();
+    cooldown += total - warmup - cooldown - main;
+    if (cooldown < 0) {
+      warmup += cooldown;
+      cooldown = 0;
+    }
+    return (
+      warmup: warmup,
+      main: main,
+      reps: n,
+      work: (workSeconds / 60).round(),
+      pause: between,
+      cooldown: cooldown,
+      workSeconds: workSeconds,
+      series: '$k × $on/$off s',
+    );
+  }
   if (reps != null) {
     final n = int.parse(reps[1]!), work = int.parse(reps[2]!);
     final pause = pauseMatch == null ? 0 : int.parse(pauseMatch[1]!);
@@ -1392,6 +1536,8 @@ _Structure _structure(WorkoutPrescription p) {
       work: work,
       pause: pause,
       cooldown: cooldown,
+      workSeconds: null,
+      series: null,
     );
   }
   final main = math.max(0, total - warmup - cooldown);
@@ -1402,6 +1548,8 @@ _Structure _structure(WorkoutPrescription p) {
     work: main,
     pause: 0,
     cooldown: total - warmup - main,
+    workSeconds: null,
+    series: null,
   );
 }
 
@@ -1532,6 +1680,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
             TargetPhase(
               name: 'Intervall (${s.percentFtp} % Schwelle)',
               minutes: (s.seconds / 60).round(),
+              seconds: s.seconds % 60 == 0 ? null : s.seconds,
               repeats: reps + (trailing ? 1 : 0),
               band: band(s.percentFtp, s.seconds),
             ),
@@ -1540,6 +1689,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
             TargetPhase(
               name: 'Pause',
               minutes: (next.seconds / 60).round(),
+              seconds: next.seconds % 60 == 0 ? null : next.seconds,
               repeats: reps,
               band: band(next.percentFtp, next.seconds),
             ),
@@ -1557,6 +1707,7 @@ TrainingTargets? _ercolina(WorkoutPrescription p, IntensityReferences refs) {
       TargetPhase(
         name: name,
         minutes: (s.seconds / 60).round(),
+        seconds: s.seconds % 60 == 0 ? null : s.seconds,
         band: band(s.percentFtp, s.seconds),
       ),
     );

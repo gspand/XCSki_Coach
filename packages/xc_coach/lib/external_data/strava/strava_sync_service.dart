@@ -1,5 +1,6 @@
 library;
 
+import 'package:clock/clock.dart';
 import '../../database/coach_storage_repository.dart';
 import 'strava_client.dart';
 
@@ -42,7 +43,7 @@ class StravaSyncService {
   Future<void> disconnect(String athleteId) async {
     storage.disconnectStrava(
       athleteId,
-      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
     );
   }
 
@@ -51,7 +52,7 @@ class StravaSyncService {
     String? athleteName,
     bool allTime = false,
   }) async {
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     return StravaSyncResult(
       activitiesFetched: 0,
       sessionsSaved: 0,

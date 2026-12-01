@@ -38,12 +38,31 @@ class SheetStep {
     required this.target,
     this.main = false,
     this.zone,
+    this.each,
+    this.repeats = 1,
+    this.rest,
   });
+
+  /// [duration] ist die ganze Angabe («4 × 8 min»), [each] eine
+  /// Wiederholung («8 min»).
   final String label, duration, target;
   final bool main;
 
   /// «Zone 1» … «Zone 3», nur beim Hauptteil und bei Tempoteilen.
   final String? zone;
+
+  final String? each;
+  final int repeats;
+
+  /// Die Erholung nach jeder Wiederholung: Intervall und Pause stehen als
+  /// ein Block im Wechsel, so wie man sie macht.
+  final SheetStep? rest;
+
+  /// Die Zeile in Textform (Gate, Tests, Vorlesen).
+  String get line => rest == null
+      ? '$label $duration $target'
+      : '$repeats × im Wechsel: $label ${each ?? duration} $target, '
+            '${rest!.label} ${rest!.duration} ${rest!.target}';
 }
 
 class SessionSheet {
@@ -89,7 +108,7 @@ class SessionSheet {
 
   /// Alle Absätze, wie sie auf dem Bildschirm stehen (für das Gate).
   List<String> get paragraphs => [
-    for (final s in steps) '${s.label} ${s.duration} ${s.target}',
+    for (final s in steps) s.line,
     ?how,
     ?test,
     ?fits,
@@ -124,9 +143,7 @@ class SessionSheet {
     final steps = targets != null && targets.phases.isNotEmpty
         ? _stepsFromTargets(targets, level, words)
         : _stepsFromText(description, minutes, level, words);
-    final main = targets?.phases
-        .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-        .firstOrNull;
+    final main = targets?.mainPhase;
     final isTest = description?.isTest ?? false;
     // Ein Test hat sein Protokoll; ein zweites «So geht’s» wiederholt es.
     var how =
@@ -262,9 +279,7 @@ String _watt(TargetBand b) => b.wattLow == null || b.wattHigh == null
     : '${b.wattLow}–${b.wattHigh} W';
 
 List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
-  final main = t.phases
-      .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-      .firstOrNull;
+  final main = t.mainPhase;
   final easyMain = !level.isHard;
   // Ein Pulsbereich: Auf- und Abwärmen bleiben darunter. Bei lockeren
   // Einheiten heißt das «unter dem Hauptteil», nicht ein zweiter,
@@ -291,6 +306,9 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
       phases[phases.length - 1] = TargetPhase(
         name: p.name,
         minutes: last.minutes + p.minutes,
+        seconds: last.seconds == null && p.seconds == null
+            ? null
+            : last.secondsEach + p.secondsEach,
         band: p.band,
       );
     } else {
@@ -341,71 +359,102 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
       ]..sort((a, b) => b.totalMinutes.compareTo(a.totalMinutes))).firstOrNull;
   String range(TargetBand b) =>
       [_watt(b), _hr(b)].where((s) => s.isNotEmpty).join(' · ');
+  String dur(TargetPhase p) =>
+      p.repeats > 1 ? '${p.repeats} × ${p.durationLabel}' : p.durationLabel;
+  SheetStep step(TargetPhase p) => switch (p.name) {
+    'Einrollen' => SheetStep(
+      label: w.warm,
+      duration: p.durationLabel,
+      target: easy(p.band),
+    ),
+    'Ausrollen' => SheetStep(
+      label: w.cool,
+      duration: p.durationLabel,
+      target: easy(p.band),
+    ),
+    'Pause' => SheetStep(label: 'Pause', duration: dur(p), target: 'locker'),
+    final n when identical(p, main) || n == 'Hauptteil' => SheetStep(
+      label: n.startsWith('Intervall') ? _intervalLabel(n) : 'Hauptteil',
+      duration: dur(p),
+      each: p.durationLabel,
+      repeats: p.repeats,
+      target: range(p.band).isNotEmpty
+          ? range(p.band)
+          : _blockTarget(n).isNotEmpty
+          ? _blockTarget(n)
+          : _feelOf(level),
+      main: true,
+      zone: _blockZone(n) ?? _zoneOf(level),
+    ),
+    // Abschnitte eines Ercolina-Protokolls und Teile, die neue Einheiten
+    // mitbringen (z. B. Tempoteil der langen Einheit): eigener Bereich.
+    final n => SheetStep(
+      label: n.startsWith('Abschnitt')
+          ? _blockLabel(n)
+          : n.startsWith('Intervall')
+          ? _intervalLabel(n)
+          : n.toLowerCase().contains('tempo')
+          ? 'Tempo'
+          : n,
+      duration: dur(p),
+      each: p.durationLabel,
+      repeats: p.repeats,
+      target: range(p.band).isNotEmpty
+          ? range(p.band)
+          : n == 'Endspurt'
+          ? 'hart'
+          : n.toLowerCase().contains('tempo')
+          ? 'zügig'
+          : _blockTarget(n).isNotEmpty
+          ? _blockTarget(n)
+          : identical(p, mainPhase)
+          ? _feelOf(level)
+          : '',
+      main: identical(p, mainPhase),
+      zone: n == 'Endspurt'
+          ? 'Zone 3'
+          : n.toLowerCase().contains('tempo')
+          ? 'Zone 2'
+          : _blockZone(n) ?? (identical(p, mainPhase) ? _zoneOf(level) : null),
+    ),
+  };
+  // Intervall und Pause im Wechsel, in der Reihenfolge, in der man sie macht.
   return [
-    for (final p in phases)
-      switch (p.name) {
-        'Einrollen' => SheetStep(
-          label: w.warm,
-          duration: '${p.minutes} min',
-          target: easy(p.band),
-        ),
-        'Ausrollen' => SheetStep(
-          label: w.cool,
-          duration: '${p.minutes} min',
-          target: easy(p.band),
-        ),
-        'Pause' => SheetStep(
-          label: 'Pausen',
-          duration: 'je ${p.minutes} min',
-          target: 'locker',
-        ),
-        final n when identical(p, main) || n == 'Hauptteil' => SheetStep(
-          label: n.startsWith('Intervall') ? 'Intervalle' : 'Hauptteil',
-          duration: p.repeats > 1
-              ? '${p.repeats} × ${p.minutes} min'
-              : '${p.minutes} min',
-          target: range(p.band).isNotEmpty
-              ? range(p.band)
-              : _blockTarget(n).isNotEmpty
-              ? _blockTarget(n)
-              : _feelOf(level),
-          main: true,
-          zone: _blockZone(n) ?? _zoneOf(level),
-        ),
-        // Abschnitte eines Ercolina-Protokolls und Teile, die neue Einheiten
-        // mitbringen (z. B. Tempoteil der langen Einheit): eigener Bereich.
-        final n => SheetStep(
-          label: n.startsWith('Abschnitt')
-              ? _blockLabel(n)
-              : n.startsWith('Intervall')
-              ? 'Intervalle'
-              : n.toLowerCase().contains('tempo')
-              ? 'Tempo'
-              : n,
-          duration: p.repeats > 1
-              ? '${p.repeats} × ${p.minutes} min'
-              : '${p.minutes} min',
-          target: range(p.band).isNotEmpty
-              ? range(p.band)
-              : n == 'Endspurt'
-              ? 'hart'
-              : n.toLowerCase().contains('tempo')
-              ? 'zügig'
-              : _blockTarget(n).isNotEmpty
-              ? _blockTarget(n)
-              : identical(p, mainPhase)
-              ? _feelOf(level)
-              : '',
-          main: identical(p, mainPhase),
-          zone: n == 'Endspurt'
-              ? 'Zone 3'
-              : n.toLowerCase().contains('tempo')
-              ? 'Zone 2'
-              : _blockZone(n) ??
-                    (identical(p, mainPhase) ? _zoneOf(level) : null),
-        ),
-      },
+    for (final b in targetBlocks(phases))
+      if (b.rest case final rest?)
+        () {
+          final work = step(b.phase);
+          return SheetStep(
+            label: work.label,
+            duration: work.duration,
+            target: work.target,
+            main: work.main,
+            zone: work.zone,
+            each: work.each,
+            repeats: work.repeats,
+            rest: SheetStep(
+              label: 'Pause',
+              duration: rest.durationLabel,
+              target: _restTarget(rest),
+            ),
+          );
+        }()
+      else
+        step(b.phase),
   ];
+}
+
+/// «Intervall (13 × 30/15 s)» → «Serie 13 × 30/15 s»: Serien kurzer
+/// Intervalle sagen, was in der Serie steckt.
+String _intervalLabel(String name) {
+  final m = RegExp(r'\((\d+ × [^)]*)\)').firstMatch(name);
+  return m == null ? 'Intervall' : 'Serie ${m[1]}';
+}
+
+/// Pausen sind locker; Ercolina-Protokolle geben auch dort Watt vor.
+String _restTarget(TargetPhase p) {
+  final w = _watt(p.band);
+  return w.isEmpty ? 'locker' : 'locker · $w';
 }
 
 final _minRe = RegExp(r'(\d+)\s*min');
@@ -719,7 +768,11 @@ class SessionSheetView extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final step in s.steps) _StepRow(step: step, c: c),
+        for (final step in s.steps)
+          if (step.rest case final rest?)
+            _RepeatBlock(work: step, rest: rest, c: c)
+          else
+            _StepRow(step: step, c: c),
         if (s.test case final t?) ...[head('So wird getestet'), body(t)],
         if (s.how case final h?) ...[head('So geht’s'), body(h)],
         if (s.fits case final f?) ...[head('Passt es?'), body(f)],
@@ -816,6 +869,81 @@ class _StepRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// «4 × im Wechsel»: Intervall und Pause untereinander, mit einer Klammer
+/// links – so liest man die Reihenfolge, in der man sie macht.
+class _RepeatBlock extends StatelessWidget {
+  const _RepeatBlock({required this.work, required this.rest, required this.c});
+  final SheetStep work, rest;
+  final XcColors c;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: work.line,
+    excludeSemantics: true,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.fromLTRB(10, 8, 0, 4),
+      decoration: BoxDecoration(
+        color: work.main ? c.accent.withValues(alpha: .06) : null,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.repeat, size: 16, color: c.accent),
+              const SizedBox(width: 6),
+              Text(
+                '${work.repeats} × im Wechsel',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: c.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 3,
+                  margin: const EdgeInsets.only(left: 6, bottom: 4),
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: .5),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _StepRow(
+                        step: SheetStep(
+                          label: work.label,
+                          duration: work.each ?? work.duration,
+                          target: work.target,
+                          main: work.main,
+                          zone: work.zone,
+                        ),
+                        c: c,
+                      ),
+                      _StepRow(step: rest, c: c),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _SmallLine extends StatelessWidget {

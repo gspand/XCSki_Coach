@@ -5,6 +5,7 @@
 /// block, also across a week boundary.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -89,6 +90,7 @@ class _SpanSheet extends StatefulWidget {
 
 class _SpanSheetState extends State<_SpanSheet> {
   late final existing = widget.store.spanOn(widget.athlete, widget.from);
+  late final snowMinimum = widget.store.today.snowMinimumOf(widget.athlete);
   late CalendarDay from = existing?.from ?? widget.from;
   late int days = existing?.days ?? (widget.skiTrip ? 1 : 7);
   late int minutes = existing?.minutes ?? (widget.skiTrip ? 150 : 120);
@@ -160,7 +162,7 @@ class _SpanSheetState extends State<_SpanSheet> {
                   ),
                   onPressed: () async {
                     final start = DateTime(from.year, from.month, from.day);
-                    final now = DateTime.now();
+                    final now = clock.now();
                     final first = DateTime(now.year, now.month, now.day - 1);
                     final range = await showDateRangePicker(
                       context: context,
@@ -227,11 +229,12 @@ class _SpanSheetState extends State<_SpanSheet> {
                     ),
                 ],
               ),
-              if (ski && minutes < 90) ...[
+              if (ski && minutes < snowMinimum) ...[
                 const SizedBox(height: Gap.xs),
                 Text(
-                  'Auf Schnee plant der Coach mindestens 90 min (XC-SKI-90) – '
-                  'mit ${formatMinutes(minutes)} wird es ein anderer Sport.',
+                  'Deine kürzeste Skieinheit ist $snowMinimum min '
+                  '(Einstellungen › Sportarten & Geräte) – mit '
+                  '${formatMinutes(minutes)} wird es ein anderer Sport.',
                   style: XcType.small(c).copyWith(color: c.warn),
                 ),
               ],
@@ -291,7 +294,7 @@ class _SpanSheetState extends State<_SpanSheet> {
                             PlanSpan(
                               id:
                                   existing?.id ??
-                                  '${from.key}-${DateTime.now().microsecondsSinceEpoch}',
+                                  '${from.key}-${clock.now().microsecondsSinceEpoch}',
                               from: from,
                               to: to,
                               kind: kind,

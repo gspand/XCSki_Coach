@@ -9,6 +9,7 @@
 /// (I1–I2 below, I3 between, I4–I5 above).
 library;
 
+import 'package:clock/clock.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -170,7 +171,7 @@ class SessionReview {
       'periodization of world-class cross-country skiers. Eur J Sport Sci.';
 
   static SessionReview of(SessionDetail d, {DateTime? now}) {
-    final today = CalendarDay.ofLocal(now ?? DateTime.now());
+    final today = CalendarDay.ofLocal(now ?? clock.now());
     final day = CalendarDay.ofLocal(d.session.startedAtLocal);
     final plan = d.plan?.planned;
     final split = IntensitySplit.of(d);

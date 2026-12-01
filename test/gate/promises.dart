@@ -635,7 +635,7 @@ List<Broken> checkPromises(
     if (other.isEmpty ||
         (other.length == 1 &&
             other.contains(SlotSport.snow) &&
-            d.mainMinutes < const WeekComposer().snowMinimumMinutes)) {
+            d.mainMinutes < s.today.snowMinimumOf(athlete))) {
       continue;
     }
     broken.add(
@@ -964,17 +964,16 @@ List<Broken> checkPromises(
     // XC-ERCOLINA-3: as often as the athlete uses it (one or two a week;
     // the deload week keeps one).
     // The rehearsal day carries no second session (XC-GENERALPROBE-1).
-    final ercolinaWanted = w.focus == BlockFocus.deload
+    final wantedOf = WeekComposer.ercolinaWantedOf(
+      s.today.ercolinaPerWeek(athlete, now: at),
+      training,
+      snowDays: days.where((d) => d.snow && d.minutes > 0).length,
+    );
+    final ercolinaWanted = wantedOf == 0
+        ? 0
+        : w.focus == BlockFocus.deload
         ? 1
-        : math.max(
-            1,
-            WeekComposer.ercolinaWantedOf(
-                  s.today.ercolinaPerWeek(athlete, now: at),
-                  training,
-                  snowDays: days.where((d) => d.snow && d.minutes > 0).length,
-                ) -
-                (w.prescription.rehearsal ? 1 : 0),
-          );
+        : math.max(1, wantedOf - (w.prescription.rehearsal ? 1 : 0));
     // XC-FOLGE-1: never Ercolina on two days in a row, and the hard days
     // keep their sport – as many as non-adjacent easy or long days allow.
     bool ercolinaAllowed(CalendarDay day) => RegExp(
@@ -1229,6 +1228,18 @@ List<String> sessionSheetProblems(SessionSheet sheet, PlanDay d) {
         out.add('«${s.label}» reicht in den Hauptteil');
       }
     }
+  }
+  // XC-INTERVALL-FOLGE-1: Intervall und Pause im Wechsel, so wie man sie
+  // macht – nie alle Intervalle und danach alle Pausen.
+  final paired = d.targets == null
+      ? 0
+      : targetBlocks(d.targets!.phases).where((b) => b.rest != null).length;
+  if (sheet.steps.where((s) => s.rest != null).length != paired ||
+      sheet.steps.any((s) => s.label == 'Pause')) {
+    out.add('Pausen nicht im Wechsel mit den Intervallen');
+  }
+  if (sheet.paragraphs.any((p) => p.contains(RegExp(r'(^|\s)0 min')))) {
+    out.add('Abschnitt mit 0 min');
   }
   if (sheet.how == null && sheet.test == null) out.add('kein «So geht’s»');
   return out;

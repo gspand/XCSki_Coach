@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'dart:convert';
 
 import 'package:xc_coach/observation/observation.dart';
@@ -90,7 +91,7 @@ class ScoutSamples {
       throw ArgumentError('Abstand zum Belastungsende prüfen.');
     if (correctionOf != null && correctionReason.trim().isEmpty)
       throw const FormatException('Korrekturgrund angeben.');
-    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    final now = clock.now().toUtc().microsecondsSinceEpoch;
     return store.db.transaction(() {
       final sql = store.db.raw;
       final id =

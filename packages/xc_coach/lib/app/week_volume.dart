@@ -57,7 +57,20 @@ class WeekVolumeExplanation {
     required this.taper,
     this.hardSessions = 0,
     this.composedMinutes,
+    this.shortRule,
   });
+
+  /// XC-UMFANG-5: the construction rule that keeps the planned week below
+  /// its frame although the days have more time – 'unter-eigenem-umfang'
+  /// (no second very long day beside the long session, Ercolina dose) or
+  /// 'lange-vor-dem-rennen' (long session at race duration); null: none.
+  final String? shortRule;
+
+  /// The plan holds clearly less than its frame (more than a quarter of an
+  /// hour and 15 %).
+  bool get composedShort =>
+      composedMinutes != null &&
+      frameMinutes - composedMinutes! > math.max(30, frameMinutes * .15);
 
   /// Was der Plan diese Woche wirklich hält: trainierte und geplante Tage;
   /// null: keine geplante Woche (Vergangenheit, Vorschau ohne Plan).
@@ -109,9 +122,7 @@ class WeekVolumeExplanation {
   int get plannedMinutes => composedMinutes ?? frameMinutes;
 
   /// Die Tage tragen den Rahmen nicht (mehr als eine Viertelstunde fehlt).
-  bool get sportsShort =>
-      composedMinutes != null &&
-      frameMinutes - composedMinutes! > math.max(30, frameMinutes * .15);
+  bool get sportsShort => composedShort && shortRule == null;
 
   VolumeLimit get binding {
     if (taper) return VolumeLimit.taper;
