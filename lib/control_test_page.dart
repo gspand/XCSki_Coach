@@ -263,11 +263,27 @@ class _ControlTestPageState extends State<ControlTestPage> {
               'welches Training das bewirkt hat. Unter '
               '${ControlTest.noiseBpm} Schlägen ist es Messrauschen '
               '(Buchheit 2014). Neben jedem Test steht das Training der 14 '
-              'Tage davor.',
+              'Tage davor. Die Leistung bei gleichem Puls geht in die '
+              'Rennprognose ein; die Pulszonen bleiben, weil sich der Puls an '
+              'den Schwellen mit dem Training kaum verschiebt (Faude et al. '
+              '2009).',
           children: [
             if (all.isEmpty)
               const XcText('Noch kein Test eingetragen.', small: true)
             else ...[
+              if (ControlTestForm.of(
+                    all,
+                    recoveryOn: (d) => s.today.recoveryOf?.call(id, d)?.status,
+                  )
+                  case final f?)
+                Padding(
+                  key: const ValueKey('control-form'),
+                  padding: const EdgeInsets.only(bottom: Gap.s),
+                  child: XcText(
+                    'Form: ${f.note}. Das zählt in der Rennprognose.',
+                    small: true,
+                  ),
+                ),
               if (controlTestTrend(s, id) case final t?)
                 Container(
                   key: const ValueKey('control-trend'),

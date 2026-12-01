@@ -376,3 +376,126 @@ class ControlTestTrend {
     );
   }
 }
+
+/// XC-KONTROLLE-3 · Der Kontrolltest als Formmarker.
+///
+/// Gemessen wird der Puls bei festen Watt. Umgerechnet heißt das: Leistung
+/// bei gleichem Puls. Steigt sie, ist die aerobe Fitness besser geworden
+/// (Lamberts et al. 2011, Br J Sports Med 45:797; Buchheit 2014, Front
+/// Physiol 5:73: submaximale Belastungs-HF als Fitnessmarker, typischer
+/// Fehler 1–2 %). Die Steigung Puls je Watt stammt aus den eigenen Stufen
+/// der Reihe (Mittel der Tests), nicht aus einer Tabelle.
+///
+/// Die Schwellen im Puls bleiben dabei, wo sie sind: Der Puls an LT1 und
+/// LT2 ändert sich mit dem Training wenig, die Leistung dort deutlich
+/// (Faude et al. 2009, Sports Med 39:469). Deshalb verschiebt der Test
+/// keine Pulszonen, sondern die Form: die Rennprognose und über sie das
+/// Soll. Dass die Rennzeit im Verhältnis 1 / Leistung bei gleichem Puls
+/// folgt, ist eine Näherung wie beim VO₂max der Uhr (Trainingspraxis).
+///
+/// Tests an Tagen mit belasteten Erholungswerten zählen nicht: dann misst
+/// der Puls die Nacht, nicht die Form.
+class ControlTestForm {
+  const ControlTestForm({
+    required this.first,
+    required this.latest,
+    required this.wattsChange,
+    required this.factor,
+    required this.note,
+    required this.tests,
+  });
+
+  /// Der erste und der jüngste gültige Test der Reihe.
+  final ControlTestResult first, latest;
+
+  /// Leistung beim Puls des ersten Tests: jetzt minus damals (W).
+  final double wattsChange;
+
+  /// Formmarker damals ÷ jetzt (< 1: schneller); 1 im Messrauschen.
+  final double factor;
+
+  /// «Kontrolltest Rolle 120/150/180 W: Puls −4 bpm, +9 W bei gleichem
+  /// Puls (12.11. → 10.12.)».
+  final String note;
+
+  /// So viele gültige Tests trägt die Aussage.
+  final int tests;
+
+  /// Kleinste plausible Steigung Puls je Watt; darunter ist die Reihe
+  /// nicht auswertbar (eine Stufe falsch eingetragen).
+  static const minSlope = .1;
+
+  /// Mehr als ±10 % Leistung bei gleichem Puls in einer Reihe ist bei
+  /// Trainierten nicht plausibel; darüber liegt eher ein Messfehler vor.
+  /// Dieselbe Grenze wie für Stufentest und VO₂max der Prognose
+  /// (Trainingspraxis).
+  static const maxChange = .10;
+
+  /// Die Form aus der neuesten vergleichbaren Reihe in [all] (ältester
+  /// zuerst) bis [until]; null ohne zwei gültige Tests.
+  static ControlTestForm? of(
+    List<ControlTestResult> all, {
+    CalendarDay? until,
+    ObjectiveRecoveryStatus? Function(CalendarDay day)? recoveryOn,
+  }) {
+    bool valid(ControlTestResult r) =>
+        (until == null || !until.isBefore(r.day)) &&
+        switch (recoveryOn?.call(r.day)) {
+          ObjectiveRecoveryStatus.strained ||
+          ObjectiveRecoveryStatus.severe => false,
+          _ => true,
+        };
+    final usable = [
+      for (final r in all)
+        if (valid(r)) r,
+    ];
+    if (usable.length < 2) return null;
+    final last = usable.last;
+    final series = [
+      for (final r in usable)
+        if (r.comparableTo(last)) r,
+    ];
+    if (series.length < 2) return null;
+    double mean(List<num> v) => v.fold(0.0, (a, b) => a + b) / v.length;
+    double slope(ControlTestResult r) {
+      final w = mean(r.watts), h = mean(r.heartRates);
+      var num = 0.0, den = 0.0;
+      for (var i = 0; i < r.watts.length; i++) {
+        num += (r.watts[i] - w) * (r.heartRates[i] - h);
+        den += (r.watts[i] - w) * (r.watts[i] - w);
+      }
+      return den == 0 ? 0 : num / den;
+    }
+
+    final b = mean([for (final r in series) slope(r)]);
+    if (b < minSlope) return null;
+    final first = series.first;
+    // The latest value: the mean of the last two tests when the series has
+    // three or more – one test alone carries the day's noise (Buchheit 2014).
+    final recent = series.length >= 3
+        ? series.sublist(series.length - 2)
+        : [series.last];
+    final hrThen = mean(first.heartRates);
+    final hrNow = mean([for (final r in recent) mean(r.heartRates)]);
+    final deltaHr = hrNow - hrThen;
+    final base = mean(first.watts);
+    final watts = -deltaHr / b;
+    final change = (watts / base).clamp(-maxChange, maxChange);
+    final inNoise = deltaHr.abs() < ControlTest.noiseBpm;
+    final factor = inNoise ? 1.0 : 1 / (1 + change);
+    String n(double v) => '${v >= 0 ? '+' : '−'}${v.abs().round()}';
+    String d(CalendarDay x) => '${x.day}.${x.month}.';
+    return ControlTestForm(
+      first: first,
+      latest: series.last,
+      wattsChange: inNoise ? 0 : base * change,
+      factor: factor,
+      tests: series.length,
+      note:
+          'Kontrolltest ${first.device.label} ${first.watts.join('/')} W: '
+          'Puls ${n(deltaHr)} bpm'
+          '${inNoise ? ' (im Messrauschen)' : ', ${n(base * change)} W bei gleichem Puls'} '
+          '(${d(first.day)} → ${d(series.last.day)})',
+    );
+  }
+}

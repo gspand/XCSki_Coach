@@ -3,7 +3,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intelligence_data_source.dart';
+import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/database/diagnostics_repository.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
@@ -213,5 +215,48 @@ void main() {
     stepTest(after, DateTime(2026, 11, 2, 9));
     final e = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
     expect(e.formNote, startsWith('VO₂max Laufen'));
+  });
+
+  // XC-KONTROLLE-3: the control test series carries the recent stretch.
+  void control(CalendarDay day, List<int> hr) => store.saveControlTest(
+    athlete,
+    ControlTestResult(
+      day: day,
+      device: ControlTestDevice.rolle,
+      watts: const [120, 150, 180],
+      heartRates: hr,
+    ),
+  );
+
+  test('control tests chain onto VO2max up to the first test', () {
+    // VO2max 55.0 (28.1.) → 53.0 (23.11.); first control test 1.11.: the
+    // watch value nearest before it is the January one.
+    control(const CalendarDay(2026, 11, 1), [120, 132, 144]);
+    control(const CalendarDay(2026, 11, 22), [114, 126, 138]);
+    final e = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
+    final series = ControlTestForm.of(store.controlTests(athlete))!;
+    expect(series.factor, lessThan(1));
+    expect(e.formNote, contains('Kontrolltest Rolle'));
+    expect(e.formFactor, lessThan(1), reason: 'the series says faster');
+  });
+
+  test('a step test newer than the series wins', () {
+    stepTest(before, DateTime(2026, 1, 10, 9));
+    control(const CalendarDay(2026, 10, 20), [120, 132, 144]);
+    control(const CalendarDay(2026, 10, 31), [126, 138, 150]);
+    stepTest(after, DateTime(2026, 11, 2, 9));
+    final e = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
+    expect(e.formNote, startsWith('Stufentest Rad'));
+    expect(e.formNote, isNot(contains('Kontrolltest')));
+  });
+
+  test('a series after an older step test chains onto it', () {
+    stepTest(before, DateTime(2026, 1, 10, 9));
+    stepTest(after, DateTime(2026, 9, 20, 9));
+    control(const CalendarDay(2026, 10, 1), [120, 132, 144]);
+    control(const CalendarDay(2026, 11, 20), [114, 126, 138]);
+    final e = RaceEstimate.of(store, athlete, distanceKm: 50, now: now)!;
+    expect(e.formNote, startsWith('Stufentest Rad'));
+    expect(e.formNote, contains('Kontrolltest Rolle'));
   });
 }
