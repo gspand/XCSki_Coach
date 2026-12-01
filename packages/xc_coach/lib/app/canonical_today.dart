@@ -3492,9 +3492,11 @@ class CanonicalTodayService {
         toUtcUs: clock.now().microsecondsSinceEpoch,
         limit: null,
       )) {
-        // Older watches record no moving time: the duration counts.
+        // Only sessions with recorded moving time: «Langlauf» without it
+        // is mostly something else (treadmill, ergometer, roller ski) that
+        // the watch filed as skiing (real data 01.12.2026).
         if (!ModalityDoseModel.isSnow(x.modality) ||
-            math.max(x.durationSeconds, x.movingTimeSeconds) < 20 * 60) {
+            x.movingTimeSeconds < 20 * 60) {
           continue;
         }
         final day = CalendarDay.ofLocal(
