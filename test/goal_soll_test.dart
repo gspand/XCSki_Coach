@@ -187,4 +187,20 @@ void main() {
     expect(full.effectiveWeeklyHours, greaterThan(ramped.effectiveWeeklyHours));
     expect(full.raceDay.seconds, lessThan(ramped.raceDay.seconds));
   });
+
+  // XC-PROGNOSE-2 (real data 01.12.2026: 780 min set, 625–650 planned, the
+  // forecast assumed 780): with an own volume the forecast trains what the
+  // plan lays out.
+  test('the forecast trains what the plan lays out, not the setting', () {
+    goal(8520);
+    s.setOwnWeeklyMinutes(athlete, 1200);
+    final laidOut = plannedBuildWeekMinutes(s, athlete, now)!;
+    final o = goalOutlookSource(s, athlete)(
+      s.goals.goalsOf(athlete).single,
+      s.goals.availabilityOf(athlete) ?? WeeklyAvailability.fallback,
+      8520,
+    )!;
+    expect(laidOut, lessThan(1200));
+    expect(o.plannedWeeklyHours * 60, closeTo(laidOut, 1));
+  });
 }

@@ -81,7 +81,17 @@ GoalOutlookSource goalOutlookSource(
     // tomorrow, the forecast still assumed under 6 h on race day).
     final available = availability.trainableMinutesPerWeek;
     final budget = store.ownWeeklyMinutes(athlete);
-    final planned = budget == null || budget > available ? available : budget;
+    var planned = budget == null || budget > available ? available : budget;
+    // XC-PROGNOSE-2: with an own volume the forecast trains what the plan
+    // actually lays out in normal weeks, not the setting: the week cannot
+    // always carry it (no two very long days in a row, long session at most
+    // the race length). Real data 01.12.2026: 780 min set, 625–650 planned,
+    // the forecast assumed 780. Without an own volume the Soll comes from
+    // this forecast and sets the plan itself, so there is nothing to cap.
+    if (budget != null) {
+      final laidOut = plannedBuildWeekMinutes(store, athlete, moment);
+      if (laidOut != null && laidOut < planned) planned = laidOut;
+    }
     return GoalForecastModel(
       maxWeeklyRamp: rampOn
           ? CanonicalTodayService.progressionFactor - 1
@@ -97,4 +107,22 @@ GoalOutlookSource goalOutlookSource(
       hoursOf: (e) => weeklyHoursBefore(e.day, sessions),
     );
   };
+}
+
+/// The weekly minutes the plan lays out in normal weeks: the mean of the
+/// next (at most four) build weeks of the season arc from this week,
+/// without deload and taper; null without such a week.
+int? plannedBuildWeekMinutes(CoachStore store, String athlete, DateTime now) {
+  final today = CalendarDay.ofLocal(now);
+  final normal = [
+    for (final w in store.today.seasonArc(athlete, now: now).weeks)
+      if (!w.prescription.deload &&
+          !w.prescription.taper &&
+          !w.monday.isBefore(today.weekStart) &&
+          w.plannedMinutes > 0)
+        w.plannedMinutes,
+  ].take(4).toList();
+  return normal.isEmpty
+      ? null
+      : normal.reduce((a, b) => a + b) ~/ normal.length;
 }
