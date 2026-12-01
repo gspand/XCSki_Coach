@@ -200,6 +200,9 @@ const _mergeBulk = {
   'raw_sensor_sample_v28',
 };
 
+bool _bulkLine(String line) =>
+    _mergeBulk.any((t) => line.startsWith('{"t":"$t"'));
+
 /// Zeilen je Transaktion beim Ergänzen; dazwischen bleibt die App bedienbar.
 int mergeChunkRows = 2000;
 
@@ -685,12 +688,18 @@ class SyncLog {
     final tables = {for (final t in _tables()) t.name: t};
     final sameTest = <Object?>{};
     var head = true;
+    var seen = 0;
     await for (final line in lines()) {
       if (line.isEmpty) continue;
       if (head) {
         head = false;
         continue;
       }
+      if (++seen % mergeChunkRows == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      // Zeilen beginnen mit {"t":"<tabelle>": billig vorsortieren.
+      if (!line.startsWith('{"t":"performance_test"')) continue;
       final m = jsonDecode(line) as Map<String, Object?>;
       if (m['t'] != 'performance_test') continue;
       final r = m['r'] as Map<String, Object?>?;
@@ -788,6 +797,13 @@ class SyncLog {
     var chunk = <String>[];
     await for (final line in lines()) {
       if (line.isEmpty) continue;
+      if (!first && _bulkLine(line)) {
+        // Massendaten: nicht einmal dekodieren, nur der Oberfläche Luft lassen.
+        if (++seen % (mergeChunkRows * 10) == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        continue;
+      }
       chunk.add(line);
       if (chunk.length >= mergeChunkRows) {
         apply(chunk, last: false);

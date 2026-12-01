@@ -178,6 +178,32 @@ void main() {
     expect(stages, ['mac-other', 'phone-same']);
   });
 
+  test('Rohdaten in einer älteren Ergänzung werden übergangen', () async {
+    final dir = Directory.systemTemp.createTempSync('profile-transfer-bulk');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final phone = CoachStore(GiuliaDatabase.open('${dir.path}/phone.db'))
+      ..createProfiles(profiles: {'phone-karina': 'Karina'});
+    addTearDown(phone.db.dispose);
+    mergeChunkRows = 2;
+    addTearDown(() => mergeChunkRows = 2000);
+    final lines = [
+      '{"v":1,"kind":"$profileFileKind","profile":"karina-puercher"}',
+      for (var i = 0; i < 10; i++)
+        '{"t":"raw_sensor_sample","k":[],"r":{"kaputt": true}}',
+      '{"t":"derived_sample","k":[],"r":{}}',
+    ];
+    final merge = await SyncLog(
+      phone.db.raw,
+    ).mergeProfile('phone-karina', () => Stream.fromIterable(lines));
+    expect(merge.total, 0);
+    expect(
+      phone.db.raw
+          .select('SELECT COUNT(*) AS n FROM raw_sensor_sample')
+          .single['n'],
+      0,
+    );
+  });
+
   test('fremde Datei wird abgelehnt, nichts geändert', () async {
     final dir = Directory.systemTemp.createTempSync('profile-transfer-bad');
     addTearDown(() => dir.deleteSync(recursive: true));
