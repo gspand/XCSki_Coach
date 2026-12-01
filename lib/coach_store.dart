@@ -31,6 +31,7 @@ export 'package:xc_coach/domain/plan_span.dart';
 
 import 'coach_plan.dart';
 import 'garmin_personal.dart';
+import 'measured_zones.dart';
 import 'goal_forecast.dart';
 import 'health_trend.dart';
 
@@ -611,10 +612,18 @@ class CoachStore {
     intensityChoiceOf: intensityChoice,
     intensitySplitOf: intensitySplit,
     hardOnFootOf: hardOnFoot,
-    controlTestOf: (athlete) => ControlTestPlan(
-      setup: controlTestSetup(athlete),
-      lastDone: controlTests(athlete).lastOrNull?.day,
-    ),
+    measuredZonesOf: (athlete, to, days) {
+      final z = MeasuredZones.of(this, athlete, to: to, days: days);
+      return z.total <= 0 ? null : z.shares;
+    },
+    controlTestOf: (athlete) {
+      final results = controlTests(athlete);
+      return ControlTestPlan(
+        setup: controlTestSetup(athlete),
+        lastDone: results.lastOrNull?.day,
+        results: results,
+      );
+    },
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,

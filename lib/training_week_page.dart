@@ -9,6 +9,7 @@ library;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:xc_coach/intelligence/personal_rules/early_deload.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
@@ -217,6 +218,7 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
     final coach = coachWeeklyMinutes(s, id, thisWeek);
     final hours = own ?? coach;
     final volume = s.rules.rulesOf(id).volume;
+    final earlySignal = s.today.earlyDeloadSignal(id, monday);
     final availability = _availability;
     return XcSettingsPage(
       title: 'Trainingswoche',
@@ -294,6 +296,25 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
               value: volume.deloadWeeks,
               onChanged: (on) => _setVolume(volume.copyWith(deloadWeeks: on)),
             ),
+            if (volume.deloadWeeks)
+              XcSwitchRow(
+                key: const ValueKey('volume-early-deload'),
+                title: 'Früher entlasten bei Ermüdung',
+                subtitle:
+                    'Liegt dein HRV-Sieben-Tage-Schnitt an '
+                    '${EarlyDeloadSignal.lowMornings} von '
+                    '${EarlyDeloadSignal.windowDays} Morgen unter deinem '
+                    'Normalbereich oder zeigt der Kontrolltest zweimal höheren '
+                    'Puls, kommt die Entlastungswoche sofort (Plews et al. '
+                    '2013; Zahl Trainingspraxis).',
+                effect: !volume.earlyDeload
+                    ? null
+                    : earlySignal != null
+                    ? 'Diese Woche: $earlySignal'
+                    : 'Keine Ermüdungszeichen diese Woche.',
+                value: volume.earlyDeload,
+                onChanged: (on) => _setVolume(volume.copyWith(earlyDeload: on)),
+              ),
           ],
         ),
         XcSection(

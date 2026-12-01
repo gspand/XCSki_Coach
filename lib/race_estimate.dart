@@ -1,11 +1,13 @@
 import 'package:clock/clock.dart' as clk;
 import 'dart:math' as math;
 
+import 'package:xc_coach/app/control_test.dart';
 import 'package:xc_coach/app/intelligence_data_source.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/intelligence/deterministic_analysis.dart';
 import 'package:xc_coach/intelligence/models.dart';
+import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 
 import 'coach_store.dart';
 import 'garmin_personal.dart';
@@ -20,7 +22,9 @@ import 'training_targets.dart';
 /// day (XC-FORM-1): first the athlete's own lactate step tests (LT1/LT2
 /// load of a comparable test near the basis against a recent one; time ∝ 1 /
 /// threshold load), otherwise Garmin's VO₂max (time ∝ 1 / VO₂max, running
-/// and cycling compared separately). Course, snow and wax are not modelled.
+/// and cycling compared separately). Since XC-KONTROLLE-3 the control test
+/// series carries the most recent stretch (power at equal heart rate).
+/// Course, snow and wax are not modelled.
 class RaceEstimate {
   const RaceEstimate({
     required this.seconds,
@@ -98,6 +102,8 @@ class RaceEstimate {
       distanceKm,
       targetSeconds,
       moment,
+      controls: store.controlTests(athlete),
+      recoveryOn: _recoveryOn(store, athlete),
     );
   }
 
@@ -116,6 +122,8 @@ class RaceEstimate {
     if (maxHr == null || distanceKm <= 0) return const [];
     final sessions = _sessions(store, athlete, from.subtract(_window), to);
     final tests = _tests(store, athlete);
+    final controls = store.controlTests(athlete);
+    final recoveryOn = _recoveryOn(store, athlete);
     return [
       for (
         var d = to;
@@ -133,6 +141,8 @@ class RaceEstimate {
             distanceKm,
             targetSeconds,
             d,
+            controls: controls,
+            recoveryOn: recoveryOn,
           ),
         ),
     ].reversed.toList();
@@ -163,6 +173,12 @@ class RaceEstimate {
 
   static const _window = Duration(days: 548);
 
+  static ObjectiveRecoveryStatus? Function(CalendarDay) _recoveryOn(
+    CoachStore store,
+    String athlete,
+  ) =>
+      (d) => store.today.recoveryOf?.call(athlete, d)?.status;
+
   static List<NormalizedSession> _sessions(
     CoachStore store,
     String athlete,
@@ -192,8 +208,10 @@ class RaceEstimate {
     int maxHr,
     double distanceKm,
     int? targetSeconds,
-    DateTime moment,
-  ) {
+    DateTime moment, {
+    List<ControlTestResult> controls = const [],
+    ObjectiveRecoveryStatus? Function(CalendarDay day)? recoveryOn,
+  }) {
     final fromUs = moment.subtract(_window).microsecondsSinceEpoch;
     final toUs = moment.microsecondsSinceEpoch;
     RaceEstimate? best;
@@ -205,14 +223,15 @@ class RaceEstimate {
     if (best == null) return null;
     final basisDay = CalendarDay.ofLocal(best.basis.startedAtLocal);
     final today = CalendarDay.ofLocal(moment);
-    final form =
-        testForm(
-          tests,
-          basisDay,
-          today,
-          longRace: best.seconds >= longRaceSeconds,
-        ) ??
-        _form(GarminArchive(store, athlete), basisDay, today);
+    final form = formSince(
+      tests: tests,
+      garmin: GarminArchive(store, athlete),
+      controls: controls,
+      recoveryOn: recoveryOn,
+      basis: basisDay,
+      today: today,
+      longRace: best.seconds >= longRaceSeconds,
+    );
     if (form == null) return best;
     return RaceEstimate(
       seconds: (best.seconds * form.factor).round(),
@@ -225,6 +244,43 @@ class RaceEstimate {
       formFactor: form.factor,
       formNote: form.note,
     );
+  }
+
+  /// XC-FORM-1 + XC-KONTROLLE-3 · Die Form heute gegenüber [basis].
+  ///
+  /// Der direkteste Marker zuerst: ein Stufentestpaar, dessen neuer Test
+  /// nach dem jüngsten Kontrolltest liegt, misst die Schwellen selbst. Sonst
+  /// trägt die Kontrolltest-Reihe die jüngste Strecke (erster Test → heute)
+  /// und der Stufentest bzw. das VO₂max der Uhr die Strecke davor
+  /// (Basis → erster Test): factor = davor × Reihe. Ohne Reihe wie bisher.
+  static ({double factor, String note})? formSince({
+    required List<IntelligenceTest> tests,
+    required GarminArchive garmin,
+    required List<ControlTestResult> controls,
+    required CalendarDay basis,
+    required CalendarDay today,
+    required bool longRace,
+    ObjectiveRecoveryStatus? Function(CalendarDay day)? recoveryOn,
+  }) {
+    final step = testForm(tests, basis, today, longRace: longRace);
+    final series = ControlTestForm.of(
+      controls,
+      until: today,
+      recoveryOn: recoveryOn,
+    );
+    if (series == null ||
+        !basis.isBefore(series.first.day) ||
+        (step != null && !step.day.isBefore(series.latest.day))) {
+      if (step != null) return (factor: step.factor, note: step.note);
+      return _form(garmin, basis, today);
+    }
+    final from = series.first.day;
+    final stepBefore = testForm(tests, basis, from, longRace: longRace);
+    final ({double factor, String note})? before = stepBefore == null
+        ? _form(garmin, basis, from)
+        : (factor: stepBefore.factor, note: stepBefore.note);
+    final factor = ((before?.factor ?? 1) * series.factor).clamp(.9, 1.1);
+    return (factor: factor, note: [?before?.note, series.note].join('; '));
   }
 
   /// Latest Garmin VO₂max of [kind] ('generic' = running, 'cycling') on or
@@ -257,7 +313,7 @@ class RaceEstimate {
   /// Factor = threshold load then ÷ now (time ∝ 1 / sustainable load); long
   /// races use the geometric mean of LT1 and LT2, shorter ones LT2. Sports
   /// are averaged like the VO₂max values. Null without such a pair.
-  static ({double factor, String note})? testForm(
+  static ({double factor, String note, CalendarDay day})? testForm(
     List<IntelligenceTest> tests,
     CalendarDay basis,
     CalendarDay today, {
@@ -270,6 +326,7 @@ class RaceEstimate {
     final ratios = <double>[];
     final notes = <String>[];
     final seen = <String>{};
+    CalendarDay? newest;
     for (final now in tests) {
       final day = dayOf(now);
       final age = day.daysUntil(today);
@@ -306,6 +363,7 @@ class RaceEstimate {
       }
       if (count == 0) continue;
       seen.add(now.sportKey);
+      if (newest == null || newest.isBefore(day)) newest = day;
       ratios.add(math.exp(logSum / count));
       notes.add(
         'Stufentest ${_sportLabel(now.sportKey)} ${parts.join(', ')} '
@@ -319,7 +377,7 @@ class RaceEstimate {
       .9,
       1.1,
     );
-    return (factor: factor, note: notes.join('; '));
+    return (factor: factor, note: notes.join('; '), day: newest!);
   }
 
   static String _load(double v) => v == v.roundToDouble()

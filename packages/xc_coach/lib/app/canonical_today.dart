@@ -45,6 +45,7 @@ import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
 import '../intelligence/personal_rules/personal_training_rules.dart';
 import '../intelligence/personal_rules/weekly_volume_plan.dart';
+import '../intelligence/personal_rules/early_deload.dart';
 // Nur das Modalitaets-Enum des Plans, nicht dessen DayAvailability: Es gibt
 // zwei Typen dieses Namens, und kanonisch ist der aus
 // `workout_selection/availability_context.dart`.
@@ -205,6 +206,7 @@ class CanonicalTodayService {
     this.snowMinutesOf,
     this.untrackedOf,
     this.controlTestOf,
+    this.measuredZonesOf,
     this.intensityChoiceOf,
     this.intensitySplitOf,
     this.hardOnFootOf,
@@ -225,6 +227,12 @@ class CanonicalTodayService {
   /// XC-KONTROLLE-1: device, steps and the last entered control test; null
   /// or switched off: no control test in the plan.
   final ControlTestPlan? Function(String athleteId)? controlTestOf;
+
+  /// XC-ZONEN-2 · Gemessene Zeit unter, zwischen und über den Schwellen in
+  /// den [days] Tagen bis [to] (Anteile 0–1); null ohne Daten.
+  final ({double low, double mid, double high, int minutes, bool rough})?
+  Function(String athleteId, CalendarDay to, int days)?
+  measuredZonesOf;
 
   /// XC-OHNEUHR-1: a period trained without a watch, with its estimated
   /// minutes per week; it counts like training for tolerance and re-entry.
@@ -342,12 +350,116 @@ class CanonicalTodayService {
     int? userBudget,
     Map<CalendarDay, int> minutesByDay,
   ) {
-    if (!personalRulesOf(athleteId).volume.deloadWeeks) return null;
-    return DeloadWeek.of(
-      day: day,
+    return _deloadWeek(athleteId, day.weekStart, userBudget, minutesByDay);
+  }
+
+  /// XC-UMFANG-3/5 · The deload of the week from [monday]: after three
+  /// build weeks, or earlier when the athlete's own measurements show
+  /// accumulated fatigue ([EarlyDeloadSignal]). Both switchable.
+  DeloadWeek? _deloadWeek(
+    String athleteId,
+    CalendarDay monday,
+    int? userBudget,
+    Map<CalendarDay, int> minutesByDay,
+  ) {
+    final volume = personalRulesOf(athleteId).volume;
+    if (!volume.deloadWeeks) return null;
+    final due = DeloadWeek.of(
+      day: monday,
       weeklyBudgetMinutes: userBudget,
       minutesByDay: minutesByDay,
     );
+    if (due != null || !volume.earlyDeload) return due;
+    final signal = earlyDeloadSignal(athleteId, monday);
+    if (signal == null) return null;
+    return DeloadWeek.brought(
+      monday: monday,
+      signal: signal,
+      weeklyBudgetMinutes: userBudget,
+      minutesByDay: minutesByDay,
+    );
+  }
+
+  final Map<String, MeasuredIntensity?> _measuredMemo = {};
+
+  /// XC-ZONEN-2 · Die gemessene Verteilung der letzten vier Wochen gegen
+  /// den Richtwert der laufenden Woche, und was der Planer daraus macht.
+  /// Null ohne genug Aufzeichnungen ([MeasuredIntensity.minMinutes]).
+  MeasuredIntensity? measuredIntensity(String athleteId, CalendarDay today) {
+    final key = '$athleteId|${today.key}|${generation(athleteId)}';
+    if (_measuredMemo.containsKey(key)) return _measuredMemo[key];
+    _measuredMemo.removeWhere((k, _) => k.startsWith('$athleteId|'));
+    final z = measuredZonesOf?.call(
+      athleteId,
+      today.addDays(-1),
+      MeasuredIntensity.days,
+    );
+    MeasuredIntensity? result;
+    if (z != null && z.minutes >= MeasuredIntensity.minMinutes) {
+      final model = intensityModel(
+        athleteId,
+        now: DateTime(today.year, today.month, today.day, 12),
+      );
+      final target = model.targetOn(today.weekStart);
+      final highMax = IntensityModel.bounds(model.weeklyMinutes).highMax;
+      result = MeasuredIntensity(
+        low: z.low,
+        mid: z.mid,
+        high: z.high,
+        minutes: z.minutes,
+        rough: z.rough,
+        targetMid: target.mid,
+        targetHigh: target.high,
+        highMax: highMax,
+      );
+    }
+    return _measuredMemo[key] = result;
+  }
+
+  final Map<String, String?> _earlySignalMemo = {};
+
+  /// XC-UMFANG-5 · Why the week from [monday] should deload early, from
+  /// the nights up to the latest measured one in that week (the Sunday
+  /// before counts) and the control test series; null: no sign. Weeks
+  /// without a measured night in them have no signal – the plan ahead
+  /// does not guess fatigue.
+  String? earlyDeloadSignal(String athleteId, CalendarDay monday) {
+    final key = '$athleteId|${monday.key}|${generation(athleteId)}';
+    if (_earlySignalMemo.containsKey(key)) return _earlySignalMemo[key];
+    _earlySignalMemo.removeWhere(
+      (k, _) => k.startsWith('$athleteId|${monday.key}|'),
+    );
+    final end = monday.addDays(6);
+    final history = recoveryHistoryOf?.call(athleteId, end, 70);
+    String? signal;
+    if (history != null) {
+      final hrv = [...history.hrvMs];
+      var last = end;
+      while (hrv.isNotEmpty && hrv.last == null) {
+        hrv.removeLast();
+        last = last.addDays(-1);
+      }
+      final inWeek = !last.isBefore(monday.addDays(-1));
+      final results = controlTestOf?.call(athleteId)?.results ?? const [];
+      final recent = [
+        for (final r in results)
+          if (!last.isBefore(r.day)) r,
+      ];
+      final trend =
+          inWeek &&
+              recent.isNotEmpty &&
+              recent.last.day.daysUntil(last) <= ControlTest.intervalDays
+          ? ControlTestTrend.of(
+              recent,
+              recoveryOn: (d) => recoveryOf?.call(athleteId, d)?.status,
+              trainingBefore: (d) => controlTestBlock(athleteId, d).minutes,
+            )
+          : null;
+      if (inWeek) {
+        signal = EarlyDeloadSignal.of(hrvMs: hrv, controlTrend: trend?.title);
+      }
+    }
+    return _earlySignalMemo[key] = signal;
   }
 
   final bool persistDecisions;
@@ -387,6 +499,8 @@ class CanonicalTodayService {
     _qualityMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _arcMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _earlySignalMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _measuredMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _weekHardMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
@@ -1173,7 +1287,10 @@ class CanonicalTodayService {
       days: days,
       past: past,
       prescriptionOf: (monday, minutes) {
-        blockThreshold ??= thresholdGap(state) && thresholdWeeks < 3;
+        blockThreshold ??=
+            (thresholdGap(state) ||
+                (measuredIntensity(athleteId, today)?.midGap ?? false)) &&
+            thresholdWeeks < 3;
         final p = weekPrescription(
           athleteId,
           monday: monday,
@@ -1509,8 +1626,11 @@ class CanonicalTodayService {
     final limit = limits.isEmpty
         ? 'deine Verfügbarkeit'
         : deload != null && minutes == deload.minutes
-        ? 'Entlastungswoche, ${(DeloadWeek.factor * 100).round()} % nach drei '
-              'Aufbauwochen'
+        ? deload.early
+              ? 'Entlastung vorgezogen, ${(DeloadWeek.factor * 100).round()} %: '
+                    'deine Erholungswerte zeigen Ermüdung'
+              : 'Entlastungswoche, ${(DeloadWeek.factor * 100).round()} % nach '
+                    'drei Aufbauwochen'
         : cap != null && minutes == cap && cap != userBudget
         ? 'Steigerungsgrenze: höchstens $factorText × dein Wochenschnitt der '
               'letzten vier Wochen'
@@ -1623,6 +1743,21 @@ class CanonicalTodayService {
       midFirst = kind == IntensityKind.pyramidal;
       label = 'Aufbauwoche';
     }
+    // XC-ZONEN-2: measured time above LT2 over the ceiling – this week and
+    // the next carry no interval day; the quality sessions stay at the
+    // threshold until the four-week share is back (Seiler 2010).
+    var hardKinds = hard;
+    final measured = realKnownBefore == null
+        ? null
+        : measuredIntensity(athleteId, realKnownBefore);
+    if ((measured?.highOver ?? false) &&
+        realKnownBefore != null &&
+        realKnownBefore.weekStart.daysUntil(monday) <= 7 &&
+        hard.contains(SlotKind.vo2max)) {
+      hardKinds = [
+        for (final k in hard) k == SlotKind.vo2max ? SlotKind.threshold : k,
+      ];
+    }
     var longMinutes = longShare == 0
         ? 0
         : (((minutes * longShare) / 15).round() * 15).clamp(90, 210);
@@ -1642,7 +1777,7 @@ class CanonicalTodayService {
     }
     return WeekPrescription(
       minutes: minutes,
-      hard: hard,
+      hard: hardKinds,
       longMinutes: longMinutes,
       label: label,
       taper: label == 'Taper',
@@ -1677,13 +1812,7 @@ class CanonicalTodayService {
     final userBudget = weeklyBudgetOf?.call(athleteId);
     final chronic = _meanWeekBefore(monday, minutesSoFar);
     final cap = rules.volume.autoRampUp ? rampCapOf(chronic) : null;
-    final deload = rules.volume.deloadWeeks
-        ? DeloadWeek.of(
-            day: monday,
-            weeklyBudgetMinutes: userBudget,
-            minutesByDay: minutesSoFar,
-          )
-        : null;
+    final deload = _deloadWeek(athleteId, monday, userBudget, minutesSoFar);
     return (userBudget: userBudget, chronic: chronic, cap: cap, deload: deload);
   }
 
@@ -4388,3 +4517,57 @@ typedef _Season = ({
   CalendarDay lastMonday,
   CalendarDay? raceDay,
 });
+
+/// XC-ZONEN-2 · Gemessen gegen Richtwert, vier Wochen.
+class MeasuredIntensity {
+  const MeasuredIntensity({
+    required this.low,
+    required this.mid,
+    required this.high,
+    required this.minutes,
+    required this.rough,
+    required this.targetMid,
+    required this.targetHigh,
+    required this.highMax,
+  });
+
+  static const days = 28;
+
+  /// Unter zehn Stunden in vier Wochen sagt ein Anteil wenig
+  /// (Trainingspraxis).
+  static const minMinutes = 600;
+
+  /// Anteile 0–1.
+  final double low, mid, high;
+  final int minutes;
+
+  /// Mehr als die Hälfte nur aus dem Durchschnittspuls der Einheiten.
+  final bool rough;
+
+  /// Richtwert der laufenden Woche in Prozent und die Obergrenze oben.
+  final int targetMid, targetHigh, highMax;
+
+  int get lowPercent => (100 * low).round();
+  int get midPercent => (100 * mid).round();
+  int get highPercent => (100 * high).round();
+
+  /// Zone 2 unter der Hälfte des Richtwerts: Die Schwellenarbeit fehlt, der
+  /// Block wird «Schwelle entwickeln». Nur mit Pulsverlauf: Der
+  /// Durchschnittspuls unterschätzt Zone 2.
+  bool get midGap => !rough && 100 * mid < targetMid / 2;
+
+  /// Zone 3 mehr als zwei Punkte über der Obergrenze: zwei Wochen ohne
+  /// Intervalltag. Auch grob gemessen, weil der Durchschnittspuls Zone 3
+  /// eher unterschätzt.
+  bool get highOver => 100 * high > highMax + 2;
+
+  /// Was der Planer tut, in einem Satz; null: nichts.
+  String? get action => midGap
+      ? 'Zone 2 liegt bei $midPercent % statt $targetMid %: Der nächste Block '
+            'setzt zwei Schwelleneinheiten pro Woche.'
+      : highOver
+      ? 'Zone 3 liegt bei $highPercent %, über der Grenze von $highMax %: '
+            'Diese und nächste Woche sind beide harten Einheiten Schwelle, '
+            'keine kurzen Intervalle.'
+      : null;
+}

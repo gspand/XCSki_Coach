@@ -23,30 +23,43 @@ import '../../domain/training_plan.dart';
 
 /// Welche Anpassungen des Wochenumfangs aktiv sind. Standardmäßig alle an.
 class VolumeSettings {
-  const VolumeSettings({this.autoRampUp = true, this.deloadWeeks = true});
+  const VolumeSettings({
+    this.autoRampUp = true,
+    this.deloadWeeks = true,
+    this.earlyDeload = true,
+  });
 
   static const defaults = VolumeSettings();
 
   final bool autoRampUp;
   final bool deloadWeeks;
 
-  bool get isDefault => autoRampUp && deloadWeeks;
+  /// XC-UMFANG-5: Ermüdungszeichen ziehen die Entlastung vor.
+  final bool earlyDeload;
 
-  VolumeSettings copyWith({bool? autoRampUp, bool? deloadWeeks}) =>
-      VolumeSettings(
-        autoRampUp: autoRampUp ?? this.autoRampUp,
-        deloadWeeks: deloadWeeks ?? this.deloadWeeks,
-      );
+  bool get isDefault => autoRampUp && deloadWeeks && earlyDeload;
+
+  VolumeSettings copyWith({
+    bool? autoRampUp,
+    bool? deloadWeeks,
+    bool? earlyDeload,
+  }) => VolumeSettings(
+    autoRampUp: autoRampUp ?? this.autoRampUp,
+    deloadWeeks: deloadWeeks ?? this.deloadWeeks,
+    earlyDeload: earlyDeload ?? this.earlyDeload,
+  );
 
   Map<String, Object?> toJson() => {
     'autoRampUp': autoRampUp,
     'deloadWeeks': deloadWeeks,
+    'earlyDeload': earlyDeload,
   };
 
   factory VolumeSettings.fromJson(Object? json) => json is Map
       ? VolumeSettings(
           autoRampUp: json['autoRampUp'] != false,
           deloadWeeks: json['deloadWeeks'] != false,
+          earlyDeload: json['earlyDeload'] != false,
         )
       : defaults;
 }
@@ -62,7 +75,15 @@ class VolumeSettings {
 /// Entlastung hat 65 % des Schnitts der drei Aufbauwochen, höchstens 65 %
 /// des Budgets.
 class DeloadWeek {
-  const DeloadWeek._(this.weekStart, this.minutes, this.reason);
+  const DeloadWeek._(
+    this.weekStart,
+    this.minutes,
+    this.reason, {
+    this.early = false,
+  });
+
+  /// XC-UMFANG-5: vorgezogen wegen Ermüdungszeichen, nicht nach Kalender.
+  final bool early;
 
   static const factor = 0.65;
   static const buildWeeks = 3;
@@ -113,6 +134,49 @@ class DeloadWeek {
       }
     }
     return _of(monday, weeklyBudgetMinutes, minutesByDay);
+  }
+
+  /// XC-UMFANG-5 · Die Woche ab [monday] wird eine vorgezogene Entlastung, weil
+  /// [signal] Ermüdung zeigt (siehe [EarlyDeloadSignal]). Umfang wie die
+  /// geplante Entlastung: 65 % des Schnitts der drei Wochen davor, höchstens
+  /// 65 % des Budgets. Nicht, wenn in den zwei Wochen davor schon eine
+  /// Entlastung genommen wurde oder der Umfang zu klein ist.
+  static DeloadWeek? brought({
+    required CalendarDay monday,
+    required String signal,
+    int? weeklyBudgetMinutes,
+    required Map<CalendarDay, int> minutesByDay,
+  }) {
+    final totals = [
+      for (var w = 1; w <= buildWeeks; w++)
+        _weekSum(monday.addDays(-7 * w), minutesByDay),
+    ];
+    final mean = totals.reduce((a, b) => a + b) / totals.length;
+    if (mean < minimumWeekMinutes) return null;
+    for (var w = 1; w <= 2; w++) {
+      final start = monday.addDays(-7 * w);
+      final before =
+          [
+            for (var k = 1; k <= buildWeeks; k++)
+              _weekSum(start.addDays(-7 * k), minutesByDay),
+          ].reduce((a, b) => a + b) /
+          buildWeeks;
+      if (before > 0 && _weekSum(start, minutesByDay) <= takenShare * before) {
+        return null;
+      }
+    }
+    var minutes = (mean * factor).round();
+    final budget = weeklyBudgetMinutes;
+    if (budget != null && budget > 0 && minutes > budget * factor) {
+      minutes = (budget * factor).round();
+    }
+    return DeloadWeek._(
+      monday,
+      minutes,
+      'Entlastung vorgezogen: $signal Diese Woche sind $minutes min '
+      'vorgesehen (65 %).',
+      early: true,
+    );
   }
 
   /// Eine Woche gilt als genommene Entlastung, wenn sie höchstens 80 % des
