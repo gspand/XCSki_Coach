@@ -1501,6 +1501,15 @@ class CanonicalTodayService {
     // its days after the 14th showed nowhere (gate «14.easy50E», hart 0
     // von 2, 01.12.2026).
     final horizonEnd = today.addDays(planHorizonDays);
+    // XC-BOGEN-1: inside the plan the arc counts what the days show. A
+    // day can be shorter than its slot: a test has its fixed protocol
+    // (Feldstufentest 90 min in a 120-min hard slot, Jan's week of
+    // 30.11.), a technique session on a day with two ski techniques the
+    // dose of the one chosen.
+    final shown = <CalendarDay, int>{
+      for (final d in week(athleteId, now: moment, days: planHorizonDays))
+        if (d.doneMinutes == null) d.day: d.minutes,
+    };
     final weeks = <SeasonWeek>[];
     for (
       var monday = today.weekStart;
@@ -1513,7 +1522,8 @@ class CanonicalTodayService {
       final planned = monday.addDays(6).isBefore(horizonEnd);
       var plannedMinutes = 0;
       for (var k = 0; k < 7; k++) {
-        plannedMinutes += season.minutes[monday.addDays(k)] ?? 0;
+        final d = monday.addDays(k);
+        plannedMinutes += shown[d] ?? season.minutes[d] ?? 0;
       }
       final mid = CoachPhase.on(monday.addDays(3), raceDay);
       weeks.add(
