@@ -253,10 +253,14 @@ class XCAthleteStateBuilder {
                 (current, value) => value > current ? value : current,
               ));
     final lthr = <XcModality, double>{};
+    final lt1 = <XcModality, double>{};
     final thresholdPower = <XcModality, double>{};
     for (final entry in diagnostics.references.entries) {
       if (entry.value.lt2Ltp2Bpm case final value?) {
         lthr[entry.key] = value;
+      }
+      if (entry.value.lt1Ltp1Bpm case final value?) {
+        lt1[entry.key] = value;
       }
       if (entry.value.lt2Ltp2Watt case final value?) {
         thresholdPower[entry.key] = value;
@@ -267,6 +271,7 @@ class XCAthleteStateBuilder {
       restingHeartRateBpm: profile.restingHeartRateBpm?.toDouble() ?? 50,
       isFemale: profile.isFemale,
       sportSpecificLthrBpm: Map.unmodifiable(lthr),
+      sportSpecificLt1Bpm: Map.unmodifiable(lt1),
       sportSpecificThresholdPowerWatt: Map.unmodifiable(thresholdPower),
     );
   }

@@ -31,6 +31,7 @@ class AthletePhysiology {
     this.restingHeartRateBpm = 50.0,
     this.isFemale = false,
     this.sportSpecificLthrBpm = const {},
+    this.sportSpecificLt1Bpm = const {},
     this.sportSpecificThresholdPowerWatt = const {},
     this.banisterFactorB = 0.64,
     double? banisterGenderFactorY,
@@ -45,6 +46,11 @@ class AthletePhysiology {
   /// Echte, sportartspezifisch gemessene Laktatschwellen-Herzfrequenz (LTHR).
   /// Darf NIEMALS ungeprüft zwischen Sportarten übertragen werden (z. B. Rad-LTHR + 5 bpm = Skating-LTHR).
   final Map<XcModality, double> sportSpecificLthrBpm;
+
+  /// Gemessene Herzfrequenz an der ersten Laktatschwelle (LT1) je Sportart,
+  /// aus demselben Stufentest wie [sportSpecificLthrBpm]. Gilt nur für die
+  /// Sportart des Tests.
+  final Map<XcModality, double> sportSpecificLt1Bpm;
 
   /// Sportartspezifische Schwellenleistung (z. B. Ercolina Critical Power oder Rad FTP).
   final Map<XcModality, double> sportSpecificThresholdPowerWatt;
@@ -78,7 +84,9 @@ class LoadCalculator {
     bool allowGenericHeartRateReference = true,
   }) {
     if (!session.eligibleForCoach) {
-      throw UnsupportedError('Die Datenquelle ist für den XC Ski Coach gesperrt.');
+      throw UnsupportedError(
+        'Die Datenquelle ist für den XC Ski Coach gesperrt.',
+      );
     }
     final external = _calculateExternalLoad(session);
     final internal = _calculateInternalLoad(
@@ -149,6 +157,49 @@ class LoadCalculator {
       durationMin >= 20 &&
       durationMin <= 180;
 
+  /// Untere Grenze des Schwellenbereichs aus den eigenen Schwellen einer
+  /// Sportart: LT1 + 60 % der Spanne LT1–LT2. Dieselbe Grenze, mit der der
+  /// Plan Schwellenintervalle vorgibt (Zielbereich bis LT2 − 3 bpm), damit
+  /// eine Einheit, die im vorgegebenen Bereich gefahren wurde, auch als
+  /// Schwellenreiz zählt. Bereich knapp unter LT2 nach Seiler (2010); die
+  /// 60-%-Teilung ist Trainingspraxis.
+  static int? personalThresholdFloorBpm(
+    AthletePhysiology physiology,
+    XcModality modality,
+  ) {
+    final lt1 = physiology.sportSpecificLt1Bpm[modality];
+    final lt2 = physiology.sportSpecificLthrBpm[modality];
+    if (lt1 == null || lt2 == null || lt1 <= 0 || lt2 <= lt1 + 4) return null;
+    return (lt1 + .6 * (lt2 - lt1)).round();
+  }
+
+  /// Sekunden ab [personalThresholdFloorBpm] aus dem HF-Histogramm der
+  /// Aufzeichnung, oder null ohne eigene Schwellen oder ohne Histogramm.
+  static int? _personalThresholdSeconds(
+    NormalizedSession session,
+    AthletePhysiology physiology,
+  ) {
+    final floor = personalThresholdFloorBpm(physiology, session.modality);
+    if (floor == null) return null;
+    final feats = session.rawMetadata[normalizedStreamFeaturesKey];
+    if (feats is! Map) return null;
+    final histogram = feats[heartRateSecondsByBpmKey];
+    if (histogram is! Map || histogram.isEmpty) return null;
+    var seconds = 0;
+    for (final e in histogram.entries) {
+      final bpm = double.tryParse(e.key.toString());
+      final value = e.value;
+      if (bpm == null ||
+          bpm > plausiblePeakHeartRateBpm ||
+          value is! num ||
+          value <= 0) {
+        continue;
+      }
+      if (bpm >= floor) seconds += value.toInt();
+    }
+    return seconds;
+  }
+
   static const summaryPeakShare = .92;
   static const summaryMeanShare = .78;
 
@@ -160,7 +211,9 @@ class LoadCalculator {
     List<TrainingStimulus>? plannedStimuli,
   }) {
     if (!session.eligibleForCoach) {
-      throw UnsupportedError('Die Datenquelle ist für den XC Ski Coach gesperrt.');
+      throw UnsupportedError(
+        'Die Datenquelle ist für den XC Ski Coach gesperrt.',
+      );
     }
     final stimuli = <TrainingStimulus>[];
     final durationMin = session.movingTimeSeconds / 60.0;
@@ -344,6 +397,7 @@ class LoadCalculator {
     // WICHTIG: sessionAverageHR >= 88% HRmax ist KEIN Beweis für einen VO2max-Reiz!
     // Erforderlich: Hohe Zeit in Z5 (>90% HRmax) ODER geplante HIT-Intervalle ODER RPE >= 9 mit hoher Intensität.
     final z5Seconds = zones['z5'] ?? 0;
+    final personalThreshold = _personalThresholdSeconds(session, physiology);
     final hasZ5Accumulation = z5Seconds >= 300; // >= 5 min in Z5
     final isPlannedVo2Hit = plannedStimulusType == StimulusType.vo2max;
     final isMaximalIntervalRpe =
@@ -415,10 +469,37 @@ class LoadCalculator {
           complianceRate: 1.0,
         ),
       );
-    } else if ((zones['z4'] ?? 0) >= thresholdZoneSeconds ||
-        (allowGenericHeartRateReference &&
-            hrMean != null &&
-            hrMean >= physiology.maxHeartRateBpm * 0.85)) {
+    } else if (personalThreshold != null &&
+        personalThreshold >= thresholdZoneSeconds) {
+      // Eigene Schwellen dieser Sportart gehen vor den HFmax-Zonen: Liegt
+      // die gemessene LT2 unter 87 % HFmax (Beginn Zone 4), wurde eine
+      // Schwelleneinheit im vorgegebenen Bereich sonst nie erkannt.
+      final floor = personalThresholdFloorBpm(physiology, modality)!;
+      stimuli.add(
+        TrainingStimulus(
+          type: StimulusType.threshold,
+          modality: modality,
+          technique: session.technique,
+          evidence:
+              '${(personalThreshold / 60).toStringAsFixed(0)} min ab $floor bpm '
+              '(Schwellenbereich aus deinen Schwellen: LT1 '
+              '${physiology.sportSpecificLt1Bpm[modality]!.round()} / LT2 '
+              '${physiology.sportSpecificLthrBpm[modality]!.round()} bpm)',
+          sources: const {StimulusEvidenceSource.heartRate},
+          confidence: 0.9,
+          primaryEnergySystem: 'aerobic_glycolytic_threshold',
+          origin: plannedStimulusType == StimulusType.threshold
+              ? StimulusOrigin.verified
+              : StimulusOrigin.observed,
+          plannedType: plannedStimulusType,
+          complianceRate: 1.0,
+        ),
+      );
+    } else if (personalThreshold == null &&
+        ((zones['z4'] ?? 0) >= thresholdZoneSeconds ||
+            (allowGenericHeartRateReference &&
+                hrMean != null &&
+                hrMean >= physiology.maxHeartRateBpm * 0.85))) {
       // Hohe mittlere HF ohne Z5-Akkumulation = Schwellenbelastung / Tempodauer, kein VO2max!
       stimuli.add(
         TrainingStimulus(
