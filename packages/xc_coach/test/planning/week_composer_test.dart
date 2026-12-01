@@ -72,6 +72,49 @@ void main() {
     }
   });
 
+  test('XC-DOSIS-PLAN: no session above the dose of its sport', () {
+    // Snow every day with 150 min, a skating dose of 90 min: the day unit
+    // stops at 90 (DailyDecisionEngine), so the plan does too, and the
+    // minutes above it go to other days.
+    WeekPrescription p(CalendarDay _, Map<CalendarDay, int> _) =>
+        const WeekPrescription(
+          minutes: 540,
+          hard: [SlotKind.threshold],
+          longMinutes: 150,
+        );
+    List<ComposerDay> days(Map<SlotSport, int> caps) => [
+      for (var i = 0; i < 7; i++)
+        ComposerDay(
+          day: monday.addDays(i),
+          availableMinutes: 150,
+          sports: const {SlotSport.snow, SlotSport.running},
+          doseCaps: caps,
+        ),
+    ];
+    final free = composer.compose(days: days(const {}), prescriptionOf: p);
+    expect(
+      free.any((s) => s.sport == SlotSport.snow && s.minutes > 90),
+      isTrue,
+      reason: show(free),
+    );
+    final capped = composer.compose(
+      days: days(const {SlotSport.snow: 90}),
+      prescriptionOf: p,
+    );
+    for (final s in capped) {
+      if (s.sport == SlotSport.snow) {
+        expect(s.minutes, lessThanOrEqualTo(90), reason: show(capped));
+      }
+    }
+    int total(List<DaySlot> w) => w.fold(0, (a, s) => a + s.totalMinutes);
+    // The minutes above the dose move to other days where they fit.
+    expect(
+      total(capped),
+      greaterThanOrEqualTo(total(free) - 90),
+      reason: '${show(free)}\n${show(capped)}',
+    );
+  });
+
   test('XC-LAUFHART-1: hard running only with running in the legs', () {
     WeekPrescription p(CalendarDay _, Map<CalendarDay, int> _) =>
         const WeekPrescription(

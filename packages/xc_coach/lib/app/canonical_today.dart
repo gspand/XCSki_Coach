@@ -1177,6 +1177,10 @@ class CanonicalTodayService {
           availableMinutes: _trainable(a, locked != null),
           noSportMinutes: a.availableMinutes - _trainable(a, locked != null),
           sports: _slotSports(a),
+          // XC-DOSIS-PLAN: within the plan horizon the days show the dose,
+          // so the plan holds it; later weeks keep their minutes (the dose
+          // grows with what the athlete trains until then).
+          doseCaps: i < horizonDaysFrom(today) ? _doseCaps(state, a) : const {},
           fixedRest: fixedRest,
           locked: locked,
           exception: dayOverrideOf?.call(athleteId, day) != null,
@@ -1580,6 +1584,40 @@ class CanonicalTodayService {
   static int _trainable(DayAvailability a, bool locked) =>
       locked || _slotSports(a).isNotEmpty ? a.availableMinutes : 0;
 
+  /// XC-DOSIS-PLAN: per sport of [a], the longest session the day unit
+  /// may have – the dose of the sport from the history (the longest of its
+  /// modalities), and the day's own limit for it. Empty when the dose
+  /// follows the athlete's own weekly volume (the unit then fills the
+  /// planned minutes) – and for the Ercolina, whose dose the composer
+  /// already knows.
+  Map<SlotSport, int> _doseCaps(XCAthleteState state, DayAvailability a) {
+    if (a.doseFollowsTarget) return const {};
+    final caps = <SlotSport, int>{};
+    for (final m in a.allowedModalities) {
+      final sport = ModalityDoseModel.isSnow(m)
+          ? SlotSport.snow
+          : m.isRollerSkiing
+          ? SlotSport.rollerSki
+          : m == XcModality.running
+          ? SlotSport.running
+          : m == XcModality.cycling
+          ? SlotSport.cycling
+          : null;
+      if (sport == null) continue;
+      var cap = engine.doseModel
+          .doseFor(
+            modality: m,
+            exposure: state.skiExposure.exposureOf(m),
+            coverage: state.dataCoverage,
+          )
+          .ceilingMinutes;
+      if (a.minuteCaps[m] case final own? when own < cap) cap = own;
+      if (cap <= 0) continue;
+      caps[sport] = math.max(caps[sport] ?? 0, cap);
+    }
+    return caps;
+  }
+
   static Set<SlotSport> _slotSports(DayAvailability a) => {
     for (final m in a.allowedModalities)
       if (ModalityDoseModel.isSnow(m) &&
@@ -1901,7 +1939,8 @@ class CanonicalTodayService {
             .where(
               (v) =>
                   v.rule == 'unter-eigenem-umfang' ||
-                  v.rule == 'lange-vor-dem-rennen',
+                  v.rule == 'lange-vor-dem-rennen' ||
+                  v.rule == 'dosis',
             )
             .firstOrNull
             ?.rule;

@@ -97,6 +97,12 @@ class WeekQuality {
           'dort Laufen ein (Trainingswoche) oder ein Gerät (Einstellungen › '
           'Sportarten & Geräte).';
     }
+    // XC-DOSIS-PLAN: more time does not help; repetition does.
+    if (own.first.rule == 'dosis') {
+      return '${own.first.text} Mit eigenem Wochenumfang und '
+          'ausgeschalteter Steigerungsgrenze (Trainingswoche) füllt der Plan '
+          'die Woche.';
+    }
     if (own.first.guarded) {
       return '${own.first.text} Mit Rad, Rollski oder Ercolina an diesen '
           'Tagen (Trainingswoche) plant der Coach dort Training.';
@@ -412,6 +418,34 @@ class WeekQuality {
           penalty: 2,
         ),
       );
+    }
+    // 13. XC-DOSIS-PLAN: without the athlete's own volume (or with the
+    // Steigerungsgrenze) each session stays at the dose of its sport, as
+    // the day unit does. Where that keeps the week short, the athlete
+    // learns why and what lets it grow.
+    if (!fill && !taper && budget != null && total < budget - 30) {
+      final atDose = <SlotSport, int>{
+        for (final s in planned)
+          if (s.minutes > 0 && s.sport != null)
+            if (dayOf(s.day)?.doseCaps[s.sport] case final cap?
+                when s.minutes >= cap)
+              s.sport!: cap,
+      };
+      if (atDose.isNotEmpty) {
+        final list = atDose.entries
+            .map((e) => '${e.key.label} ${e.value} min')
+            .join(', ');
+        out.add(
+          WeekViolation(
+            'dosis',
+            '$total von $budget min: Jede Einheit bleibt bei der Dauer, '
+                'die deine Historie für ihre Sportart belegt ($list). Sie '
+                'wächst, wenn du diese Dauer wiederholst.',
+            byAvailability: true,
+            penalty: 2,
+          ),
+        );
+      }
     }
     // 11. Eigener Umfang (XC-UMFANG-4): Was nicht in die Woche passt, ohne
     // eine Bauregel zu brechen, bleibt weg – und der Athlet erfährt es.

@@ -100,9 +100,16 @@ class ComposerDay {
     this.recovered = false,
     this.span,
     this.blockedReason,
+    this.doseCaps = const {},
   });
 
   final CalendarDay day;
+
+  /// XC-DOSIS-PLAN: die Dosis jeder Sportart an diesem Tag (aus der
+  /// Historie, ohne eigenen Wochenumfang). Die Tageseinheit hält sie ein
+  /// (ModalityDoseModel); plant der Wochenplan länger, zählt der
+  /// Saisonbogen Minuten, die der Tag nicht zeigt. Leer: keine Grenze.
+  final Map<SlotSport, int> doseCaps;
 
   /// XC-FOLGE-1: der Tag fällt aus, weil gestern dieselbe Belastung war und
   /// der Tag keine andere Sportart hat; der Satz sagt warum.
@@ -123,6 +130,7 @@ class ComposerDay {
       recovered: recovered,
       span: span,
       blockedReason: left.isEmpty ? why : blockedReason,
+      doseCaps: doseCaps,
     );
   }
 
@@ -142,6 +150,7 @@ class ComposerDay {
     recovered: recovered,
     span: span,
     blockedReason: blockedReason,
+    doseCaps: doseCaps,
   );
 
   /// XC-ERHOLUNG-3: heute früh gemessen erholt (HRV der Nacht und ihr
@@ -419,6 +428,12 @@ class WeekComposer {
     SlotSport.running => 75,
     _ => 1 << 20,
   };
+
+  /// [sportCap] and the dose of [sport] on [d] (XC-DOSIS-PLAN).
+  int _capOn(ComposerDay? d, SlotSport? sport) => math.min(
+    sportCap(sport, ercolinaMaxMinutes),
+    d?.doseCaps[sport] ?? 1 << 20,
+  );
 
   /// XC-WOCHE-11: a day beside the long session is at most this share of
   /// it (Trainingspraxis: no two very long days in a row).
@@ -1255,6 +1270,28 @@ class WeekComposer {
         ? math.min(45, d.availableMinutes)
         : math.min(combinedMainMinutes, d.availableMinutes);
 
+    // 0. XC-DOSIS-PLAN: no session above the dose of its sport. The day
+    // shows the dose (DailyDecisionEngine), so the plan counts it too;
+    // the minutes above it go to other days below (step 4). Before, the
+    // season arc counted 120 min skating where the day showed 90.
+    for (var k = 0; k < out.length; k++) {
+      final s = out[k];
+      // Never below the floor of the kind: a plan slot keeps a session
+      // worth the trip (snow) or its effect (45 min easy, a hard day); a
+      // shorter dose shows on the day, with its reason.
+      final floor = s.kind.isHard
+          ? minHardMinutes
+          : s.sport == SlotSport.snow
+          ? snowMinimumMinutes
+          : minEasyMinutes;
+      final dose = dayOf(s.day)?.doseCaps[s.sport];
+      if (dose == null || s.locked) continue;
+      final cap = math.max(dose, floor);
+      if (s.minutes <= cap) continue;
+      out[k] = s.copyWith(minutes: cap);
+      lost += s.minutes - cap;
+    }
+
     // 1. No two very long days in a row.
     for (var i = 1; i < out.length; i++) {
       final a = out[i - 1];
@@ -1419,11 +1456,11 @@ class WeekComposer {
             d.availableMinutes - (d.secondMinutes > 0 ? 0 : s.secondMinutes);
         final limit = math.min(
           hard
-              ? math.min(window, maxHardSlotMinutes)
-              : math.min(
-                  math.min(window, top),
-                  sportCap(s.sport, ercolinaMaxMinutes),
-                ),
+              ? math.min(
+                  math.min(window, maxHardSlotMinutes),
+                  d.doseCaps[s.sport] ?? 1 << 20,
+                )
+              : math.min(math.min(window, top), _capOn(d, s.sport)),
           math.min(top, besideLimit(s.day)) - s.secondMinutes,
         );
         final m = math.min(limit, s.minutes + lost) ~/ 15 * 15;
@@ -2365,7 +2402,7 @@ class WeekComposer {
       void grow(ComposerDay d, int limit) {
         final s = slots[d.day];
         if (s == null || s.minutes == 0 || left < 15) return;
-        final cap = math.min(limit, sportCap(s.sport, ercolinaMaxMinutes));
+        final cap = math.min(limit, _capOn(d, s.sport));
         final m = math.min(cap, s.minutes + left) ~/ 15 * 15;
         if (m - s.minutes < 15) return;
         left -= m - s.minutes;
@@ -2963,10 +3000,7 @@ class WeekComposer {
       final beside = longDay != null && s.day.daysUntil(longDay.day).abs() == 1;
       var limit = math.min(
         math.min(d.availableMinutes, cap),
-        math.min(
-          WeekQuality.veryLongMinutes - 15,
-          sportCap(s.sport, ercolinaMaxMinutes),
-        ),
+        math.min(WeekQuality.veryLongMinutes - 15, _capOn(d, s.sport)),
       );
       if (beside) {
         limit = math.min(
@@ -3069,7 +3103,7 @@ class WeekComposer {
                 day.availableMinutes,
                 kind == SlotKind.easy
                     ? math.min(
-                        sportCap(sport, ercolinaMaxMinutes),
+                        _capOn(day, sport),
                         WeekQuality.veryLongMinutes - 15,
                       )
                     : 1 << 20,

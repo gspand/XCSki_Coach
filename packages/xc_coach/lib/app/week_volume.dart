@@ -63,7 +63,8 @@ class WeekVolumeExplanation {
   /// XC-UMFANG-5: the construction rule that keeps the planned week below
   /// its frame although the days have more time – 'unter-eigenem-umfang'
   /// (no second very long day beside the long session, Ercolina dose) or
-  /// 'lange-vor-dem-rennen' (long session at race duration); null: none.
+  /// 'lange-vor-dem-rennen' (long session at race duration) or 'dosis'
+  /// (each session at the dose of its sport, XC-DOSIS-PLAN); null: none.
   final String? shortRule;
 
   /// The plan holds clearly less than its frame (more than a quarter of an
