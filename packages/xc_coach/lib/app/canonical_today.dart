@@ -624,6 +624,9 @@ class CanonicalTodayService {
     final realIntense = realIntenseDays(athleteId, first.state, today, moment);
     final response = responseProfile(athleteId, now: moment);
     final slots = slotsOf(athleteId, moment, first.state);
+    // The plan reaches as far as the week plan (whole calendar weeks); a
+    // longer request ended in a RangeError (real-data audit, 01.12.2026).
+    if (days > slots.length) days = slots.length;
     final controlDays = controlTestDays(
       athleteId,
       moment,

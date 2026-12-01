@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/intelligence/workout_selection/daily_decision_engine.dart';
@@ -510,10 +511,103 @@ void main() {
     expect(s.today.ercolinaDoseMinutes(_a, now: now), 50);
   });
 
+  // XC-GATE-4 (Build 102, 01.12.2026): frisch installiert, zwei fast leere
+  // Monate vor vier Wochen mit rund 5 h, ein rennähnlicher Lauf als
+  // Formbasis und eine Zielzeit außer Reichweite. Der Plan fiel auf 150 min
+  // je Woche (Soll = Ist, die Standardwoche zählte 0 min).
+  test('Zusagen halten: frisch installiert, Ziel außer Reichweite, Pause davor', () {
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    addTearDown(s.db.dispose);
+    s.platform.recordAttribute(
+      id: 'hf',
+      athleteId: _a,
+      attribute: AthleteAttribute.maxHeartRateBpm,
+      value: 190,
+      unit: 'bpm',
+      effectiveFromUtcUs: 0,
+      recordedAtUtcUs: 1,
+    );
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Rennen',
+        day: const CalendarDay(2027, 1, 30),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 7200,
+      ),
+      id: 'g',
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    var n = 0;
+    void add(int daysAgo, int minutes, XcModality m, {double? km, double? hr}) {
+      n++;
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        9,
+      ).subtract(Duration(days: daysAgo));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'p$n',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'p$n',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: minutes * 60,
+          movingTimeSeconds: minutes * 60,
+          modality: m,
+          isIndoor: m == XcModality.ercolinaDoublePoling,
+          title: 'P$n',
+          distanceMetres: km == null ? 10000 : km * 1000,
+          internalMetrics: SessionInternalMetrics(
+            averageHeartRateBpm: hr ?? 135,
+          ),
+        ),
+        nowUtcUs: 1,
+      );
+    }
+
+    // Letzte vier Wochen: fünf Einheiten je Woche, rund 5 h.
+    for (var d = 1; d <= 28; d++) {
+      if (d % 7 == 3 || d % 7 == 6) continue;
+      add(d, 60, d.isEven ? XcModality.skiSkating : XcModality.running);
+    }
+    // Davor acht Wochen fast nichts: alle zwei Wochen eine Stunde.
+    for (var d = 35; d <= 84; d += 14) {
+      add(d, 60, XcModality.running);
+    }
+    // Rennähnlich auf Ski: 32,4 km in 1:37 bei hohem Puls.
+    add(12, 97, XcModality.skiSkating, km: 32.4, hr: 172);
+    s.today.invalidate(_a);
+    final log = StringBuffer();
+    gateTrace = true;
+    final broken = checkPromises(s, _a, now: now, log: log);
+    // ignore: avoid_print
+    if (const bool.fromEnvironment('XC_GATE_PRINT')) print(log);
+    final soll = s.goalWeeklyMinutes(_a, now: now);
+    expect(soll, isNotNull, reason: '$log');
+    // Dieses Szenario prüft den Umfang; der Schwellentest heute und zwei
+    // Schwellentage in der Woche danach sind ein eigener, offener Punkt.
+    final volume = [
+      for (final b in broken)
+        if (b.promise == Promise.freshVolume ||
+            b.promise == Promise.rules ||
+            b.promise == Promise.ownVolume)
+          b,
+    ];
+    expect(volume, isEmpty, reason: '${volume.join('\n')}\n\nSoll $soll\n$log');
+    expect(soll!.minutes, greaterThan(s.today.volumeStatus(_a, now: now).chronicWeeklyMinutes));
+  });
+
   // XC-SCHWELLE-2 (Audit 01.12.2026): nur die Ercolina, Dosis 35 min, also
-  // unter dem kürzesten Schwellenprogramm (E2, 40 min). Der Block «Schwelle
+  // unter dem kürzesten Schwellenprogramm (E2, 40 min). Mit 25 min gab es
+  // als lockere Einheit nur E1, und die Abwechslungsregel strich sie am
+  // dritten lockeren Tag: Ruhetag statt Training (XC-ERCOLINA-5). Der Block «Schwelle
   // entwickeln» bekam Woche für Woche VO₂max; jetzt die skalierte Schwelle.
-  for (final dose in const [30, 35]) {
+  for (final dose in const [25, 30, 35]) {
     test('Zusagen halten: nur Ercolina, Dosis $dose min', () {
       final s = withHistory();
       addTearDown(s.db.dispose);

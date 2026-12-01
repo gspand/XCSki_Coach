@@ -1537,13 +1537,10 @@ class _TodayCard extends StatelessWidget {
                     metric('Leistung', bandPower(main.band), c.power),
                   if (main.band.hrLow != null)
                     metric('Puls', bandHeart(main.band), c.heartRate),
-                  metric(
-                    'Laktat',
-                    main.band.lactateHigh == null
-                        ? 'nicht kalibriert'
-                        : bandLactate(main.band),
-                    c.lactate,
-                  ),
+                  // Without a lactate reference no value (before: «nicht
+                  // kalibriert», which read as the Ercolina's calibration).
+                  if (main.band.lactateHigh != null)
+                    metric('Laktat', bandLactate(main.band), c.lactate),
                 ];
                 // Side by side only when every value fits on one line.
                 final scale = MediaQuery.textScalerOf(context).scale(1);

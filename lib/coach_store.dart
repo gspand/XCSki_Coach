@@ -678,7 +678,11 @@ class CoachStore {
           outOfReach: false,
           forecastSeconds: o.raceDay.seconds,
         );
-      } else if (o != null && o.targetOutOfReach) {
+      } else if (o != null &&
+          o.targetOutOfReach &&
+          // Nothing to steer when the week offers no more than the Ist: the
+          // planner's own ramp from the last four weeks applies (XC-GATE-4).
+          o.plannedWeeklyHours > o.currentWeeklyHours) {
         final current = o.currentWeeklyHours;
         final hours = o.plannedWeeklyHours > current
             ? o.plannedWeeklyHours

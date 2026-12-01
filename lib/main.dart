@@ -442,8 +442,9 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
       }
     }
     // v2: heart rate from the chest strap and technique by stroke majority.
+    // v3: power calibration from the firmware (XC-ERCOLINA-KALIB-2).
     final renormalize =
-        s.platform.appState('xc.ercolina.normalization') != 'v2';
+        s.platform.appState('xc.ercolina.normalization') != 'v3';
     var normalized = true;
     for (final a in s.athletes) {
       try {
@@ -481,7 +482,7 @@ class _CoachHomeState extends State<CoachHome> with WidgetsBindingObserver {
     if (renormalize && normalized) {
       s.platform.setAppState(
         key: 'xc.ercolina.normalization',
-        value: 'v2',
+        value: 'v3',
         nowUtcUs: clock.now().microsecondsSinceEpoch,
       );
     }

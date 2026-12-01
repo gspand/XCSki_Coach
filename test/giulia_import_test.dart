@@ -219,6 +219,25 @@ void main() {
       1,
     );
     expect(importGiuliaTrainings(target, ['${dir.path}/p']).alreadyPresent, 1);
+
+    // XC-ERCOLINA-KALIB-2: the power calibration comes from the firmware.
+    double? calibration() => target.storage
+        .loadNormalizedSessions('own-athlete')
+        .single
+        .dataQuality
+        .calibrationConfidence;
+    expect(calibration(), lessThan(.85));
+    db.execute(
+      "UPDATE session SET sensor_snapshot_json = '{\"firmware_version\":\"0.23.41\"}' WHERE id = 'pkg'",
+    );
+    backfillErcolinaSessions(
+      sessions: SessionRepository(target.db),
+      storage: target.storage,
+      athleteId: 'own-athlete',
+      nowUtcUs: _start,
+      force: true,
+    );
+    expect(calibration(), 1.0);
   });
 
   test('unknown profiles and foreign devices are rejected until assigned', () {
