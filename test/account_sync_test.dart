@@ -131,6 +131,13 @@ void main() {
       // Karinas Profil, das nie aufs Konto darf.
       _session(mac.store, 'k1', _now, athlete: 'karina-puercher');
       _set(mac.store, 'xc.pref.karina-puercher.classic', 'karina');
+      // GIULIAs Gurtliste nennt alle Profile: sie bleibt auf dem Gerät.
+      _set(
+        mac.store,
+        'heart_rate.saved_straps',
+        'A\tHRM600\town-athlete\tJan\nB\tHRM200\tkarina-puercher\tKarina',
+      );
+      _set(mac.store, 'heart_rate.unit', 'bpm');
       _session(mac.store, 'a1', _now);
       _session(mac.store, 'a2', _now.add(const Duration(days: 1)));
       _set(mac.store, 'xc.pref.own-athlete.classic', '1');
@@ -156,6 +163,8 @@ void main() {
       expect(_state(phone.store, 'xc.pref.own-athlete.classic'), '1');
       // Nichts von Karina hat das Gerät verlassen.
       expect(_own(phone.store, 'karina-puercher'), 0);
+      expect(_state(phone.store, 'heart_rate.saved_straps'), isNull);
+      expect(_state(phone.store, 'heart_rate.unit'), 'bpm');
       expect(_state(phone.store, 'xc.pref.karina-puercher.classic'), isNull);
       expect(await phone.sync.sync(), isA<SyncResult>());
 
@@ -168,6 +177,8 @@ void main() {
       expect(sent.sent, greaterThan(0));
       expect(phone.sync.pendingChanges, 0);
 
+      // Neuer Gurt am Mac: auch als Änderung geht die Liste nicht raus.
+      _set(mac.store, 'heart_rate.saved_straps', 'C\tHRM\tkarina-puercher');
       // Karina trainiert am Mac: bleibt dort.
       _session(mac.store, 'k2', _now, athlete: 'karina-puercher');
       _set(mac.store, 'xc.pref.karina-puercher.classic', 'neu');
@@ -191,6 +202,7 @@ void main() {
       expect(_state(phone.store, 'xc.pref.own-athlete.hardOnFoot'), isNull);
       expect(_own(phone.store, 'karina-puercher'), 0);
       expect(_state(phone.store, 'xc.pref.karina-puercher.classic'), isNull);
+      expect(_state(phone.store, 'heart_rate.saved_straps'), isNull);
 
       // Beide ändern denselben Wert offline: wer zuletzt abgleicht, gewinnt,
       // und am Ende stimmen beide überein.

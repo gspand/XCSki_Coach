@@ -66,9 +66,14 @@ String ownerSql(String table, List<String> columns, String row) {
   if (table == 'athlete') return c('id');
   if (table == 'app_state') {
     // Schlüssel wie xc.pref.<profil>.classic gehören dem Profil im Namen.
+    // Ohne Profil im Schlüssel gilt er für alle Profile, außer der Wert
+    // nennt ein Profil (z. B. GIULIAs Gurtliste mit Namen aller Profile):
+    // dann wird er nie gesendet.
     return "COALESCE((SELECT a.id FROM athlete a WHERE instr(${c('key')}, "
         "'.' || a.id || '.') > 0 OR ${c('key')} LIKE '%.' || a.id "
-        "ORDER BY length(a.id) DESC LIMIT 1), '')";
+        "ORDER BY length(a.id) DESC LIMIT 1), "
+        "CASE WHEN EXISTS (SELECT 1 FROM athlete a WHERE "
+        "instr(CAST(${c('value')} AS TEXT), a.id) > 0) THEN '?' ELSE '' END)";
   }
   if (columns.contains('athlete_id'))
     return "COALESCE(${c('athlete_id')}, '?')";
