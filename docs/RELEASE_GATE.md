@@ -45,6 +45,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Rad heißt, was es ist | An Tagen ohne Rad draußen heißt eine Rad-Einheit «Rolle …», an Tagen mit Rad draußen «Rad …» (XC-ROLLE-1). |
 | Rollski bleibt Rollski | Ein Rollski-Platz wird Rollski; ein Tag mit einer Rollski-Technik bekommt nur diese (XC-ROLLE-2). |
 | Eine Ercolina pro Tag | Nie zwei Ercolina-Einheiten an einem Tag (XC-ERCOLINA-4). |
+| Folge | Zusage «sequence»: keine Ercolina an zwei Tagen hintereinander, außer der Tag hat keine andere Sportart (Schnee unter 90 min zählt nicht). Die Ercolina-Zusage zählt höchstens so viele Einheiten, wie nicht benachbarte lockere oder lange Tage erlauben. Ruhetage, die eine Schutzregel setzt (gestern dieselbe Sportart, Laufgrenze), formt die Verfügbarkeit, und die Woche nennt den Hebel (XC-FOLGE-1). |
 | Harte Einheit spezifisch | Eine harte Einheit zu Fuß ist Skigang oder Sprunggang bergauf, kein flacher Lauf, außer der Athlet hat den Tag selbst gesetzt (XC-SPEZ-1). Der Bericht nennt je Woche den Anteil skispezifischer Minuten (Schnee, Rollski, Ercolina, Imitation). |
 | Renntechnik | Harte Ski-Tage der letzten acht Wochen und jedes Renntempo laufen in der Renntechnik des Ziels, wo der Tag sie erlaubt; die lange Einheit der Generalprobe-Woche ist die Generalprobe, und es gibt höchstens eine (XC-RENNTECHNIK-1, XC-GENERALPROBE-1). Lagen «Januar, klassisches Rennen / Skating-Rennen / Rollski und Ski» prüfen dazu: Generalprobe So 10.01., VO₂max als 30/15 (XC-SCHAERFE-1). «Ohne Uhr trainiert» macht aus einer Lücke von fünf Wochen wieder eine Woche mit harten Reizen (XC-OHNEUHR-1). |
 | Woche = Tage | Die Wochenzeile und die Tage sagen dasselbe: keine lange Einheit über der Obergrenze der Woche (XC-TAPER-2), weniger harte Einheiten als vorgesehen nur mit genanntem Grund (Abstand, Zeit, Häufigkeit …). Die Januar-Lagen laufen zusätzlich mit 13 h eigenem Umfang und ausgeschalteter Steigerungsgrenze. |
@@ -57,7 +58,7 @@ tool/release_gate.sh   # läuft auch in tool/package_mobile.sh vor dem Build
 | Freigabe nach Erholung | Zusage «hrvRelease»: Der eigene längere Abstand zwischen harten Tagen (XC-REAKTION-1) gilt im Plan; kürzer (zwei lockere Tage) nur heute, wenn HRV, Ruhepuls und Schlaf der letzten Nacht im Normalbereich liegen, und der Tag beginnt mit «Heute freigegeben:» (XC-ERHOLUNG-3). |
 | Ercolina wechselt | Lockere Ercolina-Einheiten haben in einer Kalenderwoche nie denselben Inhalt (XC-ERCOLINA-5). |
 | Lange Einheit | jede Woche ab 4 h Vorgabe und drei Trainingstagen (außer Taper) |
-| Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit oder Budget. |
+| Harte Einheiten | Aufbauwochen haben zwei. Weniger nur mit einem Grund des Planers: Abstand, Häufigkeit, Zeit, Budget oder Sportarten. |
 | Schwelle | Ein Block mit Schwerpunkt Schwelle hat Schwelleneinheiten. |
 | Doppeltage | Tragen die Hauptzeiten den Umfang nicht und ist ein zweites Fenster eingetragen, gibt es Zweiteinheiten. |
 | Beschreibung | Jede Einheit hat Ziel, Aufwärmen, Hauptteil und Ausklang. |

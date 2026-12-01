@@ -21,13 +21,13 @@ void main() {
       addTearDown(s.db.dispose);
       final id = s.athletes.first.id;
       final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
-      // Two hours every day: the ramp, not the time, limits the 10 h.
+      // Three hours every day: the time does not limit the 15 h.
       s.goals.saveAvailability(
         WeeklyAvailability([
           for (var d = 1; d <= 7; d++)
             WeekdayAvailability(
               weekday: d,
-              minutes: 120,
+              minutes: 180,
               modalities: const {
                 TrainingModality.skiSkating,
                 TrainingModality.running,
@@ -53,8 +53,8 @@ void main() {
       expect(find.byKey(const ValueKey('volume-ramp')), findsOneWidget);
       expect(find.byKey(const ValueKey('volume-coach')), findsNothing);
 
-      // Jan's case: 10 h set, the recent average is far below.
-      s.setOwnWeeklyMinutes(id, 600);
+      // Jan's case: 15 h set, far above the recent average.
+      s.setOwnWeeklyMinutes(id, 900);
       await tester.pumpWidget(
         MaterialApp(
           theme: xcTheme(),
@@ -62,9 +62,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('10 h'), findsWidgets);
+      expect(find.text('15 h'), findsWidgets);
       var w = s.today.weekVolume(id, monday);
-      expect(w.budgetMinutes, 600);
+      expect(w.budgetMinutes, 900);
       expect(w.binding, VolumeLimit.ramp);
       expect(
         tester
@@ -80,19 +80,18 @@ void main() {
       w = s.today.weekVolume(id, monday);
       expect(s.rules.rulesOf(id).volume.autoRampUp, isFalse);
       expect(w.rampCapMinutes, isNull);
-      expect(w.prescribedMinutes, 600);
-      expect(w.plannedMinutes, 600);
+      expect(w.prescribedMinutes, 900);
 
-      // Monday: 3 h instead of 1 h raises the available time.
+      // Monday: 4 h instead of 3 h raises the available time.
       final before = w.availableMinutes;
       await tester.tap(find.byKey(const ValueKey('availability-1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('day-minutes-180')));
+      await tester.tap(find.byKey(const ValueKey('day-minutes-240')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('day-save')));
       await tester.pumpAndSettle();
       final monday1 = s.goals.availabilityOf(id)!.weekday(1);
-      expect(monday1.minutes, 180);
+      expect(monday1.minutes, 240);
 
       // XC-DOPPEL-1: a second window, 30 min early and fasted, is stored.
       await tester.tap(find.byKey(const ValueKey('availability-1')));
@@ -114,7 +113,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('day-save')));
       await tester.pumpAndSettle();
       final second = s.goals.availabilityOf(id)!.weekday(1);
-      expect(second.minutes, 180);
+      expect(second.minutes, 240);
       expect(second.secondMinutes, 30);
       expect(second.secondTime, SessionTime.morning);
       expect(second.secondFasted, isTrue);
@@ -125,14 +124,14 @@ void main() {
       // The stepper lowers the own volume in half hours.
       await tester.tap(find.byKey(const ValueKey('weekly-hours-minus')));
       await tester.pumpAndSettle();
-      expect(s.ownWeeklyMinutes(id), 570);
+      expect(s.ownWeeklyMinutes(id), 870);
 
       // Back to the coach: one tap, the own value is gone.
       await tester.tap(find.byKey(const ValueKey('volume-coach')));
       await tester.pumpAndSettle();
       expect(s.ownWeeklyMinutes(id), isNull);
       expect(find.byKey(const ValueKey('volume-coach')), findsNothing);
-      expect(s.today.weekVolume(id, monday).budgetMinutes, isNot(600));
+      expect(s.today.weekVolume(id, monday).budgetMinutes, isNot(870));
 
       // And own again: + starts from the recommendation.
       final coach = coachWeeklyMinutes(s, id, s.today.weekVolume(id, monday));
@@ -140,6 +139,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(s.ownWeeklyMinutes(id), ((coach + 30) / 30).round() * 30);
       expect(find.byKey(const ValueKey('volume-coach')), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'XC-FOLGE-1: + über die Steigerungsgrenze fragt einmal, wie der Plan '
+    'dorthin kommt',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final s = seededStore();
+      addTearDown(s.db.dispose);
+      final id = s.athletes.first.id;
+      final monday = CalendarDay.ofLocal(DateTime.now()).weekStart;
+      final cap = s.today.weekVolume(id, monday).rampCapMinutes!;
+      // Just below the limit: the next + crosses it.
+      s.setOwnWeeklyMinutes(id, (cap ~/ 30) * 30);
+      Future<void> open() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: xcTheme(),
+            home: TrainingWeekPage(key: UniqueKey(), store: s, athlete: id),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      await tester.tap(find.byKey(const ValueKey('weekly-hours-plus')));
+      await tester.pumpAndSettle();
+      expect(find.text('Über der Steigerungsgrenze'), findsOneWidget);
+      // Stepwise: the value is set, the limit stays on.
+      await tester.tap(find.byKey(const ValueKey('volume-step')));
+      await tester.pumpAndSettle();
+      expect(s.ownWeeklyMinutes(id), greaterThan(cap));
+      expect(s.rules.rulesOf(id).volume.autoRampUp, isTrue);
+
+      // Back below, then «Ab dieser Woche»: the limit goes off, the week
+      // carries the value.
+      s.setOwnWeeklyMinutes(id, (cap ~/ 30) * 30);
+      await open();
+      await tester.tap(find.byKey(const ValueKey('weekly-hours-plus')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('volume-now')));
+      await tester.pumpAndSettle();
+      expect(s.rules.rulesOf(id).volume.autoRampUp, isFalse);
+      final own = s.ownWeeklyMinutes(id)!;
+      expect(own, greaterThan(cap));
+      expect(s.today.weekVolume(id, monday).prescribedMinutes, own);
     },
   );
 }

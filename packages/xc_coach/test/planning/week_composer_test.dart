@@ -124,10 +124,11 @@ void main() {
     // hard day (a longer easy part around the intervals), not a second
     // long day.
     // XC-LAUFHART-1: without running in the four weeks before, the hard
-    // session is not on foot (Ercolina instead).
+    // session is not on foot. XC-FOLGE-1: not on the Ercolina either the
+    // day after an Ercolina day, so the Rolle carries it.
     expect(
       show(w),
-      'e60e t60e e45r r0 e120c v120s l180s e60e t60e e45r r0 e120c v120s l195s',
+      'e60e t60c e45r r0 e120c v120s l180s e60e t60c e45r r0 e120c v120s l195s',
     );
     for (var k = 0; k < 14; k += 7) {
       final week = w.sublist(k, k + 7);

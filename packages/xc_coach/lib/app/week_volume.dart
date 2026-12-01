@@ -31,6 +31,11 @@ enum VolumeLimit {
   /// Die letzten Tage vor dem Rennen (XC-PHASE-1).
   taper,
 
+  /// XC-FOLGE-1: Die Tage tragen weniger, als die Woche vorsieht – zum
+  /// Beispiel nur Laufen eingetragen, und die Laufgrenze oder der Tag
+  /// zwischen zwei Läufen hält den Umfang.
+  sports,
+
   /// Keine Grenze gesetzt: die Verfügbarkeit ist der Rahmen.
   none,
 }
@@ -51,7 +56,12 @@ class WeekVolumeExplanation {
     required this.limit,
     required this.taper,
     this.hardSessions = 0,
+    this.composedMinutes,
   });
+
+  /// Was der Plan diese Woche wirklich hält: trainierte und geplante Tage;
+  /// null: keine geplante Woche (Vergangenheit, Vorschau ohne Plan).
+  final int? composedMinutes;
 
   final CalendarDay monday;
 
@@ -91,9 +101,17 @@ class WeekVolumeExplanation {
       budgetLabel != null && budgetLabel!.startsWith('Das Soll');
 
   /// Was im Plan höchstens stehen kann.
-  int get plannedMinutes => availableMinutes == null
+  int get frameMinutes => availableMinutes == null
       ? prescribedMinutes
       : math.min(prescribedMinutes, availableMinutes!);
+
+  /// Was im Plan steht: die geplante Woche, sonst ihr Rahmen.
+  int get plannedMinutes => composedMinutes ?? frameMinutes;
+
+  /// Die Tage tragen den Rahmen nicht (mehr als eine Viertelstunde fehlt).
+  bool get sportsShort =>
+      composedMinutes != null &&
+      frameMinutes - composedMinutes! > math.max(30, frameMinutes * .15);
 
   VolumeLimit get binding {
     if (taper) return VolumeLimit.taper;
@@ -101,6 +119,7 @@ class WeekVolumeExplanation {
     if (available != null && available < prescribedMinutes) {
       return VolumeLimit.availability;
     }
+    if (sportsShort) return VolumeLimit.sports;
     if (deloadMinutes != null && prescribedMinutes == deloadMinutes) {
       return VolumeLimit.deload;
     }

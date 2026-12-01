@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/domain/training_plan.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/ui/academy/academy_home_screen.dart';
 import 'package:xc_coach/ui/ercolina/training_goals_list_screen.dart';
 import 'package:xc_ski_coach/coach_model_screen.dart';
@@ -30,6 +31,15 @@ void main() {
         final log = OverflowLog();
         final s = seededStore();
         addTearDown(s.db.dispose);
+        // Today is a training day, whatever the calendar makes of the seeded
+        // history (the test opens today's unit).
+        for (final a in s.athletes) {
+          s.chooseModality(
+            a.id,
+            CalendarDay.ofLocal(DateTime.now()),
+            XcModality.cycling,
+          );
+        }
         await tester.pumpWidget(phoneApp(CoachHome(store: s)));
         await tester.pumpAndSettle();
         Future<void> area(String name) async {

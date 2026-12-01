@@ -158,23 +158,6 @@ class DailyDecisionEngine {
     return target;
   }
 
-  /// Easy warm-up and cool-down minutes of an interval session that do not
-  /// count against the dose.
-  static const intervalEasyMinutes = 15;
-
-  /// Only on the Ercolina (XC-ERCOLINA-4: «Intervalle zählen nur die
-  /// Arbeit»); elsewhere the whole session counts against the dose, as the
-  /// exposure tests ask (a runner with 40 min gets at most 50).
-  static bool _isIntervalFamily(WorkoutFamily f) =>
-      f.modality == XcModality.ercolinaDoublePoling &&
-      (const {
-            WorkoutFamilyType.thresholdIntervals,
-            WorkoutFamilyType.vo2maxIntervals,
-            WorkoutFamilyType.speedNeuromuscular,
-          }.contains(f.type) ||
-          (f.type == WorkoutFamilyType.doublePolingSpecific &&
-              f.primaryStimulus == StimulusType.doublePolingPower));
-
   /// [ceiling], or the athlete's own Ercolina duration (XC-ERCOLINA-4).
   static int _ownErcolina(
     int ceiling,
@@ -550,16 +533,14 @@ class DailyDecisionEngine {
         availableMinutes: cap != null && cap < effectiveAvailableMinutes
             ? cap
             : effectiveAvailableMinutes,
-        // Intervals: warm-up and cool-down are easy, up to 15 min of them
-        // do not count against the dose (as the tolerance check below).
-        doseCeilingMinutes:
-            _doseCeiling(
-              dose.ceilingMinutes,
-              availability,
-              safetyConstraints,
-              modality: family.modality,
-            ) +
-            (_isIntervalFamily(family) ? intervalEasyMinutes : 0),
+        // XC-FOLGE-1: the dose is the whole session, warm-up and cool-down
+        // of intervals included.
+        doseCeilingMinutes: _doseCeiling(
+          dose.ceilingMinutes,
+          availability,
+          safetyConstraints,
+          modality: family.modality,
+        ),
         targetMinutes: availability.targetMinutes,
         diagnostics: state.diagnostics,
         intensityResolver: intensityResolver,
@@ -748,7 +729,11 @@ class DailyDecisionEngine {
                     s == StimulusType.muscularEndurance,
               ) &&
               !p.intendedStimuli.contains(StimulusType.aerobicBase));
-      final allowed = isInterval ? maxSafe + 15 : maxSafe;
+      // XC-ERCOLINA-4: on the Ercolina the dose is the whole session, warm-up
+      // included (Jan, 1.12.2026: «als grenze 50 min und heute sagt er 1h»).
+      final allowed = isInterval && !p.modality.isErcolina
+          ? maxSafe + 15
+          : maxSafe;
 
       if (p.totalDurationMinutes > allowed) {
         final exp = state.skiExposure.exposureOf(p.modality);
