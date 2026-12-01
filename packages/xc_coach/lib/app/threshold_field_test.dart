@@ -24,6 +24,7 @@ import '../domain/xc_modality.dart';
 import '../intelligence/load/stimulus_models.dart';
 import '../intelligence/training_need/need_types.dart';
 import '../intelligence/workout_selection/intensity_prescription.dart';
+import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/workout_prescription.dart';
 
 /// Ein übernommener Schwellentest.
@@ -151,7 +152,7 @@ abstract final class ThresholdFieldTest {
   }
 
   static WorkoutPrescription prescription(XcModality modality) {
-    final snow = modality.isSkiing;
+    final snow = ModalityDoseModel.isSnow(modality);
     final total = snow ? 90 : 70;
     const warm = 20;
     final cool = total - warm - effortMinutes;
