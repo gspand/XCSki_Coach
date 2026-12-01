@@ -98,6 +98,7 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
     final b = IntensityModel.bounds(m.weeklyMinutes);
     final now = m.targetOn(today.weekStart);
     final week = s.today.week(id, days: 14);
+    final measured = s.today.measuredIntensity(id, today);
     // The volume the plan actually lays out in normal weeks (not the
     // budget): mean of the next build weeks of the season arc.
     final arc = s.today.seasonArc(id);
@@ -186,7 +187,11 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
         XcSection(
           title: 'Warum',
           children: [
-            XcText(m.reason, small: true, textKey: const ValueKey('model-reason')),
+            XcText(
+              m.reason,
+              small: true,
+              textKey: const ValueKey('model-reason'),
+            ),
             if (m.cost != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.m, 0, Gap.m, Gap.m),
@@ -255,6 +260,40 @@ class _IntensityModelPageState extends State<IntensityModelPage> {
                 onPlus: now.high >= b.highMax
                     ? null
                     : () => split(now.mid, now.high + 1),
+              ),
+            ],
+          ],
+        ),
+        XcSection(
+          title: 'Gemessen, letzte vier Wochen',
+          footer:
+              'Pulszeit unter LT1, zwischen LT1 und LT2 und über LT2 aus deinen '
+              'Aufzeichnungen, mit deinen eigenen Schwellen, sonst 82/87 % '
+              'der HFmax. Der Puls zeigt in kurzen Intervallen weniger Zone 3, '
+              'im Gelände mehr Zone 2 (Seiler 2010).',
+          children: [
+            if (measured == null)
+              const XcText(
+                'Noch zu wenig aufgezeichnet: Der Vergleich braucht zehn '
+                'Stunden in vier Wochen.',
+                small: true,
+              )
+            else ...[
+              _Line(
+                key: const ValueKey('model-measured'),
+                'Gemessen',
+                'Zone 1/2/3: ${measured.lowPercent}/${measured.midPercent}/'
+                    '${measured.highPercent} %',
+                note:
+                    'Richtwert ${_split(measured.targetMid, measured.targetHigh)} · '
+                    '${hoursText(measured.minutes)} aufgezeichnet'
+                    '${measured.rough ? ' · grob: meist nur Durchschnittspuls' : ''}',
+              ),
+              XcText(
+                measured.action ??
+                    'Passt zum Richtwert: Der Plan bleibt, wie er ist.',
+                small: true,
+                textKey: const ValueKey('model-measured-action'),
               ),
             ],
           ],
