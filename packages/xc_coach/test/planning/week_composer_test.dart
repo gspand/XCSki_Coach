@@ -36,6 +36,42 @@ void main() {
   final monday = CalendarDay(2026, 11, 30);
   const composer = WeekComposer();
 
+  test('a long session forced after the hard day says why', () {
+    // Three easy days between hard days (XC-REAKTION-1) and a hard Friday
+    // the week before: Tuesday and Saturday are the only hard days left,
+    // Sunday carries the long session.
+    const strict = WeekComposer(minHardGapDays: 4);
+    WeekPrescription p(CalendarDay _, Map<CalendarDay, int> _) =>
+        const WeekPrescription(
+          minutes: 780,
+          hard: [SlotKind.threshold, SlotKind.threshold],
+          longMinutes: 210,
+        );
+    final days = [
+      for (final d in janWeek(monday))
+        d.day == monday.addDays(4)
+            ? ComposerDay(
+                day: d.day,
+                availableMinutes: d.availableMinutes,
+                sports: {...d.sports, SlotSport.snow},
+              )
+            : d,
+    ];
+    final past = [PastDay(monday.addDays(-3), 90, intense: true)];
+    final week = strict.compose(days: days, prescriptionOf: p, past: past);
+    final sat = week.firstWhere((s) => s.day == monday.addDays(5));
+    final sun = week.firstWhere((s) => s.day == monday.addDays(6));
+    expect(sat.kind.isHard, isTrue, reason: show(week));
+    expect(sun.kind, SlotKind.long, reason: show(week));
+    expect(sun.reason, contains(WeekComposer.longAfterHardMarker));
+    expect(sun.reason, contains('ohne Tempoteil'));
+    // A long session with a free day before it says nothing of the kind.
+    final easy = composer.compose(days: days, prescriptionOf: p, past: past);
+    for (final s in easy.where((s) => s.kind == SlotKind.long)) {
+      expect(s.reason, isNot(contains(WeekComposer.longAfterHardMarker)));
+    }
+  });
+
   test('XC-LAUFHART-1: hard running only with running in the legs', () {
     WeekPrescription p(CalendarDay _, Map<CalendarDay, int> _) =>
         const WeekPrescription(
