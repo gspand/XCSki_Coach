@@ -1021,6 +1021,20 @@ List<Broken> checkPromises(
     final taper = w.focus == BlockFocus.taper;
     final training = days.where((d) => d.minutes > 0).length;
     final minutes = days.fold(0, (a, d) => a + d.minutes);
+    // XC-BOGEN-1: a week the plan shows whole counts what its days show
+    // (Jan's real week of 30.11.: the arc counted the 120-min threshold
+    // slot of a 90-min field test).
+    if (w.planned &&
+        days.every((d) => planned.containsKey(d.day)) &&
+        (w.plannedMinutes - minutes).abs() > 15) {
+      broken.add(
+        Broken(
+          Promise.weekMatchesDays,
+          where,
+          'Bogen ${w.plannedMinutes} min, Tage $minutes min',
+        ),
+      );
+    }
     final byAvailability = w.quality.violations.any((v) => v.byAvailability);
     // Eigener Umfang: die Vorgabe ist er (außer Taper und eingeschalteter
     // Entlastungswoche), und der Plan legt sie (außer die Verfügbarkeit
