@@ -410,10 +410,7 @@ class AccountSync {
   void recordError(String message) {
     debugPrint('Konto-Abgleich: $message');
     if (!log.installed) return;
-    log.setMeta(
-      'error',
-      '${clock.now().toUtc().toIso8601String()} $message',
-    );
+    log.setMeta('error', '${clock.now().toUtc().toIso8601String()} $message');
   }
 
   /// Letzter gespeicherter Fehler (Zeitpunkt UTC und Text).
@@ -527,11 +524,31 @@ class AccountSync {
               );
             }
             final (header, records) = SyncLog.decodeBatch(bytes);
-            if ((header['schema'] as int? ?? 0) > giuliaSchemaVersion) {
+            var schema = header['schema'] as int? ?? 0;
+            final merge = header['kind'] == profileFileKind;
+            if (merge) schema -= mergeSchemaBase;
+            if (schema > giuliaSchemaVersion) {
               throw const AccountFailure(
                 'Ein anderes Gerät hat eine neuere App-Version. Bitte XC Ski '
                 'Coach aktualisieren, dann gleicht es wieder ab.',
               );
+            }
+            if (merge) {
+              // Ein dazugelegtes Profil (z. B. Leistungsdiagnostik von einem
+              // anderen Gerät): ergänzt nur, was hier fehlt, unter der
+              // eigenen Profil-ID. Es kam vom Konto, geht also nicht zurück.
+              final text = utf8.decode(gzip.decode(bytes));
+              final lines = const LineSplitter().convert(text);
+              final seq = b.seq;
+              final result = await log.mergeProfile(
+                profile,
+                () => Stream.fromIterable(lines),
+                record: false,
+                afterApply: () => log.setMeta('cursor', '$seq'),
+              );
+              touched.addAll(result.added.keys);
+              received += result.total;
+              continue;
             }
             touched.addAll(
               log.apply(

@@ -41,14 +41,18 @@ int writeProfileFile(Database db, String profile, String path) {
   try {
     add(
       jsonEncode({
+        'v': 1,
         'kind': profileFileKind,
         'profile': profile,
         'name': name,
-        'schema': db.userVersion,
+        'schema': mergeSchemaBase + db.userVersion,
+        'device': 'Profil-Datei $name',
         'created': DateTime.now().toUtc().toIso8601String(),
       }),
     );
-    for (final line in SyncLog(db).exportProfile(profile)) {
+    for (final line in SyncLog(
+      db,
+    ).exportProfile(profile, observationsOnly: true)) {
       add(line);
       rows++;
     }

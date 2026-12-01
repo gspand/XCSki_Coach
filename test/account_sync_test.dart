@@ -14,6 +14,7 @@ import 'package:xc_ski_coach/archive_stream.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/profile_transfer.dart';
 import 'package:xc_ski_coach/provider_import.dart';
 import 'package:xc_ski_coach/sync_log.dart';
 
@@ -233,6 +234,54 @@ void main() {
       expect(_state(mac.store, 'xc.pref.own-athlete.controlTest'), 'offen');
       expect(_own(phone.store), 3);
       expect(_own(phone.store, 'karina-puercher'), 0);
+    },
+  );
+
+  test(
+    'Profil vom Mac als Änderung im Konto: Handy ergänzt, ersetzt nichts',
+    () async {
+      if (!available) return markTestSkipped('Node 22 fehlt');
+      final mac = _Device('${dir.path}/pmac', base);
+      final phone = _Device('${dir.path}/pphone', base);
+      addTearDown(mac.close);
+      addTearDown(phone.close);
+      // Am Mac: Karinas Diagnostik-Profil. Am Handy: ihr eigener Stand.
+      _session(mac.store, 'm1', _now, athlete: 'karina-puercher');
+      _session(mac.store, 'm2', _now, athlete: 'karina-puercher');
+      _set(mac.store, 'xc.pref.karina-puercher.classic', 'mac');
+      _session(phone.store, 'm2', _now);
+      _session(phone.store, 'run', _now.add(const Duration(days: 1)));
+      _set(phone.store, 'xc.pref.own-athlete.classic', 'handy');
+      await phone.client.register('diagnostik@example.com', 'geheim123');
+      await phone.sync.upload();
+      expect(_own(phone.store), 2);
+
+      // Der Server legt die Profil-Datei als Änderung dazu.
+      final file = '${dir.path}/k.$profileFileExtension';
+      writeProfileFile(mac.store.db.raw, 'karina-puercher', file);
+      final bytes = File(file).readAsBytesSync();
+      final head = await phone.client.state();
+      await phone.client.postBatch(
+        bytes,
+        baseSeq: head.headSeq,
+        epoch: head.epoch,
+        schema: mergeSchemaBase + 36,
+        sha256: crypto.sha256.convert(bytes).toString(),
+      );
+
+      final got = await phone.sync.sync();
+      expect(got.received, greaterThan(0));
+      expect(_own(phone.store), 3);
+      expect(_own(phone.store, 'karina-puercher'), 0);
+      expect(_state(phone.store, 'xc.pref.own-athlete.classic'), 'handy');
+      expect(phone.sync.pendingChanges, 0);
+      // Zweites Gerät lädt das Konto: hat den Stand inklusive Ergänzung.
+      final tablet = _Device('${dir.path}/ptablet', base);
+      addTearDown(tablet.close);
+      await tablet.client.login('diagnostik@example.com', 'geheim123');
+      await tablet.sync.download();
+      await tablet.sync.sync();
+      expect(_own(tablet.store), 3);
     },
   );
 

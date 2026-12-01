@@ -184,11 +184,18 @@ const _mergeKeeps = {
   'team_athlete',
   'training_availability',
   'training_goal',
+  'xc_coach_plan_day',
   'xc_scout_revision',
 };
 
 /// Kennung im Kopf einer Profil-Datei ([SyncLog.mergeProfile]).
 const profileFileKind = 'xc.profile.v1';
+
+/// Eine Profil-Datei kann auch als Änderung im Konto liegen (vom Server
+/// dazugelegt): Ihr `schema` im Kopf ist dann [mergeSchemaBase] plus
+/// Datenbank-Version. Ältere Apps halten sie für eine neuere Fassung und
+/// spielen sie nicht als gewöhnliche Änderung ein; diese ergänzen sie.
+const mergeSchemaBase = 1000000;
 
 /// Ergebnis von [SyncLog.mergeProfile]: Quell-ID, neu dazugekommene Zeilen
 /// je Tabelle, schon vorhandene (unverändert gelassene) Zeilen.
@@ -518,8 +525,15 @@ class SyncLog {
   /// Alle Zeilen von [profile] und die geteilten Stammdaten als Zeilen einer
   /// Änderungsdatei (ohne Kopfzeile), Tabelle für Tabelle. Läuft in einer
   /// Lesetransaktion des Aufrufers und hält nie mehr als eine Zeile.
-  Iterable<String> exportProfile(String profile) sync* {
+  ///
+  /// [observationsOnly]: nur, was [mergeProfile] ergänzt (Profil-Datei),
+  /// ohne Einstellungen, Plan und geteilte Gerätewerte.
+  Iterable<String> exportProfile(
+    String profile, {
+    bool observationsOnly = false,
+  }) sync* {
     for (final t in _tables()) {
+      if (observationsOnly && _mergeKeeps.contains(t.name)) continue;
       final stmt = db.prepare(
         'SELECT * FROM ${_q(t.name)} AS r '
         'WHERE ${ownerSql(t.name, t.columns, 'r')} IN (?, \'\')',
@@ -528,6 +542,11 @@ class SyncLog {
         final cursor = stmt.selectCursor([profile]);
         while (cursor.moveNext()) {
           final row = cursor.current;
+          // Gerätegebundene Werte (Konto-Adresse, Garmin-Sitzung …) gehören
+          // weder in einen Schnappschuss noch in eine Profil-Datei.
+          if (t.name == 'app_state' && isLocalStateKey(row['key'] as String)) {
+            continue;
+          }
           yield jsonEncode({
             't': t.name,
             'k': [for (final k in t.key) _encode(row[k])],
@@ -636,10 +655,15 @@ class SyncLog {
   /// schon hat (auf beiden Geräten eingetragen), kommt nicht doppelt; seine
   /// Stufen, Laktatwerte und Schwellen auch nicht. Dafür liest es die Datei
   /// zweimal ([lines] liefert sie jedes Mal von vorn).
+  ///
+  /// [record] false: die neuen Zeilen nicht fürs Konto aufzeichnen (sie
+  /// kamen vom Konto). [afterApply] läuft in derselben Transaktion.
   Future<ProfileMerge> mergeProfile(
     String target,
-    Stream<String> Function() lines,
-  ) async {
+    Stream<String> Function() lines, {
+    bool record = true,
+    void Function()? afterApply,
+  }) async {
     final tables = {for (final t in _tables()) t.name: t};
     final sameTest = <Object?>{};
     var head = true;
@@ -671,6 +695,7 @@ class SyncLog {
     db.execute('PRAGMA foreign_keys = OFF');
     db.execute('BEGIN IMMEDIATE');
     try {
+      if (!record) setMeta('applying', '1');
       await for (final line in lines()) {
         if (line.isEmpty) continue;
         final m = jsonDecode(line) as Map<String, Object?>;
@@ -722,6 +747,8 @@ class SyncLog {
         }
       }
       if (first) throw const FormatException('leere Profil-Datei');
+      if (!record) setMeta('applying', null);
+      afterApply?.call();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
