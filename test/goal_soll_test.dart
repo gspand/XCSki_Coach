@@ -97,21 +97,27 @@ void main() {
     expect(s.weeklyVolume(athlete).label, isNull);
   });
 
-  test('ambitious target: the volume the forecast needs, without own volume', () {
-    // Today's form carried over to 50 km is about 2:40 h; 2:25 needs more
-    // hours, but fewer than 10.
-    goal(8700);
-    final soll = s.goalWeeklyMinutes(athlete)!;
-    expect(soll.currentHours, closeTo(4.1, .2));
-    expect(soll.requiredHours, greaterThan(soll.currentHours));
-    expect(soll.minutes, (soll.requiredHours * 60).round());
-    // XC-UMFANG-4: a volume the athlete set wins, also above the Soll.
-    expect(budget(), 600);
-    expect(s.weeklyVolume(athlete).label, isNull);
-    s.setOwnWeeklyMinutes(athlete, null);
-    expect(budget(), soll.minutes);
-    expect(s.weeklyVolume(athlete).label, contains('Soll für deine Zielzeit'));
-  });
+  test(
+    'ambitious target: the volume the forecast needs, without own volume',
+    () {
+      // Today's form carried over to 50 km is about 2:40 h; 2:25 needs more
+      // hours, but fewer than 10.
+      goal(8700);
+      final soll = s.goalWeeklyMinutes(athlete)!;
+      expect(soll.currentHours, closeTo(4.1, .2));
+      expect(soll.requiredHours, greaterThan(soll.currentHours));
+      expect(soll.minutes, (soll.requiredHours * 60).round());
+      // XC-UMFANG-4: a volume the athlete set wins, also above the Soll.
+      expect(budget(), 600);
+      expect(s.weeklyVolume(athlete).label, isNull);
+      s.setOwnWeeklyMinutes(athlete, null);
+      expect(budget(), soll.minutes);
+      expect(
+        s.weeklyVolume(athlete).label,
+        contains('Soll für deine Zielzeit'),
+      );
+    },
+  );
 
   test('easy target: hold the current volume, do not cut it', () {
     goal(14400);
@@ -120,10 +126,23 @@ void main() {
     expect(soll.minutes, (soll.currentHours * 60).round());
   });
 
-  test('out of reach even with 20 h: the own budget, no Soll', () {
+  // XC-SOLL-2: out of reach the goal still steers – with the time the week
+  // offers – and says the realistic time.
+  test('out of reach even with 20 h: the best the week offers', () {
     goal(3600);
-    expect(s.goalWeeklyMinutes(athlete), isNull);
+    final soll = s.goalWeeklyMinutes(athlete)!;
+    expect(soll.outOfReach, isTrue);
+    expect(soll.forecastSeconds, greaterThan(3600));
+    expect(
+      soll.minutes,
+      greaterThanOrEqualTo((soll.currentHours * 60).round()),
+    );
+    // A volume the athlete set still wins.
     expect(budget(), 600);
+    s.setOwnWeeklyMinutes(athlete, null);
+    expect(budget(), soll.minutes);
+    expect(s.weeklyVolume(athlete).label, contains('außer Reichweite'));
+    expect(s.weeklyVolume(athlete).label, contains('realistisch'));
   });
 
   test('the Ist is moving time: a watch left running does not count', () {

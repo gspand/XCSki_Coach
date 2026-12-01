@@ -605,6 +605,15 @@ class CoachStore {
     final g = goalWeeklyMinutes(athlete);
     if (g == null) return (minutes: null, label: null);
     String h(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+    if (g.outOfReach) {
+      return (
+        minutes: g.minutes,
+        label:
+            'Das Beste, was deine Woche hergibt (Zielzeit außer Reichweite, '
+            'realistisch ${raceTimeText(g.forecastSeconds)}; Ist '
+            '${h(g.currentHours)} h)',
+      );
+    }
     return (
       minutes: g.minutes,
       label:
@@ -613,8 +622,13 @@ class CoachStore {
     );
   }
 
-  final _sollMemo =
-      <String, ({int minutes, double requiredHours, double currentHours})?>{};
+  final _sollMemo = <String, GoalSoll?>{};
+
+  /// «2:34 h» for a race time.
+  static String raceTimeText(int seconds) {
+    final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60;
+    return '$h:${m.toString().padLeft(2, '0')} h';
+  }
 
   /// Per athlete: the last [goalWeeklyMinutes] found the target time out of
   /// reach even with 20 h.
@@ -625,12 +639,14 @@ class CoachStore {
   /// with Banister adaptation) reaches the target time, never below the
   /// current weekly volume (holding it costs nothing, and less volume would
   /// only lower the forecast). Null without a goal with target time, without
-  /// a race-like effort as form basis, or when the target is out of reach
-  /// even with 20 h – then the own budget applies alone.
-  ({int minutes, double requiredHours, double currentHours})? goalWeeklyMinutes(
-    String athlete, {
-    DateTime? now,
-  }) {
+  /// a race-like effort as form basis.
+  ///
+  /// XC-SOLL-2: out of reach even with 20 h, the goal still steers: the
+  /// Soll is the time the week offers (the forecast trains with it, Tanda
+  /// 2011: more volume, faster, with diminishing returns), never below the
+  /// current volume; the ramp and the deload weeks still apply. The
+  /// forecast with it is the realistic time, shown instead of the target.
+  GoalSoll? goalWeeklyMinutes(String athlete, {DateTime? now}) {
     final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment);
     final key = '$athlete|${day.key}|${today.generation(athlete)}';
@@ -642,7 +658,7 @@ class CoachStore {
           .where((g) => g.day == null || !g.day!.isBefore(day)),
       day,
     );
-    ({int minutes, double requiredHours, double currentHours})? result;
+    GoalSoll? result;
     _outOfReach[athlete] = false;
     if (goal?.targetSeconds != null) {
       final o = goalOutlookSource(this, athlete, now: moment)(
@@ -659,6 +675,20 @@ class CoachStore {
           minutes: (hours * 60).round(),
           requiredHours: required,
           currentHours: current,
+          outOfReach: false,
+          forecastSeconds: o.raceDay.seconds,
+        );
+      } else if (o != null && o.targetOutOfReach) {
+        final current = o.currentWeeklyHours;
+        final hours = o.plannedWeeklyHours > current
+            ? o.plannedWeeklyHours
+            : current;
+        result = (
+          minutes: (hours * 60).round(),
+          requiredHours: hours,
+          currentHours: current,
+          outOfReach: true,
+          forecastSeconds: o.raceDay.seconds,
         );
       }
     }
@@ -975,3 +1005,14 @@ class OnboardingGoal {
   final double? distanceKm;
   final int? targetSeconds;
 }
+
+/// XC-SOLL-1/2 · The weekly volume the goal sets. [outOfReach]: the target
+/// time is out of reach even with 20 h, the Soll is the time the week
+/// offers and [forecastSeconds] the realistic race time with it.
+typedef GoalSoll = ({
+  int minutes,
+  double requiredHours,
+  double currentHours,
+  bool outOfReach,
+  int forecastSeconds,
+});

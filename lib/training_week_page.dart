@@ -394,6 +394,13 @@ int coachWeeklyMinutes(
 String? goalSollNote(CoachStore s, String id, int coach) {
   final g = s.goalWeeklyMinutes(id);
   if (g == null || g.minutes <= coach + 30) return null;
+  if (g.outOfReach) {
+    return 'Deine Zielzeit ist auch mit 20 h pro Woche nicht erreichbar. Der '
+        'Coach steigert auf die Zeit, die deine Woche hergibt '
+        '(${hoursText(g.minutes)}), höchstens '
+        '${deNumber(CanonicalTodayService.progressionFactor, 1)} × pro Woche. '
+        'Realistisch damit: ${CoachStore.raceTimeText(g.forecastSeconds)}.';
+  }
   return 'Für deine Zielzeit wären ${hoursText(g.minutes)} pro Woche nötig. '
       'Der Coach steigert dorthin, höchstens '
       '${deNumber(CanonicalTodayService.progressionFactor, 1)} × pro Woche.';
