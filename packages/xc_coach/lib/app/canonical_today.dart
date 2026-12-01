@@ -1354,7 +1354,12 @@ class CanonicalTodayService {
         ? null
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
     final season = _season(athleteId, moment, state);
-    final horizonEnd = today.addDays(horizonDaysFrom(today));
+    // The days the plan shows (Plan, 14 Tage ab heute). Before, this was
+    // the composer horizon to the end of the calendar week (20 days from a
+    // Tuesday): the week of 14.12. counted as planned, kept no slots, and
+    // its days after the 14th showed nowhere (gate «14.easy50E», hart 0
+    // von 2, 01.12.2026).
+    final horizonEnd = today.addDays(planHorizonDays);
     final weeks = <SeasonWeek>[];
     for (
       var monday = today.weekStart;
@@ -1378,12 +1383,10 @@ class CanonicalTodayService {
           quality: season.quality[monday] ?? const WeekQuality([]),
           planned: planned,
           plannedMinutes: plannedMinutes,
-          slots: planned
-              ? const <DaySlot>[]
-              : [
-                  for (final s in season.slots)
-                    if (s.day.weekStart == monday) s,
-                ],
+          slots: [
+            for (final s in season.slots)
+              if (s.day.weekStart == monday) s,
+          ],
           hard: season.hard[monday],
           focus: switch (p.label) {
             'Entlastungswoche' => BlockFocus.deload,
@@ -3962,9 +3965,21 @@ enum CoachPhase {
     if (until == 0) return race;
     if (until < 0) return until >= -3 ? recovery : open;
     if (until <= 10) return taper;
-    if (until <= 56) return specific;
+    if (until <= specificDays) return specific;
     return base;
   }
+
+  /// XC-SAISON-2 · Die wettkampfspezifische Phase beginnt sechs Wochen vor
+  /// dem Rennen, wo die Rampe des Intensitätsmodells ihren Abschnitt «Zum
+  /// Rennen hin» beginnt (IntensityModel.build: Rennen − 42 Tage). Vorher
+  /// galten acht Wochen; der Saisonbogen zeigte dann einen anderen
+  /// Phasenwechsel als das Intensitätsmodell, und ein Schwellenblock
+  /// (XC-HART-1) endete nach einer Woche, weil die Phase ihn abschnitt
+  /// (Jan, 01.12.2026: «nur eine Woche Schwelle entwickeln, dann 2 × 3
+  /// Wochen wettkampfspezifisch»). Ein Phasenwechsel, eine Quelle. Die
+  /// Länge der Phase ist Trainingspraxis; Renntempo-Einheiten bleiben in
+  /// den letzten acht Wochen möglich (racePaceDays).
+  static const specificDays = IntensityModel.raceApproachDays;
 }
 
 /// Ein Tag im Wochenplan des Coaches.

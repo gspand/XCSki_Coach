@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/app/intensity_model.dart';
 import 'package:xc_coach/app/season_arc.dart';
 import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
@@ -314,6 +315,25 @@ void main() {
     // Jan lacks threshold work: the first block develops it.
     expect(arc.blocks.first.focus, BlockFocus.threshold, reason: show(arc));
     expect(arc.meanQuality, greaterThan(90));
+    // XC-SAISON-2 (Jan, 01.12.2026: «nur eine Woche Schwelle entwickeln,
+    // dann 2 × 3 Wochen wettkampfspezifisch»): one phase change for arc and
+    // intensity model, six weeks before the race; the threshold block is
+    // not cut short by it.
+    final approach = steiralauf.addDays(-IntensityModel.raceApproachDays);
+    for (final w in arc.weeks) {
+      if (w.focus == BlockFocus.specific) {
+        expect(
+          w.monday.addDays(3).isBefore(approach),
+          isFalse,
+          reason: '${w.monday.key}\n${show(arc)}',
+        );
+      }
+    }
+    expect(
+      arc.weeks.where((w) => w.focus == BlockFocus.threshold).length,
+      greaterThanOrEqualTo(3),
+      reason: show(arc),
+    );
   });
 
   // The season grid: availability × volume source × ramp × race distance.

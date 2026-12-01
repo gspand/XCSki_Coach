@@ -9,6 +9,7 @@ library;
 
 import 'package:clock/clock.dart';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'account_client.dart';
 import 'coach_store.dart';
@@ -17,6 +18,72 @@ import 'giulia_import.dart';
 /// Pakete, die schon einmal abgelehnt wurden (Session → Prüfsumme). Sie
 /// werden erst wieder geholt, wenn GIULIA ein anderes Paket hochlädt.
 const _skipKey = 'xc.sync.trainings.skip';
+
+/// GIULIA-Profile am Konto, die keinem XC-Profil gehören (nur auf diesem
+/// Gerät): ID → Einheiten und Beginn der neuesten. Der Sportler ordnet sie
+/// in Konto & Abgleich zu ([assignGiuliaProfile]); geraten wird nie.
+const _unknownKey = 'xc.sync.trainings.unknown';
+
+Map<String, Map<String, Object?>> _readUnknown(CoachStore store) {
+  try {
+    return (jsonDecode(store.platform.appState(_unknownKey) ?? '{}') as Map)
+        .map(
+          (k, v) => MapEntry(k as String, (v as Map).cast<String, Object?>()),
+        );
+  } catch (_) {
+    return {};
+  }
+}
+
+void _writeUnknown(CoachStore store, Map<String, Map<String, Object?>> m) =>
+    store.platform.setAppState(
+      key: _unknownKey,
+      value: jsonEncode(m),
+      nowUtcUs: DateTime.now().microsecondsSinceEpoch,
+    );
+
+void _rememberUnknown(CoachStore store, String packaged, AccountTraining t) {
+  final all = _readUnknown(store);
+  final e = all[packaged] ?? {'sessions': <String>[], 'last': 0};
+  final sessions = {...(e['sessions'] as List).cast<String>(), t.sessionId};
+  all[packaged] = {
+    'sessions': sessions.toList(),
+    'last': max(e['last'] as int, t.startedUs),
+  };
+  _writeUnknown(store, all);
+}
+
+/// GIULIA-Profile mit Trainings am Konto, die noch keinem Profil gehören.
+List<({String id, int trainings, DateTime last})> unknownGiuliaProfiles(
+  CoachStore store,
+) => [
+  for (final MapEntry(:key, :value) in _readUnknown(store).entries)
+    (
+      id: key,
+      trainings: (value['sessions'] as List).length,
+      last: DateTime.fromMicrosecondsSinceEpoch(value['last'] as int),
+    ),
+]..sort((a, b) => b.last.compareTo(a.last));
+
+/// Der Sportler bestätigt: dieses GIULIA-Profil ist [owner]. Seine
+/// Trainings werden beim nächsten Abgleich übernommen.
+void assignGiuliaProfile(CoachStore store, String packaged, String owner) {
+  final now = DateTime.now().microsecondsSinceEpoch;
+  store.platform.setAppState(
+    key: 'xc.giulia.profile.$packaged',
+    value: owner,
+    nowUtcUs: now,
+  );
+  final all = _readUnknown(store);
+  final sessions = (all.remove(packaged)?['sessions'] as List? ?? const [])
+      .cast<String>();
+  final skip = _readSkip(store);
+  for (final id in sessions) {
+    skip.remove(id);
+  }
+  _saveSkip(store, skip);
+  _writeUnknown(store, all);
+}
 
 /// Höchstens so viele Pakete je Abgleich; der Rest kommt beim nächsten.
 const trainingsPerRun = 25;
@@ -108,6 +175,7 @@ Future<GiuliaImportReport> importAccountTrainings(
             '${t.sessionId}: Profil $packaged ist keinem Profil zugeordnet',
           );
           skip[t.sessionId] = t.sha256;
+          _rememberUnknown(store, packaged, t);
         }
       }
     }
