@@ -1094,6 +1094,51 @@ class CanonicalTodayService {
             !d.isBefore(today.weekStart))
           d,
     };
+    // XC-FOLGE-1: Ercolina and running per day, so the first planned day
+    // does not repeat yesterday's load. Without a recorded session
+    // yesterday the sport the plan showed counts: the watch or the device
+    // often syncs later (Jan, 1.12.2026: yesterday's Ercolina was not on
+    // the Mac yet, and the plan said Ercolina again).
+    final realErcolina = _realMinutesBefore(
+      athleteId,
+      today,
+      days: 7,
+      only: const {XcModality.ercolinaDoublePoling},
+    );
+    final yesterday = today.addDays(-1);
+    Set<SlotSport> shownYesterday() {
+      if ((realBefore[yesterday] ?? 0) >= 10) return const {};
+      final out = <SlotSport>{};
+      for (final (m, sport) in const [
+        (XcModality.ercolinaDoublePoling, SlotSport.ercolina),
+        (XcModality.running, SlotSport.running),
+      ]) {
+        final shown =
+            storage?.proposedDays(
+              athleteId,
+              fromUtcUs: DateTime(
+                yesterday.year,
+                yesterday.month,
+                yesterday.day,
+              ).toUtc().microsecondsSinceEpoch,
+              toUtcUs: DateTime(
+                today.year,
+                today.month,
+                today.day,
+              ).toUtc().microsecondsSinceEpoch,
+              hard: (p) => p.modality == m,
+            ) ??
+            const <CalendarDay>{};
+        if (shown.contains(yesterday)) out.add(sport);
+      }
+      return out;
+    }
+
+    Set<SlotSport> sportsOf(CalendarDay d) => {
+      if ((realErcolina[d] ?? 0) >= 10) SlotSport.ercolina,
+      if ((realRunning[d] ?? 0) >= 10) SlotSport.running,
+      if (d == yesterday) ...shownYesterday(),
+    };
     final past = [
       for (final e in realBefore.entries)
         PastDay(
@@ -1103,9 +1148,12 @@ class CanonicalTodayService {
               realIntense.containsKey(e.key) || trainedHard.contains(e.key),
           runningMinutes: realRunning[e.key] ?? 0,
           missedHard: missed.contains(e.key),
+          sports: sportsOf(e.key),
         ),
       for (final d in missed)
         if (!realBefore.containsKey(d)) PastDay(d, 0, missedHard: true),
+      if (!realBefore.containsKey(yesterday) && !missed.contains(yesterday))
+        PastDay(yesterday, 0, sports: shownYesterday()),
     ];
     final composer = _composerFor(athleteId, state, response);
     final prescriptions = <CalendarDay, WeekPrescription>{};
@@ -1617,12 +1665,7 @@ class CanonicalTodayService {
     final rules = personalRulesOf(athleteId);
     final userBudget = weeklyBudgetOf?.call(athleteId);
     final chronic = _meanWeekBefore(monday, minutesSoFar);
-    final cap = rules.volume.autoRampUp
-        ? math.max(
-            progressionFloorMinutes,
-            (progressionFactor * chronic).round(),
-          )
-        : null;
+    final cap = rules.volume.autoRampUp ? rampCapOf(chronic) : null;
     final deload = rules.volume.deloadWeeks
         ? DeloadWeek.of(
             day: monday,
@@ -1632,6 +1675,11 @@ class CanonicalTodayService {
         : null;
     return (userBudget: userBudget, chronic: chronic, cap: cap, deload: deload);
   }
+
+  /// Höchstens [progressionFactor] × [chronic], nie unter
+  /// [progressionFloorMinutes] (XC-UMFANG-2).
+  static int rampCapOf(double chronic) =>
+      math.max(progressionFloorMinutes, (progressionFactor * chronic).round());
 
   /// XC-UMFANG-4 · Wie der Wochenumfang der Woche ab [monday] entsteht, mit
   /// denselben Zahlen wie der Planer: eingestellter Umfang bzw. Soll,
@@ -1673,7 +1721,23 @@ class CanonicalTodayService {
       }
     }
     final rules = personalRulesOf(athleteId);
+    // XC-FOLGE-1: what the plan really holds this week – done days plus the
+    // planned ones. Before, «diese Woche im Plan» was the prescription, also
+    // when the days could not carry it (only running, the running limit).
+    final moment = now ?? DateTime.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    int? composed;
+    if (!monday.addDays(6).isBefore(today)) {
+      final season = _season(athleteId, moment, state);
+      if (season.slots.any((x) => x.day.weekStart == monday)) {
+        composed = 0;
+        for (var k = 0; k < 7; k++) {
+          composed = composed! + (season.minutes[monday.addDays(k)] ?? 0);
+        }
+      }
+    }
     return WeekVolumeExplanation(
+      composedMinutes: composed,
       monday: monday,
       budgetMinutes: userBudget,
       budgetLabel: weeklyBudgetLabelOf?.call(athleteId),
@@ -3407,6 +3471,15 @@ class CanonicalTodayService {
   /// XC-GATE-2 · Release-Gate: what the planner sees for [day] – allowed
   /// sports, a date choice or exception, and the personal rules that remove
   /// Ercolina. One line for the gate report; no raw data.
+  /// Die Sportarten, die der Wochenplan an [day] legen kann.
+  Set<SlotSport> slotSportsOn(String athleteId, CalendarDay day) => _slotSports(
+    _availabilityOf(
+      athleteId,
+      day,
+      DateTime(day.year, day.month, day.day, 7).toUtc(),
+    ),
+  );
+
   String dayDiagnostics(String athleteId, CalendarDay day) {
     final a = _availabilityOf(
       athleteId,

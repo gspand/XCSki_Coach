@@ -27,7 +27,12 @@ class WeekViolation {
     this.text, {
     this.byAvailability = false,
     this.penalty = 10,
+    this.guarded = false,
   });
+
+  /// XC-FOLGE-1: eine Schutzregel (gestern dieselbe Sportart, Laufgrenze)
+  /// formt die Woche, weil keine andere Sportart eingetragen ist.
+  final bool guarded;
 
   /// Kurzname der Regel, z. B. `zwei-lange-am-stueck`.
   final String rule;
@@ -91,6 +96,10 @@ class WeekQuality {
           'Sportart in die Zeit: Ski plant der Coach erst ab 90 min. Trag '
           'dort Laufen ein (Trainingswoche) oder ein Gerät (Einstellungen › '
           'Sportarten & Geräte).';
+    }
+    if (own.first.guarded) {
+      return '${own.first.text} Mit Rad, Rollski oder Ercolina an diesen '
+          'Tagen (Trainingswoche) plant der Coach dort Training.';
     }
     return '${own.first.text} Trag an den kurzen Tagen mehr Zeit oder ein '
         'zweites Zeitfenster (Doppeltag) ein, dann verteilt sich der Umfang '
@@ -252,11 +261,18 @@ class WeekQuality {
       bool trainable(CalendarDay d) =>
           !(dayOf(d)?.fixedRest ?? true) && available(d) >= 30;
       if (budget != null && total + 30 > budget) continue;
+      // XC-FOLGE-1: a rest a protective rule forces (yesterday the same
+      // sport, the running limit) on a day with no other sport entered.
+      final guarded = s.guarded || prevSlot.guarded;
       out.add(
         WeekViolation(
           'ruhetage-am-stueck',
-          '${date(prev)} und ${date(s.day)} sind beide Ruhetage.',
-          byAvailability: !trainable(s.day) || !trainable(prev),
+          guarded
+              ? '${date(prev)} und ${date(s.day)} sind beide Ruhetage: an '
+                    'einem davon pausiert die einzige eingetragene Sportart.'
+              : '${date(prev)} und ${date(s.day)} sind beide Ruhetage.',
+          byAvailability: guarded || !trainable(s.day) || !trainable(prev),
+          guarded: guarded,
           penalty: 10,
         ),
       );

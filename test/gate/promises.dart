@@ -91,6 +91,10 @@ enum Promise {
     'kürzer nur heute, mit HRV, Ruhepuls und Schlaf im Normalbereich, und '
     'der Tag sagt es in einem Satz',
   ),
+  sequence(
+    'Nie Ercolina an zwei Tagen hintereinander, solange der Tag eine andere '
+    'Sportart hat',
+  ),
   period(
     'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
     'welcher Tag des Zeitraums er ist; Pause ohne Training; im '
@@ -476,12 +480,8 @@ List<Broken> checkPromises(
         (p?.modality, d.mainMinutes),
         (d.second?.prescription?.modality, d.secondMinutes),
       ]) {
-        // Intervals: warm-up and cool-down do not count (XC-ERCOLINA-4).
-        final hard = m == p?.modality && (d.slot?.kind.isHard ?? false);
-        if (_isErc(m) &&
-            minutes >
-                ercolinaDose +
-                    (hard ? WeekComposer.ercolinaIntervalEasyMinutes : 0)) {
+        // XC-FOLGE-1: the dose is the whole session, intervals included.
+        if (_isErc(m) && minutes > ercolinaDose) {
           broken.add(
             Broken(
               Promise.ercolina,
@@ -616,6 +616,35 @@ List<Broken> checkPromises(
       }
       lastControl = d.day;
     }
+  }
+  // XC-FOLGE-1: no Ercolina day right after an Ercolina day (main or second
+  // session), unless it is the week's only Ercolina on a day with nothing
+  // else (Jan, 1.12.2026).
+  for (final d in plan) {
+    if (d.day.isBefore(today) || d.doneMinutes != null) continue;
+    if (d.slot?.locked ?? false) continue;
+    final prev = plan.where((x) => x.day == d.day.addDays(-1)).firstOrNull;
+    bool erc(CoachDay x) =>
+        (_isErc(x.prescription?.modality) && x.mainMinutes > 0) ||
+        (_isErc(x.second?.prescription?.modality) && x.secondMinutes > 0);
+    if (prev == null || !erc(prev) || !erc(d)) continue;
+    // Allowed where the day can hold nothing else (only the Ercolina, or
+    // snow without the time for a ski session).
+    final other = s.today.slotSportsOn(athlete, d.day)
+      ..remove(SlotSport.ercolina);
+    if (other.isEmpty ||
+        (other.length == 1 &&
+            other.contains(SlotSport.snow) &&
+            d.mainMinutes < const WeekComposer().snowMinimumMinutes)) {
+      continue;
+    }
+    broken.add(
+      Broken(
+        Promise.sequence,
+        'Tag ${d.day.key}',
+        'Ercolina am Vortag und heute (${prev.title} → ${d.title})',
+      ),
+    );
   }
   // XC-ZONEN-1: the planned intensity distribution per calendar week.
   final zoneWeeks = <CalendarDay, List<CoachDay>>{};
@@ -946,10 +975,27 @@ List<Broken> checkPromises(
                 ) -
                 (w.prescription.rehearsal ? 1 : 0),
           );
+    // XC-FOLGE-1: never Ercolina on two days in a row, and the hard days
+    // keep their sport – as many as non-adjacent easy or long days allow.
+    bool ercolinaAllowed(CalendarDay day) => RegExp(
+      r'Plätze [^·]*ercolina',
+    ).hasMatch(s.today.dayDiagnostics(athlete, day));
+    var spaced = 0;
+    CalendarDay? lastErcolina;
+    for (final d in [...days]..sort((a, b) => a.day.compareTo(b.day))) {
+      if (d.minutes > 0 &&
+          (d.ercolina || !(d.kind?.isHard ?? false)) &&
+          lastErcolina?.addDays(1) != d.day &&
+          ercolinaAllowed(d.day)) {
+        spaced++;
+        lastErcolina = d.day;
+      }
+    }
     if (has.contains(Equipment.ercolina) &&
         !taper &&
         training >= WeekComposer.ercolinaMinTrainingDays &&
-        days.where((d) => d.ercolina).length < ercolinaWanted) {
+        days.where((d) => d.ercolina).length <
+            math.min(ercolinaWanted, math.max(1, spaced))) {
       final allowed = [
         for (final d in days)
           if (RegExp(

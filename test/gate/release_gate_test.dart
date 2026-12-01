@@ -1474,6 +1474,12 @@ void main() {
         find.byKey(ValueKey('weekly-hours-${at < 600 ? 'plus' : 'minus'}')),
       );
       await tester.pumpAndSettle();
+      // XC-FOLGE-1: über der Steigerungsgrenze fragt die Seite; Jan bleibt
+      // bei «Schrittweise».
+      if (find.byKey(const ValueKey('volume-step')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const ValueKey('volume-step')));
+        await tester.pumpAndSettle();
+      }
     }
     expect(s.ownWeeklyMinutes(_a), 600);
     var w = s.today.weekVolume(_a, today.weekStart);

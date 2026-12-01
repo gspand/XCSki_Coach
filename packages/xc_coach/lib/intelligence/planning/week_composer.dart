@@ -99,9 +99,32 @@ class ComposerDay {
     this.noSportMinutes = 0,
     this.recovered = false,
     this.span,
+    this.blockedReason,
   });
 
   final CalendarDay day;
+
+  /// XC-FOLGE-1: der Tag fällt aus, weil gestern dieselbe Belastung war und
+  /// der Tag keine andere Sportart hat; der Satz sagt warum.
+  final String? blockedReason;
+
+  /// Der Tag ohne [remove]; bleibt keine Sportart, ein Ruhetag mit [why].
+  ComposerDay _without(Set<SlotSport> remove, String why) {
+    final left = sports.difference(remove);
+    return ComposerDay(
+      day: day,
+      availableMinutes: left.isEmpty ? 0 : availableMinutes,
+      sports: left,
+      fixedRest: fixedRest,
+      locked: locked,
+      exception: exception,
+      secondMinutes: left.isEmpty ? 0 : secondMinutes,
+      noSportMinutes: noSportMinutes,
+      recovered: recovered,
+      span: span,
+      blockedReason: left.isEmpty ? why : blockedReason,
+    );
+  }
 
   /// XC-URLAUB-1: der eingetragene Zeitraum (Urlaub, Trainingslager,
   /// Reise), zu dem der Tag gehört; der Planer plant ihn als Block.
@@ -118,6 +141,7 @@ class ComposerDay {
     noSportMinutes: noSportMinutes,
     recovered: recovered,
     span: span,
+    blockedReason: blockedReason,
   );
 
   /// XC-ERHOLUNG-3: heute früh gemessen erholt (HRV der Nacht und ihr
@@ -163,10 +187,16 @@ class PastDay {
     this.intense = false,
     this.runningMinutes = 0,
     this.missedHard = false,
+    this.sports = const {},
   });
   final CalendarDay day;
   final int minutes;
   final bool intense;
+
+  /// XC-FOLGE-1: die Sportarten des Tages – trainiert, oder ohne
+  /// aufgezeichnete Einheit die, die der Plan an dem Tag gezeigt hat (die
+  /// Uhr- oder Gerätedaten kommen oft erst später an).
+  final Set<SlotSport> sports;
 
   /// XC-HART-1: this calendar week's plan showed a hard session here and
   /// it was not trained. It counts toward the week's hard sessions (a
@@ -270,10 +300,16 @@ class DaySlot {
     this.secondMinutes = 0,
     this.secondSport,
     this.secondNote = '',
+    this.guarded = false,
   });
 
   final CalendarDay day;
   final SlotKind kind;
+
+  /// XC-FOLGE-1: Ruhetag, weil eine Schutzregel die Sportarten des Tages
+  /// pausiert (gestern dieselbe Sportart, Laufgrenze) und keine andere
+  /// eingetragen ist – die Verfügbarkeit formt ihn, nicht der Planer.
+  final bool guarded;
 
   /// Minuten der Haupteinheit; die Zweiteinheit steht in [secondMinutes].
   final int minutes;
@@ -304,6 +340,7 @@ class DaySlot {
     secondMinutes: secondMinutes ?? this.secondMinutes,
     secondSport: secondMinutes == 0 ? null : secondSport ?? this.secondSport,
     secondNote: secondNote ?? this.secondNote,
+    guarded: guarded,
   );
 
   /// Bevorzugte Sportart; null bei Ruhe oder festem Tag.
@@ -421,8 +458,27 @@ class WeekComposer {
       v.totalDurationMinutes,
   ];
 
+  /// XC-FOLGE-1: the Ercolina programmes for a threshold day (E2 Kraft-
+  /// ausdauer 40 min, E14 60 min, E9 95 min …). Below the shortest one no
+  /// threshold session fits the dose: with a 30-min dose the plan showed
+  /// a threshold day and the day became easy double-poling.
+  static final List<int> ercolinaThresholdMinutes = [
+    for (final v in WorkoutFamily.ercolinaVariantsOfTypes(const {
+      'EB',
+      'TEMPO',
+      'THRESHOLD',
+      'OVERUNDER',
+      'PROGRESSION',
+    }))
+      v.totalDurationMinutes,
+  ];
+
+  bool _ercolinaThresholdFits(int minutes) => ercolinaThresholdMinutes.any(
+    (m) => m <= minutes && m <= ercolinaMaxMinutes,
+  );
+
   bool _ercolinaVo2Fits(int minutes) => ercolinaVo2Minutes.any(
-    (m) => m <= minutes && m >= minutes - 15 && m <= ercolinaMaxMinutes + 15,
+    (m) => m <= minutes && m >= minutes - 15 && m <= ercolinaMaxMinutes,
   );
 
   /// The longest easy Ercolina programme up to [minutes] and the dose.
@@ -549,6 +605,12 @@ class WeekComposer {
       for (final p in past)
         if (p.missedHard) p.day,
     };
+    // XC-FOLGE-1: welche Sportarten an einem Tag waren (echt, gezeigt oder
+    // geplant), damit derselbe Reiz nicht zweimal hintereinander kommt.
+    final sportsOn = <CalendarDay, Set<SlotSport>>{
+      for (final p in past)
+        if (p.sports.isNotEmpty) p.day: p.sports,
+    };
     // Vor dem ersten bekannten Tag ist nichts bekannt – kein Ruhetag.
     final historyStart = past.isEmpty
         ? days.first.day
@@ -657,6 +719,28 @@ class WeekComposer {
           midFirst: p.midFirst,
         );
       }
+      // XC-FOLGE-1: der erste Plantag nach einem echten Tag mit derselben
+      // Belastung bekommt eine andere Sportart, sonst Ruhe – vor dem
+      // Verteilen, damit sein Umfang an die anderen Tage geht.
+      final regularRunner = hardRunningOk(running, monday);
+      for (var k = 0; k < week.length; k++) {
+        final d = week[k];
+        if (d.locked != null) continue;
+        final before = sportsOn[d.day.addDays(-1)];
+        if (before == null) continue;
+        final remove = _repeatAvoid(before, regularRunner);
+        // Ercolina twice in a row only where the day has nothing else.
+        if (d.sports.difference(remove).isEmpty &&
+            d.sports.contains(SlotSport.ercolina)) {
+          remove.remove(SlotSport.ercolina);
+        }
+        if (remove.intersection(d.sports).isEmpty) continue;
+        week[k] = d._without(
+          remove,
+          _repeatReason(before.intersection(remove), restDay: true),
+        );
+      }
+      HardTrace? trace;
       int? runLeft;
       if (runningFactor != null) {
         var before = 0;
@@ -673,31 +757,72 @@ class WeekComposer {
         );
         runLeft = cap - spent;
       }
+      final budgetLeft =
+          p.minutes -
+          [
+            for (var d = monday; d.isBefore(week.first.day); d = d.addDays(1))
+              minutes[d] ?? 0,
+          ].fold<int>(0, (a, b) => a + b);
+      final beforeSports = sportsOn[week.first.day.addDays(-1)] ?? const {};
+      final sequenced = _sequence(
+        week,
+        _finalGuards(
+          week,
+          _ercolinaPrograms(
+            week,
+            _composeWeek(
+              week,
+              p,
+              minutes,
+              intense,
+              restBefore,
+              runLeft,
+              missedHard,
+              onHard == null ? null : (t) => trace = t,
+              hardOnFoot && hardRunningOk(running, monday),
+            ),
+          ),
+          taper: p.taper,
+          pastMinutes: (d) => minutes[d] ?? 0,
+          budget: budgetLeft,
+          before: beforeSports,
+        ),
+        before: beforeSports,
+        regularRunner: regularRunner,
+        runLeft: runLeft,
+      );
+      // XC-FOLGE-1: an Ercolina the sequence moved off a day after an
+      // Ercolina day comes back on a day with no Ercolina beside it.
       final slots = _finalGuards(
         week,
-        _ercolinaPrograms(
-          week,
-          _composeWeek(
-            week,
-            p,
-            minutes,
-            intense,
-            restBefore,
-            runLeft,
-            missedHard,
-            onHard,
-            hardOnFoot && hardRunningOk(running, monday),
-          ),
-        ),
+        sequenced,
         taper: p.taper,
         pastMinutes: (d) => minutes[d] ?? 0,
-        budget:
-            p.minutes -
-            [
-              for (var d = monday; d.isBefore(week.first.day); d = d.addDays(1))
-                minutes[d] ?? 0,
-            ].fold(0, (a, b) => a + b),
+        budget: budgetLeft,
+        before: beforeSports,
       );
+      // A hard day the sequence had to rest (yesterday the same sport, no
+      // other sport that carries it) is a hard session fewer – with reason.
+      if (trace case final t?) {
+        final placed = slots.where((s) => s.kind.isHard && !s.locked).length;
+        onHard!(
+          placed >= t.placed
+              ? t
+              : HardTrace(
+                  monday: t.monday,
+                  wanted: t.wanted,
+                  done: t.done,
+                  placed: placed,
+                  reason: t.reason ?? 'Sportarten',
+                ),
+        );
+      }
+      for (final s in slots) {
+        sportsOn[s.day] = {
+          if (s.minutes > 0 && s.sport != null) s.sport!,
+          if (s.secondMinutes > 0 && s.secondSport != null) s.secondSport!,
+        };
+      }
       // Diagnose für das Release-Gate auf echten Daten (keine
       // Gesundheitswerte): Eingaben und Ergebnis je Woche, für den
       // 14-Tage-Plan und den Saisonbogen.
@@ -732,6 +857,255 @@ class WeekComposer {
     }
     return result;
   }
+
+  /// XC-FOLGE-1 · Was nach einem Tag mit [before] nicht direkt folgt:
+  /// - Ercolina nach Ercolina: derselbe Doppelstock belastet Arme,
+  ///   Schultern und Rumpf zweimal hintereinander; ein Tag dazwischen
+  ///   (Trainingspraxis). Jan, 1.12.2026: «gestern Ercolina und heute soll
+  ///   ich schon wieder Ercolina trainieren».
+  /// - Laufen nach Laufen, solange der Athlet nicht regelmäßig läuft
+  ///   ([hardRunningOk]: in jeder der letzten drei Wochen an zwei Tagen):
+  ///   Knochen und Sehnen passen sich langsamer an als Herz und Kreislauf
+  ///   (Nielsen et al. 2014); der Tag dazwischen ist Trainingspraxis.
+  /// Ski und Rollski dürfen folgen: Skifahren an Folgetagen ist der Sport.
+  static Set<SlotSport> _repeatAvoid(
+    Set<SlotSport> before,
+    bool regularRunner,
+  ) => {
+    if (before.contains(SlotSport.ercolina)) SlotSport.ercolina,
+    if (before.contains(SlotSport.running) && !regularRunner) SlotSport.running,
+  };
+
+  /// Ein Satz, warum der Tag nicht wieder [sports] hat.
+  static String _repeatReason(Set<SlotSport> sports, {bool restDay = false}) {
+    final parts = [
+      if (sports.contains(SlotSport.running))
+        'Gestern Laufen: Solange du nicht regelmäßig läufst, folgt kein '
+            'zweiter Lauftag direkt darauf – Knochen und Sehnen brauchen den '
+            'Tag dazwischen (Nielsen et al. 2014; Abstand: Trainingspraxis).',
+      if (sports.contains(SlotSport.ercolina))
+        'Gestern Ercolina: Arme, Schultern und Rumpf bekommen einen Tag Pause '
+            'vom Doppelstock (Trainingspraxis).',
+    ];
+    return [
+      ...parts,
+      if (restDay)
+        'Heute ist keine andere Sportart eingetragen, deshalb Ruhetag. Mit '
+            'Rad, Rollski oder Ercolina in der Trainingswoche plant der Coach '
+            'hier eine andere Einheit.',
+    ].join(' ');
+  }
+
+  /// XC-FOLGE-1 · Der letzte Schritt jeder Woche, nach allen Pässen, die
+  /// Sportarten setzen: kein Ercolina- und (ohne Laufbasis) kein Lauftag
+  /// direkt nach demselben Reiz – Haupt- oder Zweiteinheit, echt oder
+  /// geplant. Die Einheit bekommt eine andere Sportart des Tages, sonst wird
+  /// der Tag Ruhetag; nur die einzige Ercolina der Woche bleibt, wenn der
+  /// Tag nichts anderes hat. Dazu hält die Laufgrenze ([runLeft]) auch an
+  /// Tagen, an denen nur Laufen eingetragen ist: vorher lief der Tag dann
+  /// trotzdem voll (Karina, 1.12.2026: 60 min Laufen am Tag nach 60 min
+  /// Laufen, ohne Laufpraxis).
+  List<DaySlot> _sequence(
+    List<ComposerDay> week,
+    List<DaySlot> slots, {
+    required Set<SlotSport> before,
+    required bool regularRunner,
+    int? runLeft,
+  }) {
+    final out = [...slots]..sort((a, b) => a.day.compareTo(b.day));
+    var prev = before;
+    var runs = runLeft;
+    int ercolinaCount() => out.fold(
+      0,
+      (n, s) =>
+          n +
+          (s.minutes > 0 && s.sport == SlotSport.ercolina ? 1 : 0) +
+          (s.secondMinutes > 0 && s.secondSport == SlotSport.ercolina ? 1 : 0),
+    );
+    for (var k = 0; k < out.length; k++) {
+      var s = out[k];
+      final d = week.where((w) => w.day == s.day).firstOrNull;
+      final avoid = _repeatAvoid(prev, regularRunner);
+      if (d != null && !s.locked && s.minutes > 0) {
+        if (avoid.contains(s.sport) &&
+            !(s.sport == SlotSport.ercolina &&
+                d.sports.difference(avoid).isEmpty)) {
+          final other = d.sports.difference(avoid);
+          final alt = other.isEmpty
+              ? null
+              : _sportFor(
+                  s.kind,
+                  ComposerDay(
+                    day: d.day,
+                    availableMinutes: d.availableMinutes,
+                    sports: other,
+                  ),
+                  s.minutes,
+                  const {},
+                  runningOk:
+                      (runs == null || s.minutes <= runs + 15) &&
+                      (!s.kind.isHard || (hardOnFoot && regularRunner)),
+                );
+          if (alt != null &&
+              other.contains(alt) &&
+              (alt != SlotSport.snow || s.minutes >= snowMinimumMinutes)) {
+            s = DaySlot(
+              day: s.day,
+              kind: s.kind,
+              minutes: alt == SlotSport.ercolina && !s.kind.isHard
+                  ? math.min(s.minutes, _ercolinaUpTo(s.minutes) ?? s.minutes)
+                  : s.minutes,
+              sport: alt,
+              reason:
+                  '${_repeatReason(prev.intersection(avoid))} '
+                  '${s.reason}',
+              secondMinutes: s.secondMinutes,
+              secondSport: s.secondSport,
+              secondNote: s.secondNote,
+            );
+          } else {
+            final moved = s.kind.isHard ? null : _relocate(week, out, k, s);
+            if (moved != null) out[moved.$1] = moved.$2;
+            s = DaySlot(
+              day: s.day,
+              kind: SlotKind.rest,
+              minutes: 0,
+              guarded: true,
+              reason: moved != null
+                  ? '${_repeatReason(prev.intersection(avoid))} Die Einheit '
+                        'steht deshalb am ${_weekdayShort(moved.$2.day)}.'
+                  : _repeatReason(prev.intersection(avoid), restDay: true),
+            );
+          }
+        }
+        // The running limit also on days that have nothing but running.
+        if (s.sport == SlotSport.running &&
+            runs != null &&
+            s.minutes > runs + 15) {
+          final m = (runs + 15) ~/ 15 * 15;
+          s = m >= 30
+              ? DaySlot(
+                  day: s.day,
+                  kind: s.kind.isHard ? SlotKind.easy : s.kind,
+                  minutes: math.min(m, s.minutes),
+                  sport: s.sport,
+                  reason: s.reason,
+                  secondMinutes: s.secondMinutes,
+                  secondSport: s.secondSport,
+                  secondNote: s.secondNote,
+                )
+              : DaySlot(
+                  day: s.day,
+                  kind: SlotKind.rest,
+                  minutes: 0,
+                  guarded: true,
+                  reason:
+                      'Mehr Laufen wäre diese Woche ein zu großer Sprung: '
+                      'Laufen steigt höchstens um '
+                      '${((runningFactor ?? 1.3) * 100 - 100).round()} % pro '
+                      'Woche (Nielsen et al. 2014). Mit Rad, Rollski oder '
+                      'Ercolina in der Trainingswoche plant der Coach hier '
+                      'eine andere Einheit.',
+                );
+        }
+      }
+      // A second session in yesterday's sport takes another easy sport of
+      // the day (Rad, else an Ercolina programme), else it goes. The week's
+      // only Ercolina stays.
+      if (!s.locked &&
+          s.secondMinutes > 0 &&
+          avoid.contains(s.secondSport) &&
+          !(s.secondSport == SlotSport.ercolina && ercolinaCount() <= 1)) {
+        final sports = d?.sports ?? const <SlotSport>{};
+        final e = _ercolinaUpTo(s.secondMinutes);
+        s =
+            sports.contains(SlotSport.cycling) &&
+                !avoid.contains(SlotSport.cycling) &&
+                s.sport != SlotSport.cycling
+            ? s.copyWith(secondSport: SlotSport.cycling)
+            : sports.contains(SlotSport.ercolina) &&
+                  !prev.contains(SlotSport.ercolina) &&
+                  s.sport != SlotSport.ercolina &&
+                  e != null &&
+                  e >= s.secondMinutes - 10
+            ? s.copyWith(secondMinutes: e, secondSport: SlotSport.ercolina)
+            : s.copyWith(secondMinutes: 0);
+      }
+      if (s.sport == SlotSport.running && runs != null) runs -= s.minutes;
+      if (s.secondSport == SlotSport.running && runs != null) {
+        runs -= s.secondMinutes;
+      }
+      out[k] = s;
+      prev = {
+        if (s.minutes > 0 && s.sport != null) s.sport!,
+        if (s.secondMinutes > 0 && s.secondSport != null) s.secondSport!,
+      };
+    }
+    return out;
+  }
+
+  /// XC-FOLGE-1 · Die Einheit von [out]\[[k]\], die dort nicht bleiben kann,
+  /// auf einen späteren Ruhetag derselben Woche, der ihre Sportart und Zeit
+  /// hat und neben dem dieselbe Sportart nicht liegt – bevorzugt zwischen
+  /// zwei Ruhetagen. So bleibt der Umfang, und die Woche bekommt keine
+  /// Ruhetage am Stück. null: kein solcher Tag.
+  (int, DaySlot)? _relocate(
+    List<ComposerDay> week,
+    List<DaySlot> out,
+    int k,
+    DaySlot s,
+  ) {
+    final sport = s.sport;
+    if (sport == null) return null;
+    bool has(int j) =>
+        j >= 0 &&
+        j < out.length &&
+        j != k &&
+        ((out[j].minutes > 0 && out[j].sport == sport) ||
+            (out[j].secondMinutes > 0 && out[j].secondSport == sport));
+    bool rest(int j) =>
+        j < 0 || j >= out.length || j == k || out[j].minutes == 0;
+    (int, DaySlot)? best;
+    var bestScore = -1;
+    for (var j = k + 2; j < out.length; j++) {
+      final o = out[j];
+      if (o.minutes > 0 || o.locked) continue;
+      final d = week.where((w) => w.day == o.day).firstOrNull;
+      if (d == null ||
+          d.fixedRest ||
+          d.blockedReason != null ||
+          !d.sports.contains(sport)) {
+        continue;
+      }
+      final m = _round15(math.min(s.minutes, d.availableMinutes));
+      if (m < 30 || has(j - 1) || has(j + 1)) continue;
+      final score = (rest(j - 1) ? 2 : 0) + (rest(j + 1) ? 2 : 0) - j ~/ 7;
+      if (score > bestScore) {
+        bestScore = score;
+        best = (
+          j,
+          DaySlot(
+            day: o.day,
+            kind: s.kind == SlotKind.long ? SlotKind.long : SlotKind.easy,
+            minutes: m,
+            sport: sport,
+            reason: s.reason,
+          ),
+        );
+      }
+    }
+    return best;
+  }
+
+  static String _weekdayShort(CalendarDay d) => const [
+    'Montag',
+    'Dienstag',
+    'Mittwoch',
+    'Donnerstag',
+    'Freitag',
+    'Samstag',
+    'Sonntag',
+  ][DateTime(d.year, d.month, d.day).weekday - 1];
 
   /// XC-ERCOLINA-2: an easy Ercolina session has the length of a device
   /// programme. The passes after the sport choice change minutes; a slot
@@ -781,6 +1155,7 @@ class WeekComposer {
     required bool taper,
     int? budget,
     int Function(CalendarDay)? pastMinutes,
+    Set<SlotSport> before = const {},
   }) {
     final out = [...slots]..sort((a, b) => a.day.compareTo(b.day));
     const top = WeekQuality.veryLongMinutes - 15;
@@ -846,27 +1221,42 @@ class WeekComposer {
       for (var k = 0; k < out.length; k++) {
         final s = out[k];
         final d = dayOf(s.day);
+        // XC-FOLGE-1: never beside another Ercolina day.
+        final beside =
+            (k == 0
+                ? before.contains(SlotSport.ercolina) &&
+                      out[k].day == week.first.day
+                : out[k - 1].day.addDays(1) == s.day &&
+                      isErcolina(out[k - 1])) ||
+            (k + 1 < out.length &&
+                out[k + 1].day.addDays(-1) == s.day &&
+                isErcolina(out[k + 1]));
         if (d == null ||
             s.kind != SlotKind.easy ||
             s.locked ||
             s.minutes == 0 ||
             isErcolina(s) ||
+            beside ||
             !d.sports.contains(SlotSport.ercolina)) {
           continue;
         }
+        // A further Ercolina takes a whole easy day only when a programme
+        // fills it (XC-FOLGE-1: the one beside an Ercolina day moved here).
+        final whole = first
+            ? _ercolinaUpTo(math.min(s.minutes, cap))
+            : _ercolinaFit(math.min(s.minutes, cap));
         final options = <DaySlot>[
-          if (first)
-            if (_ercolinaUpTo(math.min(s.minutes, cap)) case final m?)
-              DaySlot(
-                day: s.day,
-                kind: SlotKind.easy,
-                minutes: m,
-                sport: SlotSport.ercolina,
-                reason: ercolinaReason,
-                secondMinutes: s.secondMinutes,
-                secondSport: s.secondSport,
-                secondNote: s.secondNote,
-              ),
+          if (whole case final m?)
+            DaySlot(
+              day: s.day,
+              kind: SlotKind.easy,
+              minutes: m,
+              sport: SlotSport.ercolina,
+              reason: ercolinaReason,
+              secondMinutes: s.secondMinutes,
+              secondSport: s.secondSport,
+              secondNote: s.secondNote,
+            ),
           // A short programme directly after the main session: one day in
           // two parts, the day's minutes stay (60 = 35 run + 25 Ercolina).
           // The main part keeps at least [combinedMainMinutes] (snow its
@@ -985,8 +1375,10 @@ class WeekComposer {
     if (budget == null || taper) return out;
     bool trainable(DaySlot s) {
       final d = dayOf(s.day);
+      // XC-FOLGE-1: a rest a protective rule set stays rest.
       return d != null &&
           !s.locked &&
+          !s.guarded &&
           !d.fixedRest &&
           !_snowOnly(d) &&
           d.availableMinutes >= 30;
@@ -1249,10 +1641,11 @@ class WeekComposer {
           day: d.day,
           kind: SlotKind.rest,
           minutes: 0,
+          guarded: !d.fixedRest && d.blockedReason != null,
           reason: d.fixedRest
               ? 'In deiner Verfügbarkeit ist dieser Wochentag als Ruhetag '
                     'festgelegt.'
-              : 'Heute ist keine Trainingszeit eingetragen.',
+              : d.blockedReason ?? 'Heute ist keine Trainingszeit eingetragen.',
         );
       }
     }
@@ -1377,7 +1770,24 @@ class WeekComposer {
       for (final d in free)
         if (!slots.containsKey(d.day) &&
             d.availableMinutes >= minHardMinutes &&
-            _gapOk(d, isIntense))
+            _gapOk(d, isIntense) &&
+            // XC-FOLGE-1: a day with nothing but running carries a hard
+            // session only for a regular runner (XC-LAUFHART-1); before,
+            // the guard gave way when running was the day's only sport.
+            d.sports.any(
+              (x) => switch (x) {
+                SlotSport.running => hardRunningOk,
+                SlotSport.snow => d.availableMinutes >= snowMinimumMinutes,
+                // A hard Ercolina session needs a programme within the dose.
+                SlotSport.ercolina =>
+                  _ercolinaThresholdFits(d.availableMinutes) ||
+                      ercolinaVo2Minutes.any(
+                        (m) =>
+                            m <= d.availableMinutes && m <= ercolinaMaxMinutes,
+                      ),
+                _ => true,
+              },
+            ))
           d,
     ];
     // A long day before this one: this week's long slot or a long real or
@@ -1442,7 +1852,19 @@ class WeekComposer {
                 d.availableMinutes >= minHardMinutes,
           )
           .length;
-      hardReason ??= timeOk < hardWanted.length ? 'Zeit' : 'Abstand';
+      final sportOk = free
+          .where(
+            (d) =>
+                !slots.containsKey(d.day) &&
+                d.availableMinutes >= minHardMinutes &&
+                (hardCandidates.contains(d) || !_gapOk(d, isIntense)),
+          )
+          .length;
+      hardReason ??= timeOk < hardWanted.length
+          ? 'Zeit'
+          : sportOk < hardWanted.length
+          ? 'Sportarten'
+          : 'Abstand';
     }
     var hardDays = chosenHard;
     if (n > 1 &&
@@ -1477,7 +1899,7 @@ class WeekComposer {
         hardReason ??= 'Budget';
         break;
       }
-      final kind = hardKinds.removeAt(0);
+      var kind = hardKinds.removeAt(0);
       final m = _hardMinutes(
         d,
         kind,
@@ -1487,7 +1909,7 @@ class WeekComposer {
       );
       var minutesHard = m;
       SlotSport? sport;
-      final em = math.min(m, ercolinaMaxMinutes + ercolinaIntervalEasyMinutes);
+      final em = math.min(m, ercolinaMaxMinutes);
       if (hardUsed.isNotEmpty &&
           !hardUsed.containsKey(SlotSport.ercolina) &&
           !p.taper &&
@@ -1500,6 +1922,34 @@ class WeekComposer {
         minutesHard = em;
       }
       sport ??= pick(kind, d, m, const {});
+      // XC-FOLGE-1: a hard Ercolina session fits the dose as a whole. Above
+      // it: another sport of the day, else the VO₂max programme that fits,
+      // else the session is cut to the dose.
+      if (sport == SlotSport.ercolina && minutesHard > ercolinaMaxMinutes) {
+        final other = d.sports.length > 1
+            ? pick(
+                kind,
+                ComposerDay(
+                  day: d.day,
+                  availableMinutes: d.availableMinutes,
+                  sports: {...d.sports}..remove(SlotSport.ercolina),
+                ),
+                m,
+                const {},
+              )
+            : null;
+        final vo2 = ercolinaVo2Minutes
+            .where((x) => x <= ercolinaMaxMinutes)
+            .fold<int?>(null, (a, x) => a == null || x > a ? x : a);
+        if (other != null && other != SlotSport.ercolina) {
+          sport = other;
+        } else if (vo2 != null) {
+          kind = SlotKind.vo2max;
+          minutesHard = vo2;
+        } else {
+          minutesHard = ercolinaMaxMinutes;
+        }
+      }
       if (sport != null) hardUsed[sport] = (hardUsed[sport] ?? 0) + 1;
       final ercolinaHard = sport == SlotSport.ercolina;
       slots[d.day] = DaySlot(
@@ -2067,10 +2517,6 @@ class WeekComposer {
     final own = perWeek.clamp(1, maxErcolinaPerWeek);
     return snowDays >= 2 ? math.max(1, own - 1) : own;
   }
-
-  /// Warm-up and cool-down minutes of an Ercolina interval session that do
-  /// not count against its dose (as in the decision engine).
-  static const ercolinaIntervalEasyMinutes = 15;
 
   /// The shortest Ercolina hard programme of [kind]: E14 progressive 60 min
   /// for the threshold, E5 VO₂max 35 min.
@@ -2760,13 +3206,14 @@ class WeekComposer {
       // Ercolina only up to its dose: above it the day's unit was cut to
       // the dose and the rest of the day was lost (60 → 25 min).
       // An easy Ercolina day has the length of a device programme.
-      // A hard Ercolina session counts its intervals: up to
-      // [ercolinaIntervalEasyMinutes] of warm-up and cool-down are easy
-      // (XC-ERCOLINA-4).
+      // XC-FOLGE-1: a hard Ercolina session fits the dose as a whole, warm-up
+      // and cool-down included – the athlete reads the dose as the length
+      // of the session (Jan, 1.12.2026: «als Grenze 50 min und heute sagt er
+      // 1 h»).
       if (s == SlotSport.ercolina) {
         if (kind == SlotKind.vo2max) return _ercolinaVo2Fits(minutes);
         return kind.isHard
-            ? minutes <= ercolinaMaxMinutes + ercolinaIntervalEasyMinutes
+            ? minutes <= ercolinaMaxMinutes && _ercolinaThresholdFits(minutes)
             : _ercolinaFit(minutes) != null;
       }
       if (s == SlotSport.running && !kind.isHard) return minutes <= 75;

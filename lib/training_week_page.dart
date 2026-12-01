@@ -69,10 +69,13 @@ String trainingWeekSummary(CoachStore s, String athlete, {CalendarDay? today}) {
     VolumeLimit.deload => 'Entlastungswoche',
     VolumeLimit.availability => 'Zeit je Tag',
     VolumeLimit.taper => 'Taper',
+    VolumeLimit.sports => 'Sportarten',
     _ => null,
   };
   return [
-    own == null ? 'Empfehlung ${hoursText(set)}' : '${hoursText(own)} eingestellt',
+    own == null
+        ? 'Empfehlung ${hoursText(set)}'
+        : '${hoursText(own)} eingestellt',
     if (w.plannedMinutes != set)
       'diese Woche ${hoursText(w.plannedMinutes)}'
           '${limit == null ? '' : ' ($limit)'}',
@@ -86,11 +89,7 @@ WeeklyAvailability athleteAvailability(CoachStore s, String id) =>
     s.goals.availabilityOf(id) ?? defaultAvailability(const {});
 
 /// Speichert die Woche und plant neu.
-void saveAvailability(
-  CoachStore s,
-  String id,
-  List<WeekdayAvailability> days,
-) {
+void saveAvailability(CoachStore s, String id, List<WeekdayAvailability> days) {
   s.goals.saveAvailability(
     WeeklyAvailability(days),
     organizationId: organization,
@@ -130,7 +129,55 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
     setState(() {});
   }
 
-  void _setOwn(int? minutes) {
+  Future<void> _setOwn(int? minutes) async {
+    // XC-FOLGE-1: a value above the Steigerungsgrenze asks once how the
+    // plan should reach it – before, 7,5 h set and 2,5 h in the plan looked
+    // like «es ändert nichts» (Karina, 1.12.2026). The coach recommends,
+    // the athlete decides.
+    final w = s.today.weekVolume(id, today.weekStart);
+    final cap = w.rampCapMinutes;
+    final rampOn = s.rules.rulesOf(id).volume.autoRampUp;
+    final above = minutes != null && rampOn && cap != null && minutes > cap;
+    final wasAbove = (s.ownWeeklyMinutes(id) ?? 0) > (cap ?? 1 << 30);
+    if (above && !wasAbove) {
+      final now = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Über der Steigerungsgrenze'),
+          content: Text(
+            'Zuletzt hast du im Schnitt ${hoursText(w.chronicMinutes)} pro '
+            'Woche trainiert. Die Steigerungsgrenze erlaubt diese Woche '
+            '${hoursText(cap)} und steigt dann Woche für Woche. Große Sprünge '
+            'erhöhen das Verletzungsrisiko (Gabbett 2016). Wie soll der Plan '
+            '${hoursText(minutes)} erreichen?',
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('volume-step'),
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Schrittweise (empfohlen)'),
+            ),
+            FilledButton(
+              key: const ValueKey('volume-now'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Ab dieser Woche'),
+            ),
+          ],
+        ),
+      );
+      if (now == null || !mounted) return;
+      if (now) {
+        s.rules.save(
+          id,
+          s.rules
+              .rulesOf(id)
+              .withVolume(
+                s.rules.rulesOf(id).volume.copyWith(autoRampUp: false),
+              ),
+          nowUtcUs: DateTime.now().toUtc().microsecondsSinceEpoch,
+        );
+      }
+    }
     s.setOwnWeeklyMinutes(id, minutes);
     _replan();
   }
@@ -187,14 +234,17 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
             XcStepperRow(
               valueKey: 'weekly-hours',
               title: 'Stunden pro Woche',
-              subtitle: own == null
-                  ? 'Empfehlung des Coachs. Mit − oder + gilt dein Wert.'
-                  : 'Dein Wert. Der Coach empfiehlt ${hoursText(coach)}.',
+              subtitle: [
+                own == null
+                    ? 'Empfehlung des Coachs für diese Woche. Mit − oder + '
+                          'gilt dein Wert.'
+                    : 'Dein Wert. Der Coach empfiehlt diese Woche '
+                          '${hoursText(coach)}.',
+                ?goalSollNote(s, id, coach),
+              ].join(' '),
               value: hoursText(hours),
               onMinus: hours <= 60 ? null : () => _setOwn(_step(hours, -30)),
-              onPlus: hours >= 30 * 60
-                  ? null
-                  : () => _setOwn(_step(hours, 30)),
+              onPlus: hours >= 30 * 60 ? null : () => _setOwn(_step(hours, 30)),
             ),
             if (own != null)
               Padding(
@@ -296,13 +346,36 @@ class _TrainingWeekPageState extends State<TrainingWeekPage> {
   }
 }
 
-/// Was der Coach ohne eigenen Wert plant: das Soll für die Zielzeit, sonst
-/// die Vorgabe dieser Woche.
+/// Was der Coach diese Woche empfiehlt – genau das, was ohne eigenen Wert
+/// im Plan steht: das Soll der Zielzeit (sonst die Verfügbarkeit), gehalten
+/// von Steigerungsgrenze und Entlastungswoche. XC-FOLGE-1: vorher stand hier
+/// das Soll allein («Empfehlung 15 h») neben 2,5 h im Plan (Karina,
+/// 1.12.2026).
 int coachWeeklyMinutes(
   CoachStore s,
   String id,
   WeekVolumeExplanation thisWeek,
-) => s.goalWeeklyMinutes(id)?.minutes ?? thisWeek.prescribedMinutes;
+) {
+  if (s.ownWeeklyMinutes(id) == null) return thisWeek.prescribedMinutes;
+  return [
+    s.goalWeeklyMinutes(id)?.minutes ??
+        thisWeek.availableMinutes ??
+        thisWeek.prescribedMinutes,
+    if (thisWeek.rampOn && thisWeek.rampCapMinutes != null)
+      thisWeek.rampCapMinutes!,
+    ?thisWeek.deloadMinutes,
+  ].reduce((a, b) => a < b ? a : b);
+}
+
+/// Das Soll der Zielzeit, wenn es über der Empfehlung dieser Woche liegt:
+/// wohin der Coach steigert.
+String? goalSollNote(CoachStore s, String id, int coach) {
+  final g = s.goalWeeklyMinutes(id);
+  if (g == null || g.minutes <= coach + 30) return null;
+  return 'Für deine Zielzeit wären ${hoursText(g.minutes)} pro Woche nötig. '
+      'Der Coach steigert dorthin, höchstens '
+      '${deNumber(CanonicalTodayService.progressionFactor, 1)} × pro Woche.';
+}
 
 /// Dunkles Kopffeld: was diese und nächste Woche im Plan steht und warum.
 class _Summary extends StatelessWidget {
@@ -385,6 +458,12 @@ String limitSentence(WeekVolumeExplanation w, int? own) {
       'Deine eingetragene Zeit je Tag reicht nur für $planned. Mit mehr '
           'Zeit plant der Coach mehr.',
     VolumeLimit.taper => 'Taper vor dem Rennen: $planned, Intensität bleibt.',
+    VolumeLimit.sports =>
+      'Im Plan stehen $planned von ${hoursText(w.frameMinutes)}: Mehr tragen '
+          'deine Tage mit ihren Sportarten nicht, ohne Laufen zu schnell zu '
+          'steigern oder dieselbe Belastung zwei Tage hintereinander zu legen. '
+          'Mit Rad, Rollski oder Ercolina bei den Trainingstagen plant der '
+          'Coach mehr.',
     VolumeLimit.none => 'Deine eingetragene Zeit ist der Rahmen: $planned.',
   };
 }
@@ -559,8 +638,7 @@ class _DaySheetState extends State<_DaySheet> {
               XcSwitchRow(
                 key: const ValueKey('day-long'),
                 title: 'Langer Tag',
-                subtitle:
-                    'Hier darf die lange Einheit der Woche liegen.',
+                subtitle: 'Hier darf die lange Einheit der Woche liegen.',
                 value: long,
                 onChanged: (v) => setState(() => long = v),
               ),
@@ -608,7 +686,8 @@ class _DaySheetState extends State<_DaySheet> {
                   XcSwitchRow(
                     key: const ValueKey('day-second-fasted'),
                     title: 'Nüchtern',
-                    subtitle: 'Vor dem Frühstück; vor einem harten Tag mit '
+                    subtitle:
+                        'Vor dem Frühstück; vor einem harten Tag mit '
                         'Frühstück.',
                     value: fasted,
                     onChanged: (v) => setState(() => fasted = v),
