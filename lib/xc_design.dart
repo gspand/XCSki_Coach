@@ -1939,31 +1939,27 @@ class _LactatePainter extends CustomPainter {
   bool shouldRepaint(_LactatePainter old) => true;
 }
 
-/// Phases of a session as proportional blocks with their main value.
+/// Phases of a session as proportional blocks, in the order they are done
+/// (interval, pause, interval …), with one label per section below.
 class PhaseBar extends StatelessWidget {
-  const PhaseBar({super.key, required this.phases});
+  const PhaseBar({super.key, required this.blocks, required this.labels});
 
-  /// (name, minutes, repeats, emphasis 0..1, label under the block).
-  final List<(String, int, int, double, String)> phases;
+  /// (seconds, emphasis 0..1) per repetition, in execution order.
+  final List<(int, double)> blocks;
+
+  /// (section, value), e.g. ('4 × Intervall 8 min · Pause 3 min', '160–170 bpm').
+  final List<(String, String)> labels;
 
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
-    final blocks = <(String, int, double, String)>[];
-    for (final p in phases) {
-      for (var r = 0; r < p.$3; r++) {
-        blocks.add((p.$1, p.$2, p.$4, r == 0 ? p.$5 : ''));
-      }
-    }
-    final total = blocks.fold(0, (a, b) => a + b.$2);
-    if (total == 0) return const SizedBox.shrink();
+    final shown = [
+      for (final b in blocks)
+        if (b.$1 > 0) b,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
     return Semantics(
-      label: phases
-          .map(
-            (p) =>
-                '${p.$1} ${p.$3 > 1 ? '${p.$3} mal ' : ''}${p.$2} Minuten, ${p.$5}',
-          )
-          .join('; '),
+      label: labels.map((l) => '${l.$1}, ${l.$2}').join('; '),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1972,16 +1968,16 @@ class PhaseBar extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (final (i, b) in blocks.indexed)
+                for (final (i, b) in shown.indexed)
                   Expanded(
-                    flex: b.$2,
+                    flex: b.$1,
                     child: Container(
                       margin: EdgeInsets.only(
-                        right: i == blocks.length - 1 ? 0 : 2,
+                        right: i == shown.length - 1 ? 0 : 2,
                       ),
-                      height: 12 + 22 * b.$3,
+                      height: 12 + 22 * b.$2,
                       decoration: BoxDecoration(
-                        color: Color.lerp(c.planned, c.accent, b.$3),
+                        color: Color.lerp(c.planned, c.accent, b.$2),
                         borderRadius: BorderRadius.circular(Radii.bar),
                       ),
                     ),
@@ -1994,19 +1990,18 @@ class PhaseBar extends StatelessWidget {
             spacing: Gap.m,
             runSpacing: 2,
             children: [
-              for (final p in phases)
+              for (final l in labels)
                 Text.rich(
                   TextSpan(
                     children: [
                       TextSpan(
-                        text:
-                            '${p.$1} ${p.$3 > 1 ? '${p.$3} × ' : ''}${p.$2} min',
+                        text: l.$1,
                         style: XcType.small(
                           c,
                         ).copyWith(fontWeight: FontWeight.w700, color: c.ink),
                       ),
-                      if (p.$5.isNotEmpty)
-                        TextSpan(text: '  ${p.$5}', style: XcType.small(c)),
+                      if (l.$2.isNotEmpty)
+                        TextSpan(text: '  ${l.$2}', style: XcType.small(c)),
                     ],
                   ),
                 ),

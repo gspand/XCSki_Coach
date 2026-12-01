@@ -133,9 +133,7 @@ class DayPlanActual {
       planned == null || planned!.isRest ? 0 : planned!.minutes;
 
   /// Main section of the targets, if the plan has one.
-  TargetPhase? get mainTarget => planned?.targets?.phases
-      .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-      .firstOrNull;
+  TargetPhase? get mainTarget => planned?.targets?.mainPhase;
 }
 
 const _unitGap = Duration(minutes: 20);

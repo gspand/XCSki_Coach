@@ -28,9 +28,7 @@ String bandLactate(TargetBand b) =>
 /// The main section in one line, e.g. «125–145 W · 125–138 bpm · …».
 String? mainTargetSummary(TrainingTargets? t) {
   if (t == null) return null;
-  final main = t.phases
-      .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-      .firstOrNull;
+  final main = t.mainPhase;
   if (main == null) return null;
   return [
     if (main.band.wattLow != null) bandPower(main.band),
@@ -73,13 +71,21 @@ class TrainingTargetsView extends StatelessWidget {
                 ),
               ),
             );
+        // Intervall und Pause als ein Block im Wechsel, in der Reihenfolge,
+        // in der man sie macht.
+        final mainPhase = t.mainPhase;
         final rows = [
-          for (final p in t.phases)
+          for (final b in targetBlocks(t.phases)) ...[
             (
-              '${p.name} · ${p.repeats > 1 ? '${p.repeats} × ' : ''}${p.minutes} min',
-              p,
-              p.name == 'Hauptteil' || p.name.startsWith('Intervall'),
+              b.rest == null
+                  ? '${b.phase.name} · ${b.repeats > 1 ? '${b.repeats} × ' : ''}${b.phase.durationLabel}'
+                  : '${b.repeats} × im Wechsel: ${b.phase.name} · ${b.phase.durationLabel}',
+              b.phase,
+              identical(b.phase, mainPhase),
             ),
+            if (b.rest case final r?)
+              ('  danach Pause · ${r.durationLabel}', r, false),
+          ],
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,9 +259,7 @@ class LactatePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
     final t = targets;
-    final main = t.phases
-        .where((p) => p.name == 'Hauptteil' || p.name.startsWith('Intervall'))
-        .firstOrNull;
+    final main = t.mainPhase;
     final band = main?.band;
     final hasBand = band?.lactateLow != null || band?.lactateHigh != null;
     // Plans stored before 0.31 have no advice; their check text still helps.

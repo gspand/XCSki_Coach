@@ -9,11 +9,12 @@ import 'training_targets.dart';
 import 'xc_design.dart';
 
 /// Ein Abschnitt des Profils: Dauer und Zone (0 = Z1 … 4 = Z5).
-typedef ProfileSegment = ({int minutes, int zone, String name});
+typedef ProfileSegment = ({int minutes, int seconds, int zone, String name});
 
-/// Die Abschnitte in zeitlicher Folge; Intervalle und Pausen wechseln sich
-/// ab. Die Zone des Hauptteils folgt der Laktatvorgabe: bis 2 mmol/L
-/// Grundlage (Z2), bis 4 mmol/L Schwelle (Z3), darüber Z5.
+/// Die Abschnitte in zeitlicher Folge: jede Wiederholung einzeln, nach
+/// jedem Intervall seine Pause ([targetTimeline]). Die Zone des Hauptteils
+/// folgt der Laktatvorgabe: bis 2 mmol/L Grundlage (Z2), bis 4 mmol/L
+/// Schwelle (Z3), darüber Z5.
 List<ProfileSegment> profileSegments(TrainingTargets t) {
   int zoneOf(TargetPhase p) {
     final name = p.name;
@@ -21,29 +22,22 @@ List<ProfileSegment> profileSegments(TrainingTargets t) {
       return 0;
     }
     final la = p.band.lactateHigh;
-    if (la == null) return name.startsWith('Intervall') ? 2 : 1;
+    if (la == null) return p.isInterval ? 2 : 1;
     if (la <= 2.0) return 1;
     if (la <= 4.0) return 2;
     return 4;
   }
 
-  final interval = t.phases.where((p) => p.name.startsWith('Intervall'));
-  final pause = t.phases.where((p) => p.name == 'Pause').firstOrNull;
-  final out = <ProfileSegment>[];
-  for (final p in t.phases) {
-    if (p.name == 'Pause') continue;
-    if (interval.contains(p)) {
-      for (var i = 0; i < p.repeats; i++) {
-        out.add((minutes: p.minutes, zone: zoneOf(p), name: p.name));
-        if (pause != null && i < p.repeats - 1 && pause.minutes > 0) {
-          out.add((minutes: pause.minutes, zone: 0, name: pause.name));
-        }
-      }
-    } else if (p.totalMinutes > 0) {
-      out.add((minutes: p.totalMinutes, zone: zoneOf(p), name: p.name));
-    }
-  }
-  return out;
+  return [
+    for (final p in targetTimeline(t.phases))
+      if (p.secondsEach > 0)
+        (
+          minutes: p.minutes,
+          seconds: p.secondsEach,
+          zone: zoneOf(p),
+          name: p.name,
+        ),
+  ];
 }
 
 class SessionProfile extends StatelessWidget {
@@ -59,12 +53,12 @@ class SessionProfile extends StatelessWidget {
     final c = XcColors.of(context);
     final segments = profileSegments(targets);
     if (segments.isEmpty) return const SizedBox.shrink();
-    final total = segments.fold(0, (a, s) => a + s.minutes);
+    final total = (segments.fold(0, (a, s) => a + s.seconds) / 60).round();
     final zones = {for (final s in segments) s.zone}.toList()..sort();
     return Semantics(
       label:
           'Profil der Einheit: '
-          '${segments.map((s) => '${s.name} ${s.minutes} min ${_labels[s.zone]}').join(', ')}',
+          '${segments.map((s) => '${s.name} ${s.seconds % 60 == 0 ? '${s.minutes} min' : '${s.seconds} s'} ${_labels[s.zone]}').join(', ')}',
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -76,7 +70,7 @@ class SessionProfile extends StatelessWidget {
               children: [
                 for (final s in segments)
                   Expanded(
-                    flex: s.minutes,
+                    flex: s.seconds,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: .75),
                       child: Container(
