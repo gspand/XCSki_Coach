@@ -1346,7 +1346,12 @@ class CanonicalTodayService {
         ? null
         : CalendarDay(raceDate.year, raceDate.month, raceDate.day);
     final season = _season(athleteId, moment, state);
-    final horizonEnd = today.addDays(horizonDaysFrom(today));
+    // The days the plan shows (Plan, 14 Tage ab heute). Before, this was
+    // the composer horizon to the end of the calendar week (20 days from a
+    // Tuesday): the week of 14.12. counted as planned, kept no slots, and
+    // its days after the 14th showed nowhere (gate «14.easy50E», hart 0
+    // von 2, 01.12.2026).
+    final horizonEnd = today.addDays(planHorizonDays);
     final weeks = <SeasonWeek>[];
     for (
       var monday = today.weekStart;
@@ -1370,12 +1375,10 @@ class CanonicalTodayService {
           quality: season.quality[monday] ?? const WeekQuality([]),
           planned: planned,
           plannedMinutes: plannedMinutes,
-          slots: planned
-              ? const <DaySlot>[]
-              : [
-                  for (final s in season.slots)
-                    if (s.day.weekStart == monday) s,
-                ],
+          slots: [
+            for (final s in season.slots)
+              if (s.day.weekStart == monday) s,
+          ],
           hard: season.hard[monday],
           focus: switch (p.label) {
             'Entlastungswoche' => BlockFocus.deload,
