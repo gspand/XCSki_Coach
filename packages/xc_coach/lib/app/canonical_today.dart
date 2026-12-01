@@ -3453,8 +3453,9 @@ class CanonicalTodayService {
   final Map<String, ({int minutes, String reason})> _snowMinimumMemo = {};
 
   /// XC-SKI-MIN · Wie weit die Loipe weg ist, liest der Coach aus den
-  /// Skitagen der letzten 365 Tage: Waren mindestens fünf davon und vier
-  /// von fünf mindestens 85 min lang, lohnt sich Ski erst ab 90 min (lange
+  /// Skitagen der letzten 365 Tage (je Tag die Zeit auf Schnee, Garmin und
+  /// Strava nur einmal): Waren mindestens fünf davon und mindestens die
+  /// Hälfte 85 min oder länger, lohnt sich Ski erst ab 90 min (lange
   /// Anfahrt oder gewohnte lange Einheiten). Sonst plant er Ski ab 60 min,
   /// einer vollwertigen lockeren oder Intervalleinheit mit Ein- und
   /// Auslaufen. Trainingspraxis; der Athlet stellt es selbst ein.
@@ -3463,23 +3464,37 @@ class CanonicalTodayService {
     return _snowMinimumMemo.putIfAbsent(key, () {
       final today = CalendarDay.ofLocal(clock.now());
       final from = today.addDays(-365);
-      final ski = [
-        for (final x in stateService.storage.loadNormalizedSessions(
-          athleteId,
-          fromUtcUs: DateTime(
-            from.year,
-            from.month,
-            from.day,
-          ).microsecondsSinceEpoch,
-          toUtcUs: clock.now().microsecondsSinceEpoch,
-          limit: null,
-        ))
-          if (ModalityDoseModel.isSnow(x.modality) &&
-              x.movingTimeSeconds >= 20 * 60)
-            x.movingTimeSeconds ~/ 60,
-      ];
+      // Per day and source the time on snow, then the larger source: Garmin
+      // and Strava record the same day twice.
+      final perDay = <CalendarDay, Map<NormalizedSessionSource, int>>{};
+      for (final x in stateService.storage.loadNormalizedSessions(
+        athleteId,
+        fromUtcUs: DateTime(
+          from.year,
+          from.month,
+          from.day,
+        ).microsecondsSinceEpoch,
+        toUtcUs: clock.now().microsecondsSinceEpoch,
+        limit: null,
+      )) {
+        if (!ModalityDoseModel.isSnow(x.modality) ||
+            x.movingTimeSeconds < 20 * 60) {
+          continue;
+        }
+        final day = CalendarDay.ofLocal(
+          DateTime.fromMicrosecondsSinceEpoch(
+            x.startedAtUtcUs,
+            isUtc: true,
+          ).toLocal(),
+        );
+        final bySource = perDay.putIfAbsent(day, () => {});
+        bySource[x.source] =
+            (bySource[x.source] ?? 0) +
+            math.max(x.durationSeconds, x.movingTimeSeconds) ~/ 60;
+      }
+      final ski = [for (final m in perDay.values) m.values.fold(0, math.max)];
       final long = ski.where((m) => m >= 85).length;
-      if (ski.length >= snowHistoryDays && long * 5 >= ski.length * 4) {
+      if (ski.length >= snowHistoryDays && long * 2 >= ski.length) {
         return (
           minutes: ModalityDoseModel.snowMinimumMinutes,
           reason:
@@ -3494,8 +3509,10 @@ class CanonicalTodayService {
             ? 'Ohne aufgezeichnete Skitage plant der Coach Ski ab '
                   '$snowDefaultMinutes min. Ist die Loipe weit weg, stell '
                   'mehr ein.'
-            : 'Deine Skitage im letzten Jahr waren oft kürzer als 1:25 h: '
-                  'Ski plant der Coach ab $snowDefaultMinutes min.',
+            : 'Nur $long von ${ski.length} Skitagen im letzten Jahr waren '
+                  'mindestens 1:25 h lang: Ski plant der Coach ab '
+                  '$snowDefaultMinutes min. Ist die Loipe weit weg, stell '
+                  'mehr ein.',
       );
     });
   }

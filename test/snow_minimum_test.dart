@@ -90,6 +90,41 @@ CoachStore _athlete({int skiMinutes = 0}) {
   return s;
 }
 
+/// Ski days [days] before today, [minutes] long, from [source].
+void _ski(
+  CoachStore s,
+  List<int> days,
+  int minutes, {
+  NormalizedSessionSource source = NormalizedSessionSource.manual,
+}) {
+  for (final d in days) {
+    final start = DateTime(
+      _today.year,
+      _today.month,
+      _today.day,
+      10,
+    ).subtract(Duration(days: d));
+    s.storage.saveNormalizedSession(
+      NormalizedSession(
+        id: 'ski-${source.name}-$d',
+        athleteId: _a,
+        source: source,
+        sourceId: 'ski-${source.name}-$d',
+        startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+        durationSeconds: minutes * 60,
+        movingTimeSeconds: minutes * 60,
+        modality: XcModality.skiSkating,
+        isIndoor: false,
+        title: 'Skating',
+        distanceMetres: 15000,
+        internalMetrics: const SessionInternalMetrics(averageHeartRateBpm: 135),
+      ),
+      nowUtcUs: 1,
+    );
+  }
+  s.today.invalidate(_a);
+}
+
 bool _onSnow(XcModality? m) =>
     m == XcModality.skiSkating || m == XcModality.skiClassic;
 
@@ -144,5 +179,26 @@ void main() {
     }
     s.setSnowMinutes(_a, null);
     expect(s.today.snowMinimumOf(_a), 60);
+  });
+  test('Empfehlung: die Hälfte der Skitage lang → 90 min, weniger → 60', () {
+    final half = _athlete();
+    addTearDown(half.db.dispose);
+    _ski(half, [101, 103, 105, 107, 109], 100);
+    _ski(half, [111, 113, 115, 117, 119], 60);
+    expect(half.today.snowMinimumRecommendation(_a).minutes, 90);
+
+    final few = _athlete();
+    addTearDown(few.db.dispose);
+    _ski(few, [101, 103, 105, 107], 100);
+    _ski(few, [111, 113, 115, 117, 119, 121], 60);
+    expect(few.today.snowMinimumRecommendation(_a).minutes, 60);
+    // The same long days once more from Garmin count once.
+    _ski(
+      few,
+      [101, 103, 105, 107],
+      100,
+      source: NormalizedSessionSource.garmin,
+    );
+    expect(few.today.snowMinimumRecommendation(_a).minutes, 60);
   });
 }
