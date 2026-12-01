@@ -495,11 +495,11 @@ class LoadCalculator {
           complianceRate: 1.0,
         ),
       );
-    } else if ((personalThreshold == null &&
-            (zones['z4'] ?? 0) >= thresholdZoneSeconds) ||
-        (allowGenericHeartRateReference &&
-            hrMean != null &&
-            hrMean >= physiology.maxHeartRateBpm * 0.85)) {
+    } else if (personalThreshold == null &&
+        ((zones['z4'] ?? 0) >= thresholdZoneSeconds ||
+            (allowGenericHeartRateReference &&
+                hrMean != null &&
+                hrMean >= physiology.maxHeartRateBpm * 0.85))) {
       // Hohe mittlere HF ohne Z5-Akkumulation = Schwellenbelastung / Tempodauer, kein VO2max!
       stimuli.add(
         TrainingStimulus(

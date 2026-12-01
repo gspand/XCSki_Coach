@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_ski_coach/coach_plan.dart';
 import 'package:xc_ski_coach/plan_actual.dart';
@@ -71,8 +72,9 @@ void main() {
     PlanDay? plan,
     HeartThresholds? th,
     int? maxHr,
+    NormalizedSession? record,
   }) => SessionDetail(
-    session: session,
+    session: record ?? session,
     points: points,
     laps: const [],
     maxHr: maxHr,
@@ -82,7 +84,7 @@ void main() {
       day: day,
       planned: plan,
       units: [
-        TrainingUnit([session]),
+        TrainingUnit([record ?? session]),
       ],
       state: DayState.done,
       lactate: const [],
@@ -142,6 +144,15 @@ void main() {
   // lowers the power only above band + 5 bpm, so the review must not call
   // this «Etwas zu hart».
   group('power-led threshold intervals', () {
+    final bike = garminSession({
+      'providerActivityId': 'b',
+      'title': 'Rolle',
+      'activityType': 'indoor_cycling',
+      'startedAt': start.toUtc().toIso8601String(),
+      'elapsedTime': 80 * 60,
+      'movingTime': 80 * 60,
+      'averageHr': 150,
+    }, 'a');
     final main = TargetPhase(
       name: 'Intervall',
       minutes: 10,
@@ -170,6 +181,7 @@ void main() {
           // 163 → 171 bpm over each interval.
           ride((m) => 163 + 8 * minuteIn(m) / 10),
           plan: planned(intense: true, main: main),
+          record: bike,
         ),
         now: start,
       );
@@ -184,9 +196,33 @@ void main() {
       );
     });
 
+    test('no tolerance when the watts were above the band', () {
+      final over = [
+        for (final p in ride((_) => 170))
+          SessionPoint(
+            p.minute,
+            hr: p.hr,
+            power: (p.power ?? 0) > 100 ? 230 : 90,
+          ),
+      ];
+      final r = SessionReview.of(
+        detail(
+          over,
+          plan: planned(intense: true, main: main),
+          record: bike,
+        ),
+        now: start,
+      );
+      expect(r.verdict, 'Etwas zu hart');
+    });
+
     test('pulse beyond the tolerance is still «Etwas zu hart»', () {
       final r = SessionReview.of(
-        detail(ride((_) => 178), plan: planned(intense: true, main: main)),
+        detail(
+          ride((_) => 178),
+          plan: planned(intense: true, main: main),
+          record: bike,
+        ),
         now: start,
       );
       expect(r.verdict, 'Etwas zu hart');
