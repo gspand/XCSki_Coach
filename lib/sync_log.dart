@@ -191,6 +191,12 @@ const _mergeKeeps = {
 /// Kennung im Kopf einer Profil-Datei ([SyncLog.mergeProfile]).
 const profileFileKind = 'xc.profile.v1';
 
+/// Eine Profil-Datei kann auch als Änderung im Konto liegen (vom Server
+/// dazugelegt): Ihr `schema` im Kopf ist dann [mergeSchemaBase] plus
+/// Datenbank-Version. Ältere Apps halten sie für eine neuere Fassung und
+/// spielen sie nicht als gewöhnliche Änderung ein; diese ergänzen sie.
+const mergeSchemaBase = 1000000;
+
 /// Ergebnis von [SyncLog.mergeProfile]: Quell-ID, neu dazugekommene Zeilen
 /// je Tabelle, schon vorhandene (unverändert gelassene) Zeilen.
 class ProfileMerge {
@@ -649,10 +655,15 @@ class SyncLog {
   /// schon hat (auf beiden Geräten eingetragen), kommt nicht doppelt; seine
   /// Stufen, Laktatwerte und Schwellen auch nicht. Dafür liest es die Datei
   /// zweimal ([lines] liefert sie jedes Mal von vorn).
+  ///
+  /// [record] false: die neuen Zeilen nicht fürs Konto aufzeichnen (sie
+  /// kamen vom Konto). [afterApply] läuft in derselben Transaktion.
   Future<ProfileMerge> mergeProfile(
     String target,
-    Stream<String> Function() lines,
-  ) async {
+    Stream<String> Function() lines, {
+    bool record = true,
+    void Function()? afterApply,
+  }) async {
     final tables = {for (final t in _tables()) t.name: t};
     final sameTest = <Object?>{};
     var head = true;
@@ -684,6 +695,7 @@ class SyncLog {
     db.execute('PRAGMA foreign_keys = OFF');
     db.execute('BEGIN IMMEDIATE');
     try {
+      if (!record) setMeta('applying', '1');
       await for (final line in lines()) {
         if (line.isEmpty) continue;
         final m = jsonDecode(line) as Map<String, Object?>;
@@ -735,6 +747,8 @@ class SyncLog {
         }
       }
       if (first) throw const FormatException('leere Profil-Datei');
+      if (!record) setMeta('applying', null);
+      afterApply?.call();
       db.execute('COMMIT');
     } catch (_) {
       db.execute('ROLLBACK');
