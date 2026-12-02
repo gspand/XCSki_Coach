@@ -1,0 +1,147 @@
+// XC-RADWATT-1: where the watts of a bike session come from. Made-up values.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:xc_coach/database/giulia_database.dart';
+import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_family.dart';
+import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/diagnostics_state.dart';
+import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/training_targets.dart';
+
+const athlete = 'own-athlete';
+
+WorkoutPrescription _threshold() {
+  final f = WorkoutFamily.standardFamilies.firstWhere(
+    (f) =>
+        f.modality == XcModality.cycling &&
+        f.allowedVariants.any((v) => v.id == '3x10'),
+  );
+  final v = f.allowedVariants.firstWhere((v) => v.id == '3x10');
+  return f.buildPrescription(
+    availableMinutes: v.totalDurationMinutes,
+    diagnostics: const DiagnosticsState(),
+    doseCeilingMinutes: v.totalDurationMinutes,
+  );
+}
+
+void main() {
+  final today = DateTime(2026, 12, 2);
+
+  StepTestReference step(int daysAgo) => StepTestReference(
+    id: 't',
+    date: today.subtract(Duration(days: daysAgo)),
+    sport: 'cycling',
+    lt1Hr: 140,
+    lt2Hr: 170,
+    lt1Lactate: 1.5,
+    lt2Lactate: 4,
+    baselineLactate: 1,
+    lt1Load: 140,
+    lt2Load: 200,
+    unit: 'W',
+    method: 'TEST',
+  );
+
+  // Whole rides far below the threshold power.
+  final rides = PowerHeartRelation(
+    a: -20,
+    b: 1,
+    sd: 10,
+    n: 12,
+    from: DateTime(2026, 6, 5),
+    maxHr: 130,
+  );
+
+  IntensityReferences refs(
+    int daysAgo, {
+    Map<String, LactateHeartRelation> power = const {},
+  }) => IntensityReferences(
+    maxHr: 190,
+    maxHrEstimated: false,
+    tests: {'cycling': step(daysAgo)},
+    bike: rides,
+    ercolinaThreshold: null,
+    ercolinaDate: null,
+    today: today,
+    lactatePower: power,
+  );
+
+  TargetBand work(IntensityReferences r) => targetsFor(
+    _threshold(),
+    r,
+  )!.phases.firstWhere((p) => p.name == 'Intervall').band;
+
+  test('a current step test sets the watts, not the rides', () {
+    final b = work(refs(20));
+    expect((b.hrLow, b.hrHigh), (158, 167));
+    expect((b.wattLow, b.wattHigh), (175, 195));
+    expect(
+      targetsFor(_threshold(), refs(20))!.sources.join(),
+      contains('LTP2 200 W bei 170 bpm'),
+    );
+    expect(bikePowerOf(refs(84))!.fromTest, isTrue);
+  });
+
+  test('after twelve weeks the rides convert the heart rate', () {
+    expect(bikePowerOf(refs(85)), same(rides));
+  });
+
+  test('lactate samples count when they are newer than the test', () {
+    LactateHeartRelation power(DateTime at) =>
+        LactateHeartRelation.fitPower('cycling', [
+          (watt: 120.0, lactate: 1.2, at: at),
+          (watt: 150.0, lactate: 1.8, at: at),
+          (watt: 180.0, lactate: 3.0, at: at),
+          (watt: 200.0, lactate: 4.2, at: at),
+        ])!;
+    final newer = power(today.subtract(const Duration(days: 3)));
+    final older = power(today.subtract(const Duration(days: 60)));
+    expect(
+      bikePowerOf(refs(20, power: {'cycling': newer}))!.fromLactate,
+      isTrue,
+    );
+    expect(bikePowerOf(refs(20, power: {'cycling': older}))!.fromTest, isTrue);
+  });
+
+  test('only steady rides build the ride relation', () {
+    final store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    addTearDown(store.db.dispose);
+    void ride(int i, {required double average, required double normalized}) {
+      final at = today.subtract(Duration(days: 10 + i));
+      store.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'r$i',
+          athleteId: athlete,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'r$i',
+          startedAtUtcUs: at.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 3600,
+          movingTimeSeconds: 3600,
+          modality: XcModality.cycling,
+          isIndoor: false,
+          title: 'Rad',
+          internalMetrics: SessionInternalMetrics(
+            averageHeartRateBpm: 120.0 + i,
+          ),
+          externalMetrics: SessionExternalMetrics(
+            averagePowerWatt: average,
+            normalizedPowerWatt: normalized,
+          ),
+        ),
+        nowUtcUs: today.microsecondsSinceEpoch,
+      );
+    }
+
+    for (var i = 0; i < 6; i++) {
+      ride(i, average: 70.0 + i, normalized: 110);
+    }
+    expect(PowerHeartRelation.fromRides(store, athlete, today), isNull);
+    for (var i = 6; i < 12; i++) {
+      ride(i, average: 120.0 + i, normalized: 122.0 + i);
+    }
+    final r = PowerHeartRelation.fromRides(store, athlete, today)!;
+    expect(r.n, 6);
+    expect(r.watts(128), 128);
+  });
+}

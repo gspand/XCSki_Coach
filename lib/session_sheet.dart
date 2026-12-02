@@ -718,8 +718,24 @@ String? _basis(TrainingTargets? t) {
       .firstOrNull;
   if (test != null) {
     final lowered = src.any((s) => s.startsWith('Laktatprobe'));
-    return 'Bereiche aus deinem ${test[1]} vom ${test[2]}'
-        '${lowered ? ', erste Schwelle nach deiner letzten Laktatprobe gesenkt' : ''}.';
+    // XC-RADWATT-1: Puls und Watt können aus verschiedenen Messungen kommen;
+    // die Einheit nennt die Quelle der Watt mit den Schwellen.
+    final watt = src.where((s) => s.startsWith('Watt aus ')).firstOrNull;
+    final values = watt == null
+        ? null
+        : RegExp(r'LTP1 (\d+) W.*LTP2 (\d+) W').firstMatch(watt);
+    final wattText = watt == null
+        ? ''
+        : values != null
+        ? ' Watt aus demselben Test: erste Schwelle (LT1) ${values[1]} W, '
+              'zweite Schwelle (LT2) ${values[2]} W.'
+        : watt.contains('Laktatproben')
+        ? ' Watt aus deinen Laktatproben im Training.'
+        : ' Watt aus deinen gleichmäßigen Fahrten der letzten Monate, weil '
+              'der Test älter als zwölf Wochen ist.';
+    return '${watt == null ? 'Bereiche' : 'Puls'} aus deinem ${test[1]} vom ${test[2]}'
+        '${lowered ? ', erste Schwelle nach deiner letzten Laktatprobe gesenkt' : ''}.'
+        '$wattText';
   }
   final samples = src
       .map((s) => RegExp(r'aus (\d+) eigenen Laktatproben').firstMatch(s))

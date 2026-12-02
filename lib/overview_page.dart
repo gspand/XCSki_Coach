@@ -2011,16 +2011,23 @@ class _ProfileCard extends StatelessWidget {
           ],
         )
         .single;
+    final power = bikePowerOf(refs);
     final rows = <(String, String, String)>[
       (
         'Grundlage Rad (LTP1)',
         bike == null
             ? 'kein Test'
             : '${bike.lt1Hr} bpm · ${deNumber(bike.lt1Lactate, 1)} mmol/L'
-                  '${refs.bike == null ? '' : ' · heute ≈ ${refs.bike!.watts(bike.lt1Hr)} W'}',
+                  '${power == null ? '' : ' · ${power.fromTest ? '' : 'heute ≈ '}${power.watts(bike.lt1Hr)} W'}',
         bike == null
             ? '—'
-            : 'Test ${date(bike.date)}${bike.confirmed ? ' (eigener Test)' : ''}; Watt aus aktuellen Fahrten',
+            : 'Test ${date(bike.date)}${bike.confirmed ? ' (eigener Test)' : ''}${power == null
+                  ? ''
+                  : power.fromTest
+                  ? '; Watt aus dem Test'
+                  : power.fromLactate
+                  ? '; Watt aus Laktatproben'
+                  : '; Watt aus gleichmäßigen Fahrten'}',
       ),
       (
         'Schwelle Rad (LTP2)',

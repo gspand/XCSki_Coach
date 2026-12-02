@@ -4,10 +4,10 @@
 ///
 /// Numbers come only from the athlete's own references:
 /// - Cycling: the latest step test with lactate (LTP1/LTP2: heart rate,
-///   lactate) and the current power↔heart-rate relation of recent rides with
-///   power meter. Heart rate at the thresholds changes less with fitness than
-///   power, so the test anchors the heart rate and the recent rides convert it
-///   to today's watts.
+///   lactate, power). While the test is current (84 days) its own watts lead;
+///   an older test keeps the heart rate, which changes less with fitness than
+///   power, and steady recent rides convert it to today's watts (XC-RADWATT-1,
+///   [bikePowerOf]).
 /// - Running: heart rate of the latest run step test.
 /// - Ercolina: the device threshold from the best recent effort and the
 ///   step percentages of the canonical workout.
@@ -860,8 +860,9 @@ class StepTestReference {
   }
 }
 
-/// Linear relation power = a + b · heart rate of recent rides (≥ 30 min,
-/// power meter and heart rate, last 180 days).
+/// Linear relation power = a + b · heart rate: from a step test (the line
+/// through LTP1 and LTP2), from lactate samples or from recent steady rides
+/// (≥ 30 min, power meter and heart rate, last 180 days).
 class PowerHeartRelation {
   const PowerHeartRelation({
     required this.a,
@@ -871,6 +872,7 @@ class PowerHeartRelation {
     required this.from,
     required this.maxHr,
     this.fromLactate = false,
+    this.fromTest = false,
   });
   final double a, b, sd;
   final int n;
@@ -880,10 +882,34 @@ class PowerHeartRelation {
   /// same lactate), not from whole rides.
   final bool fromLactate;
 
+  /// The line through LTP1 and LTP2 of the step test itself.
+  final bool fromTest;
+
   /// Highest average heart rate inside the data; above it is extrapolated.
   final double maxHr;
 
   int watts(num hr) => (a + b * hr).round();
+
+  static PowerHeartRelation? ofTest(StepTestReference? t) {
+    if (t == null || t.unit != 'W') return null;
+    if (t.lt2Hr <= t.lt1Hr || t.lt2Load <= t.lt1Load) return null;
+    final b = (t.lt2Load - t.lt1Load) / (t.lt2Hr - t.lt1Hr);
+    return PowerHeartRelation(
+      a: t.lt1Load - b * t.lt1Hr,
+      b: b,
+      sd: 0,
+      n: 0,
+      from: t.date,
+      maxHr: t.lt2Hr.toDouble(),
+      fromTest: true,
+    );
+  }
+
+  /// Only rides whose normalized power is at most this multiple of the
+  /// average power count as steady (variability index, Allen & Coggan 2010).
+  /// Coasting and stops pull the average power of a whole ride far below the
+  /// power that belongs to its heart rate.
+  static const steadyVariability = 1.05;
 
   static PowerHeartRelation? fromRides(
     CoachStore store,
@@ -893,11 +919,13 @@ class PowerHeartRelation {
     final from = today.subtract(const Duration(days: 180));
     final rows = store.db.raw.select(
       r'''SELECT json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.averagePowerWatt') AS p,
+                 json_extract(COALESCE(analysis_json, data_json), '$.externalMetrics.normalizedPowerWatt') AS np,
                  json_extract(COALESCE(analysis_json, data_json), '$.internalMetrics.averageHeartRateBpm') AS h
             FROM xc_normalized_session
            WHERE athlete_id = ? AND modality = 'cycling' AND moving_time_seconds >= 1800
-             AND started_at_utc_us >= ? AND p > 0 AND h > 0''',
-      [athlete, from.microsecondsSinceEpoch],
+             AND started_at_utc_us >= ? AND p > 0 AND h > 0
+             AND np > 0 AND np <= p * ?''',
+      [athlete, from.microsecondsSinceEpoch, steadyVariability],
     );
     final xs = [for (final r in rows) (r['h'] as num).toDouble()];
     final ys = [for (final r in rows) (r['p'] as num).toDouble()];
@@ -1057,24 +1085,7 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     final checked = thresholds.lowered ? thresholds.lt1 : null;
     final l1 = thresholds.lt1;
     final bike = p.modality == XcModality.cycling
-        ? _bikeFromLactate(refs, test) ??
-              refs.bike ??
-              (test.unit == 'W' && test.lt2Hr > test.lt1Hr
-                  ? PowerHeartRelation(
-                      b:
-                          (test.lt2Load - test.lt1Load) /
-                          (test.lt2Hr - test.lt1Hr),
-                      a:
-                          test.lt1Load -
-                          (test.lt2Load - test.lt1Load) /
-                              (test.lt2Hr - test.lt1Hr) *
-                              test.lt1Hr,
-                      sd: 0,
-                      n: 0,
-                      from: test.date,
-                      maxHr: test.lt2Hr.toDouble(),
-                    )
-                  : null)
+        ? bikePowerOf(refs, thresholds: test)
         : null;
     int? w(int hr) => bike == null ? null : (bike.watts(hr) / 5).round() * 5;
     TargetBand band(int hrLow, int hrHigh, double? laLow, double? laHigh) =>
@@ -1186,11 +1197,16 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
         'Watt aus ${bike.n} eigenen Laktatproben mit Leistung im Training '
         '(zuletzt ${_date(bike.from)}): Watt und Puls beim selben Laktat.',
       );
-    } else if (bike != null && bike.n == 0) {
-      sources.add('Watt aus dem Test (zwischen LTP1 und LTP2 interpoliert).');
+    } else if (bike != null && bike.fromTest) {
+      final step = refs.tests['cycling']!;
+      sources.add(
+        'Watt aus dem Radtest ${_date(step.date)}: LTP1 ${step.lt1Load.round()} W '
+        'bei ${step.lt1Hr} bpm, LTP2 ${step.lt2Load.round()} W bei ${step.lt2Hr} bpm; '
+        'dazwischen nach dem Puls geteilt.',
+      );
     } else if (bike != null) {
       sources.add(
-        'Watt aus ${bike.n} eigenen Fahrten mit Leistungsmessung seit '
+        'Watt aus ${bike.n} eigenen gleichmäßigen Fahrten mit Leistungsmessung seit '
         '${_date(bike.from)}: Leistung ≈ ${bike.a.round()} + ${_d(bike.b)} × Puls '
         '(Streuung ±${bike.sd.round()} W). Der Puls an den Schwellen ändert sich '
         'mit der Form weniger als die Leistung; die aktuellen Fahrten rechnen ihn in Watt um.'
@@ -1444,6 +1460,31 @@ String _checkDeviation(LactateCheck c) =>
     'Liegt der Wert dann bei höherem Puls unter ${_d(c.lt1Lactate)} mmol/L, '
     'hebt der Coach die Grenze wieder an; ohne neue Probe gilt die Absenkung 28 Tage. '
     'Probe von trockener, abgewischter Fingerkuppe nehmen: Schweiß verfälscht nach oben.';
+
+/// XC-RADWATT-1 · which measurement converts bike heart rate to watts:
+/// the newest own measurement of power at the thresholds first – lactate
+/// samples in training taken after the step test, else the step test while it
+/// is current (84 days: six to twelve weeks of training shift the thresholds
+/// measurably, Faude et al. 2009; the same span as the field test). After
+/// that older samples, then steady rides, then the old test.
+PowerHeartRelation? bikePowerOf(
+  IntensityReferences refs, {
+  StepTestReference? thresholds,
+}) {
+  final step = refs.tests['cycling'];
+  final own = thresholds ?? step;
+  final fromTest = PowerHeartRelation.ofTest(step);
+  final fromLactate = own == null ? null : _bikeFromLactate(refs, own);
+  final current =
+      step != null &&
+      refs.today.difference(step.date).inDays <= ThresholdFieldTest.validDays;
+  if (fromTest != null &&
+      current &&
+      (fromLactate == null || !fromLactate.from.isAfter(step.date))) {
+    return fromTest;
+  }
+  return fromLactate ?? refs.bike ?? fromTest;
+}
 
 /// Bike power ↔ heart rate through lactate: power and heart rate at the
 /// LT1 and LT2 lactate of the athlete's own training samples.
