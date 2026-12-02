@@ -70,6 +70,7 @@ import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
 import '../intelligence/workout_selection/hard_day_readiness.dart';
+import '../intelligence/workout_selection/load_heart_rate.dart';
 import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/user_override_context.dart';
 import '../domain/training_sessions.dart';
@@ -3035,7 +3036,8 @@ class CanonicalTodayService {
   }
 
   /// XC-HRV-1 · Die Bereitschaft für eine harte Einheit an [day]: HRV,
-  /// sonst Ruhepuls, sonst der Check-in von diesem Tag.
+  /// sonst Ruhepuls, sonst der Check-in von diesem Tag, sonst (XC-HRV-2)
+  /// der Puls bei gleicher Leistung in der lockeren Einheit von gestern.
   HardDayReadiness readinessOn(
     String athleteId,
     CalendarDay day,
@@ -3045,9 +3047,49 @@ class CanonicalTodayService {
     final at = c.recordedAt;
     final checkedToday =
         at != null && CalendarDay.ofLocal(at.toLocal()) == day;
-    return HardDayReadiness.of(
-      recovery: recoveryOf?.call(athleteId, day),
+    final recovery = recoveryOf?.call(athleteId, day);
+    final readiness = HardDayReadiness.of(
+      recovery: recovery,
       checkIn: checkedToday ? c : null,
+    );
+    if (readiness.source != ReadinessSource.none) return readiness;
+    return HardDayReadiness.of(
+      load: loadHeartRateOn(
+        athleteId,
+        day,
+        hardDays: realIntenseDays(
+          athleteId,
+          state,
+          day,
+          DateTime(day.year, day.month, day.day),
+        ).keys.toSet(),
+      ),
+    );
+  }
+
+  /// XC-HRV-2 · Die lockere Einheit von gestern gegen die eigene Beziehung
+  /// Puls ↔ Leistung der acht Wochen davor.
+  LoadHeartRateCheck? loadHeartRateOn(
+    String athleteId,
+    CalendarDay day, {
+    Set<CalendarDay> hardDays = const {},
+  }) {
+    final from = day.addDays(-LoadHeartRateCheck.baselineDays);
+    return LoadHeartRateCheck.of(
+      trainingSessions(
+        stateService.storage.loadNormalizedSessions(
+          athleteId,
+          fromUtcUs: DateTime(
+            from.year,
+            from.month,
+            from.day,
+          ).microsecondsSinceEpoch,
+          toUtcUs: DateTime(day.year, day.month, day.day).microsecondsSinceEpoch,
+          limit: null,
+        ),
+      ),
+      day,
+      hardDays: hardDays,
     );
   }
 
@@ -3056,9 +3098,10 @@ class CanonicalTodayService {
   static String heldBackReason(HardDayReadiness readiness) {
     if (readiness.hold) return readiness.holdSentence;
     if (readiness.source == ReadinessSource.none) {
-      return 'Ohne HRV, Ruhepuls oder Check-in von heute gilt dein geplanter '
-          'dritter lockerer Tag; sagen die Morgenwerte «erholt», wäre die '
-          'harte Einheit heute freigegeben.';
+      return 'Ohne HRV, Ruhepuls, Check-in von heute oder eine lockere '
+          'Einheit mit Leistung von gestern gilt dein geplanter dritter '
+          'lockerer Tag; sagen diese Werte «erholt», wäre die harte Einheit '
+          'heute freigegeben.';
     }
     return 'Heute nicht freigegeben: Deine Morgenwerte '
         '(${readiness.sourceLabel}: ${readiness.basis}) sind nicht alle im '

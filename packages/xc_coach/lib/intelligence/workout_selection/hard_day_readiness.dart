@@ -21,7 +21,12 @@
 ///    Krankheitszeichen). Subjektive Angaben bilden akute und chronische
 ///    Belastung mindestens so gut ab wie objektive Marker (Saw et al. 2016,
 ///    doi:10.1136/bjsports-2015-094758).
-/// 4. Nichts davon: der geplante Abstand.
+/// 4. Ohne Morgenwerte (XC-HRV-2): der Puls der lockeren Einheit von
+///    gestern bei gleicher Leistung gegen die eigene Basis (Lamberts et al.
+///    2011, doi:10.1136/bjsm.2009.061325; Buchheit 2014). Er kommt ohne
+///    Zutun aus jeder lockeren Einheit mit Leistung oder flachem Lauf;
+///    siehe [LoadHeartRateCheck].
+/// 5. Nichts davon: der geplante Abstand.
 ///
 /// Die Grenzen des Check-ins (Erholung ≥ 7 von 10, Beine ≤ 4 von 10 für
 /// «bereit»; Erholung ≤ 4 oder Beine ≥ 7 für «noch nicht») sind
@@ -29,9 +34,10 @@
 library;
 
 import '../xc_athlete_state/subjective_readiness_state.dart';
+import 'load_heart_rate.dart';
 import 'objective_recovery.dart';
 
-enum ReadinessSource { hrv, restingPulse, checkIn, none }
+enum ReadinessSource { hrv, restingPulse, checkIn, loadHeartRate, none }
 
 class HardDayReadiness {
   const HardDayReadiness._({
@@ -65,6 +71,7 @@ class HardDayReadiness {
     ReadinessSource.hrv => 'HRV',
     ReadinessSource.restingPulse => 'Ruhepuls',
     ReadinessSource.checkIn => 'Check-in',
+    ReadinessSource.loadHeartRate => 'Puls bei gleicher Leistung',
     ReadinessSource.none => 'kein Morgenwert',
   };
 
@@ -83,6 +90,11 @@ class HardDayReadiness {
     ReadinessSource.checkIn =>
       'Ohne Uhrwerte steuert dein Check-in: $basis, darum kommt die harte '
           'Einheit schon heute (subjektive Angaben: Saw et al. 2016).',
+    ReadinessSource.loadHeartRate =>
+      'Ohne Morgenwerte steuert dein Puls bei gleicher Leistung: $basis, '
+          'also im Normalbereich, darum kommt die harte Einheit schon heute '
+          '(Puls bei submaximaler Last: Lamberts et al. 2011, Buchheit '
+          '2014).',
     ReadinessSource.none => '',
   };
 
@@ -100,14 +112,20 @@ class HardDayReadiness {
     ReadinessSource.checkIn =>
       'Heute locker: Dein Check-in sagt $basis. Die harte Einheit kommt an '
           'einem Tag, an dem du dich erholt fühlst (Saw et al. 2016).',
+    ReadinessSource.loadHeartRate =>
+      'Heute locker: Dein Puls lag gestern bei gleicher Leistung über '
+          'deinem Normalbereich ($basis). Die harte Einheit kommt, wenn er '
+          'wieder normal ist (Lamberts et al. 2011, Buchheit 2014).',
     ReadinessSource.none => '',
   };
 
   /// Der Morgen aus Uhrwerten ([recovery]) und dem Check-in von heute
-  /// ([checkIn], nur wenn heute erfasst).
+  /// ([checkIn], nur wenn heute erfasst); ohne beides der Puls bei
+  /// gleicher Leistung von gestern ([load]).
   factory HardDayReadiness.of({
     ObjectiveRecoveryContext? recovery,
     SubjectiveReadinessState? checkIn,
+    LoadHeartRateCheck? load,
   }) {
     final check = checkIn != null && checkIn.hasData ? checkIn : null;
     final checkBad = check != null && _bad(check);
@@ -153,6 +171,14 @@ class HardDayReadiness {
         basis: _checkText(check),
       );
     }
+    if (load != null) {
+      return HardDayReadiness._(
+        source: ReadinessSource.loadHeartRate,
+        ready: load.normal,
+        hold: load.elevated,
+        basis: load.summary,
+      );
+    }
     return unknown;
   }
 
@@ -174,8 +200,7 @@ class HardDayReadiness {
   static String _checkText(SubjectiveReadinessState c) {
     String n(double v) => v.round().toString();
     return [
-      if (c.perceivedRecovery != null)
-        'Erholung ${n(c.perceivedRecovery!)}/10',
+      if (c.perceivedRecovery != null) 'Erholung ${n(c.perceivedRecovery!)}/10',
       if (c.sleepQuality != null) 'Schlaf ${n(c.sleepQuality!)}/10',
       if (c.legSoreness != null) 'Beine ${n(c.legSoreness!)}/10',
       if (c.upperBodySoreness != null)

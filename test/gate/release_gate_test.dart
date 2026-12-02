@@ -1019,11 +1019,17 @@ void main() {
   // auch funktionieren ohne HRV, Karina hat keine Messung»): the morning
   // steers today's hard session – HRV, else resting pulse, else the
   // check-in, else the planned spacing – and the promises hold each way.
+  // XC-HRV-2 (Jan, 02.12.2026: «Puls bei gleicher Leistung als
+  // Erholungssignal … käme bei ihr automatisch aus jeder lockeren
+  // Einheit»): without morning values yesterday's easy run at the usual
+  // pace steers; the synthetic history runs 10 km in 60 min at 135 bpm.
   for (final morning in [
     'HRV normal',
     'HRV tief',
     'nur Check-in gut',
     'nur Check-in müde',
+    'nur Puls bei Leistung normal',
+    'nur Puls bei Leistung hoch',
     'nichts',
   ]) {
     test('Zusagen halten: Morgenwerte, $morning', () {
@@ -1059,14 +1065,49 @@ void main() {
           recordedAtUtcUs: us,
         );
       }
+      if (morning == 'nichts' || morning.endsWith('hoch')) {
+        // Yesterday's run (s1) without heart rate, or 12 bpm above usual.
+        final start = DateTime(
+          today.year,
+          today.month,
+          today.day,
+          9,
+        ).subtract(const Duration(days: 1));
+        s.storage.saveNormalizedSession(
+          NormalizedSession(
+            id: 's1',
+            athleteId: _a,
+            source: NormalizedSessionSource.manual,
+            sourceId: 's1',
+            startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+            durationSeconds: 3600,
+            movingTimeSeconds: 3600,
+            modality: XcModality.running,
+            isIndoor: false,
+            title: 'E1',
+            distanceMetres: 10000,
+            internalMetrics: SessionInternalMetrics(
+              averageHeartRateBpm: morning == 'nichts' ? null : 147,
+            ),
+          ),
+          nowUtcUs: 1,
+        );
+      }
       s.today.invalidate(_a);
       final r = s.today.readinessOn(_a, today, s.today.of(_a, now: now).state);
       expect(r.source, switch (morning) {
         'HRV normal' || 'HRV tief' => ReadinessSource.hrv,
         'nichts' => ReadinessSource.none,
+        _ when morning.startsWith('nur Puls') => ReadinessSource.loadHeartRate,
         _ => ReadinessSource.checkIn,
       });
-      expect(r.hold, morning == 'HRV tief' || morning.endsWith('müde'));
+      expect(
+        r.hold,
+        morning == 'HRV tief' ||
+            morning.endsWith('müde') ||
+            morning.endsWith('hoch'),
+      );
+      if (morning.endsWith('Leistung normal')) expect(r.ready, isTrue);
       final log = StringBuffer();
       final broken = checkPromises(s, _a, now: now, log: log);
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');

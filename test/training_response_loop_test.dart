@@ -69,6 +69,7 @@ void main() {
     bool hrv = true,
     double? pulseToday,
     SubjectiveReadinessState? checkIn,
+    double? rideHrYesterday,
   }) {
     final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     final us = now.microsecondsSinceEpoch;
@@ -120,6 +121,9 @@ void main() {
       // Yesterday was a rest day: after six training days in a row today
       // would be one (XC-WOCHE-1 applies to today since the audit).
       if (i == 1) continue;
+      // With yesterday's ride the rest day moves to before the last hard
+      // session.
+      if (rideHrYesterday != null && i == hardAgo + 1) continue;
       s.storage.saveNormalizedSession(
         hard.contains(d)
             ? session(
@@ -132,6 +136,42 @@ void main() {
             : session('easy${d.key}', d, 40, 135),
         nowUtcUs: us,
       );
+    }
+    // XC-HRV-2: easy indoor rides with power every third day, heart rate
+    // rising 0.4 bpm per watt; yesterday's ride at 150 W with the given
+    // heart rate.
+    if (rideHrYesterday != null) {
+      for (var i = 1; i <= 42; i++) {
+        final d = today.addDays(-i);
+        if (i != 1 &&
+            (i % 3 != 0 || hard.contains(d) || i == hardAgo + 1)) {
+          continue;
+        }
+        final watts = i == 1 ? 150.0 : 130.0 + 10 * (i % 4);
+        final hr = i == 1 ? rideHrYesterday : 70 + 0.4 * watts + (i % 2) - 0.5;
+        s.storage.saveNormalizedSession(
+          NormalizedSession(
+            id: 'ride${d.key}',
+            athleteId: _jan,
+            source: NormalizedSessionSource.manual,
+            sourceId: 'ride${d.key}',
+            startedAtUtcUs: DateTime(
+              d.year,
+              d.month,
+              d.day,
+              17,
+            ).toUtc().microsecondsSinceEpoch,
+            durationSeconds: 3600,
+            movingTimeSeconds: 3600,
+            modality: XcModality.cycling,
+            isIndoor: true,
+            title: 'ride',
+            externalMetrics: SessionExternalMetrics(averagePowerWatt: watts),
+            internalMetrics: SessionInternalMetrics(averageHeartRateBpm: hr),
+          ),
+          nowUtcUs: us,
+        );
+      }
     }
     if (checkIn != null) {
       s.storage.saveCheckIn(
@@ -210,7 +250,7 @@ void main() {
     expect(slowToday.backwardTrace['Wochenplanung'], contains('XC-REAKTION-1'));
     expect(
       slowToday.backwardTrace['Wochenplanung'],
-      contains('Ohne HRV, Ruhepuls oder Check-in von heute gilt dein geplanter'),
+      contains('Ohne HRV, Ruhepuls, Check-in von heute oder eine lockere'),
     );
     expect(slowWeek.first.isIntense, isFalse);
     expect(
@@ -336,6 +376,30 @@ void main() {
     final t = tired.today.week(_jan, now: now, days: 14).first;
     expect(t.isIntense, isFalse, reason: t.reason);
     expect(t.reason, startsWith('Heute locker: Dein Check-in'));
+
+    // XC-HRV-2: no morning values, but yesterday's easy ride with power.
+    final ride = build(
+      slowRecovery: false,
+      hardAgo: 2,
+      hrv: false,
+      rideHrYesterday: 130,
+    );
+    addTearDown(ride.db.dispose);
+    final r = ride.today.week(_jan, now: now, days: 14).first;
+    expect(r.isIntense, isTrue, reason: r.reason);
+    expect(r.reason, contains('steuert dein Puls bei gleicher Leistung'));
+    expect(r.reason, contains('130 bpm bei 150 W, sonst 130'));
+
+    final strained = build(
+      slowRecovery: false,
+      hardAgo: 2,
+      hrv: false,
+      rideHrYesterday: 139,
+    );
+    addTearDown(strained.db.dispose);
+    final st = strained.today.week(_jan, now: now, days: 14).first;
+    expect(st.isIntense, isFalse, reason: st.reason);
+    expect(st.reason, startsWith('Heute locker: Dein Puls lag gestern'));
 
     // Nothing at all: the planned spacing, two easy days.
     final plain = build(slowRecovery: false, hardAgo: 2, hrv: false);
