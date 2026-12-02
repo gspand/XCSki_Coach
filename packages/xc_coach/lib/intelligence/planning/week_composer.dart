@@ -2170,11 +2170,23 @@ class WeekComposer {
                       d.day.daysUntil(longDay!.day) != -1 &&
                       d.availableMinutes >= hard.minutes &&
                       (hard.sport == null || d.sports.contains(hard.sport)) &&
+                      !d.hrvHold &&
                       _gapOk(d, isIntense),
                 )
                 .toList()
               ..sort((a, b) => b.day.compareTo(a.day));
         final target = to.firstOrNull?.day ?? before;
+        // XC-HRV-1: a free day held by this morning's values is not a
+        // place for the hard session, and the long day says so.
+        final held = free
+            .where(
+              (d) =>
+                  d.hrvHold &&
+                  d.day.isBefore(before) &&
+                  d.availableMinutes >= hard.minutes &&
+                  (hard.sport == null || d.sports.contains(hard.sport)),
+            )
+            .firstOrNull;
         slots[target] = DaySlot(
           day: target,
           kind: hard.kind,
@@ -2188,14 +2200,21 @@ class WeekComposer {
         // part – the tempo needs fresh legs (Trainingspraxis).
         final long = slots[longDay.day];
         if (target == before && long != null && long.kind == SlotKind.long) {
+          final why = held != null
+              ? 'weil deine Morgenwerte die harte Einheit heute zurückhalten '
+                    'und kein anderer Tag davor sie mit '
+                    '${gapFor(longDay) - 1} lockeren Tagen Abstand zur '
+                    'letzten aufnimmt'
+              : 'weil kein anderer Tag der Woche Zeit und Sportart für die '
+                    'harte Einheit hat, mit ${gapFor(longDay) - 1} lockeren '
+                    'Tagen Abstand zur letzten';
           slots[longDay.day] = long.copyWith(
             reason:
-                '${long.reason} $longAfterHardMarker, weil kein '
-                'anderer Tag der Woche Zeit und Sportart für die harte '
-                'Einheit hat, mit ${gapFor(longDay) - 1} lockeren Tagen '
-                'Abstand zur letzten. Darum ganz locker, ohne Tempoteil. '
-                'Mehr Zeit an einem Wochentag in der Trainingswoche gibt '
-                'der harten Einheit einen anderen Platz.',
+                '${long.reason} $longAfterHardMarker, $why. Darum ganz '
+                'locker, ohne Tempoteil.'
+                '${held != null ? '' : ' Mehr Zeit an einem Wochentag in der '
+                          'Trainingswoche gibt der harten Einheit einen '
+                          'anderen Platz.'}',
           );
         }
       }

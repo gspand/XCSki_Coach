@@ -11,6 +11,7 @@ import 'package:xc_coach/domain/platform.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 const athlete = 'own-athlete';
@@ -72,6 +73,7 @@ void main() {
             if (k % 7 != 3 && k % 7 != 5) session(from.addDays(-k), 60);
           }
           final proposed = <CalendarDay>[];
+          final released = <CalendarDay>{};
           final labels = <String>[];
           final log = <String>[];
           for (var i = 0; i < 8 * 7; i++) {
@@ -97,6 +99,9 @@ void main() {
             }
             log.add('${d.key} ${c.minutes} ${c.title}');
             if (c.isIntense) proposed.add(d);
+            if (c.reason.startsWith(WeekComposer.releasedPrefix)) {
+              released.add(d);
+            }
             if (follow && c.minutes > 0) {
               session(d, c.minutes, hard: c.isIntense);
             } else if (!follow && i % 7 != 3 && i % 7 != 5) {
@@ -120,11 +125,13 @@ void main() {
               expect(inWeek, max, reason: 'Woche ${w + 1}\n$text');
             }
           }
-          // Spaced: two easy days between proposed hard days.
+          // Spaced: two easy days between proposed hard days; one when
+          // the day's readiness released it (XC-HRV-1/-2: here yesterday's
+          // easy run at the usual pace and pulse).
           for (var k = 1; k < proposed.length; k++) {
             expect(
               proposed[k - 1].daysUntil(proposed[k]),
-              greaterThanOrEqualTo(3),
+              greaterThanOrEqualTo(released.contains(proposed[k]) ? 2 : 3),
               reason: text,
             );
           }
