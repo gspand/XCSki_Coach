@@ -675,6 +675,7 @@ class LactateHeartRelation {
     required this.minLactate,
     required this.maxLactate,
     required this.last,
+    this.first,
     this.unit = 'bpm',
     this.points = const [],
   });
@@ -682,6 +683,9 @@ class LactateHeartRelation {
   final double alpha, beta, minLactate, maxLactate;
   final int n;
   final DateTime last;
+
+  /// The oldest sample of the fit; null counts as older than any test.
+  final DateTime? first;
 
   /// The samples behind the fit: (load, mmol/L).
   final List<(double, double)> points;
@@ -738,6 +742,7 @@ class LactateHeartRelation {
       minLactate: laLow,
       maxLactate: laHigh,
       last: samples.map((s) => s.$3).reduce((a, b) => a.isAfter(b) ? a : b),
+      first: samples.map((s) => s.$3).reduce((a, b) => a.isBefore(b) ? a : b),
       points: [for (final s in samples) (s.$1, s.$2)],
     );
   }
@@ -1102,12 +1107,14 @@ TrainingTargets? targetsFor(WorkoutPrescription? p, IntensityReferences refs) {
     easy = band(l1 - 35, l1 - 18, null, null);
     pause = band(l1 - 35, l1 - 15, null, null);
     // Power at LT1 from the samples themselves (bike with a watt test).
+    final stepTest = refs.tests['cycling'];
     final wattCap =
         checked != null &&
             check!.lt1Watt != null &&
             p.modality == XcModality.cycling &&
-            test.unit == 'W'
-        ? (math.max(.8 * test.lt1Load, check.lt1Watt!) * .97 / 5).round() * 5
+            stepTest?.unit == 'W'
+        ? (math.max(.8 * stepTest!.lt1Load, check.lt1Watt!) * .97 / 5).round() *
+              5
         : null;
     TargetBand capped(TargetBand b) =>
         wattCap == null || b.wattHigh == null || b.wattHigh! <= wattCap
@@ -1463,7 +1470,7 @@ String _checkDeviation(LactateCheck c) =>
 
 /// XC-RADWATT-1 · which measurement converts bike heart rate to watts:
 /// the newest own measurement of power at the thresholds first – lactate
-/// samples in training taken after the step test, else the step test while it
+/// samples in training all taken after the step test, else the step test while it
 /// is current (84 days: six to twelve weeks of training shift the thresholds
 /// measurably, Faude et al. 2009; the same span as the field test). After
 /// that older samples, then steady rides, then the old test.
@@ -1478,11 +1485,13 @@ PowerHeartRelation? bikePowerOf(
   final current =
       step != null &&
       refs.today.difference(step.date).inDays <= ThresholdFieldTest.validDays;
-  if (fromTest != null &&
-      current &&
-      (fromLactate == null || !fromLactate.from.isAfter(step.date))) {
-    return fromTest;
-  }
+  // One new sample does not renew an old curve: all samples of the fit
+  // must be newer than the test.
+  final samplesNewer =
+      step != null &&
+      fromLactate != null &&
+      (refs.lactatePower['cycling']?.first?.isAfter(step.date) ?? false);
+  if (fromTest != null && current && !samplesNewer) return fromTest;
   return fromLactate ?? refs.bike ?? fromTest;
 }
 

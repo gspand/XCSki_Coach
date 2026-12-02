@@ -7,6 +7,7 @@ import 'package:xc_coach/intelligence/workout_selection/workout_family.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_prescription.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/diagnostics_state.dart';
 import 'package:xc_ski_coach/coach_store.dart';
+import 'package:xc_ski_coach/session_sheet.dart';
 import 'package:xc_ski_coach/training_targets.dart';
 
 const athlete = 'own-athlete';
@@ -88,12 +89,12 @@ void main() {
   });
 
   test('lactate samples count when they are newer than the test', () {
-    LactateHeartRelation power(DateTime at) =>
+    LactateHeartRelation power(DateTime at, [DateTime? last]) =>
         LactateHeartRelation.fitPower('cycling', [
           (watt: 120.0, lactate: 1.2, at: at),
           (watt: 150.0, lactate: 1.8, at: at),
           (watt: 180.0, lactate: 3.0, at: at),
-          (watt: 200.0, lactate: 4.2, at: at),
+          (watt: 200.0, lactate: 4.2, at: last ?? at),
         ])!;
     final newer = power(today.subtract(const Duration(days: 3)));
     final older = power(today.subtract(const Duration(days: 60)));
@@ -102,6 +103,62 @@ void main() {
       isTrue,
     );
     expect(bikePowerOf(refs(20, power: {'cycling': older}))!.fromTest, isTrue);
+    // One new sample does not renew an old curve.
+    final mixed = power(
+      today.subtract(const Duration(days: 60)),
+      today.subtract(const Duration(days: 3)),
+    );
+    expect(bikePowerOf(refs(20, power: {'cycling': mixed}))!.fromTest, isTrue);
+  });
+
+  test('the session names the test and both thresholds in watts', () {
+    String? basis(IntensityReferences r) => SessionSheet.of(
+      description: null,
+      targets: targetsFor(_threshold(), r),
+      unit: null,
+      modality: 'Rad',
+      title: 'Rad 3 × 10 min',
+      minutes: 60,
+      reason: null,
+    ).basis;
+    expect(
+      basis(refs(20)),
+      'Puls aus deinem Radtest vom 12.11.2026. Watt aus dem Rad-Stufentest '
+      'vom 12.11.2026: erste Schwelle (LT1) 140 W, zweite Schwelle (LT2) '
+      '200 W.',
+    );
+    expect(basis(refs(100)), contains('gleichmäßigen Fahrten'));
+    // A newer field test sets the pulse, the step test still the watts.
+    final field = StepTestReference(
+      id: 'f',
+      date: today.subtract(const Duration(days: 5)),
+      sport: 'cycling',
+      lt1Hr: 143,
+      lt2Hr: 172,
+      lt1Lactate: 1.5,
+      lt2Lactate: 4,
+      baselineLactate: 1,
+      lt1Load: 0,
+      lt2Load: 0,
+      unit: '',
+      method: 'Feldtest ohne Laktat',
+    );
+    final r = refs(20);
+    expect(
+      basis(
+        IntensityReferences(
+          maxHr: r.maxHr,
+          maxHrEstimated: false,
+          tests: r.tests,
+          bike: r.bike,
+          ercolinaThreshold: null,
+          ercolinaDate: null,
+          today: today,
+          fields: {'cycling': field},
+        ),
+      ),
+      allOf(contains('Schwellentest ohne Laktat'), contains('(LT2) 200 W')),
+    );
   });
 
   test('only steady rides build the ride relation', () {

@@ -713,7 +713,11 @@ String? _basis(TrainingTargets? t) {
     return 'Noch keine HFmax und keine Schwelle bekannt: nach Gefühl steuern.';
   }
   final test = src
-      .map((s) => RegExp(r'^(Radtest|Lauftest) (\d+\.\d+\.\d+)').firstMatch(s))
+      .map(
+        (s) => RegExp(
+          r'^(Radtest|Lauftest|Schwellentest ohne Laktat) (\d+\.\d+\.\d+)',
+        ).firstMatch(s),
+      )
       .nonNulls
       .firstOrNull;
   if (test != null) {
@@ -723,16 +727,19 @@ String? _basis(TrainingTargets? t) {
     final watt = src.where((s) => s.startsWith('Watt aus ')).firstOrNull;
     final values = watt == null
         ? null
-        : RegExp(r'LTP1 (\d+) W.*LTP2 (\d+) W').firstMatch(watt);
+        : RegExp(
+            r'Radtest (\d+\.\d+\.\d+): LTP1 (\d+) W.*LTP2 (\d+) W',
+          ).firstMatch(watt);
     final wattText = watt == null
         ? ''
         : values != null
-        ? ' Watt aus demselben Test: erste Schwelle (LT1) ${values[1]} W, '
-              'zweite Schwelle (LT2) ${values[2]} W.'
+        ? ' Watt aus dem Rad-Stufentest vom ${values[1]}: erste Schwelle (LT1) ${values[2]} W, '
+              'zweite Schwelle (LT2) ${values[3]} W.'
         : watt.contains('Laktatproben')
         ? ' Watt aus deinen Laktatproben im Training.'
-        : ' Watt aus deinen gleichmäßigen Fahrten der letzten Monate, weil '
-              'der Test älter als zwölf Wochen ist.';
+        : ' Watt aus deinen gleichmäßigen Fahrten der letzten sechs '
+              'Monate, weil kein Rad-Stufentest der letzten zwölf Wochen Watt '
+              'liefert.';
     return '${watt == null ? 'Bereiche' : 'Puls'} aus deinem ${test[1]} vom ${test[2]}'
         '${lowered ? ', erste Schwelle nach deiner letzten Laktatprobe gesenkt' : ''}.'
         '$wattText';
