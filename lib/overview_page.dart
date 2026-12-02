@@ -1192,8 +1192,8 @@ _lactateTests(CoachStore store, String athlete, XcColors c) {
     dates.add('$label ${stages.first['sport'] == 'cycling' ? 'Rad' : 'Lauf'}');
     final thresholds = store.db.raw
         .select(
-          '''SELECT threshold_type, load_value FROM threshold_result
-              WHERE test_id = ? AND is_selected_standard = 1
+          '''SELECT threshold_type, load_value FROM xc_current_threshold
+              WHERE test_id = ?
               ORDER BY threshold_type, method''',
           [id],
         )

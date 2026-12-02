@@ -122,6 +122,16 @@ class GiuliaDatabase {
           (test_id IS NULL OR test_id NOT IN (SELECT id FROM xc_restricted_test));
       CREATE TEMP VIEW xc_threshold_result AS
         SELECT rowid AS archive_rowid, * FROM main.threshold_result WHERE (test_id IS NULL OR test_id NOT IN (SELECT id FROM xc_restricted_test));
+      -- Ein Test kann mehrmals ausgewertet sein; es gilt die letzte
+      -- Auswertung (wie DiagnosticsRepository.latestRunOfTest).
+      CREATE TEMP VIEW xc_current_threshold AS
+        SELECT * FROM xc_threshold_result t
+         WHERE t.is_selected_standard = 1
+           AND t.calculation_run_id IS (
+             SELECT o.calculation_run_id FROM main.threshold_result o
+              WHERE o.test_id = t.test_id AND o.is_selected_standard = 1
+              ORDER BY o.computed_at_utc_us DESC, o.calculation_run_id DESC
+              LIMIT 1);
       CREATE TEMP VIEW xc_training_zone_set AS
         SELECT rowid AS archive_rowid, * FROM main.training_zone_set WHERE (derived_from_test_id IS NULL OR derived_from_test_id NOT IN (SELECT id FROM xc_restricted_test)) AND
           (calculation_run_id IS NULL OR calculation_run_id NOT IN (SELECT id FROM main.lala_calculation_run WHERE test_id IN (SELECT id FROM xc_restricted_test)));

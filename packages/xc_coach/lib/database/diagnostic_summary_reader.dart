@@ -64,8 +64,8 @@ class DiagnosticSummaryReader {
     final rows = database.raw.select(
       '''SELECT threshold_type, load_value, power_w, load_unit,
                 heart_rate_bpm, lactate_mmol_l
-           FROM xc_threshold_result
-          WHERE test_id = ? AND is_selected_standard = 1
+           FROM xc_current_threshold
+          WHERE test_id = ?
           ORDER BY threshold_type''',
       [testId],
     );

@@ -827,7 +827,7 @@ class StepTestReference {
       '''SELECT p.id, p.started_at_utc_us, t.threshold_type, t.heart_rate_bpm,
                 t.lactate_mmol_l, t.load_value, t.load_unit, t.method
            FROM xc_performance_test p
-           JOIN threshold_result t ON t.test_id = p.id AND t.is_selected_standard = 1
+           JOIN xc_current_threshold t ON t.test_id = p.id
           WHERE p.athlete_id = ? AND p.sport = ? AND t.heart_rate_bpm IS NOT NULL
           ORDER BY p.started_at_utc_us DESC, t.method''',
       [athlete, sport],

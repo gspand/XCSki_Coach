@@ -161,6 +161,35 @@ void main() {
     );
   });
 
+  test('a test evaluated twice counts with its latest evaluation', () {
+    final store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    addTearDown(store.db.dispose);
+    final raw = store.db.raw..execute('PRAGMA foreign_keys = OFF');
+    final at = DateTime(2026, 11, 12).microsecondsSinceEpoch;
+    raw.execute(
+      '''INSERT INTO performance_test(id, organization_id, athlete_id, protocol,
+           protocol_version, started_at_utc_us, updated_at_utc_us, sport)
+         VALUES('t', 'o', ?, 'p', '1', ?, ?, 'cycling')''',
+      [athlete, at, at],
+    );
+    void result(int run, String type, String method, double w, int hr) =>
+        raw.execute(
+          '''INSERT INTO threshold_result(id, athlete_id, test_id,
+               threshold_type, method, method_version, power_w, load_value,
+               load_unit, heart_rate_bpm, lactate_mmol_l, effective_at_utc_us,
+               computed_at_utc_us, calculation_run_id, is_selected_standard)
+             VALUES(?, ?, 't', ?, ?, '1', ?, ?, 'W', ?, 2.0, ?, ?, ?, 1)''',
+          ['$run$type', athlete, type, method, w, w, hr, at, at + run, 'r$run'],
+        );
+    // The older evaluation comes first in the alphabet.
+    result(1, 'lt1', 'A', 140, 140);
+    result(1, 'lt2', 'A', 210, 175);
+    result(2, 'lt1', 'A', 140, 140);
+    result(2, 'lt2', 'M', 200, 170);
+    final t = StepTestReference.latest(store, athlete, 'cycling')!;
+    expect((t.lt2Hr, t.lt2Load), (170, 200.0));
+  });
+
   test('only steady rides build the ride relation', () {
     final store = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     addTearDown(store.db.dispose);
