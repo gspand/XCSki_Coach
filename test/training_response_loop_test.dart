@@ -13,6 +13,7 @@ import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/response/training_response.dart';
+import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
 const _jan = 'own-athlete';
@@ -58,7 +59,17 @@ void main() {
   /// intensiven Tagen deutlich unter der Basis.
   /// [tonight]: this morning's HRV against the usual 60 ms; null: no
   /// measurement last night (XC-ERHOLUNG-3).
-  CoachStore build({required bool slowRecovery, double? tonight = 1.0}) {
+  /// [hardAgo]: days since the last hard session; [pulse]: resting pulse
+  /// series instead of HRV (today's value last); [checkIn]: today's
+  /// check-in.
+  CoachStore build({
+    required bool slowRecovery,
+    double? tonight = 1.0,
+    int hardAgo = 3,
+    bool hrv = true,
+    double? pulseToday,
+    SubjectiveReadinessState? checkIn,
+  }) {
     final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
     final us = now.microsecondsSinceEpoch;
     for (final a in [_jan, _karina]) {
@@ -102,7 +113,7 @@ void main() {
       recordedAtUtcUs: us,
     );
     final hard = <CalendarDay>{
-      for (var k = 0; k < 17; k++) lastHard.addDays(-7 * k),
+      for (var k = 0; k < 17; k++) today.addDays(-hardAgo).addDays(-7 * k),
     };
     for (var i = 1; i <= 120; i++) {
       final d = today.addDays(-i);
@@ -122,8 +133,28 @@ void main() {
         nowUtcUs: us,
       );
     }
+    if (checkIn != null) {
+      s.storage.saveCheckIn(
+        athleteId: _jan,
+        readiness: checkIn,
+        recordedAtUtcUs: now.microsecondsSinceEpoch,
+      );
+    }
+    if (pulseToday != null) {
+      for (var i = 0; i <= 28; i++) {
+        final d = today.addDays(-i);
+        s.platform.setAppState(
+          key: 'xc.personal.$_jan.day.${d.key}.summary',
+          value: jsonEncode({
+            'restingHeartRate': i == 0 ? pulseToday : 48 + (i % 3) - 1,
+          }),
+          nowUtcUs: us,
+        );
+      }
+    }
     for (var i = 0; i <= 120; i++) {
       final d = today.addDays(-i);
+      if (!hrv) break;
       if (i == 0 && tonight == null) continue;
       final factor = i == 0
           ? tonight!
@@ -179,7 +210,7 @@ void main() {
     expect(slowToday.backwardTrace['Wochenplanung'], contains('XC-REAKTION-1'));
     expect(
       slowToday.backwardTrace['Wochenplanung'],
-      contains('Ohne HRV der letzten Nacht gilt dein geplanter dritter'),
+      contains('Ohne HRV, Ruhepuls oder Check-in von heute gilt dein geplanter'),
     );
     expect(slowWeek.first.isIntense, isFalse);
     expect(
@@ -237,12 +268,89 @@ void main() {
     }
   });
 
+  // XC-HRV-1: the morning steers the hard session for every athlete.
+  test('HRV ready: one easy day since the last hard one is enough', () {
+    final s = build(slowRecovery: false, hardAgo: 2);
+    addTearDown(s.db.dispose);
+    final first = s.today.week(_jan, now: now, days: 14).first;
+    expect(first.isIntense, isTrue, reason: first.reason);
+    expect(first.reason, startsWith('Heute freigegeben: Nach einem lockeren'));
+    expect(first.reason, contains('HRV'));
+    // Without a measurement last night the planned spacing holds.
+    final none = build(slowRecovery: false, hardAgo: 2, tonight: null);
+    addTearDown(none.db.dispose);
+    expect(none.today.week(_jan, now: now, days: 14).first.isIntense, isFalse);
+  });
+
+  test('without HRV the resting pulse steers, then the check-in', () {
+    final calm = build(
+      slowRecovery: false,
+      hardAgo: 2,
+      hrv: false,
+      pulseToday: 48,
+    );
+    addTearDown(calm.db.dispose);
+    final day = calm.today.week(_jan, now: now, days: 14).first;
+    expect(day.isIntense, isTrue, reason: day.reason);
+    expect(day.reason, contains('Ohne HRV steuert dein Ruhepuls'));
+
+    final high = build(
+      slowRecovery: false,
+      hardAgo: 3,
+      hrv: false,
+      pulseToday: 56,
+    );
+    addTearDown(high.db.dispose);
+    final held = high.today.week(_jan, now: now, days: 14).first;
+    expect(held.isIntense, isFalse, reason: held.reason);
+    expect(held.reason, startsWith('Heute locker: Dein Ruhepuls'));
+
+    // No watch values at all (Karina): the morning check-in.
+    final good = build(
+      slowRecovery: false,
+      hardAgo: 2,
+      hrv: false,
+      checkIn: SubjectiveReadinessState(
+        perceivedRecovery: 8,
+        legSoreness: 2,
+        sleepQuality: 8,
+        recordedAt: now.toUtc(),
+      ),
+    );
+    addTearDown(good.db.dispose);
+    final g = good.today.week(_jan, now: now, days: 14).first;
+    expect(g.isIntense, isTrue, reason: g.reason);
+    expect(g.reason, contains('Ohne Uhrwerte steuert dein Check-in'));
+
+    final tired = build(
+      slowRecovery: false,
+      hardAgo: 3,
+      hrv: false,
+      checkIn: SubjectiveReadinessState(
+        perceivedRecovery: 3,
+        legSoreness: 8,
+        recordedAt: now.toUtc(),
+      ),
+    );
+    addTearDown(tired.db.dispose);
+    final t = tired.today.week(_jan, now: now, days: 14).first;
+    expect(t.isIntense, isFalse, reason: t.reason);
+    expect(t.reason, startsWith('Heute locker: Dein Check-in'));
+
+    // Nothing at all: the planned spacing, two easy days.
+    final plain = build(slowRecovery: false, hardAgo: 2, hrv: false);
+    addTearDown(plain.db.dispose);
+    expect(plain.today.week(_jan, now: now, days: 14).first.isIntense, isFalse);
+  });
+
   test('a low night keeps the third easy day and says why', () {
     final s = build(slowRecovery: true, tonight: 0.7);
     addTearDown(s.db.dispose);
     final first = s.today.week(_jan, now: now, days: 14).first;
     expect(first.isIntense, isFalse);
-    expect(first.reason, startsWith('Heute nicht freigegeben: HRV nachts'));
+    // XC-HRV-1: a night below the normal range holds the hard session,
+    // and the day names the signal.
+    expect(first.reason, startsWith('Heute locker: Deine HRV liegt unter'));
   });
 
   test('the learned response is persisted per athlete and does not leak', () {

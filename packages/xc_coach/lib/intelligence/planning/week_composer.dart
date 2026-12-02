@@ -98,6 +98,8 @@ class ComposerDay {
     this.secondMinutes = 0,
     this.noSportMinutes = 0,
     this.recovered = false,
+    this.hrvHold = false,
+    this.readyReason,
     this.span,
     this.blockedReason,
     this.doseCaps = const {},
@@ -128,6 +130,8 @@ class ComposerDay {
       secondMinutes: left.isEmpty ? 0 : secondMinutes,
       noSportMinutes: noSportMinutes,
       recovered: recovered,
+      hrvHold: hrvHold,
+      readyReason: readyReason,
       span: span,
       blockedReason: left.isEmpty ? why : blockedReason,
       doseCaps: doseCaps,
@@ -148,6 +152,8 @@ class ComposerDay {
     secondMinutes: secondMinutes,
     noSportMinutes: noSportMinutes,
     recovered: recovered,
+    hrvHold: hrvHold,
+    readyReason: readyReason,
     span: span,
     blockedReason: blockedReason,
     doseCaps: doseCaps,
@@ -158,6 +164,14 @@ class ComposerDay {
   /// diesen Tag der Standardabstand ([WeekComposer.standardHardGapDays]),
   /// nicht der persönliche längere Abstand der Vorschau.
   final bool recovered;
+
+  /// XC-HRV-1: this morning's HRV (night or seven-day mean) is below the
+  /// athlete's normal range: no hard session today.
+  final bool hrvHold;
+
+  /// XC-HRV-1: the sentence why this morning releases the hard session
+  /// (signal and values); null: the standard sentence.
+  final String? readyReason;
 
   /// XC-GATE-1: eingetragene Zeit, die keine Sportart füllen kann (nur Ski
   /// und unter 90 min); [availableMinutes] ist dann 0.
@@ -582,8 +596,15 @@ class WeekComposer {
 
   /// XC-ERHOLUNG-3: der Abstand, den [d] braucht.
   int gapFor(ComposerDay d) => d.recovered
-      ? math.min(minHardGapDays, standardHardGapDays)
+      ? math.min(minHardGapDays, releasedHardGapDays)
       : minHardGapDays;
+
+  /// XC-HRV-1: a day the morning's HRV releases needs one easy day since
+  /// the last hard one, not the planned spacing. HRV-guided training puts
+  /// the hard session on the day the HRV is in its normal range (Kiviniemi
+  /// et al. 2007; Vesterinen et al. 2016; Javaloyes et al. 2019); at least
+  /// one easy day between hard ones is Trainingspraxis.
+  static const releasedHardGapDays = 2;
 
   /// Start of the sentence a long session after a hard day carries.
   static const longAfterHardMarker = 'Sie folgt auf den harten Tag';
@@ -1889,6 +1910,7 @@ class WeekComposer {
     final hardCandidates = [
       for (final d in free)
         if (!slots.containsKey(d.day) &&
+            !d.hrvHold &&
             d.availableMinutes >= minHardMinutes &&
             _gapOk(d, isIntense) &&
             // XC-FOLGE-1: a day with nothing but running carries a hard
@@ -2216,7 +2238,7 @@ class WeekComposer {
         kind: s.kind,
         minutes: s.minutes,
         sport: s.sport,
-        reason: '${releasedReason(last.first - 1)} ${s.reason}',
+        reason: '${releasedReason(last.first - 1, d.readyReason)} ${s.reason}',
       );
     }
 
@@ -3200,11 +3222,12 @@ class WeekComposer {
   /// XC-ERHOLUNG-3 · Warum heute hart, obwohl die Vorschau noch einen
   /// lockeren Tag mehr vorsah.
   static const releasedPrefix = 'Heute freigegeben:';
-  static String releasedReason(int easyDays) =>
-      '$releasedPrefix Nach $easyDays lockeren Tagen liegen HRV der '
-      'Nacht und ihr Trend, Ruhepuls und Schlaf in deinem Normalbereich, '
-      'darum entfällt der zusätzliche lockere Tag (HRV-gesteuertes '
-      'Training: Vesterinen et al. 2016, Javaloyes et al. 2019).';
+  static String releasedReason(int easyDays, [String? why]) =>
+      '$releasedPrefix Nach ${easyDays == 1 ? 'einem lockeren Tag' : '$easyDays lockeren Tagen'}: '
+      '${why ?? 'HRV der Nacht und ihr 7-Tage-Schnitt, Ruhepuls und Schlaf '
+              'liegen in deinem Normalbereich, darum kommt die harte Einheit '
+              'schon heute (HRV-gesteuertes Training: Kiviniemi et al. 2007, '
+              'Vesterinen et al. 2016, Javaloyes et al. 2019).'}';
 
   /// Die beste Kombination aus [count] harten Tagen.
   List<ComposerDay> _pickHard(
@@ -3225,6 +3248,10 @@ class WeekComposer {
           .map(_hardSpecificity)
           .fold(0.0, math.max);
       var s = best * 10 + math.min(d.availableMinutes, 120) / 12;
+      // XC-HRV-1: the morning's HRV says ready – the hard session comes
+      // today rather than on a day whose HRV nobody knows yet, unless a
+      // clearly more specific sport waits (Trainingspraxis).
+      if (d.recovered) s += 10;
       // Bei kleinem Umfang kostet ein harter Schneetag 90 min (XC-SKI-90);
       // der Schneetag bleibt dann der lockeren Skieinheit.
       if (lowVolume && d.snow && d.availableMinutes >= snowHardMinutes) {

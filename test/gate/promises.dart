@@ -95,9 +95,10 @@ enum Promise {
     'liegen über die Grenze hinweg mindestens drei Tage auseinander',
   ),
   hrvRelease(
-    'Der eigene längere Abstand zwischen harten Tagen ist die Planung; '
-    'kürzer nur heute, mit HRV, Ruhepuls und Schlaf im Normalbereich, und '
-    'der Tag sagt es in einem Satz',
+    'Der eigene Abstand zwischen harten Tagen ist die Planung; früher nur '
+    'heute, wenn die Morgenwerte freigeben (HRV, sonst Ruhepuls, sonst '
+    'Check-in), mindestens ein lockerer Tag dazwischen; halten sie zurück, '
+    'ist heute locker. Der Tag nennt das Signal',
   ),
   sequence(
     'Nie Ercolina an zwei Tagen hintereinander, solange der Tag eine andere '
@@ -780,9 +781,24 @@ List<Broken> checkPromises(
       for (final x in w.slots)
         if (!planned.containsKey(x.day) && x.kind.isHard && !x.locked) x.day,
   ]..sort();
+  final readiness = s.today.readinessOn(
+    athlete,
+    today,
+    s.today.of(athlete, now: at).state,
+  );
+  bool releasedOn(CalendarDay d) =>
+      d == today &&
+      readiness.ready &&
+      (plan
+              .where((x) => x.day == today)
+              .firstOrNull
+              ?.reason
+              .startsWith(WeekComposer.releasedPrefix) ??
+          false);
   for (var k = 1; k < hardDays.length; k++) {
     final gap = hardDays[k - 1].daysUntil(hardDays[k]);
-    if (gap < 3) {
+    // XC-HRV-1: today, released by the morning, one easy day is enough.
+    if (gap < 3 && !(gap == 2 && releasedOn(hardDays[k]))) {
       broken.add(
         Broken(
           Promise.onePlan,
@@ -800,8 +816,7 @@ List<Broken> checkPromises(
       s.today.responseProfile(athlete, now: at).intenseNeedsThirdEasyDay
       ? 4
       : 3;
-  final releasedToday =
-      s.today.recoveryOf?.call(athlete, today)?.releasesHard ?? false;
+  final releasedToday = readiness.ready;
   final state = s.today.of(athlete, now: at).state;
   final withReal = <CalendarDay>{
     for (final d in s.today.realIntenseDays(athlete, state, today, at).keys)
@@ -811,11 +826,8 @@ List<Broken> checkPromises(
   final todayPlan = plan.where((d) => d.day == today).firstOrNull;
   for (var k = 1; k < withReal.length; k++) {
     final gap = withReal[k - 1].daysUntil(withReal[k]);
-    if (gap >= spacing || gap < 3) continue;
-    final ok =
-        withReal[k] == today &&
-        releasedToday &&
-        (todayPlan?.reason.startsWith(WeekComposer.releasedPrefix) ?? false);
+    if (gap >= spacing) continue;
+    final ok = gap >= 2 && releasedOn(withReal[k]);
     if (!ok) {
       broken.add(
         Broken(
@@ -827,6 +839,36 @@ List<Broken> checkPromises(
       );
     }
   }
+  // XC-HRV-1: a morning that holds keeps today easy and says why.
+  if (readiness.hold &&
+      todayPlan != null &&
+      todayPlan.doneMinutes == null &&
+      todayPlan.minutes > 0 &&
+      todayPlan.decision?.actionType ==
+          CoachingActionType.prescribedWorkout &&
+      !(todayPlan.slot?.locked ?? false)) {
+    if (todayPlan.isIntense) {
+      broken.add(
+        Broken(
+          Promise.hrvRelease,
+          today.key,
+          'hart, obwohl ${readiness.sourceLabel} zurückhält',
+        ),
+      );
+    } else if (!todayPlan.reason.startsWith('Heute locker')) {
+      broken.add(
+        Broken(
+          Promise.hrvRelease,
+          today.key,
+          'zurückgehalten ohne Satz (${readiness.sourceLabel})',
+        ),
+      );
+    }
+  }
+  log?.writeln(
+    'Morgen $athlete ${today.key}: Signal ${readiness.sourceLabel}, '
+    '${readiness.ready ? 'frei' : readiness.hold ? 'zurückgehalten' : 'geplanter Abstand'}',
+  );
   // XC-TEMPO-5 (Jan, 30.11.2026: «am 6.12. 10 min einlaufen 160 min
   // hauptteil 10 min auslaufen»): in einer normalen Woche trägt die lange
   // Einheit ihren Tempoteil, wenn kein harter Tag daneben liegt.

@@ -191,6 +191,27 @@ class ObjectiveRecoveryContext {
       signals.any((s) => s.isHrv && s.label == hrvLabel) &&
       signals.every((s) => s.level == RecoverySignalLevel.normal);
 
+  /// XC-HRV-1 · Die HRV hält die harte Einheit zurück: Der 7-Tage-Schnitt
+  /// von ln HRV liegt unter dem eigenen Normalbereich (kleinste relevante
+  /// Änderung, 0,5 SD), oder die Nacht liegt sehr tief (mehr als 2 SD).
+  /// HRV-gesteuerte Studien trainieren dann locker (Vesterinen et al. 2016;
+  /// Javaloyes et al. 2019). Eine einzelne, nur mäßig tiefe Nacht hält
+  /// nicht zurück: Einzelne Nächte schwanken um 7–10 %, der gleitende
+  /// Schnitt trägt die Aussage (Plews et al. 2012, 2013).
+  bool get holdsHard => signals.any(
+    (s) =>
+        s.isHrv &&
+        (s.label == hrvLabel
+            ? s.level == RecoverySignalLevel.veryLow
+            : s.level != RecoverySignalLevel.normal),
+  );
+
+  /// One sentence on the HRV of the morning, for the day's reason.
+  String get hrvSummary => [
+    for (final s in signals)
+      if (s.isHrv) s.summary,
+  ].join(', ');
+
   static const hrvLabel = 'HRV nachts';
 
   List<ObjectiveRecoverySignal> get flagged => [
