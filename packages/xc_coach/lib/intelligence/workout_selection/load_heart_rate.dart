@@ -18,7 +18,9 @@
 /// mindestens sechs Einheiten). Trainingspraxis: die Grenzen
 /// (≥ max(5 bpm, 2 SEE) über dem Erwartungswert hält, ≤ max(3 bpm, 1 SEE)
 /// gibt frei), «locker» als höchstens 10 % der Zeit in Zone 4–5, mindestens
-/// 15 min (der Puls steht nach 3–4 min einer Stufe, Lamberts et al. 2011), Lauf nur im Freien mit höchstens 10 Höhenmetern pro km.
+/// 15 min (der Puls steht nach 3–4 min einer Stufe, Lamberts et al. 2011),
+/// Streuung der eigenen Linie höchstens 6 bpm, Lauf nur im Freien mit
+/// höchstens 10 Höhenmetern pro km.
 library;
 
 import 'dart:math' as math;
@@ -41,6 +43,12 @@ class LoadHeartRateCheck {
   static const baselineDays = 56;
   static const minimumSessions = 6;
   static const minimumMinutes = 15;
+
+  /// Streut die eigene Linie mehr als so viele bpm, trennt das Signal einen
+  /// relevanten Anstieg (≥ 5 bpm) nicht vom Rauschen und entscheidet nichts
+  /// (Trainingspraxis; echte Daten 02.12.2026: ± 11 bpm hätten +8 bpm
+  /// freigegeben).
+  static const maximumSee = 6.0;
 
   final XcModality modality;
   final CalendarDay day;
@@ -120,7 +128,7 @@ class LoadHeartRateCheck {
         [for (final u in base) u.s.internalMetrics.averageHeartRateBpm!],
         p.load,
       );
-      if (fit == null) continue;
+      if (fit == null || fit.$2 > maximumSee) continue;
       return LoadHeartRateCheck(
         modality: p.s.modality,
         day: yesterday,

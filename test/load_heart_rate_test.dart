@@ -101,6 +101,22 @@ void main() {
     ]) {
       expect(LoadHeartRateCheck.of([...history(), yesterday], today), isNull);
     }
+    // A baseline scattering ± 10 bpm around its line decides nothing.
+    final noisy = [
+      for (var k = 0; k < 8; k++)
+        run(
+          today.addDays(-3 - 4 * k),
+          138 + (k.isEven ? 10 : -10),
+          pace: 345 - (k % 4) * 10,
+        ),
+    ];
+    expect(
+      LoadHeartRateCheck.of([
+        ...noisy,
+        run(today.addDays(-1), 146, pace: 335),
+      ], today),
+      isNull,
+    );
     // Rest day yesterday.
     expect(LoadHeartRateCheck.of(history(), today), isNull);
     // Too little baseline.
