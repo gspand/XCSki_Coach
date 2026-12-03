@@ -96,6 +96,9 @@ const localStatePrefixes = [
   'xc.account.',
   'xc.garmin.session.',
   'xc.giulia.installation.',
+  // Profilnummern gelten nur auf einem Gerät; «Das bin ich» geht als
+  // xc.giulia.mine.* mit.
+  'xc.giulia.profile.',
   'xc.ui.',
   'xc.active',
   'xc.watch.',

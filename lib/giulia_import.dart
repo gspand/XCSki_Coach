@@ -207,11 +207,16 @@ int importHealthPackage(CoachStore store, String sessionId, List<int> gz) {
 }
 
 /// Restores one finished training from a server telemetry package.
+///
+/// [athleteId]: the XC profile the training belongs to, when the caller
+/// resolved it (account import, [resolveGiuliaProfile]). Without it the
+/// package's own GIULIA profile id is used.
 void importTelemetryPackage(
   CoachStore store,
   List<int> gzipBytes,
-  GiuliaImportReport report,
-) {
+  GiuliaImportReport report, {
+  String? athleteId,
+}) {
   final package = _object(jsonDecode(utf8.decode(gzip.decode(gzipBytes))));
   if (package['export_format'] != 'giulia.raw-session.v2') {
     throw const FormatException('Unbekanntes Trainingspaket.');
@@ -219,9 +224,9 @@ void importTelemetryPackage(
   final stored = _object(package['stored_session']);
   final sessionId = stored['id'] as String;
   final packaged = stored['athlete_id'] as String?;
-  // Newer GIULIA installations create generic profile ids. A confirmed
-  // assignment maps such an id onto Jan's or Karina's profile.
-  final athleteId = packaged == null
+  // A device-local assignment maps a generic GIULIA profile id onto a
+  // profile here (e.g. Karina's iPad files).
+  athleteId ??= packaged == null
       ? null
       : store.platform.appState('xc.giulia.profile.$packaged') ?? packaged;
   final deviceId = stored['device_id'] as String?;

@@ -223,24 +223,51 @@ void main() {
     expect(server.downloads, ['e1']);
   });
 
-  test(
-    'ein einziges unbekanntes GIULIA-Profil gehört dem eigenen Profil',
-    () async {
-      server.packages['g1'] = _package('g1', 'giulia-generic-1');
-      server.packages['g2'] = _package('g2', 'giulia-generic-1');
-      final r = await importAccountTrainings(
-        store,
-        client,
-        owner: 'own-athlete',
-      );
-      expect(r.imported.map((t) => t.athlete).toSet(), {'own-athlete'});
-      expect(sessions('own-athlete'), 2);
-      expect(
-        store.platform.appState('xc.giulia.profile.giulia-generic-1'),
-        'own-athlete',
-      );
-    },
-  );
+  test('auch ein einziges unbekanntes GIULIA-Profil wird nicht geraten: '
+      'am Konto können Trainings anderer Personen liegen', () async {
+    server.packages['g1'] = _package('g1', 'giulia-generic-1');
+    server.packages['g2'] = _package('g2', 'giulia-generic-1');
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.imported, isEmpty);
+    expect(sessions('own-athlete'), 0);
+    expect(unknownGiuliaProfiles(store).single.trainings, 2);
+  });
+
+  test('«Das bin ich» gilt auf jedem Gerät für dessen eigenes Profil, '
+      'die alte gerätegebundene Zuordnung fällt weg', () async {
+    server.packages['g1'] = _package('g1', 'giulia-generic-1');
+    // Vom anderen Gerät abgeglichen: dort hieß das Profil anders.
+    store.platform.setAppState(
+      key: 'xc.giulia.profile.giulia-generic-1',
+      value: 'athlete-other-device',
+      nowUtcUs: 1,
+    );
+    // Hier geraten (bis Build 109): aufs eigene Profil.
+    store.platform.setAppState(
+      key: 'xc.giulia.profile.karina-ipad',
+      value: 'own-athlete',
+      nowUtcUs: 1,
+    );
+    server.packages['k1'] = _package('k1', 'karina-ipad');
+    await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(sessions('athlete-other-device'), 0);
+    expect(sessions('own-athlete'), 0);
+    expect(store.platform.appState('xc.giulia.profile.karina-ipad'), null);
+    expect(store.platform.appState('xc.giulia.profile.giulia-generic-1'), null);
+    expect(unknownGiuliaProfiles(store).map((u) => u.id).toSet(), {
+      'giulia-generic-1',
+      'karina-ipad',
+    });
+    // Die Bestätigung kommt vom anderen Gerät über den Abgleich an.
+    store.platform.setAppState(
+      key: 'xc.giulia.mine.giulia-generic-1',
+      value: '1',
+      nowUtcUs: 2,
+    );
+    final r = await importAccountTrainings(store, client, owner: 'own-athlete');
+    expect(r.imported, [(athlete: 'own-athlete', session: 'g1')]);
+    expect(unknownGiuliaProfiles(store).single.id, 'karina-ipad');
+  });
 
   test('Trainings eines anderen Profils am Konto bleiben draußen', () async {
     server.packages['kp'] = _package('kp', 'karina-puercher');
@@ -262,7 +289,7 @@ void main() {
       final open = unknownGiuliaProfiles(store);
       expect(open.single.id, 'athlete-neu');
       expect(open.single.trainings, 2);
-      assignGiuliaProfile(store, 'athlete-neu', 'own-athlete');
+      assignGiuliaProfile(store, 'athlete-neu');
       expect(unknownGiuliaProfiles(store), isEmpty);
       final r = await importAccountTrainings(
         store,

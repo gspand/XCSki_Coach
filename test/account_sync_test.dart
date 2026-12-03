@@ -173,6 +173,10 @@ void main() {
       _set(phone.store, 'xc.pref.own-athlete.classic', '0');
       _set(phone.store, 'xc.pref.own-athlete.hardOnFoot', '1');
       _set(phone.store, 'xc.ui.theme', 'light');
+      // «Das bin ich» für ein GIULIA-Profil gilt auf allen Geräten.
+      _set(phone.store, 'xc.giulia.mine.athlete-ipad', '1');
+      // Eine Profilnummer gilt nur auf ihrem Gerät.
+      _set(phone.store, 'xc.giulia.profile.athlete-ipad', 'athlete-phone');
       _session(phone.store, 'p1', _now.add(const Duration(days: 2)));
       final sent = await phone.sync.sync();
       expect(sent.sent, greaterThan(0));
@@ -189,6 +193,8 @@ void main() {
       expect(_state(mac.store, 'xc.pref.own-athlete.classic'), '0');
       expect(_state(mac.store, 'xc.pref.own-athlete.hardOnFoot'), '1');
       expect(_state(mac.store, 'xc.ui.theme'), 'dark');
+      expect(_state(mac.store, 'xc.giulia.mine.athlete-ipad'), '1');
+      expect(_state(mac.store, 'xc.giulia.profile.athlete-ipad'), isNull);
       expect(_own(mac.store), 3);
       expect(_own(mac.store, 'karina-puercher'), 2);
       // Eingespielt, nicht erneut aufgezeichnet.

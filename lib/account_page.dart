@@ -537,13 +537,14 @@ class _AccountPageState extends State<AccountPage> {
               icon: Icons.person_add_alt,
               title: 'Das bin ich',
               value:
+                  'GIULIA-Profil ${u.id}: '
                   '${u.trainings} ${u.trainings == 1 ? 'Training' : 'Trainings'}, '
                   'zuletzt am ${u.last.day}.${u.last.month}.${u.last.year}',
               color: c.accent,
               onTap: busy
                   ? null
                   : () => _run(() async {
-                      assignGiuliaProfile(widget.store, u.id, owner);
+                      assignGiuliaProfile(widget.store, u.id);
                       return _syncNow();
                     }),
             ),
