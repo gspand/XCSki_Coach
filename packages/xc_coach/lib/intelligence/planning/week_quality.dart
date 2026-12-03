@@ -150,6 +150,18 @@ class WeekQuality {
               (byDay[d]!.locked && (dayOf(d)?.locked?.intense ?? false))
         : intenseBefore.contains(d);
     final total = slots.fold(0, (a, s) => a + s.totalMinutes);
+    // The whole calendar week: planned days plus the days of the week
+    // before the first planned day (already trained). Only for the rest
+    // pair: the budget is spent when the trained days spent it (gate,
+    // 03.12.2026). Over-budget looks at the planned days only, the
+    // trained days are not the planner's.
+    final firstDay = slots
+        .map((s) => s.day)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    var weekTotal = total;
+    for (var d = firstDay.weekStart; d.isBefore(firstDay); d = d.addDays(1)) {
+      weekTotal += before[d] ?? 0;
+    }
     final planned = [
       for (final s in slots)
         if (!s.locked) s,
@@ -266,7 +278,7 @@ class WeekQuality {
       if (taper) continue;
       bool trainable(CalendarDay d) =>
           !(dayOf(d)?.fixedRest ?? true) && available(d) >= 30;
-      if (budget != null && total + 30 > budget) continue;
+      if (budget != null && weekTotal + 30 > budget) continue;
       // XC-FOLGE-1: a rest a protective rule forces (yesterday the same
       // sport, the running limit) on a day with no other sport entered.
       final guarded = s.guarded || prevSlot.guarded;

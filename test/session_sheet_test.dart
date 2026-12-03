@@ -213,6 +213,54 @@ void main() {
     expect(displayTitle('E14 Progressiv I1-I5 60min'), 'E14 Progressiv 60 min');
   });
 
+  test('E4 Lange locker: Ein- und Ausrollen bleiben unter dem Hauptteil '
+      '(Gate, 03.12.2026)', () {
+    TargetPhase block(int pct, int min) => TargetPhase(
+      name: 'Abschnitt ($pct % Schwelle)',
+      minutes: min,
+      band: const TargetBand(
+        hrLow: 120,
+        hrHigh: 136,
+        wattLow: 60,
+        wattHigh: 75,
+      ),
+    );
+    final s = SessionSheet.of(
+      description: _diagonal,
+      targets: TrainingTargets(
+        phases: [
+          const TargetPhase(
+            name: 'Einrollen',
+            minutes: 10,
+            band: TargetBand(hrHigh: 136),
+          ),
+          block(60, 20),
+          block(65, 20),
+          const TargetPhase(
+            name: 'Ausrollen',
+            minutes: 5,
+            band: TargetBand(hrHigh: 136),
+          ),
+        ],
+        steering: '',
+        deviations: const [],
+        sources: const [],
+      ),
+      unit: UnitKind.easy,
+      modality: 'Ercolina Doppelstock',
+      title: 'E4 Lange locker 55min',
+      minutes: 55,
+    );
+    expect(
+      [for (final x in s.steps) '${x.label} ${x.duration} ${x.target}'],
+      [
+        'Einrollen 10 min unter 120 bpm',
+        'Hauptteil 40 min 60–75 W · 120–136 bpm',
+        'Ausrollen 5 min unter 120 bpm',
+      ],
+    );
+  });
+
   test('Build 78: kein Thema doppelt, keine Zone aus der Bibliothek', () {
     SessionSheet long(String main, String place) => SessionSheet.of(
       description: WorkoutDescription(

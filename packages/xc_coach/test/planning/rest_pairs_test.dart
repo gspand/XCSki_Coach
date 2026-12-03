@@ -87,4 +87,49 @@ void main() {
       expect(faults, isEmpty, reason: faults.take(10).join('\n'));
     },
   );
+
+  // Mac-Gate Build 110 (03.12.2026): a Thursday in the current week. Six
+  // trained days force Thursday's rest, the spent budget Friday's. The
+  // week's total must count Monday to Wednesday, or the pair reads as a
+  // planner fault although the week has no room left.
+  test('the current week counts its trained days for the budget', () {
+    final mon = CalendarDay(2026, 11, 30);
+    final thu = mon.addDays(3);
+    final days = [
+      for (var k = 3; k < 7; k++)
+        ComposerDay(
+          day: mon.addDays(k),
+          availableMinutes: 90,
+          sports: const {SlotSport.ercolina},
+        ),
+    ];
+    final slots = [
+      DaySlot(day: thu, kind: SlotKind.rest, minutes: 0),
+      DaySlot(day: thu.addDays(1), kind: SlotKind.rest, minutes: 0),
+      DaySlot(
+        day: thu.addDays(2),
+        kind: SlotKind.threshold,
+        minutes: 60,
+        sport: SlotSport.ercolina,
+      ),
+      DaySlot(day: thu.addDays(3), kind: SlotKind.rest, minutes: 0),
+    ];
+    WeekQuality quality(Map<CalendarDay, int> trained) =>
+        WeekQuality.of(slots: slots, days: days, before: trained, budget: 300);
+    final spent = {
+      for (var k = 0; k < 3; k++) mon.addDays(k): 80,
+      for (var k = 1; k <= 3; k++) mon.addDays(-k): 60,
+    };
+    expect(
+      quality(spent).violations.map((v) => v.rule),
+      isNot(contains('ruhetage-am-stueck')),
+    );
+    // With budget left, the pair stays a fault.
+    expect(
+      quality({
+        for (var k = 0; k < 3; k++) mon.addDays(k): 30,
+      }).plannerFaults.map((v) => v.rule),
+      contains('ruhetage-am-stueck'),
+    );
+  });
 }

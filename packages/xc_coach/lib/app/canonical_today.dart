@@ -1198,9 +1198,7 @@ class CanonicalTodayService {
           // XC-ERHOLUNG-3: only this morning's night can release today.
           recovered: i == 0 && today0.ready,
           hrvHold: i == 0 && today0.hold,
-          readyReason: i == 0 && today0.ready
-              ? today0.releaseSentence
-              : null,
+          readyReason: i == 0 && today0.ready ? today0.releaseSentence : null,
         ),
       );
     }
@@ -1371,13 +1369,19 @@ class CanonicalTodayService {
             for (final d in days)
               if (d.day.weekStart == e.key) d,
           ],
+          // The days before the week's first planned day: the weeks before
+          // and, in the current week, the days already trained. Before,
+          // only the weeks before counted, so the current week's total
+          // missed Monday to yesterday and a rest pair the spent budget
+          // forced read as a planner fault (gate, 03.12.2026).
           before: {
             for (final m in minutesAll.entries)
-              if (m.key.isBefore(e.key)) m.key: m.value,
+              if (m.key.isBefore(today) || m.key.isBefore(e.key))
+                m.key: m.value,
           },
           intenseBefore: {
             for (final d in intenseAll)
-              if (d.isBefore(e.key)) d,
+              if (d.isBefore(today) || d.isBefore(e.key)) d,
           },
           budget: e.value.minutes,
           taper: e.value.taper,
@@ -3045,8 +3049,7 @@ class CanonicalTodayService {
   ) {
     final c = state.subjectiveReadiness;
     final at = c.recordedAt;
-    final checkedToday =
-        at != null && CalendarDay.ofLocal(at.toLocal()) == day;
+    final checkedToday = at != null && CalendarDay.ofLocal(at.toLocal()) == day;
     final recovery = recoveryOf?.call(athleteId, day);
     final readiness = HardDayReadiness.of(
       recovery: recovery,
@@ -3084,7 +3087,11 @@ class CanonicalTodayService {
             from.month,
             from.day,
           ).microsecondsSinceEpoch,
-          toUtcUs: DateTime(day.year, day.month, day.day).microsecondsSinceEpoch,
+          toUtcUs: DateTime(
+            day.year,
+            day.month,
+            day.day,
+          ).microsecondsSinceEpoch,
           limit: null,
         ),
       ),
@@ -3218,7 +3225,7 @@ class CanonicalTodayService {
     // easy day since the last hard one (Trainingspraxis), not two.
     final near =
         intense.where((d) => within(d, readiness.ready ? 1 : 2)).toList()
-      ..sort((a, b) => a.daysUntil(b));
+          ..sort((a, b) => a.daysUntil(b));
     if (near.isNotEmpty) {
       final actual = near.where(real.containsKey).toList();
       if (actual.isEmpty) {

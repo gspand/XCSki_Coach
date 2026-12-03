@@ -284,10 +284,15 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
   // Ein Pulsbereich: Auf- und Abwärmen bleiben darunter. Bei lockeren
   // Einheiten heißt das «unter dem Hauptteil», nicht ein zweiter,
   // überlappender Bereich.
+  // The main phase as shown: for an Ercolina protocol of easy blocks it is
+  // the merged «Hauptteil» below, not [TrainingTargets.mainPhase] (null
+  // there). Before, warm-up and cool-down of «E4 Lange locker» took the
+  // main part's upper bound and overlapped it (gate, 03.12.2026).
+  TargetPhase? shownMain;
   String easy(TargetBand b) {
     final top = [
       ?b.hrHigh,
-      if (easyMain) ?main?.band.hrLow,
+      if (easyMain) ?(shownMain ?? main)?.band.hrLow,
     ].fold<int?>(null, (a, x) => a == null || x < a ? x : a);
     return top == null ? 'locker' : 'unter $top bpm';
   }
@@ -357,6 +362,7 @@ List<SheetStep> _stepsFromTargets(TrainingTargets t, UnitKind level, _Words w) {
       ([
         ...phases.where((p) => p.name != 'Einrollen' && p.name != 'Ausrollen'),
       ]..sort((a, b) => b.totalMinutes.compareTo(a.totalMinutes))).firstOrNull;
+  shownMain = mainPhase;
   String range(TargetBand b) =>
       [_watt(b), _hr(b)].where((s) => s.isNotEmpty).join(' · ');
   String dur(TargetPhase p) =>
