@@ -57,6 +57,7 @@ class XCAthleteStateBuilder {
     AthletePhysiologyState physiology = const AthletePhysiologyState(),
     bool hasCompleteTrainingHistory = false,
     DateTime? completeTrainingHistoryThrough,
+    Map<DateTime, int> untrackedMinutesByDay = const {},
   }) {
     // Inputs may also arrive directly from an in-memory archive reader.
     sessions = sessions
@@ -98,6 +99,7 @@ class XCAthleteStateBuilder {
       hasIndividualHeartRateReference: hasIndividualHeartRateReserve,
       hasCompleteTrainingHistory: hasCompleteTrainingHistory,
       completeTrainingHistoryThrough: completeTrainingHistoryThrough,
+      untrackedMinutesByDay: untrackedMinutesByDay,
     );
 
     // 6. Stimulus-Historie (geplant vs beobachtet vs verifiziert)
@@ -583,6 +585,7 @@ class XCAthleteStateBuilder {
     required bool hasCompleteTrainingHistory,
     DateTime? completeTrainingHistoryThrough,
     Set<DateTime> athleteConfirmedRestDays = const {},
+    Map<DateTime, int> untrackedMinutesByDay = const {},
   }) {
     if (sessions.isEmpty && confirmedRestDays.isEmpty) {
       // Ohne Daten ist die Abdeckung null, nicht vollständig.
@@ -698,11 +701,25 @@ class XCAthleteStateBuilder {
     // Je Tag die Sportarten, deren Last ohne Herzfrequenz blieb.
     final hrMissingModalities = <String, Set<XcModality>>{};
 
+    // Vom Athleten angegebenes Training ohne Uhr: Minuten je Tag, als
+    // Schätzung mit dem persönlichen TRIMP/min über alle Sportarten.
+    final untrackedByKey = <String, int>{
+      for (final e in untrackedMinutesByDay.entries)
+        if (e.value > 0)
+          '${e.key.year}-${e.key.month.toString().padLeft(2, '0')}-${e.key.day.toString().padLeft(2, '0')}':
+              e.value,
+    };
+
     for (var i = 0; i < dayCount; i++) {
       final date = startDate.add(Duration(days: i));
       final key =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
       final daySessions = sessionsByDay[key];
+      final untrackedMinutes = untrackedByKey[key] ?? 0;
+      final untrackedTrimp =
+          untrackedMinutes > 0 && anyModalityTrimpPerMinute != null
+          ? anyModalityTrimpPerMinute * untrackedMinutes
+          : null;
 
       if (daySessions != null && daySessions.isNotEmpty) {
         var dayTrimp = 0.0;
@@ -745,6 +762,12 @@ class XCAthleteStateBuilder {
           }
         }
 
+        if (untrackedTrimp != null) {
+          dayTrimp += untrackedTrimp;
+          dayHasTrimp = true;
+          hasTrimp = true;
+          imputedDayKeys.add(key);
+        }
         trimpInputs.add(
           EwmaDailyInput(
             date: date,
@@ -770,6 +793,22 @@ class XCAthleteStateBuilder {
             classification: dayHasWork
                 ? DayClassification.observedTrainingDay
                 : DayClassification.unknownDay,
+          ),
+        );
+      } else if (untrackedTrimp != null) {
+        hasTrimp = true;
+        imputedDayKeys.add(key);
+        trimpInputs.add(EwmaDailyInput(date: date, load: untrackedTrimp));
+        srpeInputs.add(
+          EwmaDailyInput(
+            date: date,
+            classification: DayClassification.unknownDay,
+          ),
+        );
+        workInputs.add(
+          EwmaDailyInput(
+            date: date,
+            classification: DayClassification.unknownDay,
           ),
         );
       } else if (confirmedKeys.contains(key) ||

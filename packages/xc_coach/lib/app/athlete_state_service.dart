@@ -15,6 +15,7 @@ import '../database/diagnostic_summary_reader.dart';
 import '../database/giulia_database.dart';
 import '../database/female_athlete_repository.dart';
 import '../database/platform_repository.dart';
+import 'untracked_training.dart';
 import '../database/session_repository.dart';
 import '../database/training_goal_repository.dart';
 import '../domain/diagnostic_catalogue.dart';
@@ -170,9 +171,37 @@ class AthleteStateService {
       // Eine Uhr synchronisiert jede Aufzeichnung: Ein Tag ohne Einheit ist
       // ein Tag ohne Training, und die Belastung klingt ab (wie TrainingPeaks,
       // intervals.icu, Garmin). Ohne Uhr bleibt ein leerer Tag unbekannt.
+      // Der laufende Tag ist erst vorbei, wenn er vorbei ist: Ohne Einheit
+      // bis gestern als Ruhe, heute offen.
       hasCompleteTrainingHistory: sessions.any(_isWatchRecorded),
-      completeTrainingHistoryThrough: nowUtc,
+      completeTrainingHistoryThrough: DateTime(
+        now.toLocal().year,
+        now.toLocal().month,
+        now.toLocal().day - 1,
+      ),
+      untrackedMinutesByDay: _untrackedMinutesByDay(athleteId, todayCal),
     );
+  }
+
+  /// «Ohne Uhr trainiert» (Trainingswoche): Minuten je Tag bis heute.
+  Map<DateTime, int> _untrackedMinutesByDay(
+    String athleteId,
+    CalendarDay today,
+  ) {
+    final untracked = UntrackedTraining.decode(
+      PlatformRepository(database).appState('xc.pref.$athleteId.untracked'),
+    );
+    if (untracked == null) return const {};
+    final minutes = <DateTime, int>{};
+    for (
+      var d = untracked.from;
+      !untracked.to.isBefore(d) && d.isBefore(today);
+      d = d.addDays(1)
+    ) {
+      final m = untracked.minutesOn(d);
+      if (m > 0) minutes[DateTime(d.year, d.month, d.day)] = m;
+    }
+    return minutes;
   }
 
   static bool _isWatchRecorded(NormalizedSession session) =>

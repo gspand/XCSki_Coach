@@ -89,6 +89,32 @@ void main() {
       expect(last.acuteLoad, lessThan(peak.acuteLoad * 0.02));
     });
 
+    test('Training ohne Uhr hält die Fitness als Schätzung', () {
+      final state = builder.buildState(
+        athleteId: _athlete,
+        asOf: asOf,
+        sessions: sessions,
+        physiology: _physiology,
+        hasCompleteTrainingHistory: true,
+        completeTrainingHistoryThrough: asOf,
+        untrackedMinutesByDay: {
+          for (var d = 30; d >= 1; d--) DateTime(2026, 11, 28 - d): 120,
+        },
+      );
+      final load = state.trainingLoad;
+      final series = load.banisterTrimpSeries!.states;
+      final peak = series.firstWhere(
+        (s) => s.date.month == 10 && s.date.day == 28,
+      );
+      // Gleiche Minuten mit dem persönlichen TRIMP/min: Die Fitness wächst
+      // weiter statt abzuklingen.
+      expect(
+        series[series.length - 2].chronicLoad,
+        greaterThan(peak.chronicLoad),
+      );
+      expect(load.imputedTrimpDays28d, greaterThan(20));
+    });
+
     test('ohne vollständiges Protokoll bleiben sie unbekannt', () {
       final state = builder.buildState(
         athleteId: _athlete,
