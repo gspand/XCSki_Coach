@@ -10,6 +10,7 @@
 ///      statt sie heute unvollständig abzubrechen.
 library;
 
+import '../../domain/side_balance.dart';
 import '../../domain/xc_modality.dart';
 
 /// Verfügbare Trainingsumgebung für den heutigen Tag.
@@ -53,6 +54,7 @@ class DayAvailability {
     this.indoorRide = false,
     this.ercolinaMinutes,
     this.ercolinaFocus,
+    this.diagonal,
     this.snowMinimumMinutes = 90,
     this.skiAutoNote,
   });
@@ -69,6 +71,9 @@ class DayAvailability {
   /// XC-ERCOLINA-5: the place of this day in the rotation of the easy
   /// Ercolina session (locker, Technik, Diagonal, Kraftausdauer).
   final int? ercolinaFocus;
+
+  /// XC-SEITE-1: the step of the diagonal pull; null: the first step.
+  final DiagonalProgression? diagonal;
 
   /// XC-ERCOLINA-4: the Ercolina duration the athlete set himself; it
   /// replaces the dose from the history.
@@ -154,6 +159,7 @@ class DayAvailability {
     bool? indoorRide,
     int? ercolinaMinutes,
     int? ercolinaFocus,
+    DiagonalProgression? diagonal,
     int? snowMinimumMinutes,
   }) {
     return DayAvailability(
@@ -174,6 +180,7 @@ class DayAvailability {
       indoorRide: indoorRide ?? this.indoorRide,
       ercolinaMinutes: ercolinaMinutes ?? this.ercolinaMinutes,
       ercolinaFocus: ercolinaFocus ?? this.ercolinaFocus,
+      diagonal: diagonal ?? this.diagonal,
       snowMinimumMinutes: snowMinimumMinutes ?? this.snowMinimumMinutes,
       skiAutoNote: skiAutoNote,
     );

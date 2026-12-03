@@ -9,6 +9,7 @@ library;
 
 import '../core/models.dart';
 import '../database/session_repository.dart';
+import '../domain/side_balance.dart';
 
 /// Die vier Zahlen, die man nach einer Einheit ansieht.
 class SessionRecap {
@@ -23,6 +24,7 @@ class SessionRecap {
     this.classicLeftWorkPercent,
     this.classicLeftStrokeCount = 0,
     this.classicRightStrokeCount = 0,
+    this.classicSideBlocks = const [],
     this.powerDeltaWatt,
     this.incomplete = false,
   });
@@ -51,6 +53,9 @@ class SessionRecap {
   final int classicLeftStrokeCount;
   final int classicRightStrokeCount;
 
+  /// XC-SEITE-1: single-arm work per side in five-minute blocks.
+  final List<SideBlock> classicSideBlocks;
+
   bool get hasClassicStrokes =>
       classicLeftStrokeCount + classicRightStrokeCount > 0;
 
@@ -70,6 +75,7 @@ class SessionRecap {
     classicLeftWorkPercent: classicLeftWorkPercent,
     classicLeftStrokeCount: classicLeftStrokeCount,
     classicRightStrokeCount: classicRightStrokeCount,
+    classicSideBlocks: classicSideBlocks,
     powerDeltaWatt: delta,
   );
 }
@@ -176,7 +182,41 @@ class SessionRecapReader {
           : 100 * classicLeftWork / classicTotal,
       classicLeftStrokeCount: classicLeftStrokes,
       classicRightStrokeCount: classicRightStrokes,
+      classicSideBlocks: _sideBlocks(strokes),
     );
+  }
+
+  static List<SideBlock> _sideBlocks(List<Stroke> strokes) {
+    const blockUs = SideBlock.minutes * 60 * Duration.microsecondsPerSecond;
+    final blocks = <int, SideBlock>{};
+    int? previousUs;
+    for (final stroke in strokes) {
+      final left = stroke.technique == StrokeTechnique.leftArm;
+      if (!left && stroke.technique != StrokeTechnique.rightArm) {
+        previousUs = null;
+        continue;
+      }
+      // A stroke without work is a detection error, not a weak side.
+      if (stroke.quality != SignalQuality.good || stroke.workJoule <= 0) {
+        continue;
+      }
+      final gap = previousUs == null
+          ? 0.0
+          : (stroke.startUs - previousUs) / Duration.microsecondsPerSecond;
+      previousUs = stroke.startUs;
+      final index = (stroke.startUs - strokes.first.startUs) ~/ blockUs;
+      final b = blocks[index];
+      blocks[index] = SideBlock(
+        index: index,
+        seconds: (b?.seconds ?? 0) + (gap > 0 && gap < 4 ? gap : 0),
+        leftStrokes: (b?.leftStrokes ?? 0) + (left ? 1 : 0),
+        rightStrokes: (b?.rightStrokes ?? 0) + (left ? 0 : 1),
+        leftWorkJoule: (b?.leftWorkJoule ?? 0) + (left ? stroke.workJoule : 0),
+        rightWorkJoule:
+            (b?.rightWorkJoule ?? 0) + (left ? 0 : stroke.workJoule),
+      );
+    }
+    return [for (final i in blocks.keys.toList()..sort()) blocks[i]!];
   }
 }
 

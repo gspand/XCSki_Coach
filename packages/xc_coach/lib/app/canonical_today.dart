@@ -41,6 +41,7 @@ import '../database/training_goal_repository.dart';
 import '../database/training_plan_repository.dart';
 import '../domain/normalized_session.dart';
 import '../domain/plan_span.dart';
+import '../domain/side_balance.dart';
 import '../domain/training_plan.dart';
 import '../domain/xc_modality.dart';
 import '../intelligence/female_athlete/female_athlete_models.dart';
@@ -206,6 +207,8 @@ class CanonicalTodayService {
     this.dayOverrideOf,
     this.equipmentOf,
     this.ercolinaMinutesOf,
+    this.diagonalMinutesOf,
+    this.weakSideOf,
     this.snowMinutesOf,
     this.untrackedOf,
     this.controlTestOf,
@@ -256,6 +259,14 @@ class CanonicalTodayService {
   /// (Trainingsgeräte › Ercolina-Dauer). The coach recommends, the athlete
   /// decides: it replaces the dose from the history.
   final int? Function(String athleteId)? ercolinaMinutesOf;
+
+  /// XC-SEITE-1: the length of a diagonal block the athlete set himself;
+  /// null: the coach's step.
+  final int? Function(String athleteId)? diagonalMinutesOf;
+
+  /// XC-SEITE-1: false – no weekly diagonal session because of a weaker side
+  /// (athlete's choice).
+  final bool Function(String athleteId)? weakSideOf;
 
   /// XC-SKI-MIN: the shortest session on snow the athlete set himself
   /// (Sportarten & Geräte › Schnee); null: the coach's recommendation
@@ -515,6 +526,7 @@ class CanonicalTodayService {
     _hardTraceMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _earlySignalMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _measuredMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    _diagonalMemo.remove('$athleteId|');
     _weekHardMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
     _generation[athleteId] = generation(athleteId) + 1;
   }
@@ -2678,7 +2690,12 @@ class CanonicalTodayService {
       (m) => m != XcModality.running,
     );
     final limited = availability.copyWith(
-      ercolinaFocus: _ercolinaFocusOf(day, before),
+      ercolinaFocus: _ercolinaFocusOf(
+        day,
+        before,
+        diagonalFirst: diagonalWeekly(athleteId, day: day),
+      ),
+      diagonal: diagonalProgression(athleteId, day: day),
       // A Rollski slot on a day that also has snow is a road session: the
       // snow environment made Rollski infeasible, and the slot became an
       // Ercolina or snow session (gate, January with Rollski and snow).
@@ -3007,7 +3024,14 @@ class CanonicalTodayService {
   /// Ercolina session – two places per calendar week, counted on from the
   /// week before, plus the easy Ercolina sessions earlier in this week. A
   /// date keeps its focus when the plan is computed again.
-  static int _ercolinaFocusOf(CalendarDay day, List<CoachDay> before) {
+  ///
+  /// XC-SEITE-1: with [diagonalFirst] the first easy Ercolina session of the
+  /// week is the diagonal pull; the others rotate behind it.
+  static int _ercolinaFocusOf(
+    CalendarDay day,
+    List<CoachDay> before, {
+    bool diagonalFirst = false,
+  }) {
     final monday = day.weekStart;
     final week =
         DateTime.utc(
@@ -3023,8 +3047,69 @@ class CanonicalTodayService {
         if (p != null && p.isFreeErcolinaEasy) n++;
       }
     }
+    if (diagonalFirst) {
+      if (n == 0) return ErcolinaFocus.diagonal.index;
+      final others = [
+        for (final f in ErcolinaFocus.values)
+          if (f != ErcolinaFocus.diagonal) f.index,
+      ];
+      return others[(week * 2 + n) % others.length];
+    }
     return week * 2 + n;
   }
+
+  final Map<String, List<DiagonalSession>> _diagonalMemo = {};
+
+  /// The Ercolina sessions of [athleteId] with enough single-arm strokes.
+  List<DiagonalSession> _diagonalSessions(String athleteId) =>
+      _diagonalMemo.putIfAbsent(
+        '$athleteId|',
+        () => [
+          for (final s in stateService.storage.loadNormalizedSessions(
+            athleteId,
+            fromUtcUs: clock
+                .now()
+                .subtract(const Duration(days: 365))
+                .microsecondsSinceEpoch,
+            limit: null,
+          ))
+            ?DiagonalSession.of(s),
+        ],
+      );
+
+  /// What is known on [day]: never later than now, so that a plan weeks ahead
+  /// does not read the days between as a break.
+  DateTime _knownAt(CalendarDay? day) {
+    final now = clock.now().toLocal();
+    if (day == null) return now;
+    final at = DateTime(day.year, day.month, day.day);
+    return at.isBefore(now) ? at : now;
+  }
+
+  /// XC-SEITE-1: what the diagonal sessions say about the two sides.
+  SideFinding sideFinding(String athleteId, {CalendarDay? day}) =>
+      SideFinding.of(_diagonalSessions(athleteId), now: _knownAt(day));
+
+  /// XC-SEITE-1: the next step of the diagonal pull.
+  DiagonalProgression diagonalProgression(
+    String athleteId, {
+    CalendarDay? day,
+  }) => DiagonalProgression.of(
+    _diagonalSessions(athleteId),
+    now: _knownAt(day),
+  )
+      .withOwn(diagonalMinutesOf?.call(athleteId))
+      .because(
+        diagonalWeekly(athleteId, day: day)
+            ? sideFinding(athleteId, day: day).text
+            : null,
+      );
+
+  /// Whether each week gets a diagonal session: a recurring side difference,
+  /// unless the athlete switched it off.
+  bool diagonalWeekly(String athleteId, {CalendarDay? day}) =>
+      (weakSideOf?.call(athleteId) ?? true) &&
+      sideFinding(athleteId, day: day).kind == SideFindingKind.recurring;
 
   static Set<String> _repeatBlocked(List<CoachDay> before) {
     String? kind(CoachDay d) => switch (d.prescription) {

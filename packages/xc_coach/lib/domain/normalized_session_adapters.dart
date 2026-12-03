@@ -16,6 +16,7 @@ import '../external_data/activity_import.dart';
 import '../external_data/normalization/external_data.dart';
 import '../external_data/strava/strava_activity.dart';
 import 'normalized_session.dart';
+import 'side_balance.dart';
 import 'xc_modality.dart';
 
 /// Evidenzbasierte Klassifikation von Sportart und Technik.
@@ -345,6 +346,10 @@ class ErcolinaRecapAdapter {
         'sessionId': recap.sessionId,
         'classicLeftStrokeCount': recap.classicLeftStrokeCount,
         'classicRightStrokeCount': recap.classicRightStrokeCount,
+        if (recap.classicSideBlocks.isNotEmpty)
+          SideBlock.metadataKey: [
+            for (final b in recap.classicSideBlocks) b.toJson(),
+          ],
         if (recap.powerDeltaWatt != null)
           'powerDeltaWatt': recap.powerDeltaWatt,
       },
