@@ -167,8 +167,17 @@ class AthleteStateService {
         athleteId: athleteId,
         asOf: nowUtc,
       ),
+      // Eine Uhr synchronisiert jede Aufzeichnung: Ein Tag ohne Einheit ist
+      // ein Tag ohne Training, und die Belastung klingt ab (wie TrainingPeaks,
+      // intervals.icu, Garmin). Ohne Uhr bleibt ein leerer Tag unbekannt.
+      hasCompleteTrainingHistory: sessions.any(_isWatchRecorded),
+      completeTrainingHistoryThrough: nowUtc,
     );
   }
+
+  static bool _isWatchRecorded(NormalizedSession session) =>
+      session.source == NormalizedSessionSource.garmin ||
+      session.source == NormalizedSessionSource.strava;
 
   /// Je Kalendertag ab [from] bis vor [toUtc]: Trainingsminuten
   /// (parallele Aufzeichnungen einmal) und ob ein echter intensiver Reiz

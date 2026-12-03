@@ -657,6 +657,7 @@ class XCAthleteStateBuilder {
     // Referenz bleibt der Tag unbekannt. Die Schätzung ist eine Heuristik
     // und wird getrennt ausgewiesen.
     final trimpPerMinute = <XcModality, double>{};
+    double? anyModalityTrimpPerMinute;
     {
       final samples = <XcModality, List<double>>{};
       for (final s in eligibleSessions) {
@@ -674,14 +675,23 @@ class XCAthleteStateBuilder {
         if (trimp == null || trimp <= 0) continue;
         samples.putIfAbsent(s.modality, () => []).add(trimp / minutes);
       }
-      for (final entry in samples.entries) {
-        if (entry.value.length < 3) continue;
-        final sorted = [...entry.value]..sort();
+      double median(List<double> values) {
+        final sorted = [...values]..sort();
         final mid = sorted.length ~/ 2;
-        trimpPerMinute[entry.key] = sorted.length.isOdd
+        return sorted.length.isOdd
             ? sorted[mid]
             : (sorted[mid - 1] + sorted[mid]) / 2;
       }
+
+      for (final entry in samples.entries) {
+        if (entry.value.length < 3) continue;
+        trimpPerMinute[entry.key] = median(entry.value);
+      }
+      // Ohne eigene Referenz derselben Sportart gilt der Median über alle
+      // Sportarten. Sonst zählte eine Einheit ohne HF neben einer mit HF
+      // am selben Tag stillschweigend mit 0.
+      final all = [for (final v in samples.values) ...v];
+      if (all.length >= 3) anyModalityTrimpPerMinute = median(all);
     }
     final imputedDayKeys = <String>{};
     final unmeasuredTrainingDayKeys = <String>{};
@@ -712,7 +722,8 @@ class XCAthleteStateBuilder {
             dayTrimp += load.internal.trimpBanister!;
             dayHasTrimp = true;
             hasTrimp = true;
-          } else if (trimpPerMinute[s.modality] case final perMin?) {
+          } else if ((trimpPerMinute[s.modality] ?? anyModalityTrimpPerMinute)
+              case final perMin?) {
             dayTrimp += perMin * _activeMinutes(s);
             dayHasTrimp = true;
             hasTrimp = true;
@@ -920,12 +931,7 @@ class XCAthleteStateBuilder {
     );
   }
 
-  static double _activeMinutes(NormalizedSession s) {
-    final seconds = s.movingTimeSeconds > 0
-        ? s.movingTimeSeconds
-        : s.durationSeconds;
-    return seconds / 60.0;
-  }
+  static double _activeMinutes(NormalizedSession s) => loadDurationMinutes(s);
 
   StimulusHistoryState _buildStimulusHistory(
     List<NormalizedSession> sessions,
