@@ -7,6 +7,8 @@
 /// Gespräch zwischen zwei Menschen landet.
 library;
 
+import 'dart:math' as math;
+
 import '../core/models.dart';
 import '../database/session_repository.dart';
 import '../domain/side_balance.dart';
@@ -182,18 +184,21 @@ class SessionRecapReader {
           : 100 * classicLeftWork / classicTotal,
       classicLeftStrokeCount: classicLeftStrokes,
       classicRightStrokeCount: classicRightStrokes,
-      classicSideBlocks: _sideBlocks(strokes),
+      classicSideBlocks: sideBlocks(strokes),
     );
   }
 
-  static List<SideBlock> _sideBlocks(List<Stroke> strokes) {
+  static List<SideBlock> sideBlocks(List<Stroke> strokes) {
     const blockUs = SideBlock.minutes * 60 * Duration.microsecondsPerSecond;
     final blocks = <int, SideBlock>{};
-    int? previousUs;
+    // A few double-pole strokes between are detection noise, ten are a break.
+    int? previousUs, runStartUs;
+    var doublePoles = 0;
     for (final stroke in strokes) {
       final left = stroke.technique == StrokeTechnique.leftArm;
       if (!left && stroke.technique != StrokeTechnique.rightArm) {
         previousUs = null;
+        if (++doublePoles >= 10) runStartUs = null;
         continue;
       }
       // A stroke without work is a detection error, not a weak side.
@@ -203,17 +208,24 @@ class SessionRecapReader {
       final gap = previousUs == null
           ? 0.0
           : (stroke.startUs - previousUs) / Duration.microsecondsPerSecond;
+      if (gap > 20) runStartUs = null;
       previousUs = stroke.startUs;
+      doublePoles = 0;
+      final runStart = runStartUs ??= stroke.startUs;
       final index = (stroke.startUs - strokes.first.startUs) ~/ blockUs;
       final b = blocks[index];
       blocks[index] = SideBlock(
         index: index,
-        seconds: (b?.seconds ?? 0) + (gap > 0 && gap < 4 ? gap : 0),
+        seconds: (b?.seconds ?? 0) + (gap > 0 && gap < 8 ? gap : 0),
         leftStrokes: (b?.leftStrokes ?? 0) + (left ? 1 : 0),
         rightStrokes: (b?.rightStrokes ?? 0) + (left ? 0 : 1),
         leftWorkJoule: (b?.leftWorkJoule ?? 0) + (left ? stroke.workJoule : 0),
         rightWorkJoule:
             (b?.rightWorkJoule ?? 0) + (left ? 0 : stroke.workJoule),
+        longestRunSeconds: math.max(
+          b?.longestRunSeconds ?? 0,
+          (stroke.startUs - runStart) / Duration.microsecondsPerSecond,
+        ),
       );
     }
     return [for (final i in blocks.keys.toList()..sort()) blocks[i]!];

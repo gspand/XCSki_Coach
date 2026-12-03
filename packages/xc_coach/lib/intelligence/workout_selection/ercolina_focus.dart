@@ -18,7 +18,8 @@ extension ErcolinaFocusPrescription on WorkoutPrescription {
   bool get isFreeErcolinaEasy => id.startsWith('fam_ercolina_dp_easy');
 
   WorkoutPrescription _asFreeEasy() {
-    const warmup = 10, cooldown = 5;
+    const cooldown = 5;
+    final warmup = totalDurationMinutes < 30 ? 6 : 10;
     final work = totalDurationMinutes - warmup - cooldown;
     return WorkoutPrescription(
       id: 'fam_ercolina_dp_easy_free_dp_$totalDurationMinutes',
@@ -61,11 +62,21 @@ extension ErcolinaFocusPrescription on WorkoutPrescription {
     int n, {
     DiagonalProgression? diagonal,
   }) {
-    // XC-SEITE-1: the calm device programmes (E4 has 10-min diagonal blocks,
-    // E6 none) cannot follow the step; that week they are ridden freely.
-    if ((diagonal?.weekly ?? false) &&
-        id.startsWith('fam_ercolina_dp_endurance')) {
-      return _asFreeEasy().withErcolinaFocus(n, diagonal: diagonal);
+    // XC-SEITE-1: the diagonal slot of the week is ridden freely whatever
+    // calm programme it holds. E4 has 10-min diagonal blocks of its own and is
+    // ridden freely too while the step is shorter.
+    if (diagonal?.weekly ?? false) {
+      final calm =
+          id.startsWith('fam_ercolina_dp_endurance') ||
+          id.startsWith('fam_ercolina_tech');
+      final slot =
+          ErcolinaFocus.values[n % ErcolinaFocus.values.length] ==
+          ErcolinaFocus.diagonal;
+      final tooLong =
+          id.contains('E4_LONG_EASY') && diagonal!.blockMinutes < 10;
+      if (calm && (slot || tooLong)) {
+        return _asFreeEasy().withErcolinaFocus(n, diagonal: diagonal);
+      }
     }
     if (!isFreeErcolinaEasy) return this;
     final focus = ErcolinaFocus.values[n % ErcolinaFocus.values.length];

@@ -8,22 +8,27 @@ final _now = DateTime(2026, 6, 30, 12);
 
 /// Synthetic session: one value per five-minute block = work per stroke of
 /// the right side; the left side always does 30 J.
-DiagonalSession session(int daysAgo, List<double> right, {int strokes = 200}) =>
-    DiagonalSession(
-      sessionId: 's$daysAgo',
-      startedAt: _now.subtract(Duration(days: daysAgo)),
-      blocks: [
-        for (final (i, w) in right.indexed)
-          SideBlock(
-            index: i,
-            seconds: 290,
-            leftStrokes: strokes,
-            rightStrokes: strokes,
-            leftWorkJoule: 30.0 * strokes,
-            rightWorkJoule: w * strokes,
-          ),
-      ],
-    );
+DiagonalSession session(
+  int daysAgo,
+  List<double> right, {
+  int strokes = 200,
+  double run = 700,
+}) => DiagonalSession(
+  sessionId: 's$daysAgo',
+  startedAt: _now.subtract(Duration(days: daysAgo)),
+  blocks: [
+    for (final (i, w) in right.indexed)
+      SideBlock(
+        index: i,
+        seconds: 290,
+        leftStrokes: strokes,
+        rightStrokes: strokes,
+        leftWorkJoule: 30.0 * strokes,
+        rightWorkJoule: w * strokes,
+        longestRunSeconds: run,
+      ),
+  ],
+);
 
 NormalizedSession normalized({
   Object? blocks,
@@ -192,6 +197,24 @@ void main() {
           session(6, [25, 25, 25, 25]),
         ]).level,
         1,
+      );
+    });
+
+    test('kurze Blöcke führen nie zu mehr Widerstand', () {
+      final s = [
+        for (final d in [27, 20, 13, 6]) session(d, even, run: 300),
+      ];
+      expect(of(s).blockMinutes, 6);
+      expect(of(s).moreResistance, isFalse);
+    });
+
+    test('genau 28 Tage Pause gelten noch, mehr nicht', () {
+      expect(of([session(28, even)]).level, 1);
+      expect(
+        DiagonalProgression.of([
+          session(28, even),
+        ], now: _now.add(const Duration(hours: 1))).level,
+        0,
       );
     });
 

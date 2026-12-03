@@ -348,7 +348,9 @@ class _EquipmentPageState extends State<EquipmentPage> {
           title: 'Länge eines Blocks',
           subtitle: own == null
               ? coach.reason
-              : 'Dein Wert. Der Coach empfiehlt ${coach.coachBlockMinutes} min.',
+              : 'Dein Wert, höchstens so lang wie der Hauptteil der '
+                    'Einheit. Der Coach empfiehlt '
+                    '${coach.coachBlockMinutes} min.',
           value: '$value min',
           onMinus: value <= 2 ? null : () => set(value - 1),
           onPlus: value >= 20 ? null : () => set(value + 1),

@@ -33,6 +33,7 @@ class SideBlock {
     required this.rightStrokes,
     required this.leftWorkJoule,
     required this.rightWorkJoule,
+    this.longestRunSeconds = 0,
   });
 
   /// Length of a block; [index] counts them from the first stroke.
@@ -50,6 +51,9 @@ class SideBlock {
   final double leftWorkJoule;
   final double rightWorkJoule;
 
+  /// Longest unbroken single-arm pull up to its end in this block.
+  final double longestRunSeconds;
+
   List<num> toJson() => [
     index,
     _round(seconds),
@@ -57,6 +61,7 @@ class SideBlock {
     rightStrokes,
     _round(leftWorkJoule),
     _round(rightWorkJoule),
+    _round(longestRunSeconds),
   ];
 
   static double _round(double v) => (v * 10).round() / 10;
@@ -73,6 +78,7 @@ class SideBlock {
       rightStrokes: v[3].toInt(),
       leftWorkJoule: v[4].toDouble(),
       rightWorkJoule: v[5].toDouble(),
+      longestRunSeconds: v.length > 6 ? v[6].toDouble() : 0,
     );
   }
 }
@@ -141,6 +147,9 @@ class DiagonalSession {
   final List<SideBlock> blocks;
 
   double get diagonalMinutes => blocks.fold(0.0, (a, b) => a + b.seconds) / 60;
+
+  double get longestRunMinutes =>
+      blocks.fold(0.0, (a, b) => math.max(a, b.longestRunSeconds)) / 60;
 
   SideDeficit get deficit => SideDeficit.of(blocks)!;
 
@@ -271,7 +280,7 @@ class DiagonalProgression {
   static const double widenPercent = 5;
 
   /// After a longer break the progression starts again.
-  static const int resetAfterDays = 28;
+  static const Duration resetAfter = Duration(days: 28);
 
   final int level;
   final String reason;
@@ -286,7 +295,8 @@ class DiagonalProgression {
   int get coachBlockMinutes => blockMinutesByLevel[level];
   int get blockMinutes => ownBlockMinutes ?? coachBlockMinutes;
   bool get moreResistance =>
-      ownBlockMinutes == null && level == blockMinutesByLevel.length - 1;
+      blockMinutes >= blockMinutesByLevel.last &&
+      level == blockMinutesByLevel.length - 1;
 
   DiagonalProgression withOwn(int? minutes) => DiagonalProgression(
     level: level,
@@ -307,7 +317,8 @@ class DiagonalProgression {
         );
 
   /// Walks the sessions from old to new. A session with about two blocks of
-  /// the current length (1.6: transitions are not measured) moves one level up when the weaker side held, one
+  /// the current length (1.6: transitions are not measured), one of them
+  /// unbroken, moves one level up when the weaker side held, one
   /// down when it did not; at most one step up in seven days.
   static DiagonalProgression of(
     List<DiagonalSession> all, {
@@ -321,8 +332,7 @@ class DiagonalProgression {
     var reason = start.reason;
     DateTime? last, raised;
     for (final s in sorted) {
-      if (last != null &&
-          s.startedAt.difference(last).inDays > resetAfterDays) {
+      if (last != null && s.startedAt.difference(last) > resetAfter) {
         level = 0;
         raised = null;
       }
@@ -333,10 +343,11 @@ class DiagonalProgression {
             'In der letzten Diagonal-Einheit fiel eine Seite hinten ab: '
             'kürzere Blöcke, gleicher Widerstand.';
       } else if (s.held == null ||
-          s.diagonalMinutes < 1.6 * blockMinutesByLevel[level]) {
+          s.diagonalMinutes < 1.6 * blockMinutesByLevel[level] ||
+          s.longestRunMinutes < .9 * blockMinutesByLevel[level]) {
         reason =
-            'Die letzte Diagonal-Einheit war zu kurz für den nächsten '
-            'Schritt: gleiche Blöcke.';
+            'Die letzte Diagonal-Einheit oder ihre Blöcke waren zu kurz für '
+            'den nächsten Schritt: gleiche Blöcke.';
       } else if (raised != null && s.startedAt.difference(raised).inDays < 7) {
         reason = 'Höchstens ein Schritt pro Woche: gleiche Blöcke.';
       } else if (level < blockMinutesByLevel.length - 1) {
@@ -352,7 +363,7 @@ class DiagonalProgression {
       }
     }
     if (last == null) return start;
-    if (now.difference(last).inDays > resetAfterDays) {
+    if (now.difference(last) > resetAfter) {
       return const DiagonalProgression(
         level: 0,
         reason: 'Längere Pause im Diagonalzug: wieder kurze Blöcke.',
