@@ -420,8 +420,11 @@ class LoadAnalysisView extends StatelessWidget {
 String _date(CalendarDay d) => '${d.day}.${d.month}.${d.year}';
 String _h(double v) => '${deNumber(v, v < 10 ? 1 : 0)} h';
 
+/// Form = (Fitness − Ermüdung) ÷ Fitness in Prozent. Bereiche wie die
+/// «Form %»-Zonen von intervals.icu (Trainingspraxis, nicht für Langlauf
+/// validiert).
 (String, Color) loadFormZone(double form, XcColors c) => form > 20
-    ? ('Übergang · Form geht verloren', c.muted)
+    ? ('Unterlastet · Fitness sinkt', c.muted)
     : form > 5
     ? ('Frisch · bereit für Wettkampf', c.power)
     : form >= -10
@@ -449,8 +452,8 @@ class _LoadHero extends StatelessWidget {
     final budget = a.budgetMinutes == null ? null : a.budgetMinutes! / 60;
     final text = switch (zone?.$1) {
       null => 'Noch keine Lastreihe.',
-      final z when z.startsWith('Übergang') =>
-        'Du hast zuletzt deutlich weniger trainiert als im Schnitt davor – die Fitness sinkt. Zeit für Aufbau.',
+      final z when z.startsWith('Unterlastet') =>
+        'Die letzte Woche war deutlich leichter als die sechs Wochen davor – die Fitness sinkt. Gut nach einem Wettkampf, sonst Zeit für Aufbau.',
       final z when z.startsWith('Frisch') =>
         'Erholt und frisch. Gut vor einem Wettkampf, im Aufbau ein Zeichen, dass mehr ginge.',
       final z when z.startsWith('Neutral') =>

@@ -57,6 +57,7 @@ class XCAthleteStateBuilder {
     AthletePhysiologyState physiology = const AthletePhysiologyState(),
     bool hasCompleteTrainingHistory = false,
     DateTime? completeTrainingHistoryThrough,
+    Map<DateTime, int> untrackedMinutesByDay = const {},
   }) {
     // Inputs may also arrive directly from an in-memory archive reader.
     sessions = sessions
@@ -98,6 +99,7 @@ class XCAthleteStateBuilder {
       hasIndividualHeartRateReference: hasIndividualHeartRateReserve,
       hasCompleteTrainingHistory: hasCompleteTrainingHistory,
       completeTrainingHistoryThrough: completeTrainingHistoryThrough,
+      untrackedMinutesByDay: untrackedMinutesByDay,
     );
 
     // 6. Stimulus-Historie (geplant vs beobachtet vs verifiziert)
@@ -583,6 +585,7 @@ class XCAthleteStateBuilder {
     required bool hasCompleteTrainingHistory,
     DateTime? completeTrainingHistoryThrough,
     Set<DateTime> athleteConfirmedRestDays = const {},
+    Map<DateTime, int> untrackedMinutesByDay = const {},
   }) {
     if (sessions.isEmpty && confirmedRestDays.isEmpty) {
       // Ohne Daten ist die Abdeckung null, nicht vollständig.
@@ -657,6 +660,7 @@ class XCAthleteStateBuilder {
     // Referenz bleibt der Tag unbekannt. Die Schätzung ist eine Heuristik
     // und wird getrennt ausgewiesen.
     final trimpPerMinute = <XcModality, double>{};
+    double? anyModalityTrimpPerMinute;
     {
       final samples = <XcModality, List<double>>{};
       for (final s in eligibleSessions) {
@@ -674,25 +678,48 @@ class XCAthleteStateBuilder {
         if (trimp == null || trimp <= 0) continue;
         samples.putIfAbsent(s.modality, () => []).add(trimp / minutes);
       }
-      for (final entry in samples.entries) {
-        if (entry.value.length < 3) continue;
-        final sorted = [...entry.value]..sort();
+      double median(List<double> values) {
+        final sorted = [...values]..sort();
         final mid = sorted.length ~/ 2;
-        trimpPerMinute[entry.key] = sorted.length.isOdd
+        return sorted.length.isOdd
             ? sorted[mid]
             : (sorted[mid - 1] + sorted[mid]) / 2;
       }
+
+      for (final entry in samples.entries) {
+        if (entry.value.length < 3) continue;
+        trimpPerMinute[entry.key] = median(entry.value);
+      }
+      // Ohne eigene Referenz derselben Sportart gilt der Median über alle
+      // Sportarten. Sonst zählte eine Einheit ohne HF neben einer mit HF
+      // am selben Tag stillschweigend mit 0.
+      final all = [for (final v in samples.values) ...v];
+      if (all.length >= 3) anyModalityTrimpPerMinute = median(all);
     }
     final imputedDayKeys = <String>{};
     final unmeasuredTrainingDayKeys = <String>{};
     // Je Tag die Sportarten, deren Last ohne Herzfrequenz blieb.
     final hrMissingModalities = <String, Set<XcModality>>{};
 
+    // Vom Athleten angegebenes Training ohne Uhr: Minuten je Tag, als
+    // Schätzung mit dem persönlichen TRIMP/min über alle Sportarten.
+    final untrackedByKey = <String, int>{
+      for (final e in untrackedMinutesByDay.entries)
+        if (e.value > 0)
+          '${e.key.year}-${e.key.month.toString().padLeft(2, '0')}-${e.key.day.toString().padLeft(2, '0')}':
+              e.value,
+    };
+
     for (var i = 0; i < dayCount; i++) {
       final date = startDate.add(Duration(days: i));
       final key =
           '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
       final daySessions = sessionsByDay[key];
+      final untrackedMinutes = untrackedByKey[key] ?? 0;
+      final untrackedTrimp =
+          untrackedMinutes > 0 && anyModalityTrimpPerMinute != null
+          ? anyModalityTrimpPerMinute * untrackedMinutes
+          : null;
 
       if (daySessions != null && daySessions.isNotEmpty) {
         var dayTrimp = 0.0;
@@ -712,7 +739,8 @@ class XCAthleteStateBuilder {
             dayTrimp += load.internal.trimpBanister!;
             dayHasTrimp = true;
             hasTrimp = true;
-          } else if (trimpPerMinute[s.modality] case final perMin?) {
+          } else if ((trimpPerMinute[s.modality] ?? anyModalityTrimpPerMinute)
+              case final perMin?) {
             dayTrimp += perMin * _activeMinutes(s);
             dayHasTrimp = true;
             hasTrimp = true;
@@ -734,6 +762,12 @@ class XCAthleteStateBuilder {
           }
         }
 
+        if (untrackedTrimp != null) {
+          dayTrimp += untrackedTrimp;
+          dayHasTrimp = true;
+          hasTrimp = true;
+          imputedDayKeys.add(key);
+        }
         trimpInputs.add(
           EwmaDailyInput(
             date: date,
@@ -759,6 +793,22 @@ class XCAthleteStateBuilder {
             classification: dayHasWork
                 ? DayClassification.observedTrainingDay
                 : DayClassification.unknownDay,
+          ),
+        );
+      } else if (untrackedTrimp != null) {
+        hasTrimp = true;
+        imputedDayKeys.add(key);
+        trimpInputs.add(EwmaDailyInput(date: date, load: untrackedTrimp));
+        srpeInputs.add(
+          EwmaDailyInput(
+            date: date,
+            classification: DayClassification.unknownDay,
+          ),
+        );
+        workInputs.add(
+          EwmaDailyInput(
+            date: date,
+            classification: DayClassification.unknownDay,
           ),
         );
       } else if (confirmedKeys.contains(key) ||
@@ -920,12 +970,7 @@ class XCAthleteStateBuilder {
     );
   }
 
-  static double _activeMinutes(NormalizedSession s) {
-    final seconds = s.movingTimeSeconds > 0
-        ? s.movingTimeSeconds
-        : s.durationSeconds;
-    return seconds / 60.0;
-  }
+  static double _activeMinutes(NormalizedSession s) => loadDurationMinutes(s);
 
   StimulusHistoryState _buildStimulusHistory(
     List<NormalizedSession> sessions,

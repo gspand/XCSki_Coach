@@ -2161,15 +2161,8 @@ class _FormCard extends StatelessWidget {
   final double? confidence;
   final VoidCallback? onDetails;
 
-  static (String, Color) zoneOf(double form, XcColors c) => form > 20
-      ? ('Übergang · Form geht verloren', c.muted)
-      : form > 5
-      ? ('Frisch · bereit für Wettkampf', c.power)
-      : form >= -10
-      ? ('Neutral · Erhalt', c.muted)
-      : form >= -30
-      ? ('Aufbau · produktive Belastung', c.ok)
-      : ('Überlastungsrisiko', c.alert);
+  static (String, Color) zoneOf(double form, XcColors c) =>
+      loadFormZone(form, c);
 
   @override
   Widget build(BuildContext context) {

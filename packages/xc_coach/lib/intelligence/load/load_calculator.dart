@@ -601,6 +601,36 @@ class LoadCalculator {
     );
   }
 
+  /// Mittleres Banister-Gewicht über das HF-Histogramm der Aufzeichnung,
+  /// oder null ohne verwertbares Histogramm. Artefakte über
+  /// [plausiblePeakHeartRateBpm] zählen nicht.
+  static double? _histogramMeanWeight(
+    NormalizedSession session,
+    double Function(double hr) weight,
+  ) {
+    final feats = session.rawMetadata[normalizedStreamFeaturesKey];
+    if (feats is! Map) return null;
+    final histogram = feats[heartRateSecondsByBpmKey];
+    if (histogram is! Map || histogram.isEmpty) return null;
+    var seconds = 0.0;
+    var weighted = 0.0;
+    for (final e in histogram.entries) {
+      final bpm = double.tryParse(e.key.toString());
+      final value = e.value;
+      if (bpm == null ||
+          !bpm.isFinite ||
+          bpm <= 0 ||
+          bpm > plausiblePeakHeartRateBpm ||
+          value is! num ||
+          value <= 0) {
+        continue;
+      }
+      seconds += value;
+      weighted += value * weight(bpm);
+    }
+    return seconds < 60 ? null : weighted / seconds;
+  }
+
   InternalLoad _calculateInternalLoad(
     NormalizedSession session,
     AthletePhysiology physiology, {
@@ -615,17 +645,27 @@ class LoadCalculator {
       );
     }
 
-    final durationMin = session.movingTimeSeconds / 60.0;
+    // Indoor-Aufzeichnungen (Rolle ohne Geschwindigkeitssensor) haben oft
+    // 0 Bewegungszeit; dann zählt die Aufzeichnungsdauer.
+    final durationMin = loadDurationMinutes(session);
     final maxHr = physiology.maxHeartRateBpm;
     final restHr = physiology.restingHeartRateBpm;
 
     // 1. Banister TRIMP Berechnung (Schätzung / Proxy, keine biologische Naturkonstante)
     double? banisterTrimp;
     if (allowGenericHeartRateReference && maxHr > restHr && hrMean >= restHr) {
-      final deltaHr = ((hrMean - restHr) / (maxHr - restHr)).clamp(0.0, 1.0);
       final y = physiology.banisterGenderFactorY;
       final b = physiology.banisterFactorB;
-      banisterTrimp = durationMin * deltaHr * b * math.exp(y * deltaHr);
+      double weight(double hr) {
+        final deltaHr = ((hr - restHr) / (maxHr - restHr)).clamp(0.0, 1.0);
+        return deltaHr * b * math.exp(y * deltaHr);
+      }
+
+      // Banister ist konvex: Aus der mittleren HF unterschätzt er Intervalle.
+      // Mit HF-Histogramm wird je Sekunde gewichtet und auf die Dauer
+      // skaliert (Banister 1991; Morton et al. 1990).
+      final perMinute = _histogramMeanWeight(session, weight);
+      banisterTrimp = durationMin * (perMinute ?? weight(hrMean));
     }
 
     // 2. Edwards Zonal TRIMP (Grober Zonen-Stufenproxy)
@@ -691,3 +731,11 @@ class LoadCalculator {
     );
   }
 }
+
+/// Dauer in Minuten, mit der eine Einheit Last erzeugt: Bewegungszeit, bei
+/// fehlender Bewegungszeit (Indoor ohne Geschwindigkeit) die Dauer.
+double loadDurationMinutes(NormalizedSession session) =>
+    (session.movingTimeSeconds > 0
+        ? session.movingTimeSeconds
+        : session.durationSeconds) /
+    60.0;
