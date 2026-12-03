@@ -18,8 +18,10 @@ import 'package:xc_coach/core/models.dart';
 import 'package:xc_coach/core/stroke_metrics.dart';
 import 'package:xc_coach/database/session_repository.dart';
 import 'package:xc_coach/domain/platform.dart' show DeviceKind;
+import 'package:xc_coach/metrics/virtual_ski_track.dart';
 
 import 'coach_store.dart';
+import 'giulia_fit.dart';
 
 class GiuliaImportReport {
   final imported = <({String athlete, String session})>[];
@@ -465,6 +467,43 @@ GiuliaImportReport importGiuliaTrainings(CoachStore store, List<String> paths) {
   }
   normalizeImportedTrainings(store, report);
   return report;
+}
+
+/// What GIULIA measured, straight from a server package, for the FIT file.
+/// Deliberately not read back from the training book: XC may re-calibrate
+/// an imported session, Garmin gets the same numbers as GIULIA's Strava.
+GiuliaFitInput fitInputOfPackage(
+  List<int> gzipBytes, {
+  List<HeartRateSample> heartRates = const [],
+}) {
+  final package = _object(jsonDecode(utf8.decode(gzip.decode(gzipBytes))));
+  if (package['export_format'] != 'giulia.raw-session.v2') {
+    throw const FormatException('Unbekanntes Trainingspaket.');
+  }
+  final stored = _object(package['stored_session']);
+  int? anchor;
+  VirtualTrackSetup? track;
+  for (final event in _rows(package, 'events')) {
+    if (event['kind'] == 'stroke_clock_anchor' &&
+        event['occurred_at_monotonic_us'] is int &&
+        event['occurred_at_utc_us'] is int) {
+      anchor ??=
+          (event['occurred_at_utc_us'] as int) -
+          (event['occurred_at_monotonic_us'] as int);
+    }
+    if (event['kind'] == virtualTrackEventKind) {
+      track ??= VirtualTrackSetup.decode(event['detail'] as String?);
+    }
+  }
+  return GiuliaFitInput(
+    startedAtUtcUs: stored['started_at_utc_us'] as int,
+    endedAtUtcUs: stored['ended_at_utc_us'] as int?,
+    pausedUs: stored['paused_us'] as int? ?? 0,
+    strokes: [for (final row in _rows(package, 'strokes')) _stroke(row)],
+    heartRates: heartRates,
+    strokeClockToUtcUs: anchor,
+    track: track,
+  );
 }
 
 void normalizeImportedTrainings(CoachStore store, GiuliaImportReport report) {
