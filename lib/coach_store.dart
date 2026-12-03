@@ -208,6 +208,35 @@ class CoachStore {
   static String _ercolinaKey(String athlete) =>
       'xc.personal.$athlete.ercolinaMinutes';
 
+  /// XC-SEITE-1: the length of a diagonal block the athlete set himself, or
+  /// null when the coach decides from the strokes.
+  int? diagonalMinutes(String athlete) => int.tryParse(
+    platform.appState('xc.personal.$athlete.diagonalMinutes') ?? '',
+  );
+
+  void setDiagonalMinutes(String athlete, int? minutes) {
+    platform.setAppState(
+      key: 'xc.personal.$athlete.diagonalMinutes',
+      value: minutes?.toString() ?? '',
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
+  /// XC-SEITE-1: whether a recurring side difference brings a weekly diagonal
+  /// session. On without an entry.
+  bool weakSide(String athlete) =>
+      platform.appState('xc.personal.$athlete.weakSide') != 'off';
+
+  void setWeakSide(String athlete, bool on) {
+    platform.setAppState(
+      key: 'xc.personal.$athlete.weakSide',
+      value: on ? 'on' : 'off',
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
+  }
+
   /// XC-SKI-MIN: the shortest session on snow the athlete set himself, or
   /// null when the coach recommends from the ski history.
   int? snowMinutes(String athlete) =>
@@ -738,6 +767,8 @@ class CoachStore {
     cycleOf: (athlete, day) =>
         cycleAdapt(athlete) ? cycleOn(athlete, day)?.day : null,
     ercolinaMinutesOf: ercolinaMinutes,
+    diagonalMinutesOf: diagonalMinutes,
+    weakSideOf: weakSide,
     snowMinutesOf: snowMinutes,
     equipmentOf: (athlete) {
       final has = equipment(athlete);

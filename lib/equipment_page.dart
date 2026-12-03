@@ -146,7 +146,7 @@ class _EquipmentPageState extends State<EquipmentPage> {
             ),
           ],
         ),
-        if (has.contains(Equipment.ercolina)) _ercolinaDose(),
+        if (has.contains(Equipment.ercolina)) ...[_ercolinaDose(), _diagonal()],
         _snowMinimum(),
         _bikeSection(),
         XcSection(
@@ -304,6 +304,68 @@ class _EquipmentPageState extends State<EquipmentPage> {
                 icon: const Icon(Icons.auto_awesome_outlined, size: 17),
                 label: Text(
                   'Wieder die Empfehlung (${coach.ceilingMinutes} min)',
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// XC-SEITE-1: what the strokes say about the two sides and how long a
+  /// diagonal block is. The coach recommends, the athlete decides.
+  Widget _diagonal() {
+    final own = s.diagonalMinutes(id);
+    final coach = s.today.diagonalProgression(id);
+    final value = coach.blockMinutes;
+    void set(int? m) {
+      s.setDiagonalMinutes(id, m);
+      setState(() {});
+    }
+
+    return XcSection(
+      title: 'Diagonal-Armzug',
+      footer:
+          '${s.today.sideFinding(id).text} Keine Diagnose. Für den '
+          'Diagonalzug gibt es keine belegten Normwerte; der Coach vergleicht '
+          'dich mit dir selbst (Parkinson et al. 2021). Erst längere Blöcke, '
+          'dann mehr Widerstand: Trainingspraxis.',
+      children: [
+        XcSwitchRow(
+          key: const ValueKey('weak-side'),
+          title: 'Schwächere Seite gezielt üben',
+          subtitle:
+              'Zeigt sich wiederholt ein Seitenunterschied, ist die erste '
+              'lockere Ercolina-Einheit jeder Woche ein Diagonal-Armzug.',
+          value: s.weakSide(id),
+          onChanged: (on) {
+            s.setWeakSide(id, on);
+            setState(() {});
+          },
+        ),
+        XcStepperRow(
+          valueKey: 'diagonal-minutes',
+          title: 'Länge eines Blocks',
+          subtitle: own == null
+              ? coach.reason
+              : 'Dein Wert, höchstens so lang wie der Hauptteil der '
+                    'Einheit. Der Coach empfiehlt '
+                    '${coach.coachBlockMinutes} min.',
+          value: '$value min',
+          onMinus: value <= 2 ? null : () => set(value - 1),
+          onPlus: value >= 20 ? null : () => set(value + 1),
+        ),
+        if (own != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.s, 0, Gap.s, Gap.xs),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('diagonal-minutes-coach'),
+                onPressed: () => set(null),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                label: Text(
+                  'Wieder die Empfehlung (${coach.coachBlockMinutes} min)',
                 ),
               ),
             ),

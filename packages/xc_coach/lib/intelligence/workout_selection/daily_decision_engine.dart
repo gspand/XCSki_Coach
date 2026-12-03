@@ -1511,7 +1511,10 @@ class DailyDecisionEngine {
     }
     if (availability.indoorRide) prescribed = prescribed.onTrainer();
     if (availability.ercolinaFocus case final n?) {
-      prescribed = prescribed.withErcolinaFocus(n);
+      prescribed = prescribed.withErcolinaFocus(
+        n,
+        diagonal: availability.diagonal,
+      );
     }
     backwardTrace['decision'] =
         '${prescribed.title} (${prescribed.modality.label})';

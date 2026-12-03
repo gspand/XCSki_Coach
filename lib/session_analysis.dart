@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:xc_coach/domain/side_balance.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/normalized_session_stream_analysis.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -1325,6 +1326,9 @@ class _MapPainter extends CustomPainter {
   bool shouldRepaint(_MapPainter old) => old.points != points || old.c != c;
 }
 
+String _side(SideDeficit d) =>
+    '${d.weaker.label} ${d.percent.round()} % weniger';
+
 class _FiguresCard extends StatelessWidget {
   const _FiguresCard({required this.detail});
   final SessionDetail detail;
@@ -1402,6 +1406,19 @@ class _FiguresCard extends StatelessWidget {
         ('Arbeit', deNumber(j / 1000, 0), 'kJ', null),
       if (e.leftRightSymmetryPercent case final sym?)
         ('Symmetrie', '${sym.round()}', '% links/rechts', null),
+      if (DiagonalSession.of(s) case final g?)
+        (
+          'Diagonalzug ${g.deficit.weaker.label}',
+          '${g.deficit.percent.round()}',
+          '% weniger Arbeit pro Zug',
+          [
+            if (g.course case final k?)
+              'Erstes Drittel: ${_side(k.early)}. Letztes Drittel: '
+                  '${_side(k.late)}.',
+            'Verglichen wird die Arbeit pro Zug im Mittel vieler Züge. '
+                'Unterschiede unter 5 % zählen nicht. Keine Diagnose.',
+          ].join(' '),
+        ),
       if (mean((p) => p.cadence) case final cad? when !d.isErcolina)
         (
           d.isRun ? 'Schrittfrequenz' : 'Trittfrequenz',
