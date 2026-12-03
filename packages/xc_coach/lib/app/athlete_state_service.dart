@@ -163,11 +163,16 @@ class AthleteStateService {
       techniqueAssessments: TechniqueAssessmentRepository(
         database,
       ).of(athleteId),
-      deviceObservedRestDays: readDeviceObservedRestDays(
-        database,
-        athleteId: athleteId,
-        asOf: nowUtc,
-      ),
+      // Die Tageszusammenfassung von heute ist vorläufig: Ein heute noch
+      // trainingsfreier Tag ist kein Ruhetag, bevor er vorbei ist.
+      deviceObservedRestDays: {
+        for (final d in readDeviceObservedRestDays(
+          database,
+          athleteId: athleteId,
+          asOf: nowUtc,
+        ))
+          if (CalendarDay.ofLocal(d).isBefore(todayCal)) d,
+      },
       // Eine Uhr synchronisiert jede Aufzeichnung: Ein Tag ohne Einheit ist
       // ein Tag ohne Training, und die Belastung klingt ab (wie TrainingPeaks,
       // intervals.icu, Garmin). Ohne Uhr bleibt ein leerer Tag unbekannt.
