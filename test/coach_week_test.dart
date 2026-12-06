@@ -366,9 +366,9 @@ void main() {
     addTearDown(s.db.dispose);
     snowWeekends(s);
     final saturday = today.addDays(2);
-    final options = s.today.alternatives(_jan, saturday, minutes: 60, now: now);
+    final options = s.today.alternatives(_jan, saturday, now: now);
     expect(options, hasLength(2));
-    final sports = [for (final o in options) o.prescribedWorkout!.modality];
+    final sports = [for (final o in options) o.modality];
     expect(sports.toSet(), hasLength(2));
     for (final m in sports) {
       expect(m.isSkiing && !m.isErcolina, isFalse, reason: m.label);
@@ -419,7 +419,7 @@ void main() {
       final options = s.today.alternatives(_jan, today, now: now, count: 3);
       expect(options, isNotEmpty);
       final cycling = options
-          .where((o) => o.prescribedWorkout!.modality == XcModality.cycling)
+          .where((o) => o.modality == XcModality.cycling)
           .firstOrNull;
       expect(cycling, isNotNull);
       s.chooseModality(_jan, today, XcModality.cycling);

@@ -104,6 +104,11 @@ enum Promise {
     'Nie Ercolina an zwei Tagen hintereinander, solange der Tag eine andere '
     'Sportart hat',
   ),
+  alternative(
+    'Alternatives Training ersetzt die Sportart, nicht den Reiz: am harten '
+    'Tag zuerst eine harte Alternative, am lockeren Tag nur lockere, und '
+    'was man wählt, steht genau so im Plan',
+  ),
   period(
     'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
     'welcher Tag des Zeitraums er ist; Pause ohne Training; im '
@@ -1253,6 +1258,65 @@ List<Broken> checkPromises(
         'Schwerpunkt Schwelle, aber keine Schwelleneinheit',
       ),
     );
+  }
+  // XC-ALTERNATIVE-1: the first hard and the first easy day ahead.
+  for (final d in [
+    plan.where((d) => !d.day.isBefore(today) && d.isIntense).firstOrNull,
+    plan
+        .where(
+          (d) =>
+              !d.day.isBefore(today) &&
+              !d.isIntense &&
+              d.mainMinutes > 0 &&
+              d.prescription != null,
+        )
+        .firstOrNull,
+  ]) {
+    if (d == null ||
+        d.doneMinutes != null ||
+        s.chosenModality(athlete, d.day) != null) {
+      continue;
+    }
+    final sw = Stopwatch()..start();
+    final options = s.today.alternatives(athlete, d.day, now: at);
+    log?.writeln(
+      'Alternativen ${d.day.key} (${d.isIntense ? 'hart' : 'locker'}, '
+      '${sw.elapsedMilliseconds} ms): '
+      '${[for (final o in options) '${o.modality.name} «${o.workout.title}» ${o.comparison}'].join(' | ')}',
+    );
+    if (options.isEmpty) continue;
+    if (d.isIntense && !options.first.hard && options.any((o) => o.hard)) {
+      broken.add(
+        Broken(Promise.alternative, d.day.key, 'harte Alternative nicht vorn'),
+      );
+    }
+    if (!d.isIntense && options.any((o) => o.hard)) {
+      broken.add(
+        Broken(
+          Promise.alternative,
+          d.day.key,
+          'harte Alternative an lockerem Tag',
+        ),
+      );
+    }
+    final best = options.first;
+    s.chooseModality(athlete, d.day, best.modality);
+    final after = s.today
+        .week(athlete, now: at, days: 14)
+        .where((x) => x.day == d.day)
+        .firstOrNull;
+    s.chooseModality(athlete, d.day, null);
+    if (after?.prescription?.title != best.workout.title ||
+        after?.isIntense != best.hard) {
+      broken.add(
+        Broken(
+          Promise.alternative,
+          d.day.key,
+          'gezeigt «${best.workout.title}», danach im Plan '
+          '«${after?.prescription?.title}»',
+        ),
+      );
+    }
   }
   return broken;
 }
