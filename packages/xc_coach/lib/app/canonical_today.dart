@@ -1276,7 +1276,13 @@ class CanonicalTodayService {
                       'derselbe Reiz wie geplant',
                 )
               : LockedDay(
-                  minutes: a.availableMinutes.clamp(chosenMinimumMinutes, 120),
+                  minutes: math.max(
+                    chosenMinimumMinutes,
+                    math.min(
+                      a.availableMinutes.clamp(chosenMinimumMinutes, 120),
+                      _chosenCap(athleteId, state, a, choice),
+                    ),
+                  ),
                   sport: sport,
                   reason: 'Deine Wahl: ${choice.label}',
                 );
@@ -1771,8 +1777,9 @@ class CanonicalTodayService {
 
   /// XC-ALTERNATIVE-1: the longest session in [m] the athlete tolerates
   /// now: the dose ceiling from the own history (Ercolina: its own dose),
-  /// lowered by an own limit (e.g. Rolle ≤ 90 min). With the own volume
-  /// following the target only the own limit counts (the athlete decides).
+  /// lowered by an own limit (e.g. Rolle ≤ 90 min). Also with an own weekly
+  /// volume: that sets the week, not a four-hour run for someone who runs
+  /// an hour (real data 6.12.2026). An own Ercolina length is the dose.
   int _chosenCap(
     String athleteId,
     XCAthleteState state,
@@ -1780,7 +1787,7 @@ class CanonicalTodayService {
     XcModality m,
   ) {
     var cap = 1 << 20;
-    if (!a.doseFollowsTarget) {
+    {
       final dose = m.isErcolina
           ? _ercolinaDoseOf(athleteId, state).ceilingMinutes
           : engine.doseModel

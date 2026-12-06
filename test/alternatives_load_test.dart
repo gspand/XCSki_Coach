@@ -14,6 +14,7 @@ import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
 import 'package:xc_coach/intelligence/planning/week_composer.dart';
+import 'package:xc_coach/intelligence/personal_rules/weekly_volume_plan.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
@@ -234,6 +235,91 @@ void main() {
       }
       if (o.loadGapPercent < -10) {
         expect(o.comparison, contains('weniger Belastung'));
+      }
+    }
+  });
+
+  test('Eigener Umfang ohne Steigerungsgrenze: ein 4-h-Skitag wird als '
+      'Alternative kein Vierstundenlauf und keine vier Stunden Ercolina, '
+      'und eine Wahl am Ruhetag bleibt in der Dosis', () {
+    final now = DateTime(2026, 12, 6, 7); // Sonntag, Ruhetag
+    final s = CoachStore(GiuliaDatabase.inMemory())..createProfiles();
+    addTearDown(s.db.dispose);
+    s.goals.saveGoal(
+      TrainingGoal(
+        name: 'Volkslauf',
+        day: const CalendarDay(2027, 1, 30),
+        modality: TrainingModality.skiSkating,
+        distanceKm: 50,
+        targetSeconds: 8100,
+      ),
+      id: 'g',
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    s.goals.saveAvailability(
+      WeeklyAvailability([
+        for (var wd = 1; wd <= 7; wd++)
+          WeekdayAvailability(
+            weekday: wd,
+            minutes: wd >= 6 ? 300 : 90,
+            modalities: const {
+              TrainingModality.running,
+              TrainingModality.bikeIndoor,
+              TrainingModality.ercolina,
+              TrainingModality.skiSkating,
+            },
+            longDay: wd == 7,
+          ),
+      ]),
+      organizationId: organization,
+      athleteId: _a,
+      nowUtcUs: 1,
+    );
+    for (var d = 1; d <= 120; d++) {
+      final m = d % 7 == 0
+          ? XcModality.skiSkating
+          : switch (d % 3) {
+              0 => XcModality.ercolinaDoublePoling,
+              1 => XcModality.running,
+              _ => XcModality.cycling,
+            };
+      final min = m == XcModality.skiSkating
+          ? 180
+          : m.isErcolina
+          ? 45
+          : 60;
+      s.storage.saveNormalizedSession(
+        _session(
+          'h$d',
+          DateTime(2026, 12, 6, 9).subtract(Duration(days: d)),
+          min,
+          m,
+        ),
+        nowUtcUs: 1,
+      );
+    }
+    s.setOwnWeeklyMinutes(_a, 720);
+    s.rules.save(
+      _a,
+      s.rules.rulesOf(_a).withVolume(const VolumeSettings(autoRampUp: false)),
+      nowUtcUs: 2,
+    );
+    s.today.invalidate(_a);
+    final plan = s.today.week(_a, now: now, days: 8);
+    final long = plan.firstWhere(
+      (d) => d.slot?.kind == SlotKind.long && d.mainMinutes >= 180,
+    );
+    for (final day in [plan.first.day, long.day]) {
+      for (final o in s.today.alternatives(_a, day, now: now, count: 3)) {
+        if (o.modality == XcModality.running || o.modality.isErcolina) {
+          expect(
+            o.workout.totalDurationMinutes,
+            lessThanOrEqualTo(90),
+            reason: '${day.key}: ${o.workout.title}',
+          );
+        }
       }
     }
   });
