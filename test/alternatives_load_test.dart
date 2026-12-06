@@ -13,6 +13,7 @@ import 'package:xc_coach/database/giulia_database.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
 import 'package:xc_coach/domain/training_plan.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
+import 'package:xc_coach/intelligence/planning/week_composer.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 
@@ -213,5 +214,27 @@ void main() {
       s.today.of(_a, now: _now).decision.prescribedWorkout?.title,
       best.workout.title,
     );
+  });
+
+  test('Lange Einheit: die Alternative bleibt in der eigenen Verträglichkeit '
+      'der Sportart und sagt, dass die Belastung kleiner ist', () {
+    final s = _athlete();
+    addTearDown(s.db.dispose);
+    final plan = s.today.week(_a, now: _now, days: 13);
+    final long = plan.firstWhere((d) => d.slot?.kind == SlotKind.long);
+    final opts = s.today.alternatives(_a, long.day, now: _now, count: 3);
+    for (final o in opts) {
+      // Ercolina dose 45 min of history; never the long day's minutes.
+      if (o.modality.isErcolina) {
+        expect(
+          o.workout.totalDurationMinutes,
+          lessThan(long.mainMinutes),
+          reason: o.comparison,
+        );
+      }
+      if (o.loadGapPercent < -10) {
+        expect(o.comparison, contains('weniger Belastung'));
+      }
+    }
   });
 }

@@ -1254,7 +1254,19 @@ class CanonicalTodayService {
           locked =
               place != null && place.minutes > 0 && place.kind != SlotKind.rest
               ? LockedDay(
-                  minutes: place.minutes,
+                  // The sport's own tolerance holds: an easy or long day
+                  // keeps its minutes only as far as the athlete is used to
+                  // that sport (dose, own limits). Real data 6.12.2026: a
+                  // 240 min long day became 240 min on the Ercolina.
+                  minutes: place.kind.isHard
+                      ? place.minutes
+                      : math.max(
+                          chosenMinimumMinutes,
+                          math.min(
+                            place.minutes,
+                            _chosenCap(athleteId, state, a, choice),
+                          ),
+                        ),
                   intense: place.kind.isHard,
                   kind: place.kind,
                   sport: sport,
@@ -1755,6 +1767,33 @@ class CanonicalTodayService {
       caps[sport] = math.max(caps[sport] ?? 0, cap);
     }
     return caps;
+  }
+
+  /// XC-ALTERNATIVE-1: the longest session in [m] the athlete tolerates
+  /// now: the dose ceiling from the own history (Ercolina: its own dose),
+  /// lowered by an own limit (e.g. Rolle ≤ 90 min). With the own volume
+  /// following the target only the own limit counts (the athlete decides).
+  int _chosenCap(
+    String athleteId,
+    XCAthleteState state,
+    DayAvailability a,
+    XcModality m,
+  ) {
+    var cap = 1 << 20;
+    if (!a.doseFollowsTarget) {
+      final dose = m.isErcolina
+          ? _ercolinaDoseOf(athleteId, state).ceilingMinutes
+          : engine.doseModel
+                .doseFor(
+                  modality: m,
+                  exposure: state.skiExposure.exposureOf(m),
+                  coverage: state.dataCoverage,
+                )
+                .ceilingMinutes;
+      if (dose > 0) cap = dose;
+    }
+    if (a.minuteCaps[m] case final own? when own < cap) cap = own;
+    return cap;
   }
 
   static Set<SlotSport> _slotSports(DayAvailability a) => {
