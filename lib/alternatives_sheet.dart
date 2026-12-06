@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:xc_coach/ui/sheet.dart';
 import 'package:xc_coach/domain/xc_modality.dart';
-import 'package:xc_coach/intelligence/workout_selection/daily_coaching_decision.dart';
+import 'package:xc_coach/app/canonical_today.dart';
 import 'package:xc_coach/presentation/decision_card.dart';
 
 import 'coach_plan.dart';
@@ -24,10 +24,11 @@ Future<bool> showAlternatives(
   required String athlete,
   required PlanDay day,
 }) async {
-  final options = store.today.alternatives(
-    athlete,
-    day.day,
-    minutes: day.isRest ? null : day.minutes,
+  // XC-ALTERNATIVE-1: each option is the plan with that sport chosen; the
+  // sheet opens first and says that the coach is computing.
+  final options = Future<List<AlternativeOption>>.delayed(
+    const Duration(milliseconds: 50),
+    () => store.today.alternatives(athlete, day.day),
   );
   final refs = IntensityReferences.load(store, athlete);
   final chosen = store.chosenModality(athlete, day.day);
@@ -39,8 +40,8 @@ Future<bool> showAlternatives(
       options: options,
       refs: refs,
       chosenLabel: chosen?.label,
-      onChoose: (d) {
-        store.chooseModality(athlete, day.day, d.prescribedWorkout!.modality);
+      onChoose: (o) {
+        store.chooseModality(athlete, day.day, o.modality);
         Navigator.pop(context, true);
       },
       onReset: chosen == null
@@ -108,10 +109,10 @@ class _AlternativesSheet extends StatelessWidget {
   final ValueChanged<XcModality>? onSki;
   final VoidCallback onHoliday;
   final PlanDay day;
-  final List<DailyCoachingDecision> options;
+  final Future<List<AlternativeOption>> options;
   final IntensityReferences refs;
   final String? chosenLabel;
-  final ValueChanged<DailyCoachingDecision> onChoose;
+  final ValueChanged<AlternativeOption> onChoose;
   final VoidCallback? onReset;
 
   @override
@@ -137,8 +138,9 @@ class _AlternativesSheet extends StatelessWidget {
                   day.isRest
                       ? 'Geplant ist ein Ruhetag. Wenn du trotzdem trainieren willst:'
                       : 'Statt „${day.title}“ (${formatMinutes(day.minutes)}). '
-                            'Langlauf, wenn du an diesem Tag auf die Loipe kannst, oder zwei '
-                            'Vorschläge ohne Langlauf, passend zu Bedarf und Erholung:',
+                            'Langlauf, wenn du an diesem Tag auf die Loipe kannst, oder '
+                            'Vorschläge ohne Langlauf mit demselben Reiz und derselben '
+                            'Belastung, so weit die Sportart es zulässt:',
                   style: XcType.small(c),
                 ),
                 if (chosenLabel != null) ...[
@@ -153,46 +155,68 @@ class _AlternativesSheet extends StatelessWidget {
                   _SkiInstead(onSki: onSki!, onHoliday: onHoliday),
                   const SizedBox(height: Gap.m),
                 ],
-                if (options.isEmpty)
-                  const DataState(
-                    'Ohne Langlauf passt heute keine Einheit in Zeit und Erholung.',
-                  )
-                else
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final cards = [
-                        for (final (i, o) in options.indexed)
-                          _Option(
-                            rank: i + 1,
-                            decision: o,
-                            refs: refs,
-                            onChoose: () => onChoose(o),
-                            fill: box.maxWidth >= 600,
-                          ),
-                      ];
-                      if (box.maxWidth < 600) {
-                        return Column(
-                          children: [
-                            for (final card in cards) ...[
-                              card,
-                              const SizedBox(height: Gap.m),
-                            ],
-                          ],
-                        );
-                      }
-                      return IntrinsicHeight(
+                FutureBuilder<List<AlternativeOption>>(
+                  future: options,
+                  builder: (context, snap) {
+                    final options = snap.data;
+                    if (options == null) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: Gap.l),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            for (final (i, card) in cards.indexed) ...[
-                              if (i > 0) const SizedBox(width: Gap.m),
-                              Expanded(child: card),
-                            ],
+                            SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: Gap.s),
+                            Text('Der Coach rechnet die Alternativen …'),
                           ],
                         ),
                       );
-                    },
-                  ),
+                    }
+                    if (options.isEmpty) {
+                      return const DataState(
+                        'Ohne Langlauf passt heute keine Einheit in Zeit und Erholung.',
+                      );
+                    }
+                    return LayoutBuilder(
+                      builder: (context, box) {
+                        final cards = [
+                          for (final (i, o) in options.indexed)
+                            _Option(
+                              rank: i + 1,
+                              option: o,
+                              refs: refs,
+                              onChoose: () => onChoose(o),
+                              fill: box.maxWidth >= 600,
+                            ),
+                        ];
+                        if (box.maxWidth < 600) {
+                          return Column(
+                            children: [
+                              for (final card in cards) ...[
+                                card,
+                                const SizedBox(height: Gap.m),
+                              ],
+                            ],
+                          );
+                        }
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final (i, card) in cards.indexed) ...[
+                                if (i > 0) const SizedBox(width: Gap.m),
+                                Expanded(child: card),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
                 if (onReset != null) ...[
                   const SizedBox(height: Gap.s),
                   Align(
@@ -206,8 +230,10 @@ class _AlternativesSheet extends StatelessWidget {
                 ],
                 const SizedBox(height: Gap.s),
                 Text(
-                  'Deine Wahl gilt nur für diesen Tag. Der Coach plant ihn in dieser Sportart neu '
-                  '(mit Vorgaben) und passt die folgenden Tage daran an.',
+                  'Deine Wahl gilt nur für diesen Tag und ersetzt die Sportart, nicht den Reiz: '
+                  'Ein Schwellentag bleibt ein Schwellentag, ein lockerer Tag bleibt locker. '
+                  'Die Karte zeigt genau, was danach im Plan steht. «Belastung» ist die Zeit '
+                  'in den drei Zonen, gewichtet 1/2/3 (Lucía et al. 2003).',
                   style: XcType.small(c).copyWith(fontSize: 12),
                 ),
               ],
@@ -287,21 +313,22 @@ class _SkiInstead extends StatelessWidget {
 class _Option extends StatelessWidget {
   const _Option({
     required this.rank,
-    required this.decision,
+    required this.option,
     required this.refs,
     required this.onChoose,
     required this.fill,
   });
   final bool fill;
   final int rank;
-  final DailyCoachingDecision decision;
+  final AlternativeOption option;
   final IntensityReferences refs;
   final VoidCallback onChoose;
 
   @override
   Widget build(BuildContext context) {
     final c = XcColors.of(context);
-    final p = decision.prescribedWorkout!;
+    final decision = option.decision;
+    final p = option.workout;
     final targets = mainTargetSummary(targetsFor(p, refs));
     final reason = decision.coachingReason.split(RegExp(r'(?<=[.!?])\s')).first;
     final title = p.title.replaceFirst(
@@ -362,6 +389,24 @@ class _Option extends StatelessWidget {
               ),
             ),
           const SizedBox(height: Gap.s),
+          Text(
+            option.comparison,
+            style: XcType.small(c).copyWith(
+              color: option.keepsStimulus && option.loadGapPercent.abs() <= 10
+                  ? c.ink
+                  : c.warn,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (option.sequenceNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                option.sequenceNote!,
+                style: XcType.small(c).copyWith(color: c.warn),
+              ),
+            ),
+          const SizedBox(height: Gap.xs),
           Text(
             'Zweck: ${p.primaryNeedAddressed.label}',
             style: XcType.small(c).copyWith(color: c.ink),

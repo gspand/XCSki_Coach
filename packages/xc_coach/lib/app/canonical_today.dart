@@ -33,6 +33,8 @@ import 'dart:math' as math;
 
 import '../database/coach_storage_repository.dart';
 import 'control_test.dart';
+import 'alternative_option.dart';
+import 'planned_zones.dart';
 import 'threshold_field_test.dart';
 import 'intensity_model.dart';
 import 'untracked_training.dart';
@@ -88,6 +90,7 @@ import 'season_arc.dart';
 import 'week_review.dart';
 import 'week_volume.dart';
 
+export 'alternative_option.dart';
 export 'untracked_training.dart';
 export 'week_volume.dart';
 
@@ -533,6 +536,60 @@ class CanonicalTodayService {
 
   final Map<String, int> _generation = {};
 
+  /// The memos that depend on the plan (not the learned profiles).
+  List<Map<String, Object?>> get _planMemos => [
+    _memo,
+    _weekMemo,
+    _slotMemo,
+    _seasonMemo,
+    _controlMemo,
+    _tempoMemo,
+    _sprintMemo,
+    _prescriptionMemo,
+    _modelMemo,
+    _qualityMemo,
+    _arcMemo,
+    _hardTraceMemo,
+    _earlySignalMemo,
+    _measuredMemo,
+    _weekHardMemo,
+  ];
+
+  /// Takes the plan memos of [athleteId] out; the returned function puts
+  /// them back.
+  void Function() _stashMemos(String athleteId) {
+    final saved = [
+      for (final m in _planMemos)
+        {
+          for (final e in m.entries)
+            if (e.key.startsWith('$athleteId|')) e.key: e.value,
+        },
+    ];
+    for (final m in _planMemos) {
+      m.removeWhere((key, _) => key.startsWith('$athleteId|'));
+    }
+    return () {
+      for (final (i, m) in _planMemos.indexed) {
+        for (final e in saved[i].entries) {
+          m[e.key] = e.value;
+        }
+      }
+    };
+  }
+
+  /// XC-ALTERNATIVE-1: a sport tried for one day while the alternatives
+  /// are computed – the plan as it would be if the athlete chose it.
+  ({String athleteId, CalendarDay day, XcModality? modality})? _trial;
+
+  /// The sport chosen for [day] (or tried by [alternatives]).
+  XcModality? _choiceOf(String athleteId, CalendarDay day) {
+    final t = _trial;
+    if (t != null && t.athleteId == athleteId && t.day == day) {
+      return t.modality;
+    }
+    return modalityChoiceOf?.call(athleteId, day);
+  }
+
   /// Zeitraum, aus dem die individuelle Reaktion gelernt wird.
   static const responseLookbackDays = 1095;
 
@@ -822,7 +879,7 @@ class CanonicalTodayService {
           availability,
           phase,
         );
-        if (test != null && modalityChoiceOf?.call(athleteId, day) == null) {
+        if (test != null && _choiceOf(athleteId, day) == null) {
           assessmentPlanned = true;
           final decision = DailyCoachingDecision(
             decisionDate: dayStart.toUtc(),
@@ -1115,105 +1172,140 @@ class CanonicalTodayService {
       horizonDaysFrom(today),
       today.daysUntil(lastMonday.addDays(7)),
     );
-    final days = <ComposerDay>[];
     // XC-HRV-1: this morning's readiness steers today's hard session.
     final today0 = readinessOn(athleteId, today, state);
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
-    for (var i = 0; i < span; i++) {
-      final day = today.addDays(i);
-      final phase = CoachPhase.on(day, raceDay);
-      final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
-      final a = _availabilityOf(athleteId, day, dayStart);
-      final fixed = planRepository
-          .planOf(athleteId, from: day, to: day)
-          .workouts
-          .where((w) => w.isOpen && !w.isActiveRecovery)
-          .firstOrNull;
-      final choice = modalityChoiceOf?.call(athleteId, day);
-      LockedDay? locked;
-      if (phase == CoachPhase.race) {
-        final seconds = state.goal?.targetDurationSeconds;
-        locked = LockedDay(
-          minutes: seconds == null ? 120 : (seconds / 60).round(),
-          intense: true,
-          reason: 'Wettkampf',
+    // XC-ALTERNATIVE-1: a sport chosen for a day replaces the sport, not
+    // the stimulus. The first pass plans without the choices; a chosen day
+    // then keeps the place it had there (threshold stays threshold, easy
+    // stays easy, same minutes) in the chosen sport. Before, every choice
+    // became an easy day of up to 120 min, and a planned threshold session
+    // moved to another day or fell out of the week (6.12.2026).
+    var anyChoice = false;
+    List<ComposerDay> composerDays(Map<CalendarDay, DaySlot>? basis) {
+      final days = <ComposerDay>[];
+      for (var i = 0; i < span; i++) {
+        final day = today.addDays(i);
+        final phase = CoachPhase.on(day, raceDay);
+        final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
+        final choice = basis == null ? null : _choiceOf(athleteId, day);
+        if (basis == null && _choiceOf(athleteId, day) != null)
+          anyChoice = true;
+        final a = _availabilityOf(
+          athleteId,
+          day,
+          dayStart,
+          ignoreChoice: choice == null,
         );
-        lockedSpecial[day] = locked.minutes;
-      } else if (raceDay != null && day.daysUntil(raceDay) == 1) {
-        locked = const LockedDay(
-          minutes: 25,
-          reason: 'Aktivierung vor dem Wettkampf',
+        final fixed = planRepository
+            .planOf(athleteId, from: day, to: day)
+            .workouts
+            .where((w) => w.isOpen && !w.isActiveRecovery)
+            .firstOrNull;
+        LockedDay? locked;
+        if (phase == CoachPhase.race) {
+          final seconds = state.goal?.targetDurationSeconds;
+          locked = LockedDay(
+            minutes: seconds == null ? 120 : (seconds / 60).round(),
+            intense: true,
+            reason: 'Wettkampf',
+          );
+          lockedSpecial[day] = locked.minutes;
+        } else if (raceDay != null && day.daysUntil(raceDay) == 1) {
+          locked = const LockedDay(
+            minutes: 25,
+            reason: 'Aktivierung vor dem Wettkampf',
+          );
+          lockedSpecial[day] = locked.minutes;
+        } else if (i == 0 && doneToday >= trainedTodayMinutes) {
+          locked = LockedDay(
+            minutes: doneToday,
+            intense: realIntense.containsKey(today),
+            reason: 'Heute bereits trainiert',
+          );
+        } else if (sides[day] case final side?) {
+          // XC-RENNEN-2: weitere Rennen stehen fest wie das Hauptziel.
+          locked = LockedDay(
+            minutes: side.role == SideRaceRole.recovery
+                ? math.min(side.minutes, a.availableMinutes)
+                : side.minutes,
+            intense: side.role == SideRaceRole.race,
+            reason: side.reason,
+          );
+          lockedSpecial[day] = locked.minutes;
+        } else if (fixed != null) {
+          locked = LockedDay(
+            minutes: fixed.durationSeconds ~/ 60,
+            intense: _intenseIntensity(fixed.intensity),
+            reason: 'Deine eigene Einheit',
+          );
+        } else if (phase == CoachPhase.recovery) {
+          locked = LockedDay(
+            minutes: math.min(recoveryMinutes, a.availableMinutes),
+            reason:
+                'Regeneration nach dem Wettkampf: höchstens $recoveryMinutes min locker.',
+          );
+          lockedSpecial[day] = locked.minutes;
+        } else if (choice != null) {
+          // XC-WAHL-1: a sport chosen for this day is trained that day.
+          final place = basis![day];
+          final sport = _slotSports(a).firstOrNull;
+          locked =
+              place != null && place.minutes > 0 && place.kind != SlotKind.rest
+              ? LockedDay(
+                  minutes: place.minutes,
+                  intense: place.kind.isHard,
+                  kind: place.kind,
+                  sport: sport,
+                  reason:
+                      'Deine Wahl: ${choice.label} statt '
+                      '${place.sport?.label ?? 'Plan'}, '
+                      'derselbe Reiz wie geplant',
+                )
+              : LockedDay(
+                  minutes: a.availableMinutes.clamp(chosenMinimumMinutes, 120),
+                  sport: sport,
+                  reason: 'Deine Wahl: ${choice.label}',
+                );
+        }
+        final weekdayDef = availability?.weekday(
+          DateTime(day.year, day.month, day.day).weekday,
         );
-        lockedSpecial[day] = locked.minutes;
-      } else if (i == 0 && doneToday >= trainedTodayMinutes) {
-        locked = LockedDay(
-          minutes: doneToday,
-          intense: realIntense.containsKey(today),
-          reason: 'Heute bereits trainiert',
-        );
-      } else if (sides[day] case final side?) {
-        // XC-RENNEN-2: weitere Rennen stehen fest wie das Hauptziel.
-        locked = LockedDay(
-          minutes: side.role == SideRaceRole.recovery
-              ? math.min(side.minutes, a.availableMinutes)
-              : side.minutes,
-          intense: side.role == SideRaceRole.race,
-          reason: side.reason,
-        );
-        lockedSpecial[day] = locked.minutes;
-      } else if (fixed != null) {
-        locked = LockedDay(
-          minutes: fixed.durationSeconds ~/ 60,
-          intense: _intenseIntensity(fixed.intensity),
-          reason: 'Deine eigene Einheit',
-        );
-      } else if (phase == CoachPhase.recovery) {
-        locked = LockedDay(
-          minutes: math.min(recoveryMinutes, a.availableMinutes),
-          reason:
-              'Regeneration nach dem Wettkampf: höchstens $recoveryMinutes min locker.',
-        );
-        lockedSpecial[day] = locked.minutes;
-      } else if (choice != null) {
-        // XC-WAHL-1: a sport chosen for this day is trained that day.
-        locked = LockedDay(
-          minutes: a.availableMinutes.clamp(chosenMinimumMinutes, 120),
-          reason: 'Deine Wahl: ${choice.label}',
+        final fixedRest =
+            (weekdayDef?.restDay ?? false) &&
+            dayOverrideOf?.call(athleteId, day) == null &&
+            choice == null;
+        days.add(
+          ComposerDay(
+            day: day,
+            availableMinutes: _trainable(a, locked != null),
+            noSportMinutes: a.availableMinutes - _trainable(a, locked != null),
+            sports: _slotSports(a),
+            // XC-DOSIS-PLAN: within the plan horizon the days show the dose,
+            // so the plan holds it; later weeks keep their minutes (the dose
+            // grows with what the athlete trains until then).
+            doseCaps: i < horizonDaysFrom(today)
+                ? _doseCaps(state, a)
+                : const {},
+            fixedRest: fixedRest,
+            locked: locked,
+            exception: dayOverrideOf?.call(athleteId, day) != null,
+            // XC-URLAUB-1: a fixed day (race, own session, trained) wins.
+            span: locked == null ? dayOverrideOf?.call(athleteId, day) : null,
+            secondMinutes: weekdayDef != null && weekdayDef.hasSecond
+                ? weekdayDef.secondMinutes
+                : 0,
+            // XC-ERHOLUNG-3: only this morning's night can release today.
+            recovered: i == 0 && today0.ready,
+            hrvHold: i == 0 && today0.hold,
+            readyReason: i == 0 && today0.ready ? today0.releaseSentence : null,
+          ),
         );
       }
-      final weekdayDef = availability?.weekday(
-        DateTime(day.year, day.month, day.day).weekday,
-      );
-      final fixedRest =
-          (weekdayDef?.restDay ?? false) &&
-          dayOverrideOf?.call(athleteId, day) == null &&
-          choice == null;
-      days.add(
-        ComposerDay(
-          day: day,
-          availableMinutes: _trainable(a, locked != null),
-          noSportMinutes: a.availableMinutes - _trainable(a, locked != null),
-          sports: _slotSports(a),
-          // XC-DOSIS-PLAN: within the plan horizon the days show the dose,
-          // so the plan holds it; later weeks keep their minutes (the dose
-          // grows with what the athlete trains until then).
-          doseCaps: i < horizonDaysFrom(today) ? _doseCaps(state, a) : const {},
-          fixedRest: fixedRest,
-          locked: locked,
-          exception: dayOverrideOf?.call(athleteId, day) != null,
-          // XC-URLAUB-1: a fixed day (race, own session, trained) wins.
-          span: locked == null ? dayOverrideOf?.call(athleteId, day) : null,
-          secondMinutes: weekdayDef != null && weekdayDef.hasSecond
-              ? weekdayDef.secondMinutes
-              : 0,
-          // XC-ERHOLUNG-3: only this morning's night can release today.
-          recovered: i == 0 && today0.ready,
-          hrvHold: i == 0 && today0.hold,
-          readyReason: i == 0 && today0.ready ? today0.releaseSentence : null,
-        ),
-      );
+      return days;
     }
+
     final realRunning = _realMinutesBefore(
       athleteId,
       today,
@@ -1325,32 +1417,45 @@ class CanonicalTodayService {
     // deload, closed after three weeks with two threshold sessions.
     var thresholdWeeks = 0;
     bool? blockThreshold;
-    final slots = composer.compose(
-      days: days,
-      past: past,
-      prescriptionOf: (monday, minutes) {
-        blockThreshold ??=
-            (thresholdGap(state) ||
-                (measuredIntensity(athleteId, today)?.midGap ?? false)) &&
-            thresholdWeeks < 3;
-        final p = weekPrescription(
-          athleteId,
-          monday: monday,
-          minutesSoFar: minutes,
-          raceDay: raceDay,
-          state: state,
-          lockedSpecial: lockedSpecial,
-          realKnownBefore: today,
-          thresholdFocus: blockThreshold,
-        );
-        if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {
-          thresholdWeeks++;
-        }
-        if (p.label != 'Aufbauwoche') blockThreshold = null;
-        return prescriptions[monday] = p;
-      },
-      onHard: (t) => hard[t.monday] ??= t,
-    );
+    List<DaySlot> compose(List<ComposerDay> days) {
+      prescriptions.clear();
+      hard.clear();
+      thresholdWeeks = 0;
+      blockThreshold = null;
+      return composer.compose(
+        days: days,
+        past: past,
+        prescriptionOf: (monday, minutes) {
+          blockThreshold ??=
+              (thresholdGap(state) ||
+                  (measuredIntensity(athleteId, today)?.midGap ?? false)) &&
+              thresholdWeeks < 3;
+          final p = weekPrescription(
+            athleteId,
+            monday: monday,
+            minutesSoFar: minutes,
+            raceDay: raceDay,
+            state: state,
+            lockedSpecial: lockedSpecial,
+            realKnownBefore: today,
+            thresholdFocus: blockThreshold,
+          );
+          if (p.hard.where((h) => h == SlotKind.threshold).length >= 2) {
+            thresholdWeeks++;
+          }
+          if (p.label != 'Aufbauwoche') blockThreshold = null;
+          return prescriptions[monday] = p;
+        },
+        onHard: (t) => hard[t.monday] ??= t,
+      );
+    }
+
+    var days = composerDays(null);
+    var slots = compose(days);
+    if (anyChoice) {
+      days = composerDays({for (final s in slots) s.day: s});
+      slots = compose(days);
+    }
     // Real and planned days on one time line, as the composer saw them.
     final minutesAll = <CalendarDay, int>{
       for (final p in past) p.day: p.minutes,
@@ -2438,7 +2543,7 @@ class CanonicalTodayService {
   ) {
     if (!stepTestPending(state, needs)) return null;
     for (final s in slots) {
-      if (!s.kind.isHard || modalityChoiceOf?.call(athleteId, s.day) != null) {
+      if (!s.kind.isHard || _choiceOf(athleteId, s.day) != null) {
         continue;
       }
       final a = _availabilityOf(
@@ -2954,34 +3059,60 @@ class CanonicalTodayService {
     return sessions.fold(0, (a, s) => a + s.movingTimeSeconds) ~/ 60;
   }
 
-  /// Two suggestions for [day] that are not skiing on snow or roller skis –
-  /// for when skiing is not possible. Each fits the current needs; the second
-  /// uses another sport than the first. [minutes] keeps them comparable to
-  /// the planned session.
-  List<DailyCoachingDecision> alternatives(
+  /// XC-ALTERNATIVE-1 · Alternatives Training: up to [count] sessions for
+  /// [day] in another sport than skiing on snow or roller skis, each with
+  /// the stimulus of the planned day.
+  ///
+  /// Each option is the plan as it would be if the athlete chose that sport
+  /// (the same path as a real choice), so the card shows exactly what the
+  /// plan then holds: the day keeps its place in the week (threshold stays
+  /// threshold, easy stays easy, same minutes) with the morning's
+  /// readiness, the personal limits and the equipment of the day. Options
+  /// that keep the stimulus and the planned load come first; a sport the
+  /// sequence rules would not put on that day (XC-FOLGE-1: Ercolina the day
+  /// after Ercolina, running after running without running practice) comes
+  /// last. The athlete may still pick it: the coach recommends.
+  List<AlternativeOption> alternatives(
     String athleteId,
     CalendarDay day, {
-    int? minutes,
     DateTime? now,
     int count = 2,
   }) {
-    final moment = now ?? clock.now();
-    final asOf = CalendarDay.ofLocal(moment) == day
+    var moment = now ?? clock.now();
+    // A day that has passed: as seen on its morning.
+    if (day.isBefore(CalendarDay.ofLocal(moment.toLocal()))) {
+      moment = DateTime(day.year, day.month, day.day, 7);
+    }
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final index = today.daysUntil(day);
+    final asOf = today == day
         ? moment.toUtc()
         : DateTime(day.year, day.month, day.day, 7).toUtc();
-    final state = stateService.buildCurrentState(
-      athleteId: athleteId,
-      asOf: asOf,
-    );
-    final needs = needEngine.evaluate(state: state);
+    CoachDay? planDay(List<CoachDay> plan) =>
+        index < plan.length ? plan[index] : null;
+
+    // The plan without a choice for this day: what the alternative stands
+    // in for.
+    final chosen = modalityChoiceOf?.call(athleteId, day);
+    final plan = chosen == null
+        ? week(athleteId, now: moment, days: index + 1)
+        : _trialWeek(athleteId, day, null, moment, index + 1);
+    final planned = planDay(plan);
+    if (planned == null) return const [];
+    final plannedWorkout = planned.mainMinutes > 0
+        ? planned.prescription
+        : null;
+    final plannedLoad = plannedWorkout == null
+        ? null
+        : PlannedLoad.of(plannedWorkout);
+
     final base = _availabilityOf(athleteId, day, asOf, ignoreChoice: true);
-    final baseMinutes = _minutesForChoice(base.availableMinutes);
     final options = <XcModality>{
       ...base.allowedModalities.where(
         (m) => !(m.isSkiing && !m.isErcolina) && !m.isRollerSkiing,
       ),
     };
-    if (options.length < count) {
+    if (options.length < count + 1) {
       final rules = personalRulesOf(athleteId);
       options.addAll(
         const {
@@ -2990,32 +3121,107 @@ class CanonicalTodayService {
         }.where((m) => rules.exclusionsOf(m, day).isEmpty),
       );
     }
-    final result = <DailyCoachingDecision>[];
-    while (result.length < count && options.isNotEmpty) {
-      final availability = DayAvailability(
-        date: asOf,
-        availableMinutes: minutes != null && minutes >= 30
-            ? math.min(minutes, baseMinutes)
-            : baseMinutes,
-        allowedModalities: {...options},
-        environment: TrainingEnvironment.outdoorTrailOrRoad,
-        hasErcolina: options.contains(XcModality.ercolinaDoublePoling),
-        minuteCaps: base.minuteCaps,
-        snowMinimumMinutes: base.snowMinimumMinutes,
-      );
-      final decision = engine.decide(
-        state: state,
-        needResult: needs,
-        availability: availability,
-        objectiveRecovery: recoveryOf?.call(athleteId, day),
-        personalRules: _rulesOn(athleteId, day),
-      );
-      final p = decision.prescribedWorkout;
-      if (p == null) break;
-      result.add(decision);
-      options.remove(p.modality);
+    if (plannedWorkout != null) options.remove(plannedWorkout.modality);
+
+    // XC-FOLGE-1: what the day before holds (trained, else planned).
+    final before = <XcModality>{};
+    if (index == 0) {
+      final real = _realMinutesBefore(athleteId, today, days: 1);
+      if ((real[today.addDays(-1)] ?? 0) >= 10) {
+        for (final m in const [
+          XcModality.ercolinaDoublePoling,
+          XcModality.running,
+        ]) {
+          final r = _realMinutesBefore(athleteId, today, days: 1, only: {m});
+          if ((r[today.addDays(-1)] ?? 0) >= 10) before.add(m);
+        }
+      }
+    } else {
+      final prev = plan[index - 1];
+      for (final p in [
+        if (prev.mainMinutes > 0) prev.prescription,
+        if (prev.secondMinutes > 0) prev.second?.prescription,
+      ]) {
+        if (p != null) before.add(p.modality);
+      }
     }
-    return result;
+    final regularRunner = WeekComposer.hardRunningOk(
+      _realMinutesBefore(
+        athleteId,
+        today,
+        days: 28,
+        only: const {XcModality.running},
+      ),
+      day.weekStart,
+    );
+
+    final result = <AlternativeOption>[];
+    for (final m in options) {
+      final trial = planDay(_trialWeek(athleteId, day, m, moment, index + 1));
+      final decision = trial?.decision;
+      final p = trial == null || trial.mainMinutes == 0
+          ? null
+          : trial.prescription;
+      if (decision == null || p == null || p.modality != m) continue;
+      final sequence = (m.isErcolina && before.any((b) => b.isErcolina))
+          ? 'Am Vortag ist schon Ercolina: zwei Tage am Stück belasten dieselben Arm- und Rumpfmuskeln.'
+          : (m == XcModality.running &&
+                before.contains(XcModality.running) &&
+                !regularRunner)
+          ? 'Am Vortag ist schon Laufen: ohne regelmäßige Laufpraxis kein zweiter Lauftag am Stück.'
+          : null;
+      result.add(
+        AlternativeOption(
+          decision: decision,
+          planned: plannedLoad,
+          load: PlannedLoad.of(p),
+          plannedHard:
+              plannedWorkout != null && _isHardPrescription(plannedWorkout),
+          hard: _isHardPrescription(p),
+          sequenceNote: sequence,
+        ),
+      );
+    }
+    // Ski-specific sports first among equals (Ercolina before running before
+    // cycling), as in the week plan (Sandbakk & Holmberg 2017).
+    int specific(XcModality m) => m.isErcolina
+        ? 0
+        : m == XcModality.running
+        ? 1
+        : 2;
+    result.sort((a, b) {
+      final s =
+          (a.sequenceNote == null ? 0 : 1) - (b.sequenceNote == null ? 0 : 1);
+      if (s != 0) return s;
+      final k = (a.keepsStimulus ? 0 : 1) - (b.keepsStimulus ? 0 : 1);
+      if (k != 0) return k;
+      final d = a.loadGap.abs().compareTo(b.loadGap.abs());
+      if (d != 0) return d;
+      return specific(a.modality).compareTo(specific(b.modality));
+    });
+    return result.take(count).toList();
+  }
+
+  /// The plan of the first [days] days as it would be with [modality]
+  /// chosen for [day] (null: no choice). The memos of the real plan are
+  /// kept and restored.
+  List<CoachDay> _trialWeek(
+    String athleteId,
+    CalendarDay day,
+    XcModality? modality,
+    DateTime moment,
+    int days,
+  ) {
+    final saved = _trial;
+    final stash = _stashMemos(athleteId);
+    _trial = (athleteId: athleteId, day: day, modality: modality);
+    try {
+      return week(athleteId, now: moment, days: days);
+    } finally {
+      _trial = saved;
+      _stashMemos(athleteId);
+      stash();
+    }
   }
 
   /// XC-WOCHE-2: dieselbe Einheitsart (außer Grundlage, lang, Regeneration)
@@ -3802,7 +4008,7 @@ class CanonicalTodayService {
         (recovery == null ||
             recovery.status == ObjectiveRecoveryStatus.normal ||
             recovery.status == ObjectiveRecoveryStatus.unknown) &&
-        modalityChoiceOf?.call(athleteId, day) == null &&
+        _choiceOf(athleteId, day) == null &&
         !(storage?.hadDiagnosticDecision(
               athleteId,
               fromUtcUs: DateTime(
@@ -4004,7 +4210,7 @@ class CanonicalTodayService {
     final rules = personalRulesOf(
       athleteId,
     ).exclusionsOf(XcModality.ercolinaDoublePoling, day).map((r) => r.summary);
-    final choice = modalityChoiceOf?.call(athleteId, day);
+    final choice = _choiceOf(athleteId, day);
     final exception = dayOverrideOf?.call(athleteId, day);
     return [
       'erlaubt ${a.allowedModalities.map((m) => m.name).join(',')}',
@@ -4147,7 +4353,7 @@ class CanonicalTodayService {
     }
     var chosen = false;
     if (!ignoreChoice) {
-      if (modalityChoiceOf?.call(athleteId, day) case final choice?) {
+      if (_choiceOf(athleteId, day) case final choice?) {
         allowed
           ..clear()
           ..add(choice);
@@ -4381,7 +4587,9 @@ class CanonicalTodayService {
 
   void _persist(String athleteId, CanonicalToday today, DateTime moment) {
     final store = storage;
-    if (store == null || !persistDecisions || _replaying) return;
+    if (store == null || !persistDecisions || _replaying || _trial != null) {
+      return;
+    }
     store.saveDailyDecision(
       athleteId: athleteId,
       decision: today.decision,
