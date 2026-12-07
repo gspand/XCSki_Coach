@@ -103,9 +103,14 @@ class ComposerDay {
     this.span,
     this.blockedReason,
     this.doseCaps = const {},
+    this.restNeed,
   });
 
   final CalendarDay day;
+
+  /// XC-RUHE-2: der Morgen verlangt einen zusätzlichen Ruhetag; der Satz
+  /// sagt warum ([RestNeed.reason]). null: kein zusätzlicher Bedarf.
+  final String? restNeed;
 
   /// XC-DOSIS-PLAN: die Dosis jeder Sportart an diesem Tag (aus der
   /// Historie, ohne eigenen Wochenumfang). Die Tageseinheit hält sie ein
@@ -135,6 +140,7 @@ class ComposerDay {
       span: span,
       blockedReason: left.isEmpty ? why : blockedReason,
       doseCaps: doseCaps,
+      restNeed: restNeed,
     );
   }
 
@@ -157,6 +163,7 @@ class ComposerDay {
     span: span,
     blockedReason: blockedReason,
     doseCaps: doseCaps,
+    restNeed: restNeed,
   );
 
   /// XC-ERHOLUNG-3: heute früh gemessen erholt (HRV der Nacht und ihr
@@ -1777,6 +1784,31 @@ class WeekComposer {
             (locked.minutes >= 120 || locked.kind == SlotKind.long)) {
           longDone = true;
         }
+      } else if (d.restNeed case final why?) {
+        // XC-RUHE-2: ein zusätzlicher Ruhetag nimmt seinen Anteil der Woche
+        // mit; die übrigen Tage bekommen ihn nicht obendrauf, sonst käme
+        // die Last, die der Körper heute nicht verträgt, morgen.
+        slots[d.day] = DaySlot(
+          day: d.day,
+          kind: SlotKind.rest,
+          minutes: 0,
+          guarded: true,
+          reason: why,
+        );
+        // Der Anteil eines Trainingstags dieser Kalenderwoche.
+        var trainable = 0;
+        for (var k = 0; k < 7; k++) {
+          final x = monday.addDays(k);
+          if (x.isBefore(first)) {
+            if (!restBefore(x)) trainable++;
+          } else {
+            final c = week.where((w) => w.day == x).firstOrNull;
+            if (c != null && !c.fixedRest && c.availableMinutes >= 30) {
+              trainable++;
+            }
+          }
+        }
+        spent += (p.minutes / math.max(1, trainable)).round();
       } else if (d.fixedRest || d.availableMinutes < 30) {
         slots[d.day] = DaySlot(
           day: d.day,

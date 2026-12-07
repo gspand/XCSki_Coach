@@ -29,6 +29,7 @@ import 'package:xc_coach/intelligence/workout_selection/long_tempo.dart';
 import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
+import 'package:xc_coach/intelligence/workout_selection/rest_need.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/coach_plan.dart';
@@ -109,6 +110,13 @@ enum Promise {
     'Alternatives Training ersetzt die Sportart, nicht den Reiz: am harten '
     'Tag zuerst eine harte Alternative, am lockeren Tag nur lockere, und '
     'was man wählt, steht genau so im Plan',
+  ),
+  extraRest(
+    'Die Ruhetage der Woche sind das Minimum: Verlangt der Morgen mehr '
+    '(Erholungswerte deutlich unter der Basis, der dritte zurückhaltende '
+    'Morgen in Folge oder ein erschöpfter Check-in), ist heute Ruhetag und '
+    'sagt warum; seine Minuten wandern nicht auf die anderen Tage, und eine '
+    'gewählte Sportart gilt',
   ),
   period(
     'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
@@ -764,6 +772,12 @@ List<Broken> checkPromises(
       run = 0;
       continue;
     }
+    // XC-RUHE-2: a rest day the morning asked for is not planned rest.
+    if (plan
+        .where((x) => x.day == d.day)
+        .any((x) => x.reason.startsWith(RestNeed.prefix))) {
+      continue;
+    }
     run = d.minutes == 0 ? run + 1 : 0;
     if (run >= 3 && !toldRest.contains(d.day.weekStart)) {
       broken.add(
@@ -879,6 +893,61 @@ List<Broken> checkPromises(
   log?.writeln(
     'Morgen $athlete ${today.key}: Signal ${readiness.sourceLabel}, '
     '${readiness.ready ? 'frei' : readiness.hold ? 'zurückgehalten' : 'geplanter Abstand'}',
+  );
+  // XC-RUHE-2 (Jan, 7.12.2026: «das ist ja nur der Pflicht-Pausentag, aber
+  // wenn ich mehr brauche, musst du mehr einplanen»).
+  final need = s.today.restNeedToday(athlete, now: at);
+  final chosen = s.chosenModality(athlete, today) != null;
+  for (final d in plan) {
+    if (!d.reason.startsWith(RestNeed.prefix)) continue;
+    if (d.day != today || need == null || chosen) {
+      broken.add(
+        Broken(
+          Promise.extraRest,
+          d.day.key,
+          'zusätzlicher Ruhetag ohne Bedarf am Morgen'
+          '${chosen ? ' (Sportart gewählt)' : ''}',
+        ),
+      );
+    } else if (d.minutes > 0 || d.prescription != null) {
+      broken.add(
+        Broken(Promise.extraRest, d.day.key, 'zusätzlicher Ruhetag trainiert'),
+      );
+    }
+  }
+  if (need != null &&
+      !chosen &&
+      todayPlan != null &&
+      todayPlan.doneMinutes == null &&
+      !(todayPlan.slot?.locked ?? false) &&
+      todayPlan.special != 'Wettkampf' &&
+      !todayPlan.reason.startsWith(RestNeed.prefix)) {
+    broken.add(
+      Broken(
+        Promise.extraRest,
+        today.key,
+        'Morgen verlangt Ruhe (${need.cause.name}), Plan zeigt '
+        '${todayPlan.minutes} min «${todayPlan.reason}»',
+      ),
+    );
+  }
+  if (need != null) {
+    // The week without the extra rest day: its minutes are not moved.
+    final week = arc.weeks
+        .where((w) => w.monday == today.weekStart)
+        .firstOrNull;
+    if (week != null) {
+      final shown = plan
+          .where((d) => d.day.weekStart == today.weekStart && d.day != today)
+          .fold<int>(0, (a, d) => a + (d.doneMinutes ?? d.minutes));
+      log?.writeln(
+        'Zusätzlicher Ruhetag ${today.key}: ${need.cause.name}; übrige '
+        'Woche $shown min, Wochenziel ${week.prescription.minutes} min',
+      );
+    }
+  }
+  log?.writeln(
+    'Ruhebedarf $athlete ${today.key}: ${need == null ? 'keiner' : need.cause.name}',
   );
   // XC-TEMPO-5 (Jan, 30.11.2026: «am 6.12. 10 min einlaufen 160 min
   // hauptteil 10 min auslaufen»): in einer normalen Woche trägt die lange
