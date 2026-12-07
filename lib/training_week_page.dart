@@ -643,7 +643,10 @@ class _DaySheetState extends State<_DaySheet> {
             XcSwitchRow(
               key: const ValueKey('day-rest'),
               title: 'Ruhetag',
-              subtitle: 'An diesem Tag plant der Coach nie Training.',
+              subtitle:
+                  'An diesem Tag plant der Coach nie Training. Das ist das '
+                  'Minimum: Brauchst du mehr Erholung, plant der Coach '
+                  'zusätzliche Ruhetage.',
               value: rest,
               onChanged: (v) => setState(() => rest = v),
             ),

@@ -73,6 +73,7 @@ import '../intelligence/workout_selection/modality_dose.dart';
 import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
 import '../intelligence/workout_selection/hard_day_readiness.dart';
+import '../intelligence/workout_selection/rest_need.dart';
 import '../intelligence/workout_selection/load_heart_rate.dart';
 import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/user_override_context.dart';
@@ -854,7 +855,7 @@ class CanonicalTodayService {
             phase: phase,
             special: 'Ruhetag',
             specialMinutes: 0,
-            note: 'Wochenplanung: ${slot.reason}',
+            note: _restNote(slot),
             slot: slot,
           ),
         );
@@ -1174,6 +1175,9 @@ class CanonicalTodayService {
     );
     // XC-HRV-1: this morning's readiness steers today's hard session.
     final today0 = readinessOn(athleteId, today, state);
+    // XC-RUHE-2: the rest days of the week are the minimum; this morning
+    // may ask for one more.
+    final restToday = restNeedOn(athleteId, today, state, today0, realBefore);
     final lockedSpecial = <CalendarDay, int>{};
     final sides = sideRaces(athleteId, raceDay);
     // XC-ALTERNATIVE-1: a sport chosen for a day replaces the sport, not
@@ -1318,6 +1322,11 @@ class CanonicalTodayService {
             recovered: i == 0 && today0.ready,
             hrvHold: i == 0 && today0.hold,
             readyReason: i == 0 && today0.ready ? today0.releaseSentence : null,
+            // The coach recommends, the athlete decides: a sport chosen for
+            // today trains today.
+            restNeed: i == 0 && choice == null && locked == null
+                ? restToday?.reason
+                : null,
           ),
         );
       }
@@ -2908,7 +2917,7 @@ class CanonicalTodayService {
           ? slotFamilies(slot.kind)
           : null,
       slotWantsHard: hard && intensityBlock == null,
-      slotReason: 'Wochenplanung: ${slot.reason}',
+      slotReason: _restNote(slot),
     );
     // A snow day is skied in the chosen technique whenever that fits dose
     // and recovery (XC-WOCHE-4/8); a roller-ski day on roller skis.
@@ -3404,6 +3413,56 @@ class CanonicalTodayService {
           DateTime(day.year, day.month, day.day),
         ).keys.toSet(),
       ),
+    );
+  }
+
+  /// Der Satz eines Ruhetags: ein zusätzlicher Ruhetag spricht für sich.
+  static String _restNote(DaySlot slot) =>
+      slot.reason.startsWith(RestNeed.prefix)
+      ? slot.reason
+      : 'Wochenplanung: ${slot.reason}';
+
+  /// XC-RUHE-2 · Der zusätzliche Ruhetag von heute ([now]), wie der Plan
+  /// ihn sieht; null: kein Bedarf.
+  RestNeed? restNeedToday(String athleteId, {DateTime? now}) {
+    final moment = now ?? DateTime.now();
+    final day = CalendarDay.ofLocal(moment);
+    final state = of(athleteId, now: moment).state;
+    return restNeedOn(
+      athleteId,
+      day,
+      state,
+      readinessOn(athleteId, day, state),
+      _realMinutesBefore(athleteId, day, days: 91),
+    );
+  }
+
+  /// XC-RUHE-2 · Verlangt der Morgen von [day] einen zusätzlichen
+  /// Ruhetag? Nachtwerte von heute und den zwei Morgen davor, der
+  /// Check-in von heute und die Bereitschaft [readiness]; [realMinutes]
+  /// sind die echten Minuten der Tage davor.
+  RestNeed? restNeedOn(
+    String athleteId,
+    CalendarDay day,
+    XCAthleteState state,
+    HardDayReadiness readiness,
+    Map<CalendarDay, int> realMinutes,
+  ) {
+    final c = state.subjectiveReadiness;
+    final at = c.recordedAt;
+    final checkedToday = at != null && CalendarDay.ofLocal(at.toLocal()) == day;
+    return RestNeed.of(
+      recovery: recoveryOf?.call(athleteId, day),
+      before: [
+        for (var k = 1; k < RestNeed.persistentMornings; k++)
+          recoveryOf?.call(athleteId, day.addDays(-k)),
+      ],
+      restedRecently: [
+        for (var k = 1; k < RestNeed.persistentMornings; k++)
+          (realMinutes[day.addDays(-k)] ?? 0) < 20,
+      ].any((r) => r),
+      checkIn: checkedToday ? c : null,
+      readiness: readiness,
     );
   }
 
@@ -3995,7 +4054,7 @@ class CanonicalTodayService {
     final override = storage?.latestUserOverride(athleteId, onDay: moment);
     final restNote =
         planned == null && override == null && slot.kind == SlotKind.rest
-        ? 'Wochenplanung: ${slot.reason}'
+        ? _restNote(slot)
         : null;
     // A rest slot the athlete overrides (own wish) is planned as easy.
     final effective = slot.kind == SlotKind.rest

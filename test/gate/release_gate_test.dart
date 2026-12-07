@@ -1118,6 +1118,96 @@ void main() {
     });
   }
 
+  // XC-RUHE-2 (Jan, 07.12.2026: «das ist ja nur der Pflicht-Pausentag, aber
+  // wenn ich mehr brauche, musst du mehr einplanen»): the morning can ask
+  // for one more rest day – with HRV, without (resting pulse, sleep) and
+  // without a watch (check-in) – and a chosen sport still trains.
+  for (final morning in [
+    'Ruhepuls und Schlaf deutlich unter der Basis',
+    'Ruhepuls dritter Morgen erhöht',
+    'Check-in erschöpft',
+    'Check-in erschöpft, Sportart gewählt',
+  ]) {
+    test('Zusagen halten: zusätzlicher Ruhetag, $morning', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      final us = now.microsecondsSinceEpoch;
+      // Trained the day before yesterday too (the history trains every
+      // other day): the third elevated morning follows two training days.
+      final start = DateTime(
+        today.year,
+        today.month,
+        today.day,
+        9,
+      ).subtract(const Duration(days: 2));
+      s.storage.saveNormalizedSession(
+        NormalizedSession(
+          id: 'r2',
+          athleteId: _a,
+          source: NormalizedSessionSource.manual,
+          sourceId: 'r2',
+          startedAtUtcUs: start.toUtc().microsecondsSinceEpoch,
+          durationSeconds: 3600,
+          movingTimeSeconds: 3600,
+          modality: XcModality.running,
+          isIndoor: false,
+          title: 'R2',
+          distanceMetres: 10000,
+          internalMetrics: const SessionInternalMetrics(
+            averageHeartRateBpm: 135,
+          ),
+        ),
+        nowUtcUs: 1,
+      );
+      if (morning.startsWith('Ruhepuls')) {
+        final severe = morning.contains('Schlaf');
+        for (var i = 0; i <= 28; i++) {
+          final d = today.addDays(-i);
+          final high = severe ? i == 0 : i <= 2;
+          s.platform.setAppState(
+            key: 'xc.personal.$_a.day.${d.key}.summary',
+            value: jsonEncode({
+              'restingHeartRate': high
+                  ? (severe ? 58.0 : 55.0)
+                  : 48.0 + (i % 3) - 1,
+            }),
+            nowUtcUs: us,
+          );
+        }
+        if (severe) {
+          s.platform.setAppState(
+            key: 'xc.personal.$_a.day.${today.key}.sleep',
+            value: jsonEncode({'sleepTimeSeconds': 4 * 3600}),
+            nowUtcUs: us,
+          );
+        }
+      } else {
+        s.storage.saveCheckIn(
+          athleteId: _a,
+          readiness: SubjectiveReadinessState(
+            perceivedRecovery: 2,
+            recordedAt: now.toUtc(),
+          ),
+          recordedAtUtcUs: us,
+        );
+      }
+      final chosen = morning.endsWith('gewählt');
+      if (chosen) s.chooseModality(_a, today, XcModality.running);
+      s.today.invalidate(_a);
+      expect(s.today.restNeedToday(_a, now: now), isNotNull);
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      final first = s.today.week(_a, now: now, days: 14).first;
+      expect(
+        first.reason.startsWith('Zusätzlicher Ruhetag'),
+        !chosen,
+        reason: first.reason,
+      );
+    });
+  }
+
   test('Ohne Uhr trainiert: die Lücke zählt als Training', () {
     final s = withHistory(until: today.addDays(-35));
     addTearDown(s.db.dispose);
