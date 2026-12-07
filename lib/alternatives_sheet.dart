@@ -170,7 +170,11 @@ class _AlternativesSheet extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                             SizedBox(width: Gap.s),
-                            Text('Der Coach rechnet die Alternativen …'),
+                            Flexible(
+                              child: Text(
+                                'Der Coach rechnet die Alternativen …',
+                              ),
+                            ),
                           ],
                         ),
                       );

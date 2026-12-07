@@ -87,8 +87,9 @@ enum Promise {
     'Zonensystem, kein Gelände und kein Einlaufen auf Geräten drinnen',
   ),
   zones(
-    'Eine normale Woche erreicht die Verteilung des Intensitätsmodells: '
-    'Mitte −3 bis +5 Punkte, oben −2 bis +3 Punkte',
+    'Eine normale Woche (keine Test-, Entlastungs-, Taper- oder Rennwoche) '
+    'erreicht die Verteilung des Intensitätsmodells: Mitte −3 bis +5 '
+    'Punkte, oben −2 bis +3 Punkte',
   ),
   onePlan(
     'Ein Plan: 14-Tage-Plan und Saisonbogen bilden eine Folge, harte Tage '
@@ -707,6 +708,11 @@ List<Broken> checkPromises(
         !w.prescription.taper &&
         !w.prescription.rehearsal &&
         w.prescription.hard.isNotEmpty &&
+        // A week with a field step test (6 × 4 min to the end) measures the
+        // thresholds: the test takes a hard day, and the long session after
+        // it stays easy. Its mix follows the test, not the model (gate on
+        // real data, 6.12.2026: the test moved from 4.12. to 12.12.).
+        !e.value.any((d) => d.prescription?.isAssessmentWorkout ?? false) &&
         // Fewer hard sessions with a named reason (Abstand, Zeit …): the
         // week line explains the mix.
         w.hard?.reason == null &&
