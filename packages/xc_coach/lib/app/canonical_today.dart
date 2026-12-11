@@ -1784,6 +1784,10 @@ class CanonicalTodayService {
     return _qualityMemo[key] ?? const [];
   });
 
+  /// XC-KRANK-1: ist eine feste Einheit mit dieser Intensität hart?
+  static bool intenseIntensity(String? intensity) =>
+      _intenseIntensity(intensity);
+
   static bool _intenseIntensity(String? intensity) => switch (intensity) {
     'threshold' || 'vo2max' || 'race' || 'interval' || 'hard' => true,
     _ => false,

@@ -170,6 +170,44 @@ class CoachPlanService {
     );
   }
 
+  /// XC-KRANK-1: nimmt das Auslassen von [skipped] zurück: dieselbe
+  /// Einheit am selben Tag, neu geplant (der Plan ändert sich nur mit
+  /// Entscheidung, das Auslassen bleibt nachvollziehbar).
+  PlannedWorkout replan(PlannedWorkout skipped) {
+    final now = _clock();
+    final workout = PlannedWorkout(
+      id: _id('plan', now),
+      organizationId: skipped.organizationId,
+      athleteId: skipped.athleteId,
+      day: skipped.day,
+      sport: skipped.sport,
+      goal: skipped.goal,
+      durationSeconds: skipped.durationSeconds,
+      intensity: skipped.intensity,
+      blueprintId: skipped.blueprintId,
+      structure: skipped.structure,
+      createdByUserId: userId,
+      createdAtUtcUs: now,
+      updatedAtUtcUs: now,
+    );
+    repository.plan(
+      workout,
+      decision: CoachDecision(
+        id: _id('decision', now),
+        organizationId: organizationId,
+        athleteId: workout.athleteId,
+        decidedAtUtcUs: now,
+        type: CoachDecisionType.planned,
+        author: CoachDecisionAuthor.user,
+        decidedByUserId: userId,
+        plannedWorkoutIds: [workout.id],
+        change: {'added': workout.toJson(), 'restores': skipped.id},
+        reason: 'Absage zurückgenommen: ${skipped.goal}.',
+      ),
+    );
+    return workout;
+  }
+
   PlanActual link(PlannedWorkout workout, ActualSession session) {
     final now = _clock();
     final comparison = PlanActual(planned: workout, actual: session);

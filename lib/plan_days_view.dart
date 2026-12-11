@@ -18,6 +18,7 @@ import 'today_home.dart';
 import 'session_sheet.dart';
 import 'unit_kind.dart';
 import 'xc_design.dart';
+import 'illness_appointment.dart';
 import 'training_week_page.dart' show limitSentence;
 
 /// Theme-aware color of a plan day (light and dark).
@@ -237,6 +238,12 @@ class CoachPlanView extends StatelessWidget {
                           narrow: narrow,
                           history: (d) => store.plan.history(athlete, d),
                           cycle: (d) => store.cycleOn(athlete, d),
+                          notice: (d) => IllnessAppointmentNotice(
+                            store: store,
+                            athlete: athlete,
+                            day: d,
+                            onChanged: () => refresh(() {}),
+                          ),
                           exception: (d) => switch (store.spanOn(athlete, d)) {
                             final s? => spanDayLabel(s, d),
                             null => null,
@@ -323,6 +330,7 @@ class _WeekCard extends StatelessWidget {
     this.zones,
     this.cycle,
     this.exception,
+    this.notice,
     this.recovery,
     this.onPlanRecovery,
     this.onCompleteRecovery,
@@ -334,6 +342,10 @@ class _WeekCard extends StatelessWidget {
 
   /// XC-TAG-1: the exception of a day, if any («Urlaub · Loipe 2 h 30»).
   final String? Function(CalendarDay)? exception;
+
+  /// XC-KRANK-1: the advice on an entered race or own session the illness
+  /// hits (empty without one).
+  final Widget Function(CalendarDay)? notice;
 
   /// Cycle day and phase of a day, for cycle-aware planning.
   final ({int day, String phase, bool predicted})? Function(CalendarDay)? cycle;
@@ -527,6 +539,11 @@ class _WeekCard extends StatelessWidget {
               cycle: cycle?.call(d.day),
               exception: exception?.call(d.day),
             ),
+            if (notice != null && !d.day.isBefore(today))
+              Padding(
+                padding: const EdgeInsets.only(left: 56, right: 4),
+                child: notice!(d.day),
+              ),
             for (final unit
                 in recovery?.call(d.day) ?? const <RecoveryUnitView>[])
               Padding(

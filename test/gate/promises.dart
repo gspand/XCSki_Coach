@@ -34,6 +34,7 @@ import 'package:xc_coach/intelligence/workout_selection/illness_return.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/coach_plan.dart';
+import 'package:xc_ski_coach/illness_appointment.dart';
 import 'package:xc_ski_coach/session_sheet.dart';
 import 'package:xc_ski_coach/training_targets.dart';
 
@@ -125,7 +126,9 @@ enum Promise {
     'locker; danach Tag 1–2 kurz und locker und keine harte Einheit, bevor '
     'so viele Tage ohne Beschwerden vergangen sind, wie die Krankheit '
     'dauerte; jeder dieser Tage sagt warum, und eine gewählte Sportart '
-    'gilt. «Heute frei» heißt heute 0 min',
+    'gilt. Ein eingetragenes Rennen oder eine eigene Einheit bleibt und '
+    'trägt «Krank – Empfehlung: absagen oder verschieben». «Heute frei» '
+    'heißt heute 0 min',
   ),
   period(
     'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
@@ -970,6 +973,36 @@ List<Broken> checkPromises(
     if (s.chosenModality(athlete, d.day) != null) continue;
     final ill = s.today.illnessOn(athlete, d.day, now: at);
     if (ill == null) continue;
+    // XC-KRANK-1: an entered race or own session stays (the athlete
+    // decides) and carries the advice when the illness hits it.
+    final entered =
+        s.goals
+            .goalsOf(athlete)
+            .any((g) => g.kind == GoalKind.race && g.day == d.day) ||
+        d.fixed != null;
+    if (entered) {
+      final hit =
+          d.isRace ||
+          d.isIntense ||
+          ill.stage == IllnessStage.sickSystemic ||
+          (ill.stage == IllnessStage.sickAboveNeck &&
+              d.minutes > IllnessReturn.aboveNeckMaxMinutes);
+      final marked = illnessAppointments(s, athlete, d.day, now: at);
+      log?.writeln(
+        'Krankheit ${d.day.key}: Termin ${d.title}, ${ill.stage.name}, '
+        '${marked.isEmpty ? 'nicht markiert' : 'markiert'}',
+      );
+      if (hit && marked.isEmpty) {
+        broken.add(
+          Broken(
+            Promise.illness,
+            d.day.key,
+            'Termin «${d.title}» ohne «${IllnessReturn.appointmentTitle}»',
+          ),
+        );
+      }
+      continue;
+    }
     log?.writeln(
       'Krankheit ${d.day.key}: ${ill.stage.name}, höchstens '
       '${ill.maxMinutes} min, Plan ${d.minutes} min '
@@ -1134,6 +1167,9 @@ List<Broken> checkPromises(
           7,
           (i) => w.monday.addDays(i),
         ).any((d) => s.spanOn(athlete, d) != null) &&
+        // XC-KRANK-1: neither does a week of illness or return (no hard
+        // day until the body is ready; an entered race is the athlete's).
+        !days.any((d) => s.today.illnessOn(athlete, d.day, now: at) != null) &&
         w.focus == BlockFocus.threshold &&
         !w.prescription.deload &&
         !w.prescription.taper &&

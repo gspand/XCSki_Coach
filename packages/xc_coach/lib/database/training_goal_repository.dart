@@ -70,6 +70,15 @@ class SqliteTrainingGoalRepository {
     [nowUtcUs, nowUtcUs, id],
   );
 
+  /// XC-KRANK-1: holt ein archiviertes Ziel zurück (Rückgängig).
+  void restoreGoal(String id, {required int nowUtcUs}) => database.raw.execute(
+    '''UPDATE training_goal
+          SET archived_at_utc_us = NULL, updated_at_utc_us = ?,
+              sync_state = 'pending'
+        WHERE id = ?''',
+    [nowUtcUs, id],
+  );
+
   /// Null, solange der Athlet nichts eingetragen hat.
   WeeklyAvailability? availabilityOf(String athleteId) {
     final rows = database.raw.select(

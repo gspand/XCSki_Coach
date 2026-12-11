@@ -30,6 +30,7 @@ import 'performance_profile.dart';
 import 'plan_actual.dart';
 import 'today_done_card.dart';
 import 'today_feeling.dart';
+import 'illness_appointment.dart';
 import 'plan_evidence.dart';
 import 'race_estimate.dart';
 import 'race_forecast_card.dart';
@@ -248,6 +249,19 @@ class _OverviewPageState extends State<OverviewPage> {
                             },
                       ),
                       const SizedBox(height: Gap.s),
+                      // XC-KRANK-1: an entered race or own session the
+                      // illness hits – the coach advises, the athlete decides.
+                      IllnessAppointmentNotice(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        day: widget.day,
+                        onChanged:
+                            widget.onChanged ??
+                            () {
+                              widget.store.today.invalidate(widget.athlete);
+                              if (mounted) setState(() {});
+                            },
+                      ),
                       today,
                       const SizedBox(height: Gap.m),
                       _Grid(
