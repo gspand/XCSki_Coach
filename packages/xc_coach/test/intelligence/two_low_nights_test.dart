@@ -32,7 +32,8 @@ void main() {
     });
 
     test('one low night alone does not hold', () {
-      final c = _hrv([77, 70, 72, 89, 67, 77, 64, 75, 55]);
+      // 60 ms is low but not «very low»; 55 ms after 75 would be.
+      final c = _hrv([77, 70, 72, 89, 67, 77, 64, 75, 60]);
       expect(c.hrvLowTwice, isFalse);
       expect(HardDayReadiness.of(recovery: c).hold, isFalse);
     });

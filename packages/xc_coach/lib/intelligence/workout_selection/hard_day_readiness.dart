@@ -161,7 +161,11 @@ class HardDayReadiness {
         hold: hold,
         basis: [
           for (final s in signals)
-            if (!s.isHrv) s.summary,
+            if (!s.isHrv) ...[
+              s.summary,
+              if (twice && s.label == 'Ruhepuls')
+                ObjectiveRecoveryContext.pulseTwiceText,
+            ],
           if (checkBad) _checkText(check),
         ].join(', '),
       );
