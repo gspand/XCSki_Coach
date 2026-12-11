@@ -74,6 +74,7 @@ import '../intelligence/workout_selection/daily_coaching_decision.dart';
 import '../intelligence/workout_selection/daily_decision_engine.dart';
 import '../intelligence/workout_selection/hard_day_readiness.dart';
 import '../intelligence/workout_selection/rest_need.dart';
+import '../intelligence/workout_selection/illness_return.dart';
 import '../intelligence/workout_selection/load_heart_rate.dart';
 import '../intelligence/workout_selection/objective_recovery.dart';
 import '../intelligence/workout_selection/user_override_context.dart';
@@ -222,7 +223,12 @@ class CanonicalTodayService {
     this.intensityChoiceOf,
     this.intensitySplitOf,
     this.hardOnFootOf,
+    this.illnessOf,
   });
+
+  /// XC-KRANK-1: the athlete's illness episodes, oldest first; an open one
+  /// (no end) means: still ill.
+  final List<IllnessEpisode> Function(String athleteId)? illnessOf;
 
   /// XC-LAUFHART-1: false – no hard sessions on foot (athlete's choice);
   /// null or true – decided from the running of the weeks before.
@@ -1311,6 +1317,26 @@ class CanonicalTodayService {
                   sport: sport,
                   reason: 'Deine Wahl: ${choice.label}',
                 );
+        } else if (_illnessDay(
+              athleteId,
+              day,
+              today,
+              realBefore,
+              a.availableMinutes,
+            )
+            case final ill?
+            when !(availability
+                    ?.weekday(DateTime(day.year, day.month, day.day).weekday)
+                    .restDay ??
+                false)) {
+          // XC-KRANK-1: ill or on the way back. The day takes its share of
+          // the week: the other days do not make up the minutes.
+          locked = LockedDay(
+            minutes: ill.maxMinutes,
+            kind: ill.rest ? SlotKind.rest : SlotKind.easy,
+            reason: ill.reason,
+            chargeShare: true,
+          );
         }
         final weekdayDef = availability?.weekday(
           DateTime(day.year, day.month, day.day).weekday,
@@ -1896,7 +1922,7 @@ class CanonicalTodayService {
           ].fold(0, (a, b) => a + b)
         : limits.reduce(math.min);
     final factorText = progressionFactor.toString().replaceAll('.', ',');
-    final limit = limits.isEmpty
+    var limit = limits.isEmpty
         ? 'deine Verfügbarkeit'
         : deload != null && minutes == deload.minutes
         ? deload.early
@@ -1908,6 +1934,24 @@ class CanonicalTodayService {
         ? 'Steigerungsgrenze: höchstens $factorText × dein Wochenschnitt der '
               'letzten vier Wochen'
         : weeklyBudgetLabelOf?.call(athleteId) ?? 'dein Wochenbudget';
+    // XC-KRANK-1: the week after a longer illness makes nothing up – at
+    // most the weekly mean of the four weeks before the illness, also with
+    // a set volume (Trainingspraxis).
+    int? illnessCap;
+    final episodes = illnessOf?.call(athleteId) ?? const <IllnessEpisode>[];
+    if (episodes.isNotEmpty) {
+      final known = realKnownBefore ?? CalendarDay.ofLocal(clock.now());
+      final sick = IllnessReturn.longerBefore(monday, episodes, today: known);
+      if (sick != null) {
+        final before = meanBefore(sick.from).round();
+        if (before > 0 && before < minutes) {
+          minutes = illnessCap = before;
+          limit =
+              'nach der Krankheit höchstens dein Wochenschnitt davor, '
+              'nichts wird nachgeholt';
+        }
+      }
+    }
     final phases = [
       for (var k = 0; k < 7; k++) CoachPhase.on(monday.addDays(k), raceDay),
     ];
@@ -1941,6 +1985,8 @@ class CanonicalTodayService {
         }
       }
       minutes = sum.round();
+      // XC-KRANK-1: the taper does not lift the week after an illness.
+      if (illnessCap != null) minutes = math.min(minutes, illnessCap);
     }
     final mid = phases[3];
     final hasRace = phases.contains(CoachPhase.race);
@@ -2362,6 +2408,40 @@ class CanonicalTodayService {
     int longTempo = 0,
     bool sprints = false,
   }) {
+    // XC-KRANK-1: a day of illness or return stays easy and short – no
+    // tempo part, no sprints, no control test – and says why first.
+    if (IllnessReturn.isIllnessReason(slot.reason)) {
+      final d = _decideSlotInner(
+        athleteId: athleteId,
+        day: day,
+        slot: slot,
+        state: state,
+        needs: needs,
+        availability: availability,
+        before: before,
+        intensityBlock: intensityBlock ?? slot.reason,
+        override: override,
+        femaleContext: femaleContext,
+        planned: planned,
+        recovery: recovery,
+      );
+      if (planned != null || override != null) return d;
+      return DailyCoachingDecision(
+        decisionDate: d.decisionDate,
+        athleteId: athleteId,
+        actionType: d.actionType,
+        prescribedWorkout: d.prescribedWorkout,
+        coachingReason: '${slot.reason} ${d.coachingReason}',
+        confidence: d.confidence,
+        backwardTrace: d.backwardTrace,
+        primaryNeed: d.primaryNeed,
+        secondaryNeeds: d.secondaryNeeds,
+        safetyConstraintsApplied: d.safetyConstraintsApplied,
+        rejectedAlternatives: d.rejectedAlternatives,
+        dataLimitations: d.dataLimitations,
+        femaleContext: d.femaleContext,
+      );
+    }
     final decision = _decideSlotInner(
       athleteId: athleteId,
       day: day,
@@ -3434,11 +3514,69 @@ class CanonicalTodayService {
     );
   }
 
-  /// Der Satz eines Ruhetags: ein zusätzlicher Ruhetag spricht für sich.
+  /// Der Satz eines Ruhetags: ein zusätzlicher Ruhetag und ein Tag der
+  /// Krankheit sprechen für sich.
   static String _restNote(DaySlot slot) =>
-      slot.reason.startsWith(RestNeed.prefix)
+      slot.reason.startsWith(RestNeed.prefix) ||
+          IllnessReturn.isIllnessReason(slot.reason)
       ? slot.reason
       : 'Wochenplanung: ${slot.reason}';
+
+  /// XC-KRANK-1 · Was Krankheit und Wiedereinstieg an [day] erlauben;
+  /// null: nichts. [realMinutes]: die echten Minuten vor [today];
+  /// [dayMinutes]: die Zeit des Tages laut Trainingswoche. Ein fester
+  /// Ruhetag der Woche und «Heute frei» (eine Pause) bleiben, was sie sind.
+  IllnessDay? _illnessDay(
+    String athleteId,
+    CalendarDay day,
+    CalendarDay today,
+    Map<CalendarDay, int> realMinutes,
+    int dayMinutes,
+  ) {
+    final episodes = illnessOf?.call(athleteId) ?? const <IllnessEpisode>[];
+    if (episodes.isEmpty) return null;
+    if (dayOverrideOf?.call(athleteId, day)?.kind == SpanKind.pause) {
+      return null;
+    }
+    final e = IllnessReturn.episodeFor(day, episodes);
+    if (e == null) return null;
+    // The usual training day before the illness: mean of the days with
+    // 20 min or more in the four weeks before it.
+    var sum = 0, n = 0;
+    for (var k = 1; k <= 28; k++) {
+      final m = realMinutes[e.from.addDays(-k)] ?? 0;
+      if (m >= 20) {
+        sum += m;
+        n++;
+      }
+    }
+    return IllnessReturn.on(
+      day,
+      episodes,
+      today: today,
+      dayMinutes: dayMinutes,
+      usualMinutes: n == 0 ? null : (sum / n).round(),
+    );
+  }
+
+  /// XC-KRANK-1 · Was Krankheit und Wiedereinstieg an [day] erlauben, wie
+  /// der Plan von heute ([now]) es sieht; null: nichts.
+  IllnessDay? illnessOn(String athleteId, CalendarDay day, {DateTime? now}) =>
+      _asOf(now, () {
+        final moment = now ?? clock.now();
+        final today = CalendarDay.ofLocal(moment.toLocal());
+        return _illnessDay(
+          athleteId,
+          day,
+          today,
+          _realMinutesBefore(athleteId, today, days: 91),
+          _availabilityOf(
+            athleteId,
+            day,
+            DateTime(day.year, day.month, day.day, 7).toUtc(),
+          ).availableMinutes,
+        );
+      });
 
   /// XC-RUHE-2 · Der zusätzliche Ruhetag von heute ([now]), wie der Plan
   /// ihn sieht; null: kein Bedarf.

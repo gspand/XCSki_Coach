@@ -74,7 +74,13 @@ class LockedDay {
     this.reason = '',
     this.kind,
     this.sport,
+    this.chargeShare = false,
   });
+
+  /// XC-KRANK-1: der Tag nimmt mindestens den Anteil eines Trainingstags
+  /// der Woche mit, auch wenn er kürzer ist (Krankheit, Wiedereinstieg):
+  /// Die übrigen Tage holen die ausgefallenen Minuten nicht nach.
+  final bool chargeShare;
 
   final int minutes;
   final bool intense;
@@ -1760,6 +1766,25 @@ class WeekComposer {
         longDone = true;
       }
     }
+    // Der Anteil eines Trainingstags dieser Kalenderwoche.
+    int dayShare() {
+      var trainable = 0;
+      for (var k = 0; k < 7; k++) {
+        final x = monday.addDays(k);
+        if (x.isBefore(first)) {
+          if (!restBefore(x)) trainable++;
+        } else {
+          final c = week.where((w) => w.day == x).firstOrNull;
+          if (c != null &&
+              !c.fixedRest &&
+              (c.availableMinutes >= 30 || (c.locked?.chargeShare ?? false))) {
+            trainable++;
+          }
+        }
+      }
+      return (p.minutes / math.max(1, trainable)).round();
+    }
+
     final slots = <CalendarDay, DaySlot>{};
     for (final d in week) {
       final locked = d.locked;
@@ -1778,7 +1803,9 @@ class WeekComposer {
           reason: locked.reason,
           locked: true,
         );
-        spent += locked.minutes;
+        spent += locked.chargeShare
+            ? math.max(locked.minutes, dayShare())
+            : locked.minutes;
         if (locked.intense) hardDone++;
         if (p.longMinutes > 0 &&
             (locked.minutes >= 120 || locked.kind == SlotKind.long)) {
@@ -1795,20 +1822,7 @@ class WeekComposer {
           guarded: true,
           reason: why,
         );
-        // Der Anteil eines Trainingstags dieser Kalenderwoche.
-        var trainable = 0;
-        for (var k = 0; k < 7; k++) {
-          final x = monday.addDays(k);
-          if (x.isBefore(first)) {
-            if (!restBefore(x)) trainable++;
-          } else {
-            final c = week.where((w) => w.day == x).firstOrNull;
-            if (c != null && !c.fixedRest && c.availableMinutes >= 30) {
-              trainable++;
-            }
-          }
-        }
-        spent += (p.minutes / math.max(1, trainable)).round();
+        spent += dayShare();
       } else if (d.fixedRest || d.availableMinutes < 30) {
         slots[d.day] = DaySlot(
           day: d.day,

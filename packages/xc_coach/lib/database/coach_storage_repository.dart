@@ -224,6 +224,17 @@ class SqliteCoachStorageRepository {
     );
   }
 
+  /// Removes the check-in saved at [recordedAtUtcUs] (undo).
+  void deleteCheckIn({
+    required String athleteId,
+    required int recordedAtUtcUs,
+  }) {
+    database.raw.execute(
+      'DELETE FROM athlete_check_in WHERE id = ? AND athlete_id = ?',
+      ['checkin-$recordedAtUtcUs', athleteId],
+    );
+  }
+
   SubjectiveReadinessState? latestCheckIn(String athleteId, {DateTime? onDay}) {
     final local = onDay?.toLocal();
     final start = local == null
