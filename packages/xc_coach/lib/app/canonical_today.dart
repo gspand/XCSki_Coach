@@ -497,11 +497,21 @@ class CanonicalTodayService {
 
   final Map<String, CanonicalToday> _memo = {};
 
+  /// An explicit [now] is the moment of the whole answer: every reader of
+  /// the clock below – the snow of the last 14 days, the equipment from the
+  /// history, the Soll from the goal, the diagonal findings, the cycle –
+  /// sees it, not the wall clock. Otherwise a plan «as of» a day read part
+  /// of its knowledge from today (release gate, 11.12.2026: no snow from the
+  /// last 14 days, the build weeks fell to 120 min). Without [now] the clock
+  /// stays as it is.
+  T _asOf<T>(DateTime? now, T Function() body) =>
+      now == null ? body() : withClock(Clock.fixed(now), body);
+
   /// Die heutige Entscheidung für [athleteId].
   ///
   /// Mehrfache Aufrufe am selben Tag mit demselben Datenstand liefern
   /// dieselbe Instanz — darauf beruht, dass HEUTE und PLAN dasselbe zeigen.
-  CanonicalToday of(String athleteId, {DateTime? now}) {
+  CanonicalToday of(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${day.key}';
@@ -511,7 +521,7 @@ class CanonicalTodayService {
     _persist(athleteId, built, moment);
     _memo[key] = built;
     return built;
-  }
+  });
 
   void invalidate(String athleteId) {
     _responseMemo.removeWhere((key, _) => key.startsWith('$athleteId|'));
@@ -599,7 +609,10 @@ class CanonicalTodayService {
 
   /// XC-REAKTION-2: Fitnessmarker (Rad-Leistung beim Referenzpuls), sein
   /// Trend und der Zusammenhang mit Umfang und Intensität des Blocks davor.
-  AdaptationProfile adaptationProfile(String athleteId, {DateTime? now}) {
+  AdaptationProfile adaptationProfile(
+    String athleteId, {
+    DateTime? now,
+  }) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}';
@@ -619,47 +632,48 @@ class CanonicalTodayService {
       today: today,
       from: from,
     );
-  }
+  });
 
   /// XC-REAKTION-1: die aus eigenen Nächten gelernte Reaktion auf ruhige,
   /// lockere, lange und intensive Tage. Ohne Erholungsdaten leer.
-  TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) {
-    final moment = now ?? clock.now();
-    final today = CalendarDay.ofLocal(moment.toLocal());
-    final key = '$athleteId|${today.key}';
-    if (_responseMemo[key] case final cached?) return cached;
-    final history = recoveryHistoryOf?.call(
-      athleteId,
-      today,
-      responseLookbackDays,
-    );
-    if (history == null)
-      return _responseMemo[key] = TrainingResponseProfile.empty;
-    final from = today.addDays(1 - responseLookbackDays);
-    final training = stateService.trainingDays(
-      athleteId,
-      from: from,
-      toUtc: DateTime(today.year, today.month, today.day).toUtc(),
-    );
-    final days = [
-      for (var i = 0; i < responseLookbackDays; i++)
-        () {
-          final day = from.addDays(i);
-          final t = training[day];
-          return ResponseDay(
-            day: day,
-            minutes: t?.minutes ?? 0,
-            intense: t?.intense ?? false,
-            known: t != null,
-            hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
-            restingHr: i < history.restingHr.length
-                ? history.restingHr[i]
-                : null,
-          );
-        }(),
-    ];
-    return _responseMemo[key] = TrainingResponseModel.analyse(days);
-  }
+  TrainingResponseProfile responseProfile(String athleteId, {DateTime? now}) =>
+      _asOf(now, () {
+        final moment = now ?? clock.now();
+        final today = CalendarDay.ofLocal(moment.toLocal());
+        final key = '$athleteId|${today.key}';
+        if (_responseMemo[key] case final cached?) return cached;
+        final history = recoveryHistoryOf?.call(
+          athleteId,
+          today,
+          responseLookbackDays,
+        );
+        if (history == null)
+          return _responseMemo[key] = TrainingResponseProfile.empty;
+        final from = today.addDays(1 - responseLookbackDays);
+        final training = stateService.trainingDays(
+          athleteId,
+          from: from,
+          toUtc: DateTime(today.year, today.month, today.day).toUtc(),
+        );
+        final days = [
+          for (var i = 0; i < responseLookbackDays; i++)
+            () {
+              final day = from.addDays(i);
+              final t = training[day];
+              return ResponseDay(
+                day: day,
+                minutes: t?.minutes ?? 0,
+                intense: t?.intense ?? false,
+                known: t != null,
+                hrvMs: i < history.hrvMs.length ? history.hrvMs[i] : null,
+                restingHr: i < history.restingHr.length
+                    ? history.restingHr[i]
+                    : null,
+              );
+            }(),
+        ];
+        return _responseMemo[key] = TrainingResponseModel.analyse(days);
+      });
 
   /// Zählt neue Daten seit dem Start; ein gespeicherter Plan wird neu
   /// gerechnet, sobald sich der Wert ändert.
@@ -674,7 +688,11 @@ class CanonicalTodayService {
   /// Folgetags ein. Selbst eingetragene Einheiten bleiben unverändert. Der
   /// Plan entsteht bei jeder neuen Daten- oder Tageslage neu: Training,
   /// Check-in und Erholungswerte von heute verändern die ganze Woche.
-  List<CoachDay> week(String athleteId, {DateTime? now, int days = 7}) {
+  List<CoachDay> week(
+    String athleteId, {
+    DateTime? now,
+    int days = 7,
+  }) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|$days';
@@ -961,7 +979,7 @@ class CanonicalTodayService {
     final week = List<CoachDay>.unmodifiable(result);
     _weekMemo[key] = week;
     return week;
-  }
+  });
 
   /// XC-RENNEN-2 · Weitere Rennen (alle Rennziele außer dem Hauptziel
   /// [mainRace]) mit ihren Tagen davor und danach.
@@ -1037,7 +1055,10 @@ class CanonicalTodayService {
   /// XC-MODELL-1 · Das Intensitätsmodell des Athleten: der Vorschlag des
   /// Coaches aus Renndauer, Wochenumfang, Trainingstagen und Erholung nach
   /// harten Tagen, oder die eigene Wahl.
-  IntensityModel intensityModel(String athleteId, {DateTime? now}) {
+  IntensityModel intensityModel(
+    String athleteId, {
+    DateTime? now,
+  }) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
@@ -1086,7 +1107,7 @@ class CanonicalTodayService {
         now: moment,
       ).intenseNeedsThirdEasyDay,
     );
-  }
+  });
 
   /// Shortest session a chosen day is planned with (XC-WAHL-1).
   static const chosenMinimumMinutes = 30;
@@ -1597,7 +1618,7 @@ class CanonicalTodayService {
 
   /// [ercolinaRecommendation] for [athleteId] today.
   PlausibleDose ercolinaRecommendationFor(String athleteId, {DateTime? now}) =>
-      ercolinaRecommendation(of(athleteId, now: now).state);
+      _asOf(now, () => ercolinaRecommendation(of(athleteId, now: now).state));
 
   /// XC-ERCOLINA-3: the athlete's own Ercolina frequency – training blocks
   /// in 28 days over four weeks, one or two a week. Two technique
@@ -1619,19 +1640,19 @@ class CanonicalTodayService {
 
   /// [ercolinaPerWeekOf] for [athleteId] today.
   int ercolinaPerWeek(String athleteId, {DateTime? now}) =>
-      ercolinaPerWeekOf(of(athleteId, now: now).state);
+      _asOf(now, () => ercolinaPerWeekOf(of(athleteId, now: now).state));
 
   final Map<String, HardTrace> _hardTraceMemo = {};
   final Map<String, Map<CalendarDay, HardTrace>> _weekHardMemo = {};
 
   /// XC-HART-2 · Die harten Einheiten der laufenden Kalenderwoche aus Sicht
   /// des heutigen Plans: vorgesehen, vorbei, noch gelegt, und warum weniger.
-  HardTrace? hardTrace(String athleteId, {DateTime? now}) {
+  HardTrace? hardTrace(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     slotsOf(athleteId, moment, of(athleteId, now: moment).state);
     return _hardTraceMemo['$athleteId|${today.key}|${generation(athleteId)}'];
-  }
+  });
 
   final Map<String, SeasonArc> _arcMemo = {};
 
@@ -1639,7 +1660,7 @@ class CanonicalTodayService {
   /// Wochen). Die Wochen im 14-Tage-Plan sind die geplanten; danach schreibt
   /// er die Wochenvorgabe mit denselben Regeln fort und baut jede Woche mit
   /// demselben Planer, als würde plangemäß trainiert.
-  SeasonArc seasonArc(String athleteId, {DateTime? now}) {
+  SeasonArc seasonArc(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
@@ -1716,7 +1737,7 @@ class CanonicalTodayService {
     );
     _arcMemo[key] = arc;
     return arc;
-  }
+  });
 
   final Map<String, List<({CalendarDay monday, WeekQuality quality})>>
   _qualityMemo = {};
@@ -1727,7 +1748,7 @@ class CanonicalTodayService {
   List<({CalendarDay monday, WeekQuality quality})> planQuality(
     String athleteId, {
     DateTime? now,
-  }) {
+  }) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final key = '$athleteId|${today.key}|${generation(athleteId)}';
@@ -1735,7 +1756,7 @@ class CanonicalTodayService {
       slotsOf(athleteId, moment, of(athleteId, now: moment).state);
     }
     return _qualityMemo[key] ?? const [];
-  }
+  });
 
   static bool _intenseIntensity(String? intensity) => switch (intensity) {
     'threshold' || 'vo2max' || 'race' || 'interval' || 'hard' => true,
@@ -2082,7 +2103,7 @@ class CanonicalTodayService {
     String athleteId,
     CalendarDay monday, {
     DateTime? now,
-  }) {
+  }) => _asOf(now, () {
     final state = of(athleteId, now: now).state;
     final real = _realMinutesBefore(athleteId, monday, days: 91);
     final (:userBudget, :chronic, :cap, :deload) = _volumeLimits(
@@ -2163,7 +2184,7 @@ class CanonicalTodayService {
           ? math.min(1, prescription.hard.length)
           : prescription.hard.length,
     );
-  }
+  });
 
   /// Unter so vielen bekannten Trainingstagen in 91 Tagen ist die
   /// Belastbarkeit unbelegt ([EntryReason.noData]).
@@ -3093,10 +3114,10 @@ class CanonicalTodayService {
   static const trainedTodayMinutes = 20;
 
   /// Minuten bereits aufgezeichneten Trainings heute bis [now].
-  int doneMinutesToday(String athleteId, {DateTime? now}) {
+  int doneMinutesToday(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     return _doneToday(athleteId, CalendarDay.ofLocal(moment.toLocal()), moment);
-  }
+  });
 
   int _doneToday(String athleteId, CalendarDay today, DateTime moment) {
     final sessions = trainingSessions(
@@ -3132,7 +3153,7 @@ class CanonicalTodayService {
     CalendarDay day, {
     DateTime? now,
     int count = 2,
-  }) {
+  }) => _asOf(now, () {
     var moment = now ?? clock.now();
     // A day that has passed: as seen on its morning.
     if (day.isBefore(CalendarDay.ofLocal(moment.toLocal()))) {
@@ -3255,7 +3276,7 @@ class CanonicalTodayService {
       return specific(a.modality).compareTo(specific(b.modality));
     });
     return result.take(count).toList();
-  }
+  });
 
   /// The plan of the first [days] days as it would be with [modality]
   /// chosen for [day] (null: no choice). The memos of the real plan are
@@ -3355,10 +3376,7 @@ class CanonicalTodayService {
   DiagonalProgression diagonalProgression(
     String athleteId, {
     CalendarDay? day,
-  }) => DiagonalProgression.of(
-    _diagonalSessions(athleteId),
-    now: _knownAt(day),
-  )
+  }) => DiagonalProgression.of(_diagonalSessions(athleteId), now: _knownAt(day))
       .withOwn(diagonalMinutesOf?.call(athleteId))
       .because(
         diagonalWeekly(athleteId, day: day)
@@ -3424,8 +3442,8 @@ class CanonicalTodayService {
 
   /// XC-RUHE-2 · Der zusätzliche Ruhetag von heute ([now]), wie der Plan
   /// ihn sieht; null: kein Bedarf.
-  RestNeed? restNeedToday(String athleteId, {DateTime? now}) {
-    final moment = now ?? DateTime.now();
+  RestNeed? restNeedToday(String athleteId, {DateTime? now}) => _asOf(now, () {
+    final moment = now ?? clock.now();
     final day = CalendarDay.ofLocal(moment);
     final state = of(athleteId, now: moment).state;
     return restNeedOn(
@@ -3435,7 +3453,7 @@ class CanonicalTodayService {
       readinessOn(athleteId, day, state),
       _realMinutesBefore(athleteId, day, days: 91),
     );
-  }
+  });
 
   /// XC-RUHE-2 · Verlangt der Morgen von [day] einen zusätzlichen
   /// Ruhetag? Nachtwerte von heute und den zwei Morgen davor, der
@@ -3901,7 +3919,7 @@ class CanonicalTodayService {
     int? budgetMinutes,
     bool historyKnown,
   })
-  volumeStatus(String athleteId, {DateTime? now}) {
+  volumeStatus(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final real = _realMinutesBefore(athleteId, today, days: 91);
@@ -3937,7 +3955,7 @@ class CanonicalTodayService {
       budgetMinutes: budget,
       historyKnown: known,
     );
-  }
+  });
 
   static NormalizedSession _projectedSession(
     String athleteId,
@@ -4281,32 +4299,50 @@ class CanonicalTodayService {
   /// XC-GATE-2 · Release-Gate: the Ercolina dose the planner uses, with its
   /// reason and signals (counts and minutes, no raw data).
   /// XC-ERCOLINA-3: the Ercolina dose ceiling the planner uses, in minutes.
-  int ercolinaDoseMinutes(String athleteId, {DateTime? now}) =>
-      _ercolinaDoseOf(athleteId, of(athleteId, now: now).state).ceilingMinutes;
+  int ercolinaDoseMinutes(String athleteId, {DateTime? now}) => _asOf(
+    now,
+    () => _ercolinaDoseOf(
+      athleteId,
+      of(athleteId, now: now).state,
+    ).ceilingMinutes,
+  );
 
-  String ercolinaDoseReport(String athleteId, {DateTime? now}) {
-    final state = of(athleteId, now: now).state;
-    final dose = engine.doseModel.doseFor(
-      modality: XcModality.ercolinaDoublePoling,
-      exposure: state.skiExposure.exposureOf(XcModality.ercolinaDoublePoling),
-      coverage: state.dataCoverage,
-    );
-    return '$dose – ${dose.reason} [${dose.signals.join(', ')}]';
-  }
+  String ercolinaDoseReport(String athleteId, {DateTime? now}) => _asOf(
+    now,
+    () {
+      final state = of(athleteId, now: now).state;
+      final dose = engine.doseModel.doseFor(
+        modality: XcModality.ercolinaDoublePoling,
+        exposure: state.skiExposure.exposureOf(XcModality.ercolinaDoublePoling),
+        coverage: state.dataCoverage,
+      );
+      return '$dose – ${dose.reason} [${dose.signals.join(', ')}]';
+    },
+  );
 
   /// XC-GATE-2 · Release-Gate: what the planner sees for [day] – allowed
   /// sports, a date choice or exception, and the personal rules that remove
   /// Ercolina. One line for the gate report; no raw data.
   /// Die Sportarten, die der Wochenplan an [day] legen kann.
-  Set<SlotSport> slotSportsOn(String athleteId, CalendarDay day) => _slotSports(
-    _availabilityOf(
-      athleteId,
-      day,
-      DateTime(day.year, day.month, day.day, 7).toUtc(),
+  Set<SlotSport> slotSportsOn(
+    String athleteId,
+    CalendarDay day, {
+    DateTime? now,
+  }) => _asOf(
+    now,
+    () => _slotSports(
+      _availabilityOf(
+        athleteId,
+        day,
+        DateTime(day.year, day.month, day.day, 7).toUtc(),
+      ),
     ),
   );
 
-  String dayDiagnostics(String athleteId, CalendarDay day) {
+  String dayDiagnostics(String athleteId, CalendarDay day, {DateTime? now}) =>
+      _asOf(now, () => _dayDiagnostics(athleteId, day));
+
+  String _dayDiagnostics(String athleteId, CalendarDay day) {
     final a = _availabilityOf(
       athleteId,
       day,
@@ -4626,7 +4662,7 @@ class CanonicalTodayService {
   /// Coach an ihrem Montagmorgen gerechnet hat, und die Vorgabe dieser
   /// Woche. Der nachgerechnete Montagsplan wird nicht als Entscheidung
   /// gespeichert.
-  WeekReview weekReview(String athleteId, {DateTime? now}) {
+  WeekReview weekReview(String athleteId, {DateTime? now}) => _asOf(now, () {
     final moment = now ?? clock.now();
     final today = CalendarDay.ofLocal(moment.toLocal());
     final thisMonday = today.weekStart;
@@ -4685,7 +4721,7 @@ class CanonicalTodayService {
       doneSkiSpecificMinutes: sum(ski.values),
       thisWeek: thisWeek,
     );
-  }
+  });
 
   /// Während [weekReview] einen vergangenen Plan nachrechnet.
   bool _replaying = false;

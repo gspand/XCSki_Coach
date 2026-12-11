@@ -187,7 +187,7 @@ List<Broken> checkPromises(
   final broken = <Broken>[];
   final arc = s.today.seasonArc(athlete, now: at);
   final plan = s.today.week(athlete, now: at, days: 14);
-  final has = s.equipment(athlete);
+  final has = s.equipment(athlete, now: at);
   final refs = IntensityReferences.load(s, athlete, now: at);
   log?.writeln(
     'Ercolina-Dosis: ${s.today.ercolinaDoseReport(athlete, now: at)}',
@@ -255,7 +255,7 @@ List<Broken> checkPromises(
       '«${d.title}»'
       '${d.second?.prescription == null ? '' : ' + Zweiteinheit ${d.second!.prescription!.modality.name} ${d.secondMinutes} min «${d.second!.prescription!.title}»'}'
       '${d.slot?.locked ?? false ? ' [fest]' : ''} '
-      '[${s.today.dayDiagnostics(athlete, d.day)}] '
+      '[${s.today.dayDiagnostics(athlete, d.day, now: at)}] '
       '${d.decision?.coachingReason ?? ''} '
       '${const bool.fromEnvironment('XC_GATE_TRACE') || _trace ? d.decision?.backwardTrace : ''}',
     );
@@ -672,7 +672,7 @@ List<Broken> checkPromises(
     if (prev == null || !erc(prev) || !erc(d)) continue;
     // Allowed where the day can hold nothing else (only the Ercolina, or
     // snow without the time for a ski session).
-    final other = s.today.slotSportsOn(athlete, d.day)
+    final other = s.today.slotSportsOn(athlete, d.day, now: at)
       ..remove(SlotSport.ercolina);
     if (other.isEmpty ||
         (other.length == 1 &&
@@ -1196,7 +1196,7 @@ List<Broken> checkPromises(
     // keep their sport – as many as non-adjacent easy or long days allow.
     bool ercolinaAllowed(CalendarDay day) => RegExp(
       r'Plätze [^·]*ercolina',
-    ).hasMatch(s.today.dayDiagnostics(athlete, day));
+    ).hasMatch(s.today.dayDiagnostics(athlete, day, now: at));
     var spaced = 0;
     CalendarDay? lastErcolina;
     for (final d in [...days]..sort((a, b) => a.day.compareTo(b.day))) {
