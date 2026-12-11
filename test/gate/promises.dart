@@ -30,6 +30,7 @@ import 'package:xc_coach/intelligence/workout_selection/modality_dose.dart';
 import 'package:xc_coach/intelligence/load/stimulus_models.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/workout_selection/rest_need.dart';
+import 'package:xc_coach/intelligence/workout_selection/illness_return.dart';
 import 'package:xc_coach/intelligence/workout_selection/workout_description.dart';
 import 'package:xc_ski_coach/coach_store.dart';
 import 'package:xc_ski_coach/coach_plan.dart';
@@ -117,6 +118,14 @@ enum Promise {
     'Morgen in Folge oder ein erschöpfter Check-in), ist heute Ruhetag und '
     'sagt warum; seine Minuten wandern nicht auf die anderen Tage, und eine '
     'gewählte Sportart gilt',
+  ),
+  illness(
+    'Krank: mit Fieber, Gliederschmerzen oder Beschwerden unterhalb des '
+    'Halses kein Training, nur oberhalb des Halses höchstens kurz und '
+    'locker; danach Tag 1–2 kurz und locker und keine harte Einheit, bevor '
+    'so viele Tage ohne Beschwerden vergangen sind, wie die Krankheit '
+    'dauerte; jeder dieser Tage sagt warum, und eine gewählte Sportart '
+    'gilt. «Heute frei» heißt heute 0 min',
   ),
   period(
     'Ein eingetragener Zeitraum (Urlaub) ist ein Block: jeder Tag sagt, '
@@ -772,10 +781,15 @@ List<Broken> checkPromises(
       run = 0;
       continue;
     }
-    // XC-RUHE-2: a rest day the morning asked for is not planned rest.
+    // XC-RUHE-2: a rest day the morning asked for is not planned rest;
+    // XC-KRANK-1: neither is a day of illness.
     if (plan
         .where((x) => x.day == d.day)
-        .any((x) => x.reason.startsWith(RestNeed.prefix))) {
+        .any(
+          (x) =>
+              x.reason.startsWith(RestNeed.prefix) ||
+              IllnessReturn.isIllnessReason(x.reason),
+        )) {
       continue;
     }
     run = d.minutes == 0 ? run + 1 : 0;
@@ -949,6 +963,61 @@ List<Broken> checkPromises(
   log?.writeln(
     'Ruhebedarf $athlete ${today.key}: ${need == null ? 'keiner' : need.cause.name}',
   );
+  // XC-KRANK-1 (Jan, 11.12.2026: «wenn ich krank auswähle dann muss mein
+  // training danach ja auch angepasst werden»).
+  for (final d in plan) {
+    if (d.day.isBefore(today) || d.doneMinutes != null) continue;
+    if (s.chosenModality(athlete, d.day) != null) continue;
+    final ill = s.today.illnessOn(athlete, d.day, now: at);
+    if (ill == null) continue;
+    log?.writeln(
+      'Krankheit ${d.day.key}: ${ill.stage.name}, höchstens '
+      '${ill.maxMinutes} min, Plan ${d.minutes} min '
+      '${d.isIntense ? 'hart' : 'locker'}',
+    );
+    if (d.isIntense) {
+      broken.add(
+        Broken(Promise.illness, d.day.key, 'harte Einheit (${ill.stage.name})'),
+      );
+    }
+    if (ill.rest && (d.minutes > 0 || d.prescription != null)) {
+      broken.add(
+        Broken(
+          Promise.illness,
+          d.day.key,
+          '${d.minutes} min, obwohl kein Training (${ill.stage.name})',
+        ),
+      );
+    } else if (d.minutes > ill.maxMinutes) {
+      broken.add(
+        Broken(
+          Promise.illness,
+          d.day.key,
+          '${d.minutes} min über ${ill.maxMinutes} min (${ill.stage.name})',
+        ),
+      );
+    }
+    // A rest day (also a fixed one of the week) needs no illness sentence.
+    if ((d.minutes > 0 || d.prescription != null) &&
+        !IllnessReturn.isIllnessReason(d.reason)) {
+      broken.add(
+        Broken(Promise.illness, d.day.key, 'ohne Satz: «${d.reason}»'),
+      );
+    }
+  }
+  if (s.spans(athlete).any((x) => x.id == 'frei-${today.key}') &&
+      todayPlan != null &&
+      todayPlan.doneMinutes == null &&
+      s.chosenModality(athlete, today) == null &&
+      (todayPlan.minutes > 0 || todayPlan.prescription != null)) {
+    broken.add(
+      Broken(
+        Promise.illness,
+        today.key,
+        'Heute frei, Plan zeigt ${todayPlan.minutes} min',
+      ),
+    );
+  }
   // XC-TEMPO-5 (Jan, 30.11.2026: «am 6.12. 10 min einlaufen 160 min
   // hauptteil 10 min auslaufen»): in einer normalen Woche trägt die lange
   // Einheit ihren Tempoteil, wenn kein harter Tag daneben liegt.
@@ -1111,10 +1180,20 @@ List<Broken> checkPromises(
     }
     // XC-URLAUB-1: a week with an entered period follows the period (its
     // own promise below); the week-level counts do not apply.
+    // XC-KRANK-1: so is a week with days of illness or return, and the
+    // week after a longer illness (it makes nothing up).
     final periodWeek = days.any((d) => s.spanOn(athlete, d.day) != null);
+    final illnessWeek =
+        days.any((d) => s.today.illnessOn(athlete, d.day, now: at) != null) ||
+        IllnessReturn.longerBefore(
+              w.monday,
+              s.illnesses(athlete),
+              today: today,
+            ) !=
+            null;
     // Fewer hard sessions than the week prescribes only with the planner's
     // reason (Abstand, Zeit, Häufigkeit …), which the week line names.
-    if (full && days.length == 7 && !periodWeek) {
+    if (full && days.length == 7 && !periodWeek && !illnessWeek) {
       final placed = days
           .where((d) => (d.kind?.isHard ?? false) && !d.locked)
           .length;
@@ -1157,6 +1236,9 @@ List<Broken> checkPromises(
         ),
       );
     }
+    // XC-KRANK-1: the counts of a normal week do not apply to an illness
+    // week (its days make nothing up).
+    if (illnessWeek) continue;
     final byAvailability = w.quality.violations.any((v) => v.byAvailability);
     // Eigener Umfang: die Vorgabe ist er (außer Taper und eingeschalteter
     // Entlastungswoche), und der Plan legt sie (außer die Verfügbarkeit

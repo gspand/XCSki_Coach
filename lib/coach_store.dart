@@ -25,6 +25,7 @@ import 'package:xc_coach/external_data/activity_import.dart';
 import 'package:xc_coach/external_data/activity_import_repository.dart';
 import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/domain/normalized_session.dart';
+import 'package:xc_coach/intelligence/workout_selection/illness_return.dart';
 import 'package:xc_coach/intelligence/workout_selection/objective_recovery.dart';
 import 'package:xc_coach/intelligence/female_athlete/female_athlete_models.dart';
 
@@ -320,6 +321,66 @@ class CoachStore {
         chooseModality(athlete, d, null);
       }
     }
+  }
+
+  /// Puts the periods back as they were (undo of [saveSpan]).
+  void restoreSpans(String athlete, List<PlanSpan> list) =>
+      _writeSpans(athlete, [...list]);
+
+  /// XC-KRANK-1: illness episodes, oldest first; one key per profile, so
+  /// they sync with it.
+  List<IllnessEpisode> illnesses(String athlete) =>
+      IllnessEpisode.decodeAll(platform.appState(_illnessKey(athlete)));
+
+  static String _illnessKey(String athlete) => 'xc.illness.$athlete';
+
+  /// The episode still open (ill now), if any.
+  IllnessEpisode? openIllness(String athlete) =>
+      illnesses(athlete).where((e) => e.open).lastOrNull;
+
+  /// Ill from [day] on; [systemic]: fever, aching limbs or complaints below
+  /// the neck. An open episode is replaced (the answer may change).
+  void startIllness(String athlete, CalendarDay day, {required bool systemic}) {
+    final open = openIllness(athlete);
+    restoreIllnesses(athlete, [
+      for (final e in illnesses(athlete))
+        if (e.id != open?.id) e,
+      IllnessEpisode(
+        id: open?.id ?? 'krank-${day.key}',
+        from: open?.from ?? day,
+        systemic: systemic,
+      ),
+    ]);
+  }
+
+  /// «Wieder gesund» on [today]: the open episode ends yesterday; free of
+  /// symptoms from today. Ill since today: the episode goes.
+  void endIllness(String athlete, CalendarDay today) {
+    final out = <IllnessEpisode>[];
+    for (final e in illnesses(athlete)) {
+      if (!e.open) {
+        out.add(e);
+      } else if (e.from.isBefore(today)) {
+        out.add(e.copyWith(to: today.addDays(-1)));
+      }
+    }
+    restoreIllnesses(athlete, out);
+  }
+
+  void removeIllness(String athlete, String id) => restoreIllnesses(athlete, [
+    for (final e in illnesses(athlete))
+      if (e.id != id) e,
+  ]);
+
+  void restoreIllnesses(String athlete, List<IllnessEpisode> list) {
+    platform.setAppState(
+      key: _illnessKey(athlete),
+      value: IllnessEpisode.encodeAll(
+        [...list]..sort((a, b) => a.from.compareTo(b.from)),
+      ),
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
   }
 
   void removeSpan(String athlete, String id) => _writeSpans(athlete, [
@@ -747,6 +808,7 @@ class CoachStore {
     weeklyBudgetLabelOf: (athlete) => weeklyVolume(athlete).label,
     ownVolumeOf: (athlete) => ownWeeklyMinutes(athlete) != null,
     dayOverrideOf: spanOn,
+    illnessOf: illnesses,
     modalityChoiceOf: (athlete, day) {
       final key = platform.appState('xc.choice.$athlete.${day.key}');
       return XcModality.values.where((m) => m.key == key).firstOrNull;

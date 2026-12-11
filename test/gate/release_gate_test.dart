@@ -38,6 +38,8 @@ import 'package:xc_ski_coach/intensity_model_page.dart';
 
 import '../layout/phone_fit.dart' show loadAppFonts;
 import 'package:xc_coach/intelligence/workout_selection/hard_day_readiness.dart';
+import 'package:xc_coach/intelligence/workout_selection/illness_return.dart';
+import 'package:xc_coach/domain/plan_span.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
 import 'promises.dart';
 
@@ -1222,6 +1224,73 @@ void main() {
         !chosen,
         reason: first.reason,
       );
+    });
+  }
+
+  // XC-KRANK-1 (Jan, 11.12.2026: «das muss einfacher gehen! und wenn ich
+  // krank auswähle dann muss mein training danach ja auch angepasst
+  // werden»): krank – kein Training während, keine harte Einheit in den
+  // ersten Tagen danach; «Heute frei» – heute 0 min.
+  for (final lage in [
+    'krank mit Fieber',
+    'verkühlt, nur oberhalb des Halses',
+    'fünf Tage krank, seit gestern gesund',
+    'krank mit Fieber, Sportart gewählt',
+    'Heute frei',
+  ]) {
+    test('Zusagen halten: $lage', () {
+      final s = withHistory();
+      addTearDown(s.db.dispose);
+      week(s, _jan, sports: janSports);
+      switch (lage) {
+        case 'Heute frei':
+          s.saveSpan(
+            _a,
+            PlanSpan(
+              id: 'frei-${today.key}',
+              from: today,
+              to: today,
+              kind: SpanKind.pause,
+              note: 'Heute frei',
+            ),
+          );
+        case 'fünf Tage krank, seit gestern gesund':
+          s.restoreIllnesses(_a, [
+            IllnessEpisode(
+              id: 'k',
+              from: today.addDays(-5),
+              to: today.addDays(-1),
+              systemic: true,
+            ),
+          ]);
+        default:
+          s.startIllness(_a, today, systemic: !lage.startsWith('verkühlt'));
+      }
+      final chosen = lage.endsWith('gewählt');
+      if (chosen) s.chooseModality(_a, today, XcModality.running);
+      s.today.invalidate(_a);
+      final log = StringBuffer();
+      final broken = checkPromises(s, _a, now: now, log: log);
+      expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+      final plan = s.today.week(_a, now: now, days: 14);
+      final first = plan.first;
+      switch (lage) {
+        case 'Heute frei':
+          expect(first.minutes, 0, reason: first.reason);
+        case 'krank mit Fieber':
+          expect(first.minutes, 0, reason: first.reason);
+          expect(first.prescription, isNull);
+          // Ein Tag krank: Tag 1–2 danach locker.
+          expect(plan.skip(1).take(2).any((d) => d.isIntense), isFalse);
+        case 'verkühlt, nur oberhalb des Halses':
+          expect(first.isIntense, isFalse);
+          expect(first.minutes, lessThanOrEqualTo(45));
+        case 'fünf Tage krank, seit gestern gesund':
+          // Tag 1 heute; die erste harte Einheit frühestens an Tag 6.
+          expect(plan.take(5).any((d) => d.isIntense), isFalse);
+        default:
+          expect(first.minutes, greaterThan(0), reason: first.reason);
+      }
     });
   }
 

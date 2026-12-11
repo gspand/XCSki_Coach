@@ -29,6 +29,7 @@ import 'overview_insights.dart';
 import 'performance_profile.dart';
 import 'plan_actual.dart';
 import 'today_done_card.dart';
+import 'today_feeling.dart';
 import 'plan_evidence.dart';
 import 'race_estimate.dart';
 import 'race_forecast_card.dart';
@@ -65,7 +66,12 @@ class OverviewPage extends StatefulWidget {
     this.onRecovery,
     this.onLoad,
     this.onOpenSession,
+    this.onChanged,
   });
+
+  /// XC-KRANK-1: an entry on Heute (mood, ill, day off) changed the plan;
+  /// null: the page recalculates itself.
+  final VoidCallback? onChanged;
 
   /// Opens the full analysis of a recording (Heute after the training).
   final ValueChanged<NormalizedSession>? onOpenSession;
@@ -125,6 +131,7 @@ class _OverviewPageState extends State<OverviewPage> {
             onRecovery: w.onRecovery,
             onLoad: w.onLoad,
             onOpenSession: w.onOpenSession,
+            onChanged: w.onChanged,
           ),
         ),
       ),
@@ -227,6 +234,20 @@ class _OverviewPageState extends State<OverviewPage> {
                         ),
                       ],
                       const SizedBox(height: Gap.m),
+                      // XC-KRANK-1: one tap for how the day feels, above
+                      // the session it changes.
+                      TodayFeeling(
+                        store: widget.store,
+                        athlete: widget.athlete,
+                        day: widget.day,
+                        onChanged:
+                            widget.onChanged ??
+                            () {
+                              widget.store.today.invalidate(widget.athlete);
+                              if (mounted) setState(() {});
+                            },
+                      ),
+                      const SizedBox(height: Gap.s),
                       today,
                       const SizedBox(height: Gap.m),
                       _Grid(
