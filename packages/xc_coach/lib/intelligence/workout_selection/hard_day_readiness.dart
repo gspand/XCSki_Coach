@@ -29,8 +29,9 @@
 /// 5. Nichts davon: der geplante Abstand.
 ///
 /// Die Grenzen des Check-ins (Erholung ≥ 7 von 10, Beine ≤ 4 von 10 für
-/// «bereit»; Erholung ≤ 4 oder Beine ≥ 7 für «noch nicht») sind
-/// Trainingspraxis.
+/// «bereit»; Erholung ≤ 4 oder Beine ≥ 7 für «noch nicht»; XC-ERHOLUNG-4:
+/// auch Erholung ≤ 5 zusammen mit Schlaf ≤ 5, also «nicht fit nach
+/// schlechter Nacht») sind Trainingspraxis.
 library;
 
 import '../xc_athlete_state/subjective_readiness_state.dart';
@@ -151,14 +152,20 @@ class HardDayReadiness {
       final sleepOk = signals
           .where((s) => s.label == 'Schlaf')
           .every((s) => s.level == RecoverySignalLevel.normal);
-      final hold = pulse.level != RecoverySignalLevel.normal || checkBad;
+      final twice = recovery!.pulseHighTwice;
+      final hold =
+          pulse.level != RecoverySignalLevel.normal || twice || checkBad;
       return HardDayReadiness._(
         source: ReadinessSource.restingPulse,
         ready: !hold && sleepOk && checkGood,
         hold: hold,
         basis: [
           for (final s in signals)
-            if (!s.isHrv) s.summary,
+            if (!s.isHrv) ...[
+              s.summary,
+              if (twice && s.label == 'Ruhepuls')
+                ObjectiveRecoveryContext.pulseTwiceText,
+            ],
           if (checkBad) _checkText(check),
         ].join(', '),
       );
@@ -189,7 +196,12 @@ class HardDayReadiness {
       (c.perceivedRecovery != null && c.perceivedRecovery! <= 4) ||
       (c.legSoreness != null && c.legSoreness! >= 7) ||
       (c.upperBodySoreness != null && c.upperBodySoreness! >= 7) ||
-      (c.sleepQuality != null && c.sleepQuality! <= 3);
+      (c.sleepQuality != null && c.sleepQuality! <= 3) ||
+      // XC-ERHOLUNG-4: not fit after a poor night.
+      (c.perceivedRecovery != null &&
+          c.perceivedRecovery! <= 5 &&
+          c.sleepQuality != null &&
+          c.sleepQuality! <= 5);
 
   static bool _good(SubjectiveReadinessState c) =>
       !_bad(c) &&

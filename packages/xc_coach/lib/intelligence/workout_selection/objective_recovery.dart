@@ -22,6 +22,18 @@
 /// doi:10.1123/ijspp.2013-0455: ab 3 Messungen pro Woche valide).
 /// Einzelnacht und Trend sind ein Signal (beide HRV): Liegen beide unter der
 /// Basis, zählt das wie ein deutliches Signal.
+///
+/// XC-ERHOLUNG-4 (11.12.2026) · Zwei tiefe Nächte in Folge: Liegen die HRV
+/// der Nacht und die der Nacht davor beide mehr als 1 SD unter der Basis
+/// und fällt der 7-Tage-Schnitt unter das Basismittel, hält das die harte
+/// Einheit zurück, auch wenn keine Nacht allein «sehr tief» ist und der
+/// Schnitt die kleinste relevante Änderung noch nicht unterschreitet. Eine
+/// einzelne tiefe Nacht ist Rauschen (7–10 % Tag-zu-Tag-Schwankung), eine
+/// zweite in Folge bei fallendem Schnitt ist der Beginn des Abfalls, den
+/// der 7-Tage-Schnitt erst Tage später zeigt (Plews et al. 2012, 2013).
+/// Ohne HRV gilt dasselbe für den Ruhepuls: zwei Morgen in Folge mindestens
+/// 3 bpm über dem eigenen Median (Buchheit 2014). Die Schwellen 1 SD und
+/// 3 bpm über zwei Tage sind Trainingspraxis.
 library;
 
 import 'dart:math' as math;
@@ -54,7 +66,23 @@ class ObjectiveRecoveryContext {
   const ObjectiveRecoveryContext({
     required this.signals,
     this.source = 'Garmin',
+    this.hrvLowTwice = false,
+    this.pulseHighTwice = false,
   });
+
+  /// XC-ERHOLUNG-4 · Zwei HRV-Nächte in Folge mehr als 1 SD unter der
+  /// Basis, der 7-Tage-Schnitt unter dem Basismittel.
+  final bool hrvLowTwice;
+
+  /// XC-ERHOLUNG-4 · Zwei Morgen in Folge Ruhepuls mindestens
+  /// [pulseTwiceDelta] bpm über dem eigenen Median.
+  final bool pulseHighTwice;
+
+  /// Ab dieser Abweichung (SD von ln HRV) gilt eine Nacht als tief.
+  static const lowNightZ = -1.0;
+
+  /// Ruhepuls über dem Median, der an zwei Morgen in Folge zurückhält.
+  static const pulseTwiceDelta = 3.0;
 
   static const minimumBaselineDays = 7;
 
@@ -78,6 +106,8 @@ class ObjectiveRecoveryContext {
     required List<double?> sleepSeconds,
   }) {
     final signals = <ObjectiveRecoverySignal>[];
+    var hrvLowTwice = false;
+    var pulseHighTwice = false;
     final hrv = _split(hrvMs);
     if (hrv != null) {
       final logs = [for (final v in hrv.baseline) math.log(v)];
@@ -87,6 +117,25 @@ class ObjectiveRecoveryContext {
             (logs.length - 1),
       );
       final z = sd <= 0 ? 0.0 : (math.log(hrv.today) - mean) / sd;
+      // XC-ERHOLUNG-4: the night before against its own baseline.
+      final prior = hrvMs.length < 2
+          ? null
+          : _split(hrvMs.sublist(0, hrvMs.length - 1));
+      if (prior != null && z < lowNightZ) {
+        final pl = [for (final v in prior.baseline) math.log(v)];
+        final pm = pl.reduce((a, b) => a + b) / pl.length;
+        final psd = math.sqrt(
+          pl.map((v) => (v - pm) * (v - pm)).reduce((a, b) => a + b) /
+              (pl.length - 1),
+        );
+        final pz = psd <= 0 ? 0.0 : (math.log(prior.today) - pm) / psd;
+        final week = [
+          for (final v in hrvMs.sublist(math.max(0, hrvMs.length - trendDays)))
+            if (v != null && v > 0) math.log(v),
+        ];
+        final weekMean = week.reduce((a, b) => a + b) / week.length;
+        hrvLowTwice = pz < lowNightZ && weekMean < mean;
+      }
       signals.add(
         ObjectiveRecoverySignal(
           label: hrvLabel,
@@ -111,6 +160,14 @@ class ObjectiveRecoveryContext {
           ? sorted[mid]
           : (sorted[mid - 1] + sorted[mid]) / 2;
       final delta = pulse.today - median;
+      final yesterday = restingHeartRate.length < 2
+          ? null
+          : restingHeartRate[restingHeartRate.length - 2];
+      pulseHighTwice =
+          delta >= pulseTwiceDelta &&
+          yesterday != null &&
+          yesterday > 0 &&
+          yesterday - median >= pulseTwiceDelta;
       signals.add(
         ObjectiveRecoverySignal(
           label: 'Ruhepuls',
@@ -147,7 +204,11 @@ class ObjectiveRecoveryContext {
         ),
       );
     }
-    return ObjectiveRecoveryContext(signals: signals);
+    return ObjectiveRecoveryContext(
+      signals: signals,
+      hrvLowTwice: hrvLowTwice,
+      pulseHighTwice: pulseHighTwice,
+    );
   }
 
   /// Levels with nightly HRV and its trend merged into one HRV signal:
@@ -198,19 +259,28 @@ class ObjectiveRecoveryContext {
   /// Javaloyes et al. 2019). Eine einzelne, nur mäßig tiefe Nacht hält
   /// nicht zurück: Einzelne Nächte schwanken um 7–10 %, der gleitende
   /// Schnitt trägt die Aussage (Plews et al. 2012, 2013).
-  bool get holdsHard => signals.any(
-    (s) =>
-        s.isHrv &&
-        (s.label == hrvLabel
-            ? s.level == RecoverySignalLevel.veryLow
-            : s.level != RecoverySignalLevel.normal),
-  );
+  ///
+  /// XC-ERHOLUNG-4: dazu zwei tiefe Nächte in Folge bei fallendem Schnitt
+  /// ([hrvLowTwice]).
+  bool get holdsHard =>
+      hrvLowTwice ||
+      signals.any(
+        (s) =>
+            s.isHrv &&
+            (s.label == hrvLabel
+                ? s.level == RecoverySignalLevel.veryLow
+                : s.level != RecoverySignalLevel.normal),
+      );
 
   /// One sentence on the HRV of the morning, for the day's reason.
   String get hrvSummary => [
     for (final s in signals)
       if (s.isHrv) s.summary,
+    if (hrvLowTwice) 'die zweite tiefe Nacht in Folge',
   ].join(', ');
+
+  /// The resting pulse part of the morning in words, XC-ERHOLUNG-4 included.
+  static const pulseTwiceText = 'den zweiten Morgen in Folge erhöht';
 
   static const hrvLabel = 'HRV nachts';
 
