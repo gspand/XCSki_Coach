@@ -310,6 +310,57 @@ class IllnessReturn {
     );
   }
 
+  /// Überschrift eines eingetragenen Termins, den die Krankheit trifft.
+  static const appointmentTitle =
+      'Krank – Empfehlung: absagen oder verschieben';
+
+  /// XC-KRANK-1 · Selbst eingetragene Rennen und feste Einheiten sagt der
+  /// Coach nicht von sich aus ab: Er empfiehlt, der Athlet entscheidet.
+  /// Die Begründung der Empfehlung für einen Termin an [day]; null: keine.
+  ///
+  /// - Krank mit Fieber, Gliederschmerzen oder Beschwerden unterhalb des
+  ///   Halses: jeder Termin.
+  /// - Krank nur oberhalb des Halses: Rennen, harte Einheiten und Einheiten
+  ///   über [aboveNeckMaxMinutes] min.
+  /// - Wiedereinstieg vor der ersten erlaubten harten Einheit: Rennen und
+  ///   harte Einheiten.
+  ///
+  /// [race]: ein Rennen; [hard]: eine harte Einheit; [minutes]: ihre Dauer.
+  static String? appointmentAdvice(
+    CalendarDay day,
+    List<IllnessEpisode> episodes, {
+    required CalendarDay today,
+    required int minutes,
+    bool hard = false,
+    bool race = false,
+  }) {
+    final ill = on(day, episodes, today: today, dayMinutes: minutes);
+    if (ill == null) return null;
+    final what = race ? 'ein Rennen' : (hard ? 'eine harte Einheit' : null);
+    switch (ill.stage) {
+      case IllnessStage.sickSystemic:
+        return 'Du bist krank, mit Fieber, Gliederschmerzen oder Beschwerden '
+            'unterhalb des Halses. Dann kein Training und bei Fieber kein '
+            'Wettkampf: Belastung schadet mehr, als sie bringt, und kann das '
+            'Herz gefährden (IOC-Konsens: Schwellnus et al. 2016).';
+      case IllnessStage.sickAboveNeck:
+        if (what == null && minutes <= aboveNeckMaxMinutes) return null;
+        return 'Du bist verkühlt, nur oberhalb des Halses. Dann geht '
+            'höchstens kurz und locker, höchstens $aboveNeckMaxMinutes min, '
+            '${what == null ? 'diese Einheit dauert $minutes min' : 'nicht $what'} '
+            '(Neck-Check: Eichner 1993, Trainingspraxis; IOC-Konsens: '
+            'Schwellnus et al. 2016).';
+      case IllnessStage.returnShort:
+      case IllnessStage.returnEasy:
+        if (what == null) return null;
+        return 'Wiedereinstieg nach Krankheit: Tag ${ill.symptomFreeDay} ohne '
+            'Beschwerden, die erste harte Einheit erst an Tag '
+            '${ill.hardFromDay}. Für $what ist es noch zu früh '
+            '(IOC-Konsens: Schwellnus et al. 2016; stufenweiser '
+            'Wiedereinstieg: Elliott et al. 2020).';
+    }
+  }
+
   /// Die Episode einer längeren Krankheit ([longerDays]), deren Ende in
   /// den sieben Tagen vor [monday] oder in der Woche ab [monday] liegt;
   /// null: keine. Diese Woche holt nichts nach.

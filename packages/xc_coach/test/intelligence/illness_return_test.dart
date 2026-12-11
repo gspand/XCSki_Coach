@@ -150,6 +150,43 @@ void main() {
       );
     });
 
+    // XC-KRANK-1: eingetragene Termine sagt der Coach nicht ab, er
+    // empfiehlt es.
+    test('Empfehlung für eingetragene Termine', () {
+      final fever = [IllnessEpisode(id: 'f', from: today, systemic: true)];
+      final cold = [IllnessEpisode(id: 'c', from: today, systemic: false)];
+      String? advice(
+        List<IllnessEpisode> e,
+        CalendarDay day, {
+        int minutes = 30,
+        bool hard = false,
+        bool race = false,
+      }) => IllnessReturn.appointmentAdvice(
+        day,
+        e,
+        today: today,
+        minutes: minutes,
+        hard: hard,
+        race: race,
+      );
+      // Systemisch krank: jeder Termin, mit Quelle.
+      expect(advice(fever, today), contains('Schwellnus et al. 2016'));
+      expect(advice(fever, today), contains('bei Fieber kein Wettkampf'));
+      // Nur oberhalb des Halses: Rennen, hart, über 45 min.
+      expect(advice(cold, today, minutes: 45), isNull);
+      expect(advice(cold, today, minutes: 60), contains('60 min'));
+      expect(advice(cold, today, hard: true), contains('harte Einheit'));
+      expect(advice(cold, today, race: true), contains('Rennen'));
+      // Wiedereinstieg: ein Tag krank, harte Einheit ab Tag 3.
+      final tomorrow = today.addDays(1);
+      expect(advice(fever, tomorrow), isNull);
+      expect(advice(fever, tomorrow, race: true), contains('Tag 3'));
+      expect(advice(fever, today.addDays(2), hard: true), isNotNull);
+      expect(advice(fever, today.addDays(3), race: true), isNull);
+      // Ohne Krankheit nichts.
+      expect(advice(const [], today, race: true), isNull);
+    });
+
     test('JSON hin und zurück', () {
       final list = [
         IllnessEpisode(id: 'a', from: today, systemic: false),

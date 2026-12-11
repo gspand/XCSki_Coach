@@ -41,6 +41,7 @@ import 'package:xc_coach/intelligence/workout_selection/hard_day_readiness.dart'
 import 'package:xc_coach/intelligence/workout_selection/illness_return.dart';
 import 'package:xc_coach/domain/plan_span.dart';
 import 'package:xc_coach/intelligence/xc_athlete_state/subjective_readiness_state.dart';
+import 'package:xc_ski_coach/illness_appointment.dart';
 import 'promises.dart';
 
 const _a = 'own-athlete';
@@ -1236,6 +1237,7 @@ void main() {
     'verkühlt, nur oberhalb des Halses',
     'fünf Tage krank, seit gestern gesund',
     'krank mit Fieber, Sportart gewählt',
+    'krank mit eingetragenem Rennen',
     'Heute frei',
   ]) {
     test('Zusagen halten: $lage', () {
@@ -1263,6 +1265,22 @@ void main() {
               systemic: true,
             ),
           ]);
+        case 'krank mit eingetragenem Rennen':
+          // Ein C-Rennen übermorgen, aus dem Training heraus.
+          s.goals.saveGoal(
+            TrainingGoal(
+              name: 'Volkslauf',
+              day: today.addDays(2),
+              modality: TrainingModality.skiSkating,
+              distanceKm: 15,
+              priority: GoalPriority.c,
+            ),
+            id: 'volkslauf',
+            organizationId: organization,
+            athleteId: _a,
+            nowUtcUs: 2,
+          );
+          s.startIllness(_a, today, systemic: true);
         default:
           s.startIllness(_a, today, systemic: !lage.startsWith('verkühlt'));
       }
@@ -1288,6 +1306,13 @@ void main() {
         case 'fünf Tage krank, seit gestern gesund':
           // Tag 1 heute; die erste harte Einheit frühestens an Tag 6.
           expect(plan.take(5).any((d) => d.isIntense), isFalse);
+        case 'krank mit eingetragenem Rennen':
+          // Das Rennen bleibt (der Athlet entscheidet) und ist markiert.
+          final race = plan[2];
+          expect(race.isRace, isTrue, reason: race.title);
+          final marked = illnessAppointments(s, _a, race.day, now: now);
+          expect(marked.map((m) => m.id), ['volkslauf']);
+          expect(first.minutes, 0, reason: first.reason);
         default:
           expect(first.minutes, greaterThan(0), reason: first.reason);
       }
