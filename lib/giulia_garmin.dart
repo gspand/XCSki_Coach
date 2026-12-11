@@ -8,6 +8,7 @@ import 'coach_store.dart';
 import 'garmin_personal.dart';
 import 'provider_import.dart';
 import 'garmin_push.dart';
+import 'giulia_garmin_bridge.dart';
 
 /// GIULIA associates each OAuth session with the installation that created it.
 /// XC uses a separate installation per athlete. The GIULIA app keeps its own.
@@ -316,7 +317,8 @@ class GiuliaGarmin {
       r"SELECT json_type(data_json, '$.rawMetadata.garmin.personalApi') AS personal FROM normalized_session_record WHERE athlete_id=? AND source='garmin' AND source_id=?",
       [athlete, session.sourceId],
     );
-    if (prior.isEmpty || prior.first['personal'] == null)
+    if ((prior.isEmpty || prior.first['personal'] == null) &&
+        !isGiuliaEcho(store, athlete, session.startedAtUtcUs))
       store.storage.saveNormalizedSession(
         garminSession(row, athlete),
         nowUtcUs: time,

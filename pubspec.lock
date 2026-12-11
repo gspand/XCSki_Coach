@@ -194,7 +194,7 @@ packages:
     source: hosted
     version: "0.9.3+6"
   fit_sdk:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: fit_sdk
       sha256: "3f286ad4d946ffbc2d6e4b5188ad69b012fb0757360c5152cf99e871a40b5184"
