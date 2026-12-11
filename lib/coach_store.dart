@@ -147,12 +147,17 @@ class CoachStore {
 
   /// The equipment the plan uses: the own setting, else the history. The
   /// planner asks once per day of the horizon; the answer holds a minute.
-  Set<Equipment> equipment(String athlete) {
+  /// [now]: as of that moment (release gate), else the clock.
+  Set<Equipment> equipment(String athlete, {DateTime? now}) {
     final hit = _equipment[athlete];
-    final now = clock.now();
-    if (hit != null && now.difference(hit.at).inSeconds < 60) return hit.has;
+    now ??= clock.now();
+    // abs: a plan «as of» another moment (CanonicalTodayService with an
+    // explicit now) must not reuse an answer from a different day.
+    if (hit != null && now.difference(hit.at).inSeconds.abs() < 60) {
+      return hit.has;
+    }
     final settings = equipmentSettings(athlete);
-    final sessions = equipmentSessions(athlete);
+    final sessions = equipmentSessions(athlete, now: now);
     // A weekday that lists the device counts as having it, too.
     final listed = <TrainingModality>{
       for (final d in goals.availabilityOf(athlete)?.days ?? const [])
@@ -582,7 +587,8 @@ class CoachStore {
     final cached = _cycleCache[athlete];
     final ctx =
         cached != null &&
-            clock.now().difference(cached.$1) < const Duration(seconds: 30)
+            clock.now().difference(cached.$1).abs() <
+                const Duration(seconds: 30)
         ? cached.$2
         : (_cycleCache[athlete] = (
             clock.now(),

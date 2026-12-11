@@ -5,6 +5,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/database/giulia_database.dart';
@@ -490,6 +491,22 @@ void main() {
       expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
     });
   }
+
+  // Gate 11.12.2026: die Zusagen gelten «ab now», nicht ab der Wanduhr. Der
+  // Planer las Schnee der letzten 14 Tage, Geräte und Soll aus clock.now();
+  // zwölf Tage nach now fiel der Schnee weg und die Aufbauwochen auf
+  // 120 min. Dieselbe Lage mit der Uhr zwölf Tage nach now hält alles.
+  test('Zusagen halten: frisch installiert, Wanduhr zwölf Tage nach now', () {
+    final s = withHistory(ercolinaMinutes: 25);
+    addTearDown(s.db.dispose);
+    final log = StringBuffer();
+    gateTrace = true;
+    final broken = withClock(
+      Clock.fixed(DateTime(2026, 12, 11, 12)),
+      () => checkPromises(s, _a, now: now, log: log),
+    );
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+  });
 
   // XC-ERCOLINA-4: eine Woche ohne Schnee und Rollski. Die Ercolina ist dann
   // das skispezifischste Gerät: bis zu drei Einheiten, die zweite harte
