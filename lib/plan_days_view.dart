@@ -8,6 +8,7 @@ import 'package:xc_coach/ui/plan/plan_view_model.dart' show RecoveryUnitView;
 import 'package:xc_coach/ui/recovery/recovery_unit_tile.dart';
 
 import 'alternatives_sheet.dart';
+import 'swap_sheet.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'day_exception_sheet.dart';
@@ -262,6 +263,21 @@ class CoachPlanView extends StatelessWidget {
                               refresh(() {});
                             }
                           },
+                          // XC-TAUSCH-1: two days of the week swap.
+                          onSwap: (d) async {
+                            if (await showSwapDays(
+                              context,
+                              store: store,
+                              athlete: athlete,
+                              day: d.day,
+                            )) {
+                              refresh(() {});
+                            }
+                          },
+                          swapped: (d) => switch (store.swapOn(athlete, d)) {
+                            final s? => s.partnerOf(d),
+                            null => null,
+                          },
                         ),
                       ],
                     ],
@@ -326,6 +342,8 @@ class _WeekCard extends StatelessWidget {
     required this.history,
     required this.onSchedule,
     required this.onAlternative,
+    this.onSwap,
+    this.swapped,
     this.purpose,
     this.zones,
     this.cycle,
@@ -363,6 +381,10 @@ class _WeekCard extends StatelessWidget {
   final List<PlanDay> Function(CalendarDay) history;
   final ValueChanged<CalendarDay> onSchedule;
   final ValueChanged<PlanDay> onAlternative;
+  final ValueChanged<PlanDay>? onSwap;
+
+  /// XC-TAUSCH-1: the day a date is swapped with, if any.
+  final CalendarDay? Function(CalendarDay)? swapped;
 
   @override
   Widget build(BuildContext context) {
@@ -536,6 +558,10 @@ class _WeekCard extends StatelessWidget {
               onAlternative: d.day.isBefore(today)
                   ? null
                   : () => onAlternative(d),
+              onSwap: d.day.isBefore(today) || onSwap == null
+                  ? null
+                  : () => onSwap!(d),
+              swappedWith: swapped?.call(d.day),
               cycle: cycle?.call(d.day),
               exception: exception?.call(d.day),
             ),
@@ -612,9 +638,15 @@ class _PlanDayRow extends StatefulWidget {
     required this.history,
     required this.onSchedule,
     this.onAlternative,
+    this.onSwap,
+    this.swappedWith,
     this.cycle,
     this.exception,
   });
+  final VoidCallback? onSwap;
+
+  /// XC-TAUSCH-1: the day this one is swapped with.
+  final CalendarDay? swappedWith;
   final ({int day, String phase, bool predicted})? cycle;
   final String? exception;
   final PlanDay day;
@@ -943,6 +975,19 @@ class _PlanDayRowState extends State<_PlanDayRow> {
                               onPressed: widget.onAlternative,
                               icon: const Icon(Icons.swap_horiz, size: 17),
                               label: const Text('Alternative wählen'),
+                            ),
+                          if (widget.onSwap != null)
+                            TextButton.icon(
+                              key: ValueKey('swap-${date.key}'),
+                              onPressed: widget.onSwap,
+                              icon: const Icon(Icons.swap_vert, size: 17),
+                              label: Text(
+                                widget.swappedWith == null
+                                    ? 'Tag tauschen'
+                                    : 'Getauscht mit '
+                                          '${weekdayOf(widget.swappedWith!).substring(0, 2)} '
+                                          '${widget.swappedWith!.day}.${widget.swappedWith!.month}.',
+                              ),
                             ),
                           TextButton.icon(
                             onPressed: widget.onSchedule,

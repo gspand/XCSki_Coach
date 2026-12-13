@@ -314,6 +314,10 @@ class CoachStore {
       }
     }
     _writeSpans(athlete, [...out, span]);
+    // XC-TAUSCH-1: a period decides its days; a swap with one of them ends.
+    for (var d = span.from; !span.to.isBefore(d); d = d.addDays(1)) {
+      if (swapOn(athlete, d) != null) unswap(athlete, d);
+    }
     // An earlier single-sport choice would hide the period's sports.
     for (var d = span.from; !span.to.isBefore(d); d = d.addDays(1)) {
       if (chosenModality(athlete, d) case final m?
@@ -321,6 +325,43 @@ class CoachStore {
         chooseModality(athlete, d, null);
       }
     }
+  }
+
+  /// XC-TAUSCH-1: swapped days (Samstag ↔ Sonntag), one key per profile.
+  List<DaySwap> swaps(String athlete) =>
+      DaySwap.decodeAll(platform.appState(_swapsKey(athlete)));
+
+  static String _swapsKey(String athlete) => 'xc.swaps.$athlete';
+
+  /// The swap [day] belongs to, if any.
+  DaySwap? swapOn(String athlete, CalendarDay day) =>
+      swaps(athlete).where((s) => s.involves(day)).firstOrNull;
+
+  /// Saves [swap]; an earlier swap of one of its days ends. Only the last
+  /// [keptSwaps] swaps are kept (older weeks are over).
+  void saveSwap(String athlete, DaySwap swap) => _writeSwaps(athlete, [
+    for (final s in swaps(athlete))
+      if (!s.involves(swap.a) && !s.involves(swap.b)) s,
+    swap,
+  ]);
+
+  /// Ends the swap of [day]: both days get their own plan back.
+  void unswap(String athlete, CalendarDay day) => _writeSwaps(athlete, [
+    for (final s in swaps(athlete))
+      if (!s.involves(day)) s,
+  ]);
+
+  static const keptSwaps = 30;
+
+  void _writeSwaps(String athlete, List<DaySwap> list) {
+    platform.setAppState(
+      key: _swapsKey(athlete),
+      value: DaySwap.encodeAll(
+        list.length > keptSwaps ? list.sublist(list.length - keptSwaps) : list,
+      ),
+      nowUtcUs: clock.now().microsecondsSinceEpoch,
+    );
+    today.invalidate(athlete);
   }
 
   /// Puts the periods back as they were (undo of [saveSpan]).
@@ -809,6 +850,7 @@ class CoachStore {
     ownVolumeOf: (athlete) => ownWeeklyMinutes(athlete) != null,
     dayOverrideOf: spanOn,
     illnessOf: illnesses,
+    swapsOf: swaps,
     modalityChoiceOf: (athlete, day) {
       final key = platform.appState('xc.choice.$athlete.${day.key}');
       return XcModality.values.where((m) => m.key == key).firstOrNull;

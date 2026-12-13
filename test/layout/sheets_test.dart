@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xc_coach/domain/training_plan.dart';
@@ -71,6 +72,45 @@ void main() {
         log.close();
         await tester.pumpWidget(const SizedBox());
         expect(log.entries, isEmpty, reason: log.entries.join('\n'));
+      });
+
+      // XC-TAUSCH-1: «Tag tauschen» on Heute – the day list and, after a
+      // pick, the preview of the swapped week.
+      // A Wednesday, so the week has days left to swap with.
+      testWidgets('$label: Tag tauschen closes', (tester) async {
+        await withClock(Clock.fixed(DateTime(2026, 12, 16, 7)), () async {
+          usePhone(tester, phone, scale);
+          await loadAppFonts();
+          final log = OverflowLog()..where = '$label/Tag tauschen';
+          final s = seededStore();
+          addTearDown(s.db.dispose);
+          await tester.pumpWidget(phoneApp(CoachHome(store: s)));
+          await tester.pumpAndSettle();
+          await expectClosable(
+            tester,
+            log,
+            () => tapCentered(tester, find.text('Tag tauschen')),
+          );
+          await tapCentered(tester, find.text('Tag tauschen'));
+          await shot(tester, '$label tag-tauschen-liste');
+          final pick = find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('swap-with-'),
+          );
+          expect(pick, findsWidgets);
+          if (pick.evaluate().isNotEmpty) {
+            await tester.ensureVisible(pick.last);
+            await tester.tap(pick.last);
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.pumpAndSettle();
+            await shot(tester, '$label tag-tauschen-vorschau');
+            await scrollThrough(tester, log);
+          }
+          log.close();
+          await tester.pumpWidget(const SizedBox());
+          expect(log.entries, isEmpty, reason: log.entries.join('\n'));
+        });
       });
 
       testWidgets('$label: other sheets close', (tester) async {

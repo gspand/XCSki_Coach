@@ -1319,6 +1319,43 @@ void main() {
     });
   }
 
+  // XC-TAUSCH-1 (Jan, 13.12.2026: «Ich will Tage tauschen können! Also
+  // Samstags Training mach ich Sonntag und umgekehrt»): Samstag und Sonntag
+  // der nächsten Woche tauschen ihre ganzen Einheiten, die anderen Tage
+  // bleiben, alle Zusagen halten.
+  test('Zusagen halten: Samstag und Sonntag getauscht', () {
+    final s = withHistory();
+    addTearDown(s.db.dispose);
+    week(s, _jan, sports: janSports);
+    final sat = today.weekStart.addDays(12), sun = sat.addDays(1);
+    final before = s.today.week(_a, now: now, days: 14);
+    final preview = s.today.swapPreview(_a, sat, sun, now: now);
+    expect(preview.blocked, isNull);
+    s.saveSwap(_a, preview.swap!);
+    s.today.invalidate(_a);
+    final log = StringBuffer();
+    final broken = checkPromises(s, _a, now: now, log: log);
+    expect(broken, isEmpty, reason: '${broken.join('\n')}\n\n$log');
+    final after = s.today.week(_a, now: now, days: 14);
+    DaySlot slot(List<CoachDay> p, CalendarDay d) =>
+        p.firstWhere((x) => x.day == d).slot!;
+    for (final (x, y) in [(sat, sun), (sun, sat)]) {
+      expect(
+        (slot(after, x).kind, slot(after, x).minutes),
+        (slot(before, y).kind, slot(before, y).minutes),
+        reason: log.toString(),
+      );
+    }
+    for (final d in before) {
+      if (d.day == sat || d.day == sun) continue;
+      expect(
+        slot(after, d.day).kind,
+        d.slot!.kind,
+        reason: '${d.day.key}\n$log',
+      );
+    }
+  });
+
   test('Ohne Uhr trainiert: die Lücke zählt als Training', () {
     final s = withHistory(until: today.addDays(-35));
     addTearDown(s.db.dispose);
