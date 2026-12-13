@@ -34,6 +34,7 @@ import 'dart:math' as math;
 import '../database/coach_storage_repository.dart';
 import 'control_test.dart';
 import 'alternative_option.dart';
+import 'day_swap.dart';
 import 'planned_zones.dart';
 import 'threshold_field_test.dart';
 import 'intensity_model.dart';
@@ -93,6 +94,7 @@ import 'week_review.dart';
 import 'week_volume.dart';
 
 export 'alternative_option.dart';
+export 'day_swap.dart';
 export 'untracked_training.dart';
 export 'week_volume.dart';
 
@@ -206,6 +208,7 @@ class CanonicalTodayService {
     this.ownVolumeOf,
     this.minuteCapsOf,
     this.modalityChoiceOf,
+    this.swapsOf,
     this.classicPreferredOf,
     this.cycleOf,
     this.profileModalitiesOf,
@@ -329,6 +332,10 @@ class CanonicalTodayService {
   /// the coach then plans that day in this sport only.
   final XcModality? Function(String athleteId, CalendarDay day)?
   modalityChoiceOf;
+
+  /// XC-TAUSCH-1: the day swaps the athlete made (two days of one week
+  /// trade their sessions and their availability).
+  final List<DaySwap> Function(String athleteId)? swapsOf;
 
   /// XC-WOCHE-8: the athlete wants to ski much classic on snow days.
   final bool Function(String athleteId)? classicPreferredOf;
@@ -597,6 +604,32 @@ class CanonicalTodayService {
   /// XC-ALTERNATIVE-1: a sport tried for one day while the alternatives
   /// are computed – the plan as it would be if the athlete chose it.
   ({String athleteId, CalendarDay day, XcModality? modality})? _trial;
+
+  /// XC-TAUSCH-1: a swap tried while its preview is computed.
+  ({String athleteId, DaySwap swap})? _trialSwap;
+
+  /// The swap [day] belongs to (or the one [swapPreview] tries).
+  DaySwap? swapOf(String athleteId, CalendarDay day) {
+    final t = _trialSwap;
+    if (t != null && t.athleteId == athleteId) {
+      // The tried swap replaces any stored swap of its two days.
+      if (t.swap.involves(day)) return t.swap;
+    }
+    for (final s in swapsOf?.call(athleteId) ?? const <DaySwap>[]) {
+      if (t != null &&
+          t.athleteId == athleteId &&
+          (s.involves(t.swap.a) || s.involves(t.swap.b))) {
+        continue;
+      }
+      if (s.involves(day)) return s;
+    }
+    return null;
+  }
+
+  /// XC-TAUSCH-1: the weekday whose availability [day] uses – the partner
+  /// day of a swap, else the day itself.
+  CalendarDay _availabilityDay(String athleteId, CalendarDay day) =>
+      swapOf(athleteId, day)?.partnerOf(day) ?? day;
 
   /// The sport chosen for [day] (or tried by [alternatives]).
   XcModality? _choiceOf(String athleteId, CalendarDay day) {
@@ -1221,6 +1254,17 @@ class CanonicalTodayService {
         final phase = CoachPhase.on(day, raceDay);
         final dayStart = DateTime(day.year, day.month, day.day, 7).toUtc();
         final choice = basis == null ? null : _choiceOf(athleteId, day);
+        // XC-TAUSCH-1: the composer plans the week as if unswapped, the two
+        // places are exchanged afterwards ([_applySwaps]) – the other days
+        // stay as they were. Only when the partner day is over or already
+        // trained does this day keep what the partner showed at the swap.
+        final swap = swapOf(athleteId, day);
+        final partner = swap?.partnerOf(day);
+        final frozen =
+            partner != null &&
+            (partner.isBefore(today) ||
+                (partner == today && doneToday >= trainedTodayMinutes));
+        final swapDay = frozen ? partner : day;
         if (basis == null && _choiceOf(athleteId, day) != null)
           anyChoice = true;
         final a = _availabilityOf(
@@ -1228,6 +1272,7 @@ class CanonicalTodayService {
           day,
           dayStart,
           ignoreChoice: choice == null,
+          ownWeekday: !frozen,
         );
         final fixed = planRepository
             .planOf(athleteId, from: day, to: day)
@@ -1326,7 +1371,13 @@ class CanonicalTodayService {
             )
             case final ill?
             when !(availability
-                    ?.weekday(DateTime(day.year, day.month, day.day).weekday)
+                    ?.weekday(
+                      DateTime(
+                        swapDay.year,
+                        swapDay.month,
+                        swapDay.day,
+                      ).weekday,
+                    )
                     .restDay ??
                 false)) {
           // XC-KRANK-1: ill or on the way back. The day takes its share of
@@ -1338,8 +1389,46 @@ class CanonicalTodayService {
             chargeShare: true,
           );
         }
+        // XC-TAUSCH-1: a swapped day trains what the other day showed when
+        // the athlete swapped – the whole session, its stimulus and its
+        // minutes. Everything fixed above (race, own session, trained,
+        // period, illness, a chosen sport) wins. This morning's readiness
+        // still counts: an HRV hold makes a moved hard session easy, and a
+        // rest need from the morning leaves the day to the coach.
+        if (locked == null &&
+            frozen &&
+            !day.isBefore(today) &&
+            dayOverrideOf?.call(athleteId, day) == null) {
+          final place = swap!.placeFor(day)!;
+          final from = partner;
+          final sports = _slotSports(a);
+          final what =
+              'Getauscht mit ${_weekdayName(from)} ${from.day}.${from.month}.';
+          if (place.isRest) {
+            locked = LockedDay(
+              minutes: 0,
+              kind: SlotKind.rest,
+              reason: '$what Dort war ein Ruhetag geplant.',
+            );
+          } else if (!(i == 0 && restToday != null)) {
+            final hold = i == 0 && today0.hold && place.kind.isHard;
+            locked = LockedDay(
+              minutes: place.minutes,
+              intense: place.kind.isHard && !hold,
+              kind: hold ? SlotKind.easy : place.kind,
+              sport: sports.contains(place.sport)
+                  ? place.sport
+                  : sports.firstOrNull,
+              reason: hold
+                  ? '$what Die ${place.kind.label}-Einheit von dort ist '
+                        'heute locker: Deine Erholungswerte halten die harte '
+                        'Einheit zurück.'
+                  : '$what Die Einheit von dort: ${place.label}.',
+            );
+          }
+        }
         final weekdayDef = availability?.weekday(
-          DateTime(day.year, day.month, day.day).weekday,
+          DateTime(swapDay.year, swapDay.month, swapDay.day).weekday,
         );
         final fixedRest =
             (weekdayDef?.restDay ?? false) &&
@@ -1525,10 +1614,24 @@ class CanonicalTodayService {
     }
 
     var days = composerDays(null);
-    var slots = compose(days);
+    var unswapped = compose(days);
+    var slots = _applySwaps(
+      athleteId,
+      unswapped,
+      today,
+      today0,
+      restToday: restToday != null,
+    );
     if (anyChoice) {
       days = composerDays({for (final s in slots) s.day: s});
-      slots = compose(days);
+      unswapped = compose(days);
+      slots = _applySwaps(
+        athleteId,
+        unswapped,
+        today,
+        today0,
+        restToday: restToday != null,
+      );
     }
     // Real and planned days on one time line, as the composer saw them.
     final minutesAll = <CalendarDay, int>{
@@ -1549,38 +1652,49 @@ class CanonicalTodayService {
     };
     // XC-WOCHE-12: each calendar week checked against the construction
     // rules; what the availability forces is told to the athlete.
+    WeekQuality qualityOf(
+      MapEntry<CalendarDay, WeekPrescription> e,
+      List<DaySlot> slots,
+    ) => WeekQuality.of(
+      slots: [
+        for (final s in slots)
+          if (s.day.weekStart == e.key) s,
+      ],
+      days: [
+        for (final d in days)
+          if (d.day.weekStart == e.key) d,
+      ],
+      // The days before the week's first planned day: the weeks before
+      // and, in the current week, the days already trained. Before,
+      // only the weeks before counted, so the current week's total
+      // missed Monday to yesterday and a rest pair the spent budget
+      // forced read as a planner fault (gate, 03.12.2026).
+      before: {
+        for (final m in minutesAll.entries)
+          if (m.key.isBefore(today) || m.key.isBefore(e.key)) m.key: m.value,
+      },
+      intenseBefore: {
+        for (final d in intenseAll)
+          if (d.isBefore(today) || d.isBefore(e.key)) d,
+      },
+      budget: e.value.minutes,
+      taper: e.value.taper,
+      longMax: e.value.longMax,
+      fill: composer.fillWeek,
+      minHardGapDays: composer.minHardGapDays,
+      ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
+    );
+    final swappedWeeks = {
+      for (var i = 0; i < slots.length; i++)
+        if (!identical(slots[i], unswapped[i])) slots[i].day.weekStart,
+    };
+    // XC-TAUSCH-1: a week with a swap is measured against itself unswapped;
+    // what only the swap brings is the athlete's decision, not a fault.
     final quality = <CalendarDay, WeekQuality>{
       for (final e in prescriptions.entries)
-        e.key: WeekQuality.of(
-          slots: [
-            for (final s in slots)
-              if (s.day.weekStart == e.key) s,
-          ],
-          days: [
-            for (final d in days)
-              if (d.day.weekStart == e.key) d,
-          ],
-          // The days before the week's first planned day: the weeks before
-          // and, in the current week, the days already trained. Before,
-          // only the weeks before counted, so the current week's total
-          // missed Monday to yesterday and a rest pair the spent budget
-          // forced read as a planner fault (gate, 03.12.2026).
-          before: {
-            for (final m in minutesAll.entries)
-              if (m.key.isBefore(today) || m.key.isBefore(e.key))
-                m.key: m.value,
-          },
-          intenseBefore: {
-            for (final d in intenseAll)
-              if (d.isBefore(today) || d.isBefore(e.key)) d,
-          },
-          budget: e.value.minutes,
-          taper: e.value.taper,
-          longMax: e.value.longMax,
-          fill: composer.fillWeek,
-          minHardGapDays: composer.minHardGapDays,
-          ercolinaMaxMinutes: composer.ercolinaMaxMinutes,
-        ),
+        e.key: swappedWeeks.contains(e.key)
+            ? qualityOf(e, slots).markSwap(qualityOf(e, unswapped))
+            : qualityOf(e, slots),
     };
     return _seasonMemo[key] = (
       slots: slots,
@@ -1591,6 +1705,70 @@ class CanonicalTodayService {
       lastMonday: lastMonday,
       raceDay: raceDay,
     );
+  }
+
+  /// XC-TAUSCH-1: the two days of each swap exchange their places – the
+  /// whole session (kind, minutes, sport, second session). The composer
+  /// planned the week unswapped, so every other day stays as it was and the
+  /// week keeps its volume and its hard sessions. A place the composer
+  /// fixed (race, own session, trained, chosen sport, period, illness)
+  /// stays on its date. This morning's readiness still counts: a hard
+  /// session swapped onto today becomes easy under an HRV hold, and an
+  /// extra rest day from the morning keeps today as planned.
+  List<DaySlot> _applySwaps(
+    String athleteId,
+    List<DaySlot> slots,
+    CalendarDay today,
+    HardDayReadiness today0, {
+    bool restToday = false,
+  }) {
+    if (swapsOf == null && _trialSwap == null) return slots;
+    final index = {for (final (i, s) in slots.indexed) s.day: i};
+    final out = [...slots];
+    final done = <CalendarDay>{};
+    for (final s in slots) {
+      final swap = swapOf(athleteId, s.day);
+      if (swap == null || done.contains(s.day)) continue;
+      final ia = index[swap.a], ib = index[swap.b];
+      if (ia == null || ib == null) continue;
+      done.addAll([swap.a, swap.b]);
+      final x = slots[ia], y = slots[ib];
+      if (x.locked || y.locked) continue;
+      // This morning asks for an extra rest day: today stays as the coach
+      // planned it, the swap waits.
+      if (restToday && swap.involves(today)) continue;
+      if (dayOverrideOf?.call(athleteId, swap.a) != null ||
+          dayOverrideOf?.call(athleteId, swap.b) != null) {
+        continue;
+      }
+      DaySlot moved(DaySlot from, CalendarDay to) {
+        final what =
+            'Getauscht mit ${_weekdayName(from.day)} '
+            '${from.day.day}.${from.day.month}.';
+        final hold = to == today && today0.hold && from.kind.isHard;
+        return DaySlot(
+          day: to,
+          kind: hold ? SlotKind.easy : from.kind,
+          minutes: from.minutes,
+          sport: from.sport,
+          reason: hold
+              ? '$what Die ${from.kind.label}-Einheit von dort ist heute '
+                    'locker: Deine Erholungswerte halten die harte Einheit '
+                    'zurück.'
+              : from.reason.isEmpty
+              ? what
+              : '$what ${from.reason}',
+          secondMinutes: from.secondMinutes,
+          secondSport: from.secondSport,
+          secondNote: from.secondNote,
+          guarded: from.guarded,
+        );
+      }
+
+      out[ia] = moved(y, swap.a);
+      out[ib] = moved(x, swap.b);
+    }
+    return out;
   }
 
   /// The week composer with the athlete's settings: one place for the
@@ -3365,6 +3543,209 @@ class CanonicalTodayService {
   /// The plan of the first [days] days as it would be with [modality]
   /// chosen for [day] (null: no choice). The memos of the real plan are
   /// kept and restored.
+  /// XC-TAUSCH-1 · Tage tauschen: was der Tausch von [a] und [b] ergäbe.
+  ///
+  /// Beide Tage bekommen die Einheit des anderen, wie sie jetzt im Plan
+  /// steht, und dessen Verfügbarkeit; der Coach plant die übrigen Tage der
+  /// Woche darum herum. [SwapPreview.warnings] nennt die Schutzregeln, die
+  /// der Tausch berührt (Abstand harter Tage, Ercolina oder Laufen zwei
+  /// Tage am Stück, zwei sehr lange Tage hintereinander) – sie warnen, der
+  /// Athlet darf trotzdem tauschen. [SwapPreview.blocked] sagt, warum zwei
+  /// Tage gar nicht getauscht werden können.
+  SwapPreview swapPreview(
+    String athleteId,
+    CalendarDay a,
+    CalendarDay b, {
+    DateTime? now,
+  }) => _asOf(now, () {
+    final moment = now ?? clock.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    if (a == b) {
+      return const SwapPreview(swap: null, blocked: 'Derselbe Tag.');
+    }
+    if (a.isBefore(today) || b.isBefore(today)) {
+      return const SwapPreview(
+        swap: null,
+        blocked: 'Vergangene Tage lassen sich nicht mehr tauschen.',
+      );
+    }
+    if (a.weekStart != b.weekStart) {
+      return const SwapPreview(
+        swap: null,
+        blocked:
+            'Getauscht wird innerhalb einer Woche (Montag bis Sonntag), '
+            'damit der Wochenumfang und die harten Einheiten der Woche '
+            'gleich bleiben.',
+      );
+    }
+    final state = of(athleteId, now: moment).state;
+    final slots = slotsOf(athleteId, moment, state);
+    DaySlot? slotOn(CalendarDay d) =>
+        slots.where((s) => s.day == d).firstOrNull;
+    for (final d in [a, b]) {
+      final why = swapBlocker(athleteId, d, now: moment, slot: slotOn(d));
+      if (why != null) return SwapPreview(swap: null, blocked: why);
+    }
+    final sa = slotOn(a), sb = slotOn(b);
+    if (sa == null || sb == null) {
+      return const SwapPreview(
+        swap: null,
+        blocked: 'Der Tag liegt außerhalb des Plans.',
+      );
+    }
+    final swap = DaySwap(
+      a: a,
+      b: b,
+      placeA: SwapPlace.of(sa),
+      placeB: SwapPlace.of(sb),
+    );
+    final saved = _trialSwap;
+    final stash = _stashMemos(athleteId);
+    _trialSwap = (athleteId: athleteId, swap: swap);
+    try {
+      return SwapPreview(
+        swap: swap,
+        warnings: _swapWarnings(athleteId, swap, moment, state, today),
+      );
+    } finally {
+      _trialSwap = saved;
+      _stashMemos(athleteId);
+      stash();
+    }
+  });
+
+  /// Why [day] cannot be swapped; null: it can.
+  String? swapBlocker(
+    String athleteId,
+    CalendarDay day, {
+    DateTime? now,
+    DaySlot? slot,
+  }) => _asOf(now, () {
+    final moment = now ?? clock.now();
+    final today = CalendarDay.ofLocal(moment.toLocal());
+    final name = '${_weekdayName(day)} ${day.day}.${day.month}.';
+    if (day.isBefore(today)) return '$name ist vorbei.';
+    if (swapOf(athleteId, day) case final s?) {
+      final p = s.partnerOf(day)!;
+      return '$name ist schon mit ${_weekdayName(p)} ${p.day}.${p.month}. '
+          'getauscht. Heb den Tausch zuerst auf.';
+    }
+    if (dayOverrideOf?.call(athleteId, day) case final span?) {
+      return '$name gehört zu «${span.kind.label}». Ein eingetragener '
+          'Zeitraum bleibt, wo er ist.';
+    }
+    if (modalityChoiceOf?.call(athleteId, day) case final m?) {
+      return 'Für $name hast du ${m.label} gewählt. Setz die Wahl zuerst '
+          'zurück.';
+    }
+    final s =
+        slot ??
+        slotsOf(
+          athleteId,
+          moment,
+          of(athleteId, now: moment).state,
+        ).where((x) => x.day == day).firstOrNull;
+    if (s == null) return '$name liegt außerhalb des Plans.';
+    if (s.locked) {
+      return '$name steht fest (${s.reason.isEmpty ? 'fester Tag' : s.reason}) '
+          'und bleibt, wo er ist.';
+    }
+    return null;
+  });
+
+  List<String> _swapWarnings(
+    String athleteId,
+    DaySwap swap,
+    DateTime moment,
+    XCAthleteState state,
+    CalendarDay today,
+  ) {
+    final slots = slotsOf(athleteId, moment, state);
+    final byDay = {for (final s in slots) s.day: s};
+    final gap = _composerFor(
+      athleteId,
+      state,
+      responseProfile(athleteId, now: moment),
+    ).minHardGapDays;
+    final realIntense = realIntenseDays(athleteId, state, today, moment);
+    final realErcolina = _realMinutesBefore(
+      athleteId,
+      today,
+      days: 7,
+      only: const {XcModality.ercolinaDoublePoling},
+    );
+    final realRunning = _realMinutesBefore(
+      athleteId,
+      today,
+      days: 28,
+      only: const {XcModality.running},
+    );
+    final realAll = _realMinutesBefore(athleteId, today, days: 7);
+    bool hard(CalendarDay d) => d.isBefore(today)
+        ? realIntense.containsKey(d)
+        : (byDay[d]?.kind.isHard ?? false);
+    bool sport(CalendarDay d, SlotSport x, Map<CalendarDay, int> real) =>
+        d.isBefore(today)
+        ? (real[d] ?? 0) >= 10
+        : byDay[d]?.sport == x || byDay[d]?.secondSport == x;
+    int minutes(CalendarDay d) =>
+        d.isBefore(today) ? realAll[d] ?? 0 : byDay[d]?.totalMinutes ?? 0;
+    String name(CalendarDay d) =>
+        '${_weekdayName(d).substring(0, 2)} ${d.day}.${d.month}.';
+    final regularRunner = WeekComposer.hardRunningOk(
+      realRunning,
+      swap.a.weekStart,
+    );
+    final out = <String>{};
+    for (final d in [swap.a, swap.b]) {
+      final s = byDay[d];
+      if (s == null) continue;
+      if (s.kind.isHard) {
+        for (var k = -(gap - 1); k <= gap - 1; k++) {
+          final o = d.addDays(k);
+          if (k == 0 || !hard(o)) continue;
+          final (x, y) = o.isBefore(d) ? (o, d) : (d, o);
+          out.add(
+            'Harte Einheiten am ${name(x)} und ${name(y)}: nur '
+            '${x.daysUntil(y)} ${x.daysUntil(y) == 1 ? 'Tag' : 'Tage'} '
+            'Abstand, empfohlen sind mindestens $gap (Erholung zwischen '
+            'intensiven Tagen).',
+          );
+        }
+      }
+      for (final o in [d.addDays(-1), d.addDays(1)]) {
+        final (x, y) = o.isBefore(d) ? (o, d) : (d, o);
+        if (hard(x) && byDay[y]?.kind == SlotKind.long) {
+          out.add(
+            'Die lange Einheit am ${name(y)} folgt direkt auf die harte '
+            'Einheit am ${name(x)}: Die lange Einheit gelingt auf frischen '
+            'Beinen besser.',
+          );
+        }
+        if (sport(x, SlotSport.ercolina, realErcolina) &&
+            sport(y, SlotSport.ercolina, realErcolina)) {
+          out.add(
+            'Ercolina am ${name(x)} und ${name(y)}: zwei Tage am Stück '
+            'belasten dieselben Arm- und Rumpfmuskeln.',
+          );
+        }
+        if (!regularRunner &&
+            sport(x, SlotSport.running, realRunning) &&
+            sport(y, SlotSport.running, realRunning)) {
+          out.add(
+            'Laufen am ${name(x)} und ${name(y)}: ohne regelmäßige '
+            'Laufpraxis kein zweiter Lauftag am Stück.',
+          );
+        }
+        if (minutes(x) >= WeekQuality.veryLongMinutes &&
+            minutes(y) >= WeekQuality.veryLongMinutes) {
+          out.add('Zwei sehr lange Tage am Stück (${name(x)} und ${name(y)}).');
+        }
+      }
+    }
+    return out.toList();
+  }
+
   List<CoachDay> _trialWeek(
     String athleteId,
     CalendarDay day,
@@ -4511,9 +4892,14 @@ class CanonicalTodayService {
     DateTime nowUtc, {
     bool ignoreChoice = false,
     int? weeklyBudget,
+    bool ownWeekday = false,
   }) {
     final weekly = _weeklyOf(athleteId);
     final stored = goalRepository.availabilityOf(athleteId) != null;
+    // XC-TAUSCH-1: a swapped day trains with the other day's time window,
+    // sports and weekday rules.
+    final own = day;
+    if (!ownWeekday) day = _availabilityDay(athleteId, day);
     final dayDef = weekly?.on(day);
     final allowed = <XcModality>{
       for (final tm in dayDef?.modalities ?? const <TrainingModality>{})
@@ -4583,7 +4969,7 @@ class CanonicalTodayService {
     String? skiAutoNote;
     if ((dayDef?.minutes ?? 0) >= skiAutoMinutes &&
         !allowed.any(ModalityDoseModel.isSnow)) {
-      final recent = _recentSki(athleteId, day);
+      final recent = _recentSki(athleteId, own);
       allowed.addAll(recent);
       if (recent.isNotEmpty) {
         skiAutoNote =
@@ -4595,7 +4981,7 @@ class CanonicalTodayService {
             'diesem Wochentag in den Regeln aus.';
       }
     }
-    final exception = dayOverrideOf?.call(athleteId, day);
+    final exception = dayOverrideOf?.call(athleteId, own);
     // XC-REGEL-2: personal exclusions (e.g. «Mo–Fr no outdoor skiing»)
     // remove sports from the weekday. An exception or a choice for this
     // date is explicit and wins. If nothing is left, the coach falls back
@@ -4636,7 +5022,7 @@ class CanonicalTodayService {
     }
     var chosen = false;
     if (!ignoreChoice) {
-      if (_choiceOf(athleteId, day) case final choice?) {
+      if (_choiceOf(athleteId, own) case final choice?) {
         allowed
           ..clear()
           ..add(choice);

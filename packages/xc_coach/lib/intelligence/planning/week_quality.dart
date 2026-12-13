@@ -28,7 +28,22 @@ class WeekViolation {
     this.byAvailability = false,
     this.penalty = 10,
     this.guarded = false,
+    this.bySwap = false,
   });
+
+  /// XC-TAUSCH-1: the athlete swapped two days and the swap causes this
+  /// (the unswapped week did not have it). The coach warned; the athlete
+  /// decides – not a planner fault.
+  final bool bySwap;
+
+  WeekViolation asSwap() => WeekViolation(
+    rule,
+    text,
+    byAvailability: byAvailability,
+    penalty: penalty,
+    guarded: guarded,
+    bySwap: true,
+  );
 
   /// XC-FOLGE-1: eine Schutzregel (gestern dieselbe Sportart, Laufgrenze)
   /// formt die Woche, weil keine andere Sportart eingetragen ist.
@@ -48,7 +63,8 @@ class WeekViolation {
 
   @override
   String toString() =>
-      '$rule${byAvailability ? ' (Verfügbarkeit)' : ''}: $text';
+      '$rule${byAvailability ? ' (Verfügbarkeit)' : ''}'
+      '${bySwap ? ' (Tausch)' : ''}: $text';
 }
 
 /// Die Prüfung einer Kalenderwoche.
@@ -74,8 +90,15 @@ class WeekQuality {
   /// Verstöße, die der Planer hätte vermeiden können.
   List<WeekViolation> get plannerFaults => [
     for (final v in violations)
-      if (!v.byAvailability) v,
+      if (!v.byAvailability && !v.bySwap) v,
   ];
+
+  /// XC-TAUSCH-1: this week after the athlete's swap, measured against the
+  /// same week [unswapped]: what only the swap brings is the athlete's.
+  WeekQuality markSwap(WeekQuality unswapped) => WeekQuality([
+    for (final v in violations)
+      unswapped.violations.any((u) => u.rule == v.rule) ? v : v.asSwap(),
+  ], noSport: noSport);
 
   /// Was der Athlet ändern kann, wenn seine Verfügbarkeit die Woche formt;
   /// null, wenn nichts zu sagen ist.

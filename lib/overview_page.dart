@@ -19,6 +19,7 @@ import 'package:xc_coach/intelligence/planning/planning_models.dart';
 import 'package:xc_coach/intelligence/training_need/goal_feasibility.dart';
 
 import 'alternatives_sheet.dart';
+import 'swap_sheet.dart';
 import 'coach_plan.dart';
 import 'coach_store.dart';
 import 'data_status.dart';
@@ -193,6 +194,18 @@ class _OverviewPageState extends State<OverviewPage> {
                           store: widget.store,
                           athlete: widget.athlete,
                           day: plan.first,
+                        ) &&
+                        mounted) {
+                      setState(() {});
+                    }
+                  },
+                  // XC-TAUSCH-1: today's session on another day of the week.
+                  onSwap: () async {
+                    if (await showSwapDays(
+                          context,
+                          store: widget.store,
+                          athlete: widget.athlete,
+                          day: plan.first.day,
                         ) &&
                         mounted) {
                       setState(() {});
@@ -1375,6 +1388,7 @@ class _TodayCard extends StatelessWidget {
     required this.onToggle,
     required this.onWorkout,
     required this.onAlternative,
+    required this.onSwap,
     required this.width,
   });
   final PlanDay day;
@@ -1384,7 +1398,7 @@ class _TodayCard extends StatelessWidget {
   final String athlete;
   final CanonicalToday today;
   final bool open;
-  final VoidCallback onToggle, onWorkout, onAlternative;
+  final VoidCallback onToggle, onWorkout, onAlternative, onSwap;
 
   @override
   Widget build(BuildContext context) {
@@ -1628,6 +1642,19 @@ class _TodayCard extends StatelessWidget {
                 onPressed: onAlternative,
                 icon: const Icon(Icons.swap_horiz, size: 18),
                 label: const Text('Alternatives Training'),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('today-swap'),
+                onPressed: onSwap,
+                icon: const Icon(Icons.swap_vert, size: 18),
+                label: Text(switch (store
+                    .swapOn(athlete, day.day)
+                    ?.partnerOf(day.day)) {
+                  final p? =>
+                    'Getauscht mit ${weekdayOf(p).substring(0, 2)} '
+                        '${p.day}.${p.month}.',
+                  null => 'Tag tauschen',
+                }),
               ),
             ],
           ),
