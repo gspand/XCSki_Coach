@@ -46,9 +46,13 @@ class AccountTraining {
       upload = j['upload_id'] as String,
       sessionId = j['session_id'] as String,
       startedUs = j['started_at_utc_us'] as int? ?? 0,
+      endedUs = j['ended_at_utc_us'] as int?,
       sha256 = j['sha256'] as String? ?? '',
       healthSha256 = j['health_sha256'] as String? ?? '';
   final String installation;
+
+  /// Null while GIULIA has not finished the training.
+  final int? endedUs;
   final int startedUs;
 
   /// Leer, wenn GIULIA zu dieser Einheit keine Herzfrequenz hochgeladen hat.
