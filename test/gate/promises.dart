@@ -1311,7 +1311,10 @@ List<Broken> checkPromises(
         ? 1
         : math.max(1, wantedOf - (w.prescription.rehearsal ? 1 : 0));
     // XC-FOLGE-1: never Ercolina on two days in a row, and the hard days
-    // keep their sport – as many as non-adjacent easy or long days allow.
+    // keep their sport – as many as non-adjacent easy days allow. The long
+    // day counts only when it is an Ercolina day: it carries no second
+    // session (WeekQuality «zweiteinheit»), and with other sports in the
+    // week (XC-FRISCH-1) it is a ride, a run or snow.
     bool ercolinaAllowed(CalendarDay day) => RegExp(
       r'Plätze [^·]*ercolina',
     ).hasMatch(s.today.dayDiagnostics(athlete, day, now: at));
@@ -1319,7 +1322,8 @@ List<Broken> checkPromises(
     CalendarDay? lastErcolina;
     for (final d in [...days]..sort((a, b) => a.day.compareTo(b.day))) {
       if (d.minutes > 0 &&
-          (d.ercolina || !(d.kind?.isHard ?? false)) &&
+          (d.ercolina ||
+              !((d.kind?.isHard ?? false) || d.kind == SlotKind.long)) &&
           lastErcolina?.addDays(1) != d.day &&
           ercolinaAllowed(d.day)) {
         spaced++;
