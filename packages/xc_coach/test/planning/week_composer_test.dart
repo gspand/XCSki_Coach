@@ -470,19 +470,6 @@ void main() {
     final s = after.firstWhere((s) => s.day == sat);
     expect(s.kind, SlotKind.threshold, reason: show(after));
     expect(s.reason, contains('Schwelle statt VO₂max'));
-    // XC-FRISCH-1: the week keeps its VO₂max session – the other hard day
-    // takes it (real gate 14.12.2026: two thresholds, 0 % above LT2).
-    final hard = [
-      for (final x in after)
-        if (x.kind.isHard) x,
-    ];
-    expect(
-      hard.where((x) => x.kind == SlotKind.vo2max),
-      hasLength(1),
-      reason: show(after),
-    );
-    final vo2 = hard.firstWhere((x) => x.kind == SlotKind.vo2max);
-    expect(s.reason, contains('kommen am ${vo2.day.day}.${vo2.day.month}.'));
   });
 
   test('XC-ERHOLUNG-3: a recovered morning releases the hard day after two '

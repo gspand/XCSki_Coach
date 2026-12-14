@@ -2272,32 +2272,6 @@ class WeekComposer {
       final before = longDay.day.addDays(-1);
       final h = slots[before];
       if (h != null && h.kind == SlotKind.vo2max && !h.locked) {
-        // XC-FRISCH-1: the week keeps its VO₂max session when another hard
-        // day holds a threshold – the two swap kinds instead of the week
-        // losing its only time above LT2 (real gate 14.12.2026: a
-        // competition-specific week with two threshold days, 0 % high).
-        final other = [
-          for (final e in slots.entries)
-            if (e.key != before &&
-                e.key.weekStart == before.weekStart &&
-                e.value.kind == SlotKind.threshold &&
-                !e.value.locked)
-              e.key,
-        ].firstOrNull;
-        if (other != null) {
-          final t = slots[other]!;
-          slots[other] = DaySlot(
-            day: other,
-            kind: SlotKind.vo2max,
-            minutes: t.minutes,
-            sport: t.sport,
-            reason:
-                'VO₂max an diesem Tag: Der Tag vor der langen Einheit trägt '
-                'die Schwelle, damit die lange Einheit ihr Tempo tragen kann. '
-                'So bleibt die Woche bei ihrer Verteilung mit einem kleinen '
-                'Anteil über der Schwelle (Seiler 2010).',
-          );
-        }
         slots[before] = DaySlot(
           day: before,
           kind: SlotKind.threshold,
@@ -2308,8 +2282,8 @@ class WeekComposer {
               'Tag und kann nach harten Intervallen kein Tempo tragen. Für '
               'ein langes Rennen zählt die Zeit zwischen den Schwellen mehr '
               '(Sandbakk & Holmberg 2017); die kurzen harten Intervalle '
-              '${other == null ? 'kommen in einer Woche mit anderem Abstand '
-                        'und in den letzten drei Wochen vor dem Rennen.' : 'kommen am ${other.day}.${other.month}.'}',
+              'kommen in einer Woche mit anderem Abstand und in den letzten '
+              'drei Wochen vor dem Rennen.',
         );
       }
     }
