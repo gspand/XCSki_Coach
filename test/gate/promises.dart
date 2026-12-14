@@ -748,7 +748,12 @@ List<Broken> checkPromises(
       final (_, mid, high) = z.percent;
       // The share above LT2 comes as a VO₂max day in some weeks only
       // (XC-MODELL-2, alternating): the floor holds in weeks that have one.
-      final vo2 = w.prescription.hard.contains(SlotKind.vo2max);
+      // A week whose VO₂max day turned into a threshold before the long
+      // session (XC-TEMPO-4, pyramidal) has none: it carries its share in
+      // the middle (real gate 14.12.2026, 83/17/0).
+      final vo2 =
+          w.prescription.hard.contains(SlotKind.vo2max) &&
+          e.value.any((d) => d.slot?.kind == SlotKind.vo2max);
       if (mid < t.mid - 3 ||
           mid > t.mid + 5 ||
           (vo2 && high < t.high - 2) ||
