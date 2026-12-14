@@ -141,6 +141,45 @@ class CoachStore {
     };
   }
 
+  /// XC-FRISCH-1 · Läufe und Radfahrten, die der Athlet regelmäßig macht:
+  /// mindestens [historySportDays] Trainingstage in den letzten
+  /// [historySportWindowDays] Tagen. Ohne gespeicherte Trainingswoche (frische
+  /// Installation, neues Gerät) plant der Coach mit ihnen und mit den Geräten;
+  /// vorher nur mit den Geräten. Fiel der Schnee aus dem 14-Tage-Fenster,
+  /// blieb Jan frisch installiert nur die Ercolina – auch für die lange
+  /// Einheit (50 min) und die Schwelle (Release-Gate 14.12.2026). Ski kommt
+  /// weiter nur über XC-SKI-AUTO (Schnee in den letzten 14 Tagen).
+  Set<XcModality> historySports(String athlete, {DateTime? now}) {
+    final at = now ?? clock.now();
+    final hit = _historySports[athlete];
+    if (hit != null && at.difference(hit.at).inSeconds.abs() < 60) {
+      return hit.has;
+    }
+    final since = at
+        .subtract(const Duration(days: historySportWindowDays))
+        .toUtc()
+        .microsecondsSinceEpoch;
+    final counts = <String, int>{
+      for (final r in db.raw.select(
+        'SELECT modality, COUNT(DISTINCT date(started_at_utc_us / 1000000, '
+        "'unixepoch', 'localtime')) AS n FROM normalized_session_record "
+        'WHERE athlete_id = ? AND started_at_utc_us >= ? GROUP BY modality',
+        [athlete, since],
+      ))
+        r['modality'] as String: r['n'] as int,
+    };
+    final has = {
+      for (final m in const [XcModality.running, XcModality.cycling])
+        if ((counts[m.key] ?? 0) >= historySportDays) m,
+    };
+    _historySports[athlete] = (at: at, has: has);
+    return has;
+  }
+
+  static const historySportWindowDays = 56;
+  static const historySportDays = 4;
+  final _historySports = <String, ({DateTime at, Set<XcModality> has})>{};
+
   EquipmentSettings equipmentSettings(String athlete) =>
       EquipmentSettings.decode(
         platform.appState(EquipmentSettings.keyOf(athlete)),
@@ -185,7 +224,10 @@ class CoachStore {
       equipmentSettings(athlete).explicit.isEmpty && equipment(athlete).isEmpty;
 
   /// Forget the cached equipment, e.g. after the availability changed.
-  void clearEquipmentCache(String athlete) => _equipment.remove(athlete);
+  void clearEquipmentCache(String athlete) {
+    _equipment.remove(athlete);
+    _historySports.remove(athlete);
+  }
 
   void setEquipment(String athlete, Equipment e, bool on) {
     platform.setAppState(
@@ -895,6 +937,8 @@ class CoachStore {
     // profile list of sports.
     profileModalitiesOf: (athlete) => {
       for (final e in equipment(athlete)) ...e.modalities,
+      // XC-FRISCH-1: and the sports the athlete trains (history).
+      ...historySports(athlete),
     },
     minuteCapsOf: (athlete) {
       final bike = int.tryParse(
